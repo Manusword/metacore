@@ -56,4 +56,7 @@ $route['translate_uri_dashes'] = FALSE;
 // Route rules for the Account/Tally module in subdirectory
 $route['Account'] = 'account/Dashboard';
 $route['Account/(:any)'] = 'account/$1';
+$route['account'] = 'account/Dashboard';
+$route['account/(:any)'] = 'account/$1';
+
 
