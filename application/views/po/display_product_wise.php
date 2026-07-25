@@ -38,6 +38,14 @@
                         <input type="hidden"  class="form-control"   id="name_">
                     </div>
 
+                    <div class="col-md-2">
+                        <label>Report Type</label>
+                        <select class="form-control" id="report_type">
+                            <option value="po_wise">PO-wise (Separate)</option>
+                            <option value="supplier_wise">Supplier-wise (Combine)</option>
+                        </select>
+                    </div>
+
                     <div class="col-md-1">
                         <input type="button" id="po_product_search" class="btn" style=" margin-top:25px; background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;"  name="search" value="Search" >
                     </div>
@@ -56,7 +64,7 @@
                                
                                 <button  onClick="fun_export_xls()" class="btn btn-default">Export to Exls</button>
                                 <div id="table_show">
-                                    <?php $this->load->view('po/show_table_product',$res2);?>
+                                    <?php $this->load->view('po/show_table_product', array('res2' => $res2, 'report_type' => (isset($report_type) ? $report_type : 'po_wise')));?>
                                 </div>  
                             
                             </div>

@@ -82,14 +82,14 @@ class Product extends CI_Controller {
 			$where = "";
 			if(!empty($_REQUEST['cat'])){$cat=$_REQUEST['cat'];$where.=" and  A.category_id='$cat'   ";}
 			if(!empty($_REQUEST['product_id'])){$product_id=$_REQUEST['product_id']; $where.="and A.product_id='$product_id'  ";}
-			$where.=" ORDER by A.name ASC ";
+			$where.=" ORDER by B.name, A.name ASC ";
 			$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
 			$this->load->view('product/show_table',$result);
 		}
 		else
 		{
 			$default_category =  $this->Productmodel->get_default_category_product_search();
-			$where = " and A.category_id='$default_category' ORDER by A.name ASC ";
+			$where = " and A.category_id='$default_category' ORDER by B.name, A.name ASC ";
 			//$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
 			$result['res2'] = array();
 			$this->load->view('product/show',$result);

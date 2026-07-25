@@ -606,4 +606,112 @@ class Account_model extends CI_Model {
         ";
         return $this->db->query($sql, array($from_date, $to_date))->row_array();
     }
+
+    public function update_voucher($voucher_id, $date, $narration, $amount, $entries) {
+        $this->db->trans_start();
+
+        // 1. Update Voucher Header
+        $voucher = array(
+            'date' => $date,
+            'narration' => $narration,
+            'total_amount' => $amount
+        );
+        $this->db->where('id', $voucher_id);
+        $this->db->update('acc_vouchers', $voucher);
+
+        // 2. Delete existing entries
+        $this->db->where('voucher_id', $voucher_id);
+        $this->db->delete('acc_voucher_entries');
+
+        // 3. Insert New Entries
+        foreach ($entries as $entry) {
+            $e_data = array(
+                'voucher_id' => $voucher_id,
+                'ledger_id' => $entry['ledger_id'],
+                'entry_type' => $entry['type'],
+                'amount' => floatval($entry['amount'])
+            );
+            $this->db->insert('acc_voucher_entries', $e_data);
+        }
+
+        $this->db->trans_complete();
+        return $this->db->trans_status();
+    }
+
+    public function sync_invoice_voucher($invoice_id, $supplier_id, $date, $invoice_no, $amount) {
+        // 1. Get or create Supplier Ledger
+        $query = $this->db->get_where('acc_ledgers', array('supplier_id' => $supplier_id));
+        $ledger = $query->row_array();
+        if (!empty($ledger)) {
+            $supplier_ledger_id = $ledger['id'];
+        } else {
+            $ledger_data = array(
+                'name' => null,
+                'group_id' => 8,
+                'opening_balance' => 0.00,
+                'opening_type' => 'Cr',
+                'description' => 'Auto-created supplier account',
+                'customer_id' => null,
+                'supplier_id' => $supplier_id
+            );
+            $this->db->insert('acc_ledgers', $ledger_data);
+            $supplier_ledger_id = $this->db->insert_id();
+        }
+
+        // 2. Prepare Double Entry (Debit Purchase Account [id = 5], Credit Supplier [id = $supplier_ledger_id])
+        $entries = array(
+            array(
+                'ledger_id' => 5, // Purchase Account
+                'type' => 'Dr',
+                'amount' => $amount
+            ),
+            array(
+                'ledger_id' => $supplier_ledger_id,
+                'type' => 'Cr',
+                'amount' => $amount
+            )
+        );
+
+        $narration = "Purchase Invoice Entry No: " . $invoice_no . " / Date: " . $date;
+
+        // 3. Check if invoice already has a voucher_id
+        $inv_query = $this->db->get_where('product_invoice_entry', array('product_invoice_entry_id' => $invoice_id));
+        $invoice = $inv_query->row_array();
+        
+        if (!empty($invoice) && !empty($invoice['voucher_id'])) {
+            // Update existing voucher
+            $voucher_id = $invoice['voucher_id'];
+            $this->update_voucher($voucher_id, $date, $narration, $amount, $entries);
+        } else {
+            // Create new voucher
+            $res = $this->save_voucher($date, 'Purchase', $narration, $entries);
+            if ($res['status'] === 'success') {
+                // Fetch the new voucher_id
+                $v_query = $this->db->get_where('acc_vouchers', array('voucher_no' => $res['voucher_no']));
+                $voucher = $v_query->row_array();
+                if (!empty($voucher)) {
+                    $voucher_id = $voucher['id'];
+                    // Update invoice with voucher_id
+                    $this->db->where('product_invoice_entry_id', $invoice_id);
+                    $this->db->update('product_invoice_entry', array('voucher_id' => $voucher_id));
+                }
+            }
+        }
+    }
+
+    public function delete_invoice_voucher($invoice_id)
+    {
+        // 1. Get voucher_id from invoice
+        $query = $this->db->query("SELECT voucher_id FROM product_invoice_entry WHERE product_invoice_entry_id = ?", array($invoice_id));
+        $res = $query->result_array();
+        if (!empty($res) && !empty($res[0]['voucher_id'])) {
+            $voucher_id = $res[0]['voucher_id'];
+            
+            // 2. Delete voucher details
+            $this->db->query("DELETE FROM acc_voucher_details WHERE voucher_id = ?", array($voucher_id));
+            
+            // 3. Delete voucher header
+            $this->db->query("DELETE FROM acc_vouchers WHERE id = ?", array($voucher_id));
+        }
+    }
 }

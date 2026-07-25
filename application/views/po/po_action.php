@@ -1,3 +1,25 @@
+<style type="text/css">
+    .po-print-container, 
+    .po-print-container *, 
+    .po-print-container table, 
+    .po-print-container th, 
+    .po-print-container td, 
+    .po-print-container span, 
+    .po-print-container div,
+    .po-print-container tr,
+    .po-print-container p,
+    .po-print-container h1,
+    .po-print-container h2,
+    .po-print-container h3,
+    .po-print-container h4,
+    .po-print-container h5,
+    .po-print-container h6,
+    .po-print-container strong {
+        color: #000000 !important;
+        background-color: #ffffff !important;
+        border-color: #cbd5e1 !important;
+    }
+</style>
       
 
         <!-- ============ Body content start ============= -->
@@ -9,7 +31,7 @@
                 <div class="row">
 				<div class="col-md-2"></div>
 					<div class="col-md-6">
-						<div class="card-body"><?php echo $this->Pomodel->print_po($po[0]['po_id']);?></div>
+						<div class="card-body po-print-container" style="background-color: #ffffff !important; color: #000000 !important;"><?php echo $this->Pomodel->print_po($po[0]['po_id']);?></div>
 						
 						<!------button--->
 						<div class="col-md-12" style="margin-bottom:100px;">

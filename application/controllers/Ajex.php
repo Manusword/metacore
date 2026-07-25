@@ -317,13 +317,10 @@ class Ajex extends CI_Controller {
 
 	public function invoice_receive_print()
 	 {
-		if(strlen($this->uri->segment(3)>0))
+		if(strlen($this->uri->segment(3)) > 0)
 		{
 			
-			// comapany data getting
-			$where=" id=1 OR id=5 OR id=18 OR id=21 OR id=25  ";
-			$result['company_setting']=$this->Mymodel->select_where('company_setting',$where);			
-			
+
 			
 			$id = $this->uri->segment(3);
 			$where=" product_invoice_entry_id='$id' ";
@@ -336,7 +333,7 @@ class Ajex extends CI_Controller {
 			$result['res2']=$this->Mymodel->select_where('product_invoice_entry',$where);
 			
 			
-			$where=" product_invoice_entry_id='$id'   ";
+			$where=" and product_invoice_entry_id='$id' ";
 			$this->load->model('Invoice_model');
 			$result['res3']=$this->Invoice_model->product_group_by_rate($where);
 			
@@ -6270,8 +6267,9 @@ class Ajex extends CI_Controller {
 						
 						
 					}//foreach
-					
-					
+					//-------deleting invoice voucher
+					$this->load->model('account/Account_model', 'Acc');
+					$this->Acc->delete_invoice_voucher($product_invoice_entry_id);
 					
 					//-------deteting invoice
 					$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
@@ -6523,6 +6521,9 @@ class Ajex extends CI_Controller {
 					$where9=array('product_invoice_entry_id'=>"$product_invoice_entry_id");   
 					$this->Mymodel->update('product_invoice_entry',$data9,$where9);	
 					 
+					//-------update invoice voucher
+					$this->load->model('account/Account_model', 'Acc');
+					$this->Acc->sync_invoice_voucher($product_invoice_entry_id, $out8[0]['supplier_id'], $out8[0]['invoice_date'], $out8[0]['invoice_no'], $new_grand_total);
 					 
 					 //---------------------------Updateing total amt in dispatch	
 							

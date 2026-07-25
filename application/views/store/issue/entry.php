@@ -16,7 +16,19 @@
                       <div class="card mb-4">
                             <div class="card-body">
                               <div class="card-title" >Slip</div>
-                                    <div class="form-row">
+                                      <!-- Issue Type Radio Buttons -->
+                                      <div class="col-md-12 mb-3">
+                                          <label style="font-weight: bold; margin-right: 15px;">Issue Type:</label>
+                                          <div class="form-check form-check-inline" style="display: inline-block; margin-right: 20px;">
+                                              <input class="form-check-input" type="radio" name="issue_type" id="issue_type_rm" value="RM" <?php if(!isset($res2[0]['issue_type']) || $res2[0]['issue_type'] == 'RM'){ echo 'checked'; } ?> onChange="applyIssueTypeFields();">
+                                              <label class="form-check-label" for="issue_type_rm" style="cursor: pointer; margin-left: 5px;">Raw Material</label>
+                                          </div>
+                                          <div class="form-check form-check-inline" style="display: inline-block;">
+                                              <input class="form-check-input" type="radio" name="issue_type" id="issue_type_other" value="Other" <?php if(isset($res2[0]['issue_type']) && $res2[0]['issue_type'] == 'Other'){ echo 'checked'; } ?> onChange="applyIssueTypeFields();">
+                                              <label class="form-check-label" for="issue_type_other" style="cursor: pointer; margin-left: 5px;">Other</label>
+                                          </div>
+                                      </div>
+                                     <div class="form-row">
                                       
                                                                       
                                     <input type="hidden" id="url"  value="<?php echo $this->uri->segment(1).'/'.$this->uri->segment(2).'/'.$this->uri->segment(3);?>">
@@ -82,8 +94,8 @@
                                                       <div class="widget-content nopadding">
                                                             <div style=" margin-left:40px;">
                                                                     <input class="form-control-new" readonly  value="Product" type="text" style=" height:30px; width:200px; border:none; background-color:#f7f7f5; margin-left:5px;" />
-                                                                    <input class="form-control-new" readonly  value="Grade"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
-                                                                    <input class="form-control-new" readonly  value="Lotno"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
+                                                                    <input class="form-control-new grade" id="header_grade" readonly  value="Grade"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
+                                                                    <input class="form-control-new lotno" id="header_lotno" readonly  value="Lotno"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
                                                                     <input class="form-control-new" readonly  value="UOM"  type="text" style=" height:30px; width:50px;border:none; background-color:#f7f7f5;" />
                                                                     <input class="form-control-new" readonly  value="Total Qty"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
                                                                     <input class="form-control-new" readonly  value="Issue Qty"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
@@ -118,7 +130,7 @@
                                                                               <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; " class="detailsid" id="detailsid_<?php echo $k;?>"  value="<?php echo $w['details_id'];?>"  />
                                                                               <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_<?php echo $k;?>"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" value="<?php echo $pname;?>" />
                                                                               <input type="hidden"  class="goods"  id="goods_<?php echo $k;?>" value="<?php echo $product_id2;?>"  />
-                                                                              <select   style="height:33px; width:80px; " class="grade"  id="grade_<?php echo $k;?>">
+                                                                              <select   style="height:33px; width:80px; " class="grade"  id="grade_<?php echo $k;?>" onChange="fun_issue_product_get_qty(this.id)">
                                                                                 <option value="">Grade</option>
                                                                                 <?php 
                                                                                   foreach($grade as $c)
@@ -149,35 +161,35 @@
                                                                   else
                                                                   {
                                                                       ?>
-                                                                      <div id="readrootjr101" style="  margin-bottom:20px; margin-top:10px;">
-                                                                            <input type="hidden"  class="oldproductid"  id="oldproductid_"  />
-                                                                            <input type="hidden"  class="oldlotno"  id="oldlotno_"  />
-                                                                            <input type="hidden"  class="oldgrade"  id="oldgrade_"  />
-                                                                            <input type="hidden"  class="oldqty"  id="oldqty_"   />
-                                                                          
-                                                                          <a style="margin-top:3px;" class="btn btn-danger pull-left"  onclick="this.parentNode.parentNode.removeChild(this.parentNode); " id="closebutton_"><i class="nav-icon i-Close-Window" style="color:white;"></i></a>
-                                                                          <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; " class="detailsid" id="detailsid_"  />
-                                                                          <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')"  />
-                                                                          <input type="hidden"  class="goods"  id="goods_"  />
-                                                                          <select   style="height:33px; width:80px;  " class="grade"  id="grade_">
-                                                                            <option value="">Grade</option>
-                                                                          </select>
-                                                                          <select   style="height:33px; width:80px; " class="lotno"  id="lotno_" onChange="fun_issue_product_get_qty(this.id)">
-                                                                            <option value="">Lotno</option>
-                                                                          </select>
-                                                                          <input type="text"   style="height:33px; width:50px; " readonly class="uom" id="uom_"  />
-                                                                          <input type="text"   style="height:33px; width:80px; " readonly class="totalqty" id="totalqty_"  />
-                                                                          <input type="number"   style="height:33px; width:80px; " class="issueqty" id="issueqty_"  />
-                                                                          <input type="number"   style="height:33px; width:80px; " class="issuepkg" id="issuepkg_"  />
-                                                                          <input type="text"   style="height:33px;   width:100px;  " class="receivedby" id="receivedby_"    />
-                                                                          <input type="hidden"   style="height:33px; width:80px; " readonly class="totalreceive" id="totalreceive_"  />
-                                                                      </div><!--readrootjr end-->
+                                                                              <div id="readrootjr101" style="  margin-bottom:20px; margin-top:10px;">
+                                                                             <input type="hidden"  class="oldproductid"  id="oldproductid_"  />
+                                                                             <input type="hidden"  class="oldlotno"  id="oldlotno_"  />
+                                                                             <input type="hidden"  class="oldgrade"  id="oldgrade_"  />
+                                                                             <input type="hidden"  class="oldqty"  id="oldqty_"   />
+                                                                           
+                                                                           <a style="margin-top:3px;" class="btn btn-danger pull-left"  onclick="this.parentNode.parentNode.removeChild(this.parentNode); " id="closebutton_"><i class="nav-icon i-Close-Window" style="color:white;"></i></a>
+                                                                           <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; " class="detailsid" id="detailsid_"  />
+                                                                           <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')"  />
+                                                                           <input type="hidden"  class="goods"  id="goods_"  />
+                                                                           <select   style="height:33px; width:80px;  " class="grade"  id="grade_" onChange="fun_issue_product_get_qty(this.id)">
+                                                                             <option value="">Grade</option>
+                                                                           </select>
+                                                                           <select   style="height:33px; width:80px; " class="lotno"  id="lotno_" onChange="fun_issue_product_get_qty(this.id)">
+                                                                             <option value="">Lotno</option>
+                                                                           </select>
+                                                                           <input type="text"   style="height:33px; width:50px; " readonly class="uom" id="uom_"  />
+                                                                           <input type="text"   style="height:33px; width:80px; " readonly class="totalqty" id="totalqty_"  />
+                                                                           <input type="number"   style="height:33px; width:80px; " class="issueqty" id="issueqty_"  />
+                                                                           <input type="number"   style="height:33px; width:80px; " class="issuepkg" id="issuepkg_"  />
+                                                                           <input type="text"   style="height:33px;   width:100px;  " class="receivedby" id="receivedby_"    />
+                                                                           <input type="hidden"   style="height:33px; width:80px; " readonly class="totalreceive" id="totalreceive_"  />
+                                                                       </div><!--readrootjr end-->
                                                                       <?php 
                                                                   }//else isset
                                                                   ?>
                                                                   <div class="form-group">
                                                                       <span id="writerootjr"></span>
-                                                                      <input type="button" id="moreFields" class="btn btn-warning pull-left" style="width:80px" onclick="javascript:moreFields1('readrootjr','writerootjr');"  value="Add" /> 
+                                                                      <input type="button" id="moreFields" class="btn btn-warning pull-left" style="width:80px" onclick="javascript:moreFields1('readrootjr','writerootjr'); applyIssueTypeFields();"  value="Add" /> 
                                                                   </div>   
                                                                   <br />
                                                                   <br />
@@ -191,7 +203,7 @@
                                                                       <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; "  class="detailsid" id="detailsid_" />
                                                                       <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')"  />
                                                                       <input type="hidden"  class="goods"  id="goods_"  />
-                                                                      <select   style="height:33px; width:80px; " class="grade"  id="grade_">
+                                                                      <select   style="height:33px; width:80px; " class="grade"  id="grade_" onChange="fun_issue_product_get_qty(this.id)">
                                                                         <option value="">Grade</option>
                                                                       </select>
                                                                       <select   style="height:33px; width:80px;" class="lotno"  id="lotno_" onChange="fun_issue_product_get_qty(this.id)">
@@ -280,5 +292,74 @@
 
 
 <?php $this->load->view('js/product_js');?>
+
+<script type="text/javascript">
+    function applyIssueTypeFields() {
+        // Permanently hide Grade and Lotno columns
+        $('#header_grade').hide();
+        $('#header_lotno').hide();
+        $('.grade').hide();
+        $('.lotno').hide();
+        
+        // Recalculate quantities for all rows
+        $('[id^="goods2_"]').each(function() {
+            var idAttr = $(this).attr('id');
+            if (idAttr) {
+                var parts = idAttr.split('_');
+                var id_no = parts[1];
+                if (id_no && id_no !== 'readrootjr') {
+                    var prod_val = $('#goods_' + id_no).val();
+                    if (prod_val) {
+                        fun_issue_product_get_qty("goods2_" + id_no);
+                    }
+                }
+            }
+        });
+    }
+
+    // Override global fun_auto_issue_product_uom to trigger quantity fetch immediately
+    function fun_auto_issue_product_uom(id_no, product_id) {
+        var uom_id = "#uom_" + id_no;
+        jQuery.post("<?php echo base_url().'index.php/Product/get_unit_name_from_id';?>", 
+        {
+            product_id: product_id,
+        }, 
+        function(data, textStatus) {	
+            $(uom_id).val(data);
+            fun_issue_product_get_qty("goods2_" + id_no);
+        });
+    }
+
+    // Override global fun_issue_product_get_qty to always fetch overall product stock
+    function fun_issue_product_get_qty(id) {
+        var id2 = id.split("_");
+        var id_no = id2[1];
+        var goods_id = "#goods_" + id_no;
+        var product_id = $(goods_id).val();
+        if (!product_id) return;
+        
+        var lotno_val = '';
+        var grade_val = '';
+        var totalqty_id = "#totalqty_" + id_no;
+        
+        jQuery.post("<?php echo base_url().'index.php/Store/get_total_qty_with_product_id_grade_lotno';?>", 
+        {
+            product_id: product_id,
+            lotno_val: lotno_val,
+            grade_val: grade_val,
+        }, 
+        function(data, textStatus) {	
+            $(totalqty_id).val(data);
+        });
+    }
+
+    // Run applyIssueTypeFields on page load to set correct initial state
+    $(document).ready(function() {
+        // Delay slightly to ensure cloned rows are rendered
+        setTimeout(function() {
+            applyIssueTypeFields();
+        }, 300);
+    });
+</script>
 
 

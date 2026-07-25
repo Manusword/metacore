@@ -646,6 +646,7 @@ $(document).ready(function(e) {
 		var search_date2=$('#search_date2').val();
 		var supplier=$('#supplier').val();
 		var product=$('#name_').val();
+		var report_type=$('#report_type').val() || 'po_wise';
 		var search1=1;
 		//-------------------------------getting gst type
 		$('.loader').show();
@@ -656,6 +657,7 @@ $(document).ready(function(e) {
 				search_date2:search_date2,
 				supplier:supplier,
 				product:product,
+				report_type:report_type,
 				search1:search1,
 			}, 
 			function(data, textStatus)
@@ -1266,6 +1268,15 @@ function fun_po_details(id)
 			$(hsn).val(data2[4]);
 			$(price).val(data2[5]);
 			
+			var itemsgst = "#itemsgst_".concat(id_no);
+			var itemcgst = "#itemcgst_".concat(id_no);
+			var itemigst = "#itemigst_".concat(id_no);
+			$(itemsgst).val(data2[6]);
+			$(itemcgst).val(data2[7]);
+			$(itemigst).val(data2[8]);
+			
+			fun_invoice_gst(id);
+			
 			$('.loader').hide();
 		});
 	});
@@ -1286,14 +1297,16 @@ function fun_invoice_price(id)
 	var net_weight_val=$(`#net_${id_no}`).val();
 	
 	//-------------------------------------------------- price
-	var prePrice_id_val=$(`#prePrice_${id_no}`).val();
-	var discount_id_val=$(`#discount_${id_no}`).val();
-	
-	
-	let price_id_val = (+prePrice_id_val-((+prePrice_id_val)*((+discount_id_val)/100))).toFixed(2);
-	//var price_id_val=$(`#price_${id_no}`).val();
-	$(`#price_${id_no}`).val(price_id_val);
-	//console.log(price_id_val);
+	var prePrice_input = $(`#prePrice_${id_no}`);
+	var price_id_val;
+	if (prePrice_input.length > 0) {
+		var prePrice_id_val = prePrice_input.val() || 0;
+		var discount_id_val = $(`#discount_${id_no}`).val() || 0;
+		price_id_val = (+prePrice_id_val - ((+prePrice_id_val) * ((+discount_id_val) / 100))).toFixed(2);
+		$(`#price_${id_no}`).val(price_id_val);
+	} else {
+		price_id_val = $(`#price_${id_no}`).val() || 0;
+	}
 	
 	//-------------------------------------------------- amount
 	var amount_val = ((+net_weight_val)*(+price_id_val)).toFixed(2);

@@ -88,14 +88,25 @@ class Store extends CI_Controller {
   		if(isset($_REQUEST['product_id']))
 		{
 			$product_id = $_REQUEST['product_id'];
-			$lotno_val = $_REQUEST['lotno_val'];
-			$grade_val = $_REQUEST['grade_val'];
-			$res = $this->Storemodel->get_stock_product_lot_grade($product_id,$lotno_val,$grade_val);
-			if(isset($res) and count($res)>0){
-				$qty = $res[0]['recive_stock_level'];
-				$pkg = $res[0]['pkg'];
+			$lotno_val = isset($_REQUEST['lotno_val']) ? $_REQUEST['lotno_val'] : '';
+			$grade_val = isset($_REQUEST['grade_val']) ? $_REQUEST['grade_val'] : '';
+			
+			// Build query dynamically based on parameters
+			$this->db->select('SUM(recive_stock_level) as qty, SUM(pkg) as pkg');
+			$this->db->where('product_id', $product_id);
+			if (!empty($lotno_val)) {
+				$this->db->where('lotno', $lotno_val);
+			}
+			if (!empty($grade_val)) {
+				$this->db->where('product_grade_id', $grade_val);
+			}
+			$res = $this->db->get('product_stock')->row_array();
+			
+			if(!empty($res) && $res['qty'] !== null){
+				$qty = $res['qty'];
+				$pkg = intval($res['pkg']);
 			}else{
-				$qty='0.00';$pkg = 0;
+				$qty = '0.00'; $pkg = 0;
 			}
 			echo $qty." (P: $pkg)";
 		}//product id
@@ -119,14 +130,14 @@ class Store extends CI_Controller {
 			$where = "";
 			if(!empty($_REQUEST['cat'])){$cat=$_REQUEST['cat'];$where.=" and  P.category_id='$cat'   ";}
 			if(!empty($_REQUEST['product_id'])){$product_id=$_REQUEST['product_id']; $where.="and A.product_id='$product_id'  ";}
-			$where.=" GROUP by A.product_id,A.product_grade_id ORDER by P.name,P.size ASC ";
+			$where.=" GROUP by A.product_id ORDER by P.name,P.size ASC ";
 			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($where);
 			$this->load->view('store/show_table',$result);
 		}
 		else
 		{
 			$default_category =  $this->Productmodel->get_default_category_product_search();
-			$where = "  and P.category_id ='$default_category'   GROUP by A.product_id,A.product_grade_id ORDER by P.name,P.size ASC ";
+			$where = "  and P.category_id ='$default_category'   GROUP by A.product_id ORDER by P.name,P.size ASC ";
 			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($where);
 			$this->load->view('store/show',$result);
 		}
@@ -149,7 +160,7 @@ class Store extends CI_Controller {
 		else
 		{
 			$default_category =  $this->Productmodel->get_default_category_product_search();
-			$where = "  and P.category_id ='$default_category'   GROUP by A.product_id,A.product_grade_id ORDER by P.name,P.size ASC ";
+			$where = "  and P.category_id ='$default_category'   GROUP by A.product_id ORDER by P.name,P.size ASC ";
 			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($where);
 			$this->load->view('store/show3',$result);
 		}
@@ -303,6 +314,7 @@ class Store extends CI_Controller {
 		if(isset($_REQUEST['comment'])){$comment=$_REQUEST['comment'];}else{$comment='';}
 		if(isset($_REQUEST['indentor'])){$indentor=$_REQUEST['indentor'];}else{$indentor='';}
 		if(isset($_REQUEST['request_by'])){$request_by=$_REQUEST['request_by'];}else{$request_by='';}
+		if(isset($_REQUEST['issue_type'])){$issue_type=$_REQUEST['issue_type'];}else{$issue_type='RM';}
 		//------------------row
 		if(isset($_REQUEST['oldproductid'])){$oldproductid=explode('~',$_REQUEST['oldproductid']);}else{$oldproductid='';}
 		if(isset($_REQUEST['oldlotno'])){$oldlotno=explode('~',$_REQUEST['oldlotno']);}else{$oldlotno='';}
@@ -336,6 +348,7 @@ class Store extends CI_Controller {
 							  'stage'=>"$stage",
 							  'save_by'=>"$user_email",
 							  'save_date'=>"$today",
+							  'issue_type'=>"$issue_type",
 							);
 				$store_req_id=$this->Mymodel->insertdata_withid('indent_store_req',$data);
 				
@@ -369,9 +382,12 @@ class Store extends CI_Controller {
 							
 							//update into stock table
 							if($stage==2){
-								$data7 = array($product_id,$lotno2,$grade2,$issueqty[$i],$amt,$issuepkg[$i],0);
+								
+								$data7 = array($product_id,'','',$issueqty[$i],$amt,$issuepkg[$i],0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
-								//$this->Wip->product_issue($goods[$i],$grade2,$lotno2,$issueqty[$i]);
+								if ($issue_type === 'RM') {
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], $dept, $issuepkg[$i]);
+								}
 							}
 						}//amount
 					}//for loop
@@ -391,6 +407,7 @@ class Store extends CI_Controller {
 						'stage'=>"$stage",
 						'update_by'=>"$user_email",
 						'update_date'=>"$today",
+						'issue_type'=>"$issue_type",
 					);
 			$where=array('indent_store_req_id'=>"$id");   
 			$this->Mymodel->update('indent_store_req',$data,$where);
@@ -425,7 +442,9 @@ class Store extends CI_Controller {
 							if($stage==2){
 								$data7 = array($oldproductid2,$oldlotno2,$oldgrade2,$oldqty2,$oldamt2,$oldpkg2,0);
 								$this->Storemodel->update_stock("ADD","Add form issue update time details no $detailsid2",$data7);
-								//$this->Wip->product_issue($goods[$i],$grade2,$lotno2,$issueqty[$i]);
+								if ($issue_type === 'RM') {
+									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, $dept, $oldpkg2);
+								}
 							}
 
 							$data3=array();
@@ -448,7 +467,9 @@ class Store extends CI_Controller {
 								//sub into stock table
 								$data7 = array($product_id,$lotno2,$grade2,$issueqty[$i],$amt,$issuepkg[$i],0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
-								//$this->Wip->product_issue($goods[$i],$grade2,$lotno2,$issueqty[$i]);
+								if ($issue_type === 'RM') {
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], $dept, $issuepkg[$i]);
+								}
 							}
 						}
 						else
@@ -473,7 +494,9 @@ class Store extends CI_Controller {
 							if($stage==2){
 								$data7 = array($product_id,$lotno2,$grade2,$issueqty[$i],$amt,$issuepkg[$i],0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
-								//$this->Wip->product_issue($goods[$i],$grade2,$lotno2,$issueqty[$i]);
+								if ($issue_type === 'RM') {
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], $dept, $issuepkg[$i]);
+								}
 							}
 						}//if($detailsid[$i]>0)
 					}//amount
@@ -891,8 +914,208 @@ class Store extends CI_Controller {
 	
 	}//function close
 	
-	
-	
-	
+	public function issue_consumption_report()
+	{
+		$search_date1 = isset($_REQUEST['search_date1']) ? $_REQUEST['search_date1'] : date('01-m-Y');
+		$search_date2 = isset($_REQUEST['search_date2']) ? $_REQUEST['search_date2'] : date('t-m-Y');
+
+		$first_date = $this->Base->change_date_ymd($search_date1);
+		$last_date = $this->Base->change_date_ymd($search_date2);
+
+		// Calculate 3 months range
+		$first_dt_obj = new DateTime($first_date);
+		$first_day_curr_month = $first_dt_obj->format('Y-m-01');
+		$three_months_start = date('Y-m-d', strtotime('-3 month', strtotime($first_day_curr_month)));
+		$three_months_end = date('Y-m-d', strtotime('-1 day', strtotime($first_day_curr_month)));
+
+		// Calculate last month range
+		$last_month_start = date('Y-m-d', strtotime('-1 month', strtotime($first_day_curr_month)));
+		$last_month_end = date('Y-m-d', strtotime('-1 day', strtotime($first_day_curr_month)));
+
+		// 1. Fetch 3 Month issue sums
+		$query_3m = $this->db->query("
+			SELECT A.product_id, SUM(A.issuequnt) as qty 
+			FROM indent_store_req_details as A 
+			LEFT JOIN indent_store_req as B on B.indent_store_req_id = A.indent_store_req_id
+			WHERE B.entry_date BETWEEN '$three_months_start' AND '$three_months_end'
+			GROUP BY A.product_id
+		")->result_array();
+		$map_3m = [];
+		foreach ($query_3m as $row) {
+			$map_3m[$row['product_id']] = floatval($row['qty']);
+		}
+
+		// 2. Fetch Last Month issue sums
+		$query_1m = $this->db->query("
+			SELECT A.product_id, SUM(A.issuequnt) as qty 
+			FROM indent_store_req_details as A 
+			LEFT JOIN indent_store_req as B on B.indent_store_req_id = A.indent_store_req_id
+			WHERE B.entry_date BETWEEN '$last_month_start' AND '$last_month_end'
+			GROUP BY A.product_id
+		")->result_array();
+		$map_1m = [];
+		foreach ($query_1m as $row) {
+			$map_1m[$row['product_id']] = floatval($row['qty']);
+		}
+
+		// 3. Fetch Current Period issues per date
+		$query_curr = $this->db->query("
+			SELECT A.product_id, B.entry_date, SUM(A.issuequnt) as qty 
+			FROM indent_store_req_details as A 
+			LEFT JOIN indent_store_req as B on B.indent_store_req_id = A.indent_store_req_id
+			WHERE B.entry_date BETWEEN '$first_date' AND '$last_date'
+			GROUP BY A.product_id, B.entry_date
+		")->result_array();
+		$map_curr = [];
+		$map_curr_totals = [];
+		foreach ($query_curr as $row) {
+			$map_curr[$row['product_id']][$row['entry_date']] = floatval($row['qty']);
+			if (!isset($map_curr_totals[$row['product_id']])) {
+				$map_curr_totals[$row['product_id']] = 0;
+			}
+			$map_curr_totals[$row['product_id']] += floatval($row['qty']);
+		}
+
+		// 4. Fetch Current Stocks
+		$query_stock = $this->db->query("
+			SELECT product_id, SUM(recive_stock_level) as stock 
+			FROM product_stock 
+			GROUP BY product_id
+		")->result_array();
+		$map_stock = [];
+		foreach ($query_stock as $row) {
+			$map_stock[$row['product_id']] = floatval($row['stock']);
+		}
+
+		// 5. Fetch all active products
+		$products = $this->db->query("
+			SELECT product_id, name, reorder, economic, max_level, product_type, row_mat_puc, con_mat_puc 
+			FROM product 
+			WHERE status='Active' 
+			ORDER BY name ASC
+		")->result_array();
+
+		// Compile list of dates in the range
+		$period = new DatePeriod(
+			new DateTime($first_date),
+			new DateInterval('P1D'),
+			(new DateTime($last_date))->modify('+1 day')
+		);
+		$dates_list = [];
+		foreach ($period as $date_val) {
+			$dates_list[] = $date_val->format('Y-m-d');
+		}
+
+		// Separate products into tabs
+		$tabs = [
+			'RM' => [],
+			'Consumable' => [],
+			'Other' => []
+		];
+
+		foreach ($products as $p) {
+			$pid = $p['product_id'];
+			
+			// Determine product tab category
+			$type = 'Other';
+			if ($p['row_mat_puc'] == 1 || $p['product_type'] == 'RM') {
+				$type = 'RM';
+			} elseif ($p['con_mat_puc'] == 1 || $p['product_type'] == 'Consumable') {
+				$type = 'Consumable';
+			}
+
+			// Compile calculations
+			$three_month_avg = isset($map_3m[$pid]) ? round($map_3m[$pid] / 3, 2) : 0.00;
+			$last_month_qty = isset($map_1m[$pid]) ? $map_1m[$pid] : 0.00;
+			$current_total = isset($map_curr_totals[$pid]) ? $map_curr_totals[$pid] : 0.00;
+			
+			// Comparison
+			$diff = $current_total - $three_month_avg;
+			if ($three_month_avg > 0) {
+				$change_pct = round(($diff / $three_month_avg) * 100, 2);
+				$comparison_text = ($diff > 0) ? "Higher (+$change_pct%)" : "Lower ($change_pct%)";
+				$comparison_class = ($diff > 0) ? "text-danger font-weight-bold" : "text-success";
+			} else {
+				$comparison_text = ($current_total > 0) ? "Higher (+100%)" : "Normal";
+				$comparison_class = ($current_total > 0) ? "text-danger font-weight-bold" : "text-muted";
+			}
+
+			// Current stock
+			$current_stock = isset($map_stock[$pid]) ? $map_stock[$pid] : 0.00;
+
+			// Daily avg for stock duration
+			$daily_avg = 0.00;
+			if ($three_month_avg > 0) {
+				$daily_avg = $three_month_avg / 30;
+			} elseif ($current_total > 0) {
+				$days_in_period = count($dates_list);
+				if ($days_in_period > 0) {
+					$daily_avg = $current_total / $days_in_period;
+				}
+			}
+
+			// Days left
+			$days_left = 'N/A';
+			if ($daily_avg > 0) {
+				$days_left = round($current_stock / $daily_avg, 1);
+			}
+
+			// Reorder recommendation
+			$reorder_level = floatval($p['reorder']);
+			
+			// Assess levels
+			$is_days_low = ($days_left !== 'N/A' && $days_left < 7);
+			$is_stock_low = ($reorder_level > 0 && $current_stock <= $reorder_level);
+
+			if ($is_days_low && $is_stock_low) {
+				$reorder_status = 'critical';
+				$badge_text = 'CRITICAL REORDER';
+				$badge_class = 'badge-danger';
+				$badge_style = 'animation: pulse 2s infinite; font-weight: bold; text-transform: uppercase; background-color: #ef4444 !important; color: #ffffff !important;';
+			} elseif ($is_stock_low) {
+				$reorder_status = 'low_stock';
+				$badge_text = 'LOW STOCK';
+				$badge_class = 'badge-warning';
+				$badge_style = 'font-weight: bold; text-transform: uppercase; background-color: #f97316 !important; color: #ffffff !important;'; // Orange
+			} elseif ($is_days_low) {
+				$reorder_status = 'low_days';
+				$badge_text = 'LOW DAYS';
+				$badge_class = 'badge-info';
+				$badge_style = 'font-weight: bold; text-transform: uppercase; background-color: #3b82f6 !important; color: #ffffff !important;'; // Blue
+			} else {
+				$reorder_status = 'safe';
+				$badge_text = 'SAFE';
+				$badge_class = 'badge-success';
+				$badge_style = 'font-weight: bold; text-transform: uppercase; background-color: #10b981 !important; color: #ffffff !important;'; // Green
+			}
+
+			$tabs[$type][] = [
+				'product_id' => $pid,
+				'name' => $p['name'],
+				'reorder' => $reorder_level,
+				'economic' => $p['economic'],
+				'max_level' => $p['max_level'],
+				'three_month_avg' => $three_month_avg,
+				'last_month_qty' => $last_month_qty,
+				'current_total' => $current_total,
+				'comparison_text' => $comparison_text,
+				'comparison_class' => $comparison_class,
+				'current_stock' => $current_stock,
+				'days_left' => $days_left,
+				'reorder_status' => $reorder_status,
+				'badge_text' => $badge_text,
+				'badge_class' => $badge_class,
+				'badge_style' => $badge_style,
+				'daily_issues' => isset($map_curr[$pid]) ? $map_curr[$pid] : []
+			];
+		}
+
+		$result['tabs'] = $tabs;
+		$result['dates_list'] = $dates_list;
+		$result['search_date1'] = $search_date1;
+		$result['search_date2'] = $search_date2;
+
+		$this->load->view('store/issue/consumption_report', $result);
+	}
 
 }//close class

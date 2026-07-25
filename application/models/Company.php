@@ -126,22 +126,24 @@ class Company extends CI_Model
     //PO expire after no of days
     public function po_expire_after_days()
     {
-        $sql = "SELECT details1 FROM company_profile where id = 11 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT po_expire_after_days FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(!empty($res)){return $res[0]['details1'];}else{return 1;}
+        if(!empty($res)){return $res[0]['po_expire_after_days'];}else{return 1;}
     }//function close
    
     
     //check_po_expire_access_in_this_user
     public function check_po_expire_access_in_this_user($emp_id)
     {
-        $sql = "SELECT details3 FROM company_profile where id = 11 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT po_expire_access_user_ids FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
         if(!empty($res))
         {
-            $all_user = explode(',',$res[0]['details3']);
+            $all_user = explode(',',$res[0]['po_expire_access_user_ids']);
             if(in_array($emp_id,$all_user)){$msg = "TRUE";}else{$msg = "FALSE";}
         }
         else
@@ -154,10 +156,11 @@ class Company extends CI_Model
     //PO approval amt limit for GM
     public function po_approval_limit_amt_for_gm()
     {
-        $sql = "SELECT details4 FROM company_profile where id = 11 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT po_approval_limit_amt_for_gm FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(!empty($res)){return $res[0]['details4'];}else{return 1;}
+        if(!empty($res)){return $res[0]['po_approval_limit_amt_for_gm'];}else{return 1;}
     }//function close
 
 
@@ -171,75 +174,101 @@ class Company extends CI_Model
     //tds
     public function dispatch_entry_charge_apply_tds()
     {
-        $sql = "SELECT details2 FROM company_profile where id = 12 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT dispatch_entry_charge_apply_tds FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if($res[0]['details2'] == 1){return 'TRUE'; }else{return 'FALSE';}
+        if(!empty($res) && $res[0]['dispatch_entry_charge_apply_tds'] == 1){return 'TRUE'; }else{return 'FALSE';}
     }//function close
 
 
     //Amortisation
     public function dispatch_entry_charge_apply_amortisation()
     {
-        $sql = "SELECT details4 FROM company_profile where id = 12 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT dispatch_entry_charge_apply_amortisation FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if($res[0]['details4'] == 1){return 'TRUE'; }else{return 'FALSE';}
+        if(!empty($res) && $res[0]['dispatch_entry_charge_apply_amortisation'] == 1){return 'TRUE'; }else{return 'FALSE';}
     }//function close
 
 
     //tcs
     public function dispatch_entry_charge_apply_tcs()
     {
-        $sql = "SELECT details6 FROM company_profile where id = 12 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT dispatch_entry_charge_apply_tcs FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if($res[0]['details6'] == 1){return 'TRUE'; }else{return 'FALSE';}
+        if(!empty($res) && $res[0]['dispatch_entry_charge_apply_tcs'] == 1){return 'TRUE'; }else{return 'FALSE';}
     }//function close
 
 
     //tcs val
     public function dispatch_entry_charge_apply_tcs_val()
     {
-        $sql = "SELECT details6,details7 FROM company_profile where id = 12 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT dispatch_entry_charge_apply_tcs, dispatch_entry_charge_apply_tcs_val FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if($res[0]['details6'] == 1){return $res[0]['details7']; }else{return "";}
+        if(!empty($res) && $res[0]['dispatch_entry_charge_apply_tcs'] == 1){return $res[0]['dispatch_entry_charge_apply_tcs_val']; }else{return "";}
     }//function close
 
 
     public function get_full_line_12()
     {
-        $sql = "SELECT * FROM company_profile where id = 12 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT * FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
-        return $query->result_array();
+        $res = $query->result_array();
+        if (!empty($res)) {
+            return [[
+                'id' => 12,
+                'company_id' => $company_id,
+                'tittle' => 'Dispatch Entry Time',
+                'details1' => 'TOD charge',
+                'details2' => $res[0]['dispatch_entry_charge_apply_tds'],
+                'details3' => 'Amortisation',
+                'details4' => $res[0]['dispatch_entry_charge_apply_amortisation'],
+                'details5' => 'TCS',
+                'details6' => $res[0]['dispatch_entry_charge_apply_tcs'],
+                'details7' => $res[0]['dispatch_entry_charge_apply_tcs_val'],
+                'details8' => 'on bill Default package name / unit',
+                'details9' => 'Coil (nos)',
+                'details10' => '(MT)'
+            ]];
+        }
+        return [];
     }//function close
 
     //default unit
     public function dispatch_entry_get_deafult_unit()
     {
-        $sql = "SELECT details2 FROM company_profile where id = 13 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT dispatch_entry_default_unit FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(isset($res)){return $res[0]['details2']; }
+        if(!empty($res)){return $res[0]['dispatch_entry_default_unit']; }
     }//function close
 
     //default rate come
     public function dispatch_entry_get_deafult_rate_come()
     {
-        $sql = "SELECT details4 FROM company_profile where id = 13 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT dispatch_entry_default_rate_come FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(isset($res)){return $res[0]['details4']; }
+        if(!empty($res)){return $res[0]['dispatch_entry_default_rate_come']; }
     }//function close
 
     //get_fin_year
     public function get_fin_year()
     {
-        $sql = "SELECT details1 FROM company_profile where id = 14 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT fin_year FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(!empty($res)){return $res[0]['details1']; }else{ return date('Y');}
+        if(!empty($res)){return $res[0]['fin_year']; }else{ return date('Y');}
     }//function close
 
     
@@ -247,9 +276,28 @@ class Company extends CI_Model
     //get_extra_dispatch_qty_per, add word , total bill no digit
     public function get_extra_dispatch_qty_per()
     {
-        $sql = "SELECT * FROM company_profile where id = 13 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT * FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
-        return $query->result_array();
+        $res = $query->result_array();
+        if (!empty($res)) {
+            return [[
+                'id' => 13,
+                'company_id' => $company_id,
+                'tittle' => 'Dispatch Entry Time 2',
+                'details1' => 'Default Unit',
+                'details2' => $res[0]['dispatch_entry_default_unit'],
+                'details3' => 'Default Rate come from 1 = customer_rate / 2= schedule_list',
+                'details4' => $res[0]['dispatch_entry_default_rate_come'],
+                'details5' => 'Dispatch qty % extra send of order qty',
+                'details6' => $res[0]['dispatch_extra_qty_percentage'],
+                'details7' => '',
+                'details8' => '',
+                'details9' => '',
+                'details10' => $res[0]['dispatch_extra_qty_percentage_validate']
+            ]];
+        }
+        return [];
     }//function close
 
 
@@ -258,19 +306,21 @@ class Company extends CI_Model
     //po invoice entry
     public function po_invoice_entry_details()
     {
-        $sql = "SELECT details1 FROM company_profile where id =17 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT po_invoice_entry_details FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(!empty($res)){ return $res[0]['details1'];}else{return '';}
+        if(!empty($res)){ return $res[0]['po_invoice_entry_details'];}else{return '';}
     }//function close
 
 
     public function po_invoice_entry_details_validation()
     {
-        $sql = "SELECT details2 FROM company_profile where id =17 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT po_invoice_entry_details_validation FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
         $res = $query->result_array();
-        if(!empty($res)){ return $res[0]['details2'];}else{return 'No';}
+        if(!empty($res)){ return $res[0]['po_invoice_entry_details_validation'];}else{return 'No';}
     }//function close
 
 
@@ -291,19 +341,39 @@ class Company extends CI_Model
     //------------------------------------------------------------mail details
 	public function mail_details()
 	{
-        $sql = "SELECT * FROM company_profile where id =2 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT * FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
-        return $query->result_array();
+        $res = $query->result_array();
+        if (!empty($res)) {
+            return [[
+                'id' => 2,
+                'company_id' => $company_id,
+                'tittle' => 'Mail details',
+                'details1' => $res[0]['full_name'], // sender name
+                'details2' => $res[0]['mail_type'], // smtp
+                'details3' => $res[0]['mail_server'], // mail server
+                'details4' => $res[0]['mail_port'],
+                'details5' => '',
+                'details6' => $res[0]['mail_pass'],
+                'details7' => '',
+                'details8' => $res[0]['mail_username'],
+                'details9' => '',
+                'details10' => $res[0]['login_ip_from']
+            ]];
+        }
+        return [];
     }//function close
 
 
     //---all dispatch email id
     public function dispatch_email_list()
 	{
-        $sql = "SELECT details1 FROM company_profile where id =6 ";
-        $query = $this->db->query($sql);
-        $res = $query->result_array();
-        if(!empty($res)){ return $res[0]['details1'];}else{return '';}
+        // $sql = "SELECT details1 FROM company_profile where id =6 ";
+        // $query = $this->db->query($sql);
+        // $res = $query->result_array();
+        // if(!empty($res)){ return $res[0]['details1'];}else{return '';}
+        return [];
     }//function close
 
 
@@ -321,9 +391,28 @@ class Company extends CI_Model
 
     public function dispatch_last_line_details()
     {
-        $sql = "SELECT * FROM company_profile where id = 15 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT * FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
-        return $res = $query->result_array();
+        $res = $query->result_array();
+        if (!empty($res)) {
+            return [[
+                'id' => 15,
+                'company_id' => $company_id,
+                'tittle' => 'Dispatch print',
+                'details1' => 'certificate line',
+                'details2' => $res[0]['dispatch_certificate_line_status'],
+                'details3' => $res[0]['dispatch_certificate_line'],
+                'details4' => 'term & condition',
+                'details5' => $res[0]['dispatch_term_condition_status'],
+                'details6' => $res[0]['dispatch_term_condition'],
+                'details7' => 'Show Last Line',
+                'details8' => $res[0]['dispatch_show_last_line_status'],
+                'details9' => $res[0]['dispatch_show_last_line'],
+                'details10' => ''
+            ]];
+        }
+        return [];
     }//function close
 
 
@@ -334,16 +423,46 @@ class Company extends CI_Model
     //----------po
     public function po_print_details()
     {
-        $sql = "SELECT * FROM company_profile where id = 16 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT * FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
-        return $res = $query->result_array();
+        $res = $query->result_array();
+        if (!empty($res)) {
+            return [[
+                'id' => 16,
+                'company_id' => $company_id,
+                'tittle' => 'PO print',
+                'details1' => '',
+                'details2' => '',
+                'details3' => $res[0]['email'],
+                'details4' => 'term & condition',
+                'details5' => ($res[0]['po_print_term_condition_status'] == 'Yes' ? '1' : '0'),
+                'details6' => $res[0]['po_print_term_condition'],
+                'details7' => 'notes',
+                'details8' => ($res[0]['po_print_notes_status'] == 'Yes' ? '1' : '0'),
+                'details9' => $res[0]['po_print_notes'],
+                'details10' => ''
+            ]];
+        }
+        return [];
     }//function close
 
     public function po_email_list()
     {
-        $sql = "SELECT * FROM company_profile where id = 18 ";
+        $company_id = $this->session->userdata('company_id');
+        $sql = "SELECT store_person_list, store_head_list, gm_list, md_list, po_email_list FROM company where company_id = '$company_id' ";
         $query = $this->db->query($sql);
-        return $res = $query->result_array();
+        $res = $query->result_array();
+        if (!empty($res)) {
+            return [[
+                'details1' => $res[0]['store_person_list'],
+                'details2' => $res[0]['store_head_list'],
+                'details3' => $res[0]['gm_list'],
+                'details4' => $res[0]['md_list'],
+                'po_email_list' => $res[0]['po_email_list']
+            ]];
+        }
+        return [];
     }//function close
 
 

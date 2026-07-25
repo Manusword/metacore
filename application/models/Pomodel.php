@@ -260,7 +260,7 @@ class Pomodel extends CI_Model
                 FROM po_entry_details as A 
                 LEFT JOIN product B ON B.product_id=A.product_id
                 LEFT JOIN po_entry P ON P.po_id=A.po_entry_id
-                WHERE A.supplier_id='$supplier_id'  and A.stage='0' and P.stage='5' and P.invoice_entry_disable!=1
+                WHERE A.supplier_id='$supplier_id'  and A.stage='0' and CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2)) and P.stage='5' and P.invoice_entry_disable!=1
             ";
         //validity
         if($validity != 'Yes'){$sql = $sql." and P.po_validity >= '$today' ";}
@@ -278,7 +278,7 @@ class Pomodel extends CI_Model
                 FROM po_entry_details as A 
                 LEFT JOIN product B ON B.product_id=A.product_id
                 LEFT JOIN po_entry P ON P.po_id=A.po_entry_id
-                WHERE A.supplier_id='$supplier_id' and A.product_id='$product_id'  and A.stage='0' and P.stage='5' and P.invoice_entry_disable!=1
+                WHERE A.supplier_id='$supplier_id' and A.product_id='$product_id'  and A.stage='0' and CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2)) and P.stage='5' and P.invoice_entry_disable!=1
             ";
         //validity
         if($validity != 'Yes'){$sql = $sql." and P.po_validity >= '$today' ";}
@@ -296,7 +296,7 @@ class Pomodel extends CI_Model
     {
         $sql="
                 SELECT  A.po_date,A.po_no,A.supplier_id,A.product_id,A.unitname_id,A.qunt,A.rate,A.disc,A.net,A.amount,A.rev_qunt,
-                S.name as sname,
+                S.name as sname, S.telphone, S.con_mob1, S.address, S.city, S.state, S.zip, S.con_email1,
                 P.name as pname,
                 U.name as uname,
                 B.out_print_option_set,

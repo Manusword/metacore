@@ -10,7 +10,7 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
     <meta name="author" content="https://keepcoding.in/" />
     <title><?php if(isset($company[0]['full_name'])){echo $company[0]['full_name'];}?></title>
-    <link href="<?php echo base_url();?>dist-assets/css/themes/lite-purple.min.css" rel="stylesheet" />
+    <link href="<?php echo base_url();?>dist-assets/css/themes/dark-purple.min.css" rel="stylesheet" />
     <link href="<?php echo base_url();?>dist-assets/css/plugins/perfect-scrollbar.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="<?php echo base_url();?>dist-assets/css/plugins/datatables.min.css" />
     <link rel="stylesheet" href="<?php echo base_url();?>dist-assets/css/plugins/ladda-themeless.min.css" />
@@ -26,8 +26,143 @@
 
     
 	<style>
+        /* ====================================================================
+           SOFT DARK GRAY & ORANGE THEMING OVERRIDES (MS OFFICE STYLE)
+           ==================================================================== */
+        :root {
+            --purple: #e37209 !important;
+            --primary: #e37209 !important;
+            --primary-hover: #c96205 !important;
+            --primary-bg: #e37209 !important;
+            --primary-color: #ffffff !important;
+        }
+        
+        body, 
+        .main-content-wrap, 
+        .app-admin-wrap, 
+        .layout-horizontal-bar, 
+        .main-content,
+        .layout-horizontal-bar .main-content-wrap {
+            background-color: #262626 !important;
+            background: #262626 !important;
+            color: #e0e0e0 !important;
+        }
+
+        /* Override dark font inline styles to light gray/white */
+        [style*="color: #111"], [style*="color:#111"],
+        [style*="color: #333"], [style*="color:#333"],
+        [style*="color: #555"], [style*="color:#555"],
+        .breadcrumb h1, .breadcrumb ul li {
+            color: #e0e0e0 !important;
+        }
+        
+        /* Specific header text to pure white */
+        .breadcrumb h1,
+        .card-title,
+        .card-title span,
+        .health-check-item span[style*="color: #111"],
+        .card-icon-bg-primary .content p.lead {
+            color: #ffffff !important;
+        }
+
+        /* Override light background inline styles to soft dark gray */
+        [style*="background-color: #f8f9fa"], [style*="background-color:#f8f9fa"],
+        [style*="background-color: #f5f6fa"], [style*="background-color:#f5f6fa"],
+        .card-body .rounded[style*="background-color: #f8f9fa"] {
+            background-color: #333333 !important;
+            border-color: #444444 !important;
+        }
+
+        .text-primary, a {
+            color: #e37209 !important;
+        }
+        a:hover {
+            color: #c96205 !important;
+            text-decoration: none;
+        }
+        
+        .bg-primary {
+            background-color: #e37209 !important;
+        }
+
+        .border-primary {
+            border-color: #e37209 !important;
+        }
+
+        .btn-primary {
+            background-color: #e37209 !important;
+            border-color: #e37209 !important;
+            color: #ffffff !important;
+            box-shadow: 0 4px 10px rgba(227, 114, 9, 0.2) !important;
+        }
+        .btn-primary:hover, .btn-primary:focus, .btn-primary:active, .btn-primary.active {
+            background-color: #c96205 !important;
+            border-color: #c96205 !important;
+            color: #ffffff !important;
+        }
+        
+        .btn-outline-primary {
+            color: #e37209 !important;
+            border-color: #e37209 !important;
+        }
+        .btn-outline-primary:hover, .btn-outline-primary:focus, .btn-outline-primary:active {
+            background-color: #e37209 !important;
+            color: #ffffff !important;
+        }
+
+        .sidebar-left .navigation-left .nav-item.active {
+            background: #e37209 !important;
+            color: #fff !important;
+        }
+        
+        .badge-primary {
+            background-color: #e37209 !important;
+            color: #ffffff !important;
+        }
+
+        /* table hover override */
+        .table-responsive table tbody tr:hover { background-color: #404040 !important; }
+        
+        th {
+            color: #ffffff !important;
+            border-bottom: 2px solid #444444 !important;
+        }
+        td {
+            color: #e0e0e0 !important;
+            border-top: 1px solid #444444 !important;
+        }
+        
+        .form-control {
+            background-color: #333333 !important;
+            border: 1px solid #444444 !important;
+            color: #e0e0e0 !important;
+        }
+        .form-control:focus {
+            background-color: #404040 !important;
+            border-color: #e37209 !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 0 0.2rem rgba(227, 114, 9, 0.15) !important;
+        }
+
+        .card {
+            background-color: #333333 !important;
+            border: 1px solid #444444 !important;
+            color: #e0e0e0 !important;
+        }
+
+        .modal-content {
+            background-color: #333333 !important;
+            border: 1px solid #444444 !important;
+            color: #e0e0e0 !important;
+        }
+        .modal-header, .modal-footer {
+            border-color: #444444 !important;
+        }
+
+        .ps__thumb-y {
+            background-color: #e37209 !important;
+        }
         /* auto complate */
-        .table-responsive table tbody tr:hover { background-color: #d8dce3; }
         .dis_td {font-size:14px; font-weight:bold;}
         .shift_a{background-color:#80d18e;}
         .shift_b{background-color:#d18f80;}
@@ -35,7 +170,7 @@
         
         .ui-widget-content 
         {
-            border: 1px solid #aaaaaa;
+            border: 1px solid #444444;
             color: #222222;
         }
         
@@ -51,7 +186,7 @@
             width: 100%;
             height: 100%;
             z-index: 1000000;
-            background: url('<?php echo base_url();?>pic/loading.gif') 50% 50% no-repeat rgb(249,249,249);
+            background: url('<?php echo base_url();?>pic/loading.gif') 50% 50% no-repeat rgba(38,38,38,0.85);
             opacity: .8;
         }
     </style>

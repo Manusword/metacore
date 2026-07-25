@@ -371,6 +371,33 @@ $(document).ready(function(e) {
 			}
 			//--------------------------------------------------------------------product
 			
+			//------------------------------------------------------------------stock validation
+			var qty_err = false;
+			$(".issueqty").each(function(){
+				var issueqty_id = $(this).attr('id');
+				if (issueqty_id && issueqty_id.indexOf('_') !== -1) {
+					var inamount_str = issueqty_id.split("_");
+					var idx = inamount_str[1];
+					if (idx !== '' && idx !== 'readrootjr') {
+						var issue_val = parseFloat($(this).val()) || 0;
+						var total_qty_str = $("#totalqty_" + idx).val() || '0.00';
+						var total_qty = parseFloat(total_qty_str.split(' ')[0]) || 0;
+						if (issue_val > total_qty) {
+							qty_err = idx;
+							return false; // break loop
+						}
+					}
+				}
+			});
+			
+			if (qty_err) {
+				var prod_name = $("#goods2_" + qty_err).val() || 'Product';
+				fun_message('warning', 'Warning', 'Cannot issue more than available stock for ' + prod_name, 'toast-bottom-right');
+				$("#issueqty_" + qty_err).focus();
+				return false;
+			}
+			//------------------------------------------------------------------stock validation
+			
 			
 			
 			<!---------------------------------------------------row-------------------------------->
@@ -411,6 +438,7 @@ $(document).ready(function(e) {
 			var comment=$('#comment').val();
 			var indentor=$('#indentor').val();if(indentor==''){$('#indentor').focus();fun_message('warning','Warning','Enter indentor','toast-bottom-right');return false;}
 			var request_by=$('#request_by').val();if(request_by==''){$('#request_by').focus();fun_message('warning','Warning','Enter request_by','toast-bottom-right');return false;}
+			var issue_type=$('input[name="issue_type"]:checked').val() || 'RM';
 			
 			
 			
@@ -445,6 +473,7 @@ $(document).ready(function(e) {
 							issueqty:issueqty,
 							issuepkg:issuepkg,		
 							receivedby:receivedby,
+							issue_type:issue_type,
 						}, 		
 						function(data, textStatus)		
 						{		

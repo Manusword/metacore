@@ -550,7 +550,11 @@
                     type: 'bar',
                     height: 350,
                     toolbar: { show: false },
-                    fontFamily: 'Outfit, Inter, sans-serif'
+                    fontFamily: 'Outfit, Inter, sans-serif',
+                    background: 'transparent'
+                },
+                theme: {
+                    mode: 'dark'
                 },
                 series: [
                     { name: 'Sales (Revenue)', data: sales },
@@ -634,7 +638,11 @@
                 chart: {
                     type: 'donut',
                     height: 350,
-                    fontFamily: 'Outfit, Inter, sans-serif'
+                    fontFamily: 'Outfit, Inter, sans-serif',
+                    background: 'transparent'
+                },
+                theme: {
+                    mode: 'dark'
                 },
                 series: series,
                 labels: labels,
@@ -703,7 +711,7 @@
             $('#partyTab a').on('click', function(e) {
                 e.preventDefault();
                 $(this).tab('show');
-                $('#partyTab a').css({ 'color': '#555', 'border-bottom': 'none' });
+                $('#partyTab a').css({ 'color': '#e0e0e0', 'border-bottom': 'none' });
                 $(this).css({ 'color': '#e37209', 'border-bottom': '3px solid #e37209' });
             });
 

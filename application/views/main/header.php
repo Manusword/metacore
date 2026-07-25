@@ -200,7 +200,7 @@
     padding: 10px 4px !important;
     font-size: 11px !important;
     font-weight: 600 !important;
-    color: #2b303a !important;
+    color: #e2e8f0 !important;
     height: 40px !important;
     transition: all 0.25s ease !important;
     position: relative;
@@ -230,10 +230,10 @@
 
 .layout-horizontal-bar .header-topnav {
     top: 60px !important;
-    background-color: #ffffff !important;
+    background-color: #202020 !important;
     border-top: 2px solid #e37209 !important; /* Elegant orange top bar */
-    border-bottom: 1px solid #eef0f3 !important;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02) !important;
+    border-bottom: 1px solid #333333 !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15) !important;
     height: auto !important;
 }
 
@@ -262,13 +262,15 @@
     font-size: 13px !important;
     font-weight: 500 !important;
     height: auto !important;
+    color: #e0e0e0 !important;
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul ul {
     top: 40px !important;
-    border: 1px solid #eef0f3 !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08) !important;
+    border: 1px solid #444444 !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25) !important;
     border-radius: 6px !important;
+    background-color: #2d2d2d !important;
 }
 
 /* 3rd level submenu flyout rules */
@@ -281,9 +283,9 @@
     transform: translateX(10px) !important;
     transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease !important;
     z-index: 1000 !important;
-    background: #ffffff !important;
-    border: 1px solid #eef0f3 !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08) !important;
+    background: #2d2d2d !important;
+    border: 1px solid #444444 !important;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25) !important;
     border-radius: 6px !important;
     padding: 5px 0 !important;
     list-style: none !important;
@@ -342,17 +344,19 @@
 /* Secondary dropdown hover */
 .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover a {
     color: #e37209 !important;
-    background-color: #f7f9f8 !important;
+    background-color: #404040 !important;
 }
+
 
 /* Main header override: Sleek Matte Black */
 .layout-horizontal-bar .main-header {
-    background-color: #1b1c22 !important; /* Premium Dark Slate */
+    background-color: #1c1c1c !important; /* Soft dark gray for main header */
     border-bottom: 2px solid #e37209 !important; /* Orange accent */
     color: #ffffff !important;
     height: 60px !important;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08) !important;
 }
+
 
 /* Align logo and elements to 60px height */
 .layout-horizontal-bar .main-header .logo {

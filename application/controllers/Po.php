@@ -201,7 +201,7 @@ class Po extends CI_Controller {
 				$qty = (int)$product[0]['qunt'];
 				$rec = (int)$product[0]['rev_qunt'];
 				$rem = $qty-$rec;
-				echo  $product[0]['qunt'].'~'.$product[0]['rev_qunt'].'~'.$rem.'~'.$product[0]['unitname_id'].'~'.$product[0]['hsn'].'~'.$product[0]['net'];
+				echo  $product[0]['qunt'].'~'.$product[0]['rev_qunt'].'~'.$rem.'~'.$product[0]['unitname_id'].'~'.$product[0]['hsn'].'~'.$product[0]['net'].'~'.$product[0]['itemsgst'].'~'.$product[0]['itemcgst'].'~'.$product[0]['itemigst'];
 			}
 		}
 	}//function close
@@ -679,6 +679,7 @@ class Po extends CI_Controller {
 			}
 			$where.="  ORDER by A.po_date DESC ";
 			$result['res2'] = $this->Pomodel->po_product_serach_query($where);
+			$result['report_type'] = isset($_REQUEST['report_type']) ? $_REQUEST['report_type'] : 'po_wise';
 			$this->load->view('po/show_table_product',$result);
 		}
 		else
@@ -687,6 +688,7 @@ class Po extends CI_Controller {
 			$search_date2= date('Y-m-d');
 			$where = " and B.stage='5' and A.po_date between '$search_date1' and '$search_date2'  ORDER by A.po_date DESC ";
 			$result['res2'] = $this->Pomodel->po_product_serach_query($where);
+			$result['report_type'] = 'po_wise';
 			$this->load->view('po/display_product_wise',$result);
 		}
 	}//function close
@@ -780,14 +782,14 @@ class Po extends CI_Controller {
 				if($current_status==1)
 				{
 					$data2=array(
-								'stage'=>"2",
+								'stage'=>"4",
 								'dept_aproved_by'=>"$iduser",
 								'dept_aproved_date'=>"$today_date",
 								'comment'=>"$comment",
 								'update_by'=>"$iduser",
 								'update_date'=>"$today_date",
 							);
-					$this->Pomodel->po_action_email($po_id,2,11,3,$iduser,$gm_list);			
+					//$this->Pomodel->po_action_email($po_id,2,11,3,$iduser,$gm_list);			
 				}//satge1
 				if($current_status==3)
 				{
@@ -799,38 +801,21 @@ class Po extends CI_Controller {
 								'update_by'=>"$iduser",
 								'update_date'=>"$today_date",
 							);
-					$this->Pomodel->po_action_email($po_id,2,11,3,$iduser,$gm_list);			
+					//$this->Pomodel->po_action_email($po_id,2,11,3,$iduser,$gm_list);			
 				}//satge3
 				//////////////-----------------------------------Approved with GM
 				if($current_status==2)
 				{
-					if($total_amt<$approved_amt_by_gm)
-					{
-						////direct approved
-						$data2=array(
-								'stage'=>"4",
-								'aproved_by'=>"$iduser",
-								'aproved_date'=>"$today_date",
-								'comment'=>"$comment",
-								'update_by'=>"$iduser",
-								'update_date'=>"$today_date",
-							);
-						//$this->Pomodel->po_action_email_to_creater($po_id,$iduser,$md_list);
-						$this->Pomodel->po_action_email($po_id,4,5,3,$iduser,$store_person_list);			
-					}
-					else
-					{
-						//--send to MD
-						$data2=array(
-								'stage'=>"11",
-								'aproved_by'=>"$iduser",
-								'aproved_date'=>"$today_date",
-								'comment'=>"$comment",
-								'update_by'=>"$iduser",
-								'update_date'=>"$today_date",
-							);
-						$this->Pomodel->po_action_email($po_id,11,4,3,$iduser,$md_list);	
-					}
+					////direct approved (always set stage to 4 directly)
+					$data2=array(
+							'stage'=>"4",
+							'aproved_by'=>"$iduser",
+							'aproved_date'=>"$today_date",
+							'comment'=>"$comment",
+							'update_by'=>"$iduser",
+							'update_date'=>"$today_date",
+						);
+					//$this->Pomodel->po_action_email($po_id,4,5,3,$iduser,$store_person_list);			
 				}//satge2
 				if($current_status==11)
 				{
@@ -918,6 +903,7 @@ class Po extends CI_Controller {
 		}
 		else{redirect('Welcome/');}
 	}//function close
+
 
 
 
@@ -1105,31 +1091,50 @@ class Po extends CI_Controller {
 			{
 				for($i=0;$i<$no_of_row;$i++)
 				{
-					if($net[$i]>0 and $goods[$i]>0)
+					$row_net = isset($net[$i]) ? $net[$i] : 0;
+					$row_goods = isset($goods[$i]) ? $goods[$i] : 0;
+					
+					if($row_net>0 and $row_goods>0)
 					{
+						$row_notrepeat = isset($notrepeat[$i]) ? $notrepeat[$i] : 0;
+						$row_package = isset($package[$i]) ? $package[$i] : '';
+						$row_poid = isset($poid[$i]) ? $poid[$i] : '';
+						$row_totalqty = isset($totalqty[$i]) ? $totalqty[$i] : '';
+						$row_recqty = isset($recqty[$i]) ? $recqty[$i] : '';
+						$row_hsn = isset($hsn[$i]) ? $hsn[$i] : '';
+						$row_unitname = isset($unitname[$i]) ? $unitname[$i] : '';
+						$row_prePrice = isset($prePrice[$i]) ? $prePrice[$i] : '';
+						$row_discount = isset($discount[$i]) ? $discount[$i] : '';
+						$row_price = isset($price[$i]) ? $price[$i] : '';
+						$row_amount = isset($amount[$i]) ? $amount[$i] : '';
+						$row_itemsgst = isset($itemsgst[$i]) ? $itemsgst[$i] : '';
+						$row_itemcgst = isset($itemcgst[$i]) ? $itemcgst[$i] : '';
+						$row_itemigst = isset($itemigst[$i]) ? $itemigst[$i] : '';
+						$row_itemgstrs = isset($itemgstrs[$i]) ? $itemgstrs[$i] : '';
+
 						//item repeated or not
-						if($notrepeat[$i]!=1){$randam_no=$i+1;}else{$randam_no=0;}
+						if($row_notrepeat!=1){$randam_no=$i+1;}else{$randam_no=0;}
 						
 						//row matrial or not
-						$out7 = $this->Productmodel->get_product_data_with_id($goods[$i]);
+						$out7 = $this->Productmodel->get_product_data_with_id($row_goods);
 						//$is_it_row_mat = $out7[0]['row_mat_puc']; // if yes than it will go to qulatity 
 						$is_it_row_mat =0;
 						if($is_it_row_mat != 1) // or qc check == 0
 						{
 							//it is not raw matrial than update stock or po
 							//---update stock and balance
-							$data7 = array($goods[$i],'','',$net[$i],$amount[$i],$package[$i],0);
+							$data7 = array($row_goods,'','',$row_net,$row_amount,$row_package,0);
 							$this->Storemodel->update_stock("ADD","Invoice Entry $product_invoice_entry_id",$data7);
 							//---update PO
-							if(!empty($poid[$i]))
+							if(!empty($row_poid))
 							{
-								$this->Pomodel->recieve_qty_amount($poid[$i],$net[$i],$amount[$i]);
+								$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
 							}
 							
 						}
-						if(!empty($poid[$i])){$poid_save = $poid[$i]; }else{$poid_save = '';}
-						if(!empty($totalqty[$i])){$totalqty_save = $poid[$i]; }else{$totalqty_save = '';}
-						if(!empty($recqty[$i])){$recqty_save = $poid[$i]; }else{$recqty_save = '';}
+						if(!empty($row_poid)){$poid_save = $row_poid; }else{$poid_save = '';}
+						if(!empty($row_totalqty)){$totalqty_save = $row_totalqty; }else{$totalqty_save = '';}
+						if(!empty($row_recqty)){$recqty_save = $row_recqty; }else{$recqty_save = '';}
 					
 						$data2=array();
 						$data2=array(
@@ -1138,24 +1143,24 @@ class Po extends CI_Controller {
 										'invoice_no'=>"$invoice_no",
 										'invoice_date'=>"$invoice_date1",
 										'supplier_id'=>"$supplier_id",
-										'product_id'=>"$goods[$i]",
-										'hsn'=>"$hsn[$i]",
-										'package'=>"$package[$i]",
-										'net'=>"$net[$i]",
-										'unitname_id'=>"$unitname[$i]",
-										'prePrice'=>"$prePrice[$i]",
-										'discount'=>"$discount[$i]",
-										'price'=>"$price[$i]",
-										'amount'=>"$amount[$i]",
+										'product_id'=>"$row_goods",
+										'hsn'=>"$row_hsn",
+										'package'=>"$row_package",
+										'net'=>"$row_net",
+										'unitname_id'=>"$row_unitname",
+										'prePrice'=>"$row_prePrice",
+										'discount'=>"$row_discount",
+										'price'=>"$row_price",
+										'amount'=>"$row_amount",
 										'notrepeat'=>"$randam_no",
 										'poid'=>"$poid_save",
 										'total_po_qty'=>"$totalqty_save",
 										'total_rec'=>"$recqty_save",
 										'qc_check'=>"$is_it_row_mat",
-										'itemsgst'=>"$itemsgst[$i]",
-										'itemcgst'=>"$itemcgst[$i]",
-										'itemigst'=>"$itemigst[$i]",
-										'itemgstrs'=>"$itemgstrs[$i]",
+										'itemsgst'=>"$row_itemsgst",
+										'itemcgst'=>"$row_itemcgst",
+										'itemigst'=>"$row_itemigst",
+										'itemgstrs'=>"$row_itemgstrs",
 										'details_save_date'=>"$product_invoice_save_date1",
 										'save_by'=>"$user_email",
 										'save_date'=>"$today",
@@ -1163,6 +1168,10 @@ class Po extends CI_Controller {
 						$this->Mymodel->insertdata('product_invoice_entry_details',$data2);
 					}//amount
 				}//for loop
+				
+				// Sync with Accounting Voucher
+				$this->load->model('account/Account_model', 'Acc');
+				$this->Acc->sync_invoice_voucher($product_invoice_entry_id, $supplier_id, $invoice_date1, $invoice_no, $grandtotal);
 			}//product_invoice_entry_id
 			
 			echo "Save";
@@ -1224,11 +1233,30 @@ class Po extends CI_Controller {
 			{
 				for($i=0;$i<$no_of_row;$i++)
 				{
-					if($net[$i]>0 and $goods[$i]>0)
+					// Safe array variables mapping to prevent warnings in PHP 8
+					$row_goods = isset($goods[$i]) ? $goods[$i] : '';
+					$row_net = isset($net[$i]) ? floatval($net[$i]) : 0;
+					$row_package = isset($package[$i]) ? $package[$i] : '';
+					$row_poid = isset($poid[$i]) ? $poid[$i] : '';
+					$row_totalqty = isset($totalqty[$i]) ? $totalqty[$i] : '';
+					$row_recqty = isset($recqty[$i]) ? $recqty[$i] : '';
+					$row_hsn = isset($hsn[$i]) ? $hsn[$i] : '';
+					$row_unitname = isset($unitname[$i]) ? $unitname[$i] : '';
+					$row_prePrice = isset($prePrice[$i]) ? $prePrice[$i] : '';
+					$row_discount = isset($discount[$i]) ? $discount[$i] : '';
+					$row_price = isset($price[$i]) ? $price[$i] : '';
+					$row_amount = isset($amount[$i]) ? $amount[$i] : '';
+					$row_itemsgst = isset($itemsgst[$i]) ? $itemsgst[$i] : '';
+					$row_itemcgst = isset($itemcgst[$i]) ? $itemcgst[$i] : '';
+					$row_itemigst = isset($itemigst[$i]) ? $itemigst[$i] : '';
+					$row_itemgstrs = isset($itemgstrs[$i]) ? $itemgstrs[$i] : '';
+					$row_notrepeat = isset($notrepeat[$i]) ? $notrepeat[$i] : '';
+
+					if($row_net>0 and $row_goods>0)
 					{
-						if(!empty($poid[$i])){$poid_save = $poid[$i]; }else{$poid_save = '';}
-						if(!empty($totalqty[$i])){$totalqty_save = $poid[$i]; }else{$totalqty_save = '';}
-						if(!empty($recqty[$i])){$recqty_save = $poid[$i]; }else{$recqty_save = '';}
+						if(!empty($row_poid)){$poid_save = $row_poid; }else{$poid_save = '';}
+						if(!empty($row_totalqty)){$totalqty_save = $row_totalqty; }else{$totalqty_save = '';}
+						if(!empty($row_recqty)){$recqty_save = $row_recqty; }else{$recqty_save = '';}
 
 						//update
 						$data2=array();
@@ -1240,24 +1268,24 @@ class Po extends CI_Controller {
 							 			'invoice_date'=>"$invoice_date1",
 										'supplier_id'=>"$supplier_id",
 										
-										'product_id'=>"$goods[$i]",
-										'hsn'=>"$hsn[$i]",
-										'package'=>"$package[$i]",
-										'net'=>"$net[$i]",
-										'unitname_id'=>"$unitname[$i]",
-										'prePrice'=>"$prePrice[$i]",
-										'discount'=>"$discount[$i]",
-										'price'=>"$price[$i]",
-										'amount'=>"$amount[$i]",
+										'product_id'=>"$row_goods",
+										'hsn'=>"$row_hsn",
+										'package'=>"$row_package",
+										'net'=>"$row_net",
+										'unitname_id'=>"$row_unitname",
+										'prePrice'=>"$row_prePrice",
+										'discount'=>"$row_discount",
+										'price'=>"$row_price",
+										'amount'=>"$row_amount",
 										
 										'poid'=>"$poid_save",
 										'total_po_qty'=>"$totalqty_save",
 										'total_rec'=>"$recqty_save",
 
-										'itemsgst'=>"$itemsgst[$i]",
-										'itemcgst'=>"$itemcgst[$i]",
-										'itemigst'=>"$itemigst[$i]",
-										'itemgstrs'=>"$itemgstrs[$i]",
+										'itemsgst'=>"$row_itemsgst",
+										'itemcgst'=>"$row_itemcgst",
+										'itemigst'=>"$row_itemigst",
+										'itemgstrs'=>"$row_itemgstrs",
 										
 										'details_save_date'=>"$product_invoice_save_date1",
 										'update_by'=>"$user_email",
@@ -1273,18 +1301,18 @@ class Po extends CI_Controller {
 									$this->Storemodel->update_stock("SUB","SUB Invoice update $product_invoice_entry_id",$data7);
 									
 									//---sub update PO
-									if(!empty($poid[$i]))
+									if(!empty($row_poid))
 									{
 										$this->Pomodel->min_recieve_qty_amount($oldpoid[$i],$oldqty[$i],$oldamt[$i]);
 									}
 									
 									//---add update stock and balance
-									$data7 = array($goods[$i],$oldlot[$i],$oldgrade[$i],$net[$i],$amount[$i],$package[$i],0);
+									$data7 = array($row_goods,$oldlot[$i],$oldgrade[$i],$row_net,$row_amount,$row_package,0);
 									$this->Storemodel->update_stock("ADD","add Invoice update $product_invoice_entry_id",$data7);
 									//---add update PO
-									if(!empty($poid[$i]))
+									if(!empty($row_poid))
 									{
-										$this->Pomodel->recieve_qty_amount($poid[$i],$net[$i],$amount[$i]);
+										$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
 									}
 									
 									
@@ -1296,21 +1324,21 @@ class Po extends CI_Controller {
 							//new entry
 								
 								//item repeated or not
-								if($notrepeat[$i]!=1){$randam_no=$i+1;}else{$randam_no=0;}
+								if($row_notrepeat!=1){$randam_no=$i+1;}else{$randam_no=0;}
 								
 								//row matrial or not
-								$out7 = $this->Productmodel->get_product_data_with_id($goods[$i]);
+								$out7 = $this->Productmodel->get_product_data_with_id($row_goods);
 								$is_it_row_mat = $out7[0]['row_mat_puc']; // if yes than it will go to qulatity 
 								if($is_it_row_mat != 1) // or qc check == 0
 								{
 									//it is not raw matrial than update stock or po
 									//---update stock and balance
-									$data7 = array($goods[$i],'','',$net[$i],$amount[$i],$package[$i],0);
+									$data7 = array($row_goods,'','',$row_net,$row_amount,$row_package,0);
 									$this->Storemodel->update_stock("ADD","Invoice Entry $product_invoice_entry_id",$data7);
 									//---update PO
-									if(!empty($poid[$i]))
+									if(!empty($row_poid))
 									{
-										$this->Pomodel->recieve_qty_amount($poid[$i],$net[$i],$amount[$i]);
+										$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
 									}
 									
 								}
@@ -1322,15 +1350,15 @@ class Po extends CI_Controller {
 												'invoice_no'=>"$invoice_no",
 												'invoice_date'=>"$invoice_date1",
 												'supplier_id'=>"$supplier_id",
-												'product_id'=>"$goods[$i]",
-												'hsn'=>"$hsn[$i]",
-												'package'=>"$package[$i]",
-												'net'=>"$net[$i]",
-												'unitname_id'=>"$unitname[$i]",
-												'prePrice'=>"$prePrice[$i]",
-												'discount'=>"$discount[$i]",
-												'price'=>"$price[$i]",
-												'amount'=>"$amount[$i]",
+												'product_id'=>"$row_goods",
+												'hsn'=>"$row_hsn",
+												'package'=>"$row_package",
+												'net'=>"$row_net",
+												'unitname_id'=>"$row_unitname",
+												'prePrice'=>"$row_prePrice",
+												'discount'=>"$row_discount",
+												'price'=>"$row_price",
+												'amount'=>"$row_amount",
 												'notrepeat'=>"$randam_no",
 												
 												'poid'=>"$poid_save",
@@ -1338,10 +1366,10 @@ class Po extends CI_Controller {
 												'total_rec'=>"$recqty_save",
 												
 												'qc_check'=>"$is_it_row_mat",
-												'itemsgst'=>"$itemsgst[$i]",
-												'itemcgst'=>"$itemcgst[$i]",
-												'itemigst'=>"$itemigst[$i]",
-												'itemgstrs'=>"$itemgstrs[$i]",
+												'itemsgst'=>"$row_itemsgst",
+												'itemcgst'=>"$row_itemcgst",
+												'itemigst'=>"$row_itemigst",
+												'itemgstrs'=>"$row_itemgstrs",
 												'details_save_date'=>"$product_invoice_save_date1",
 												'save_by'=>"$user_email",
 												'save_date'=>"$today",
@@ -1349,7 +1377,11 @@ class Po extends CI_Controller {
 							$this->Mymodel->insertdata('product_invoice_entry_details',$data2);
 						}//new insert
 					}//amount
-				}//for
+				}//for//for
+				
+				// Sync with Accounting Voucher
+				$this->load->model('account/Account_model', 'Acc');
+				$this->Acc->sync_invoice_voucher($product_invoice_entry_id, $supplier_id, $invoice_date1, $invoice_no, $grandtotal);
 			}//id
 			
 			echo "Update";
@@ -1389,6 +1421,33 @@ class Po extends CI_Controller {
 			$this->load->view('po/invoice/show',$result);
 		}
 	}//function close
+
+	public function invoice_receive_print()
+	{
+		if(strlen($this->uri->segment(3)) > 0)
+		{
+			$id = $this->uri->segment(3);
+			$where=" product_invoice_entry_id='$id' ";
+			
+			$data2=array('print_status'=>'1');
+			$this->Mymodel->update('product_invoice_entry',$data2,$where);
+
+			$result['res2']=$this->Mymodel->select_where('product_invoice_entry',$where);
+			
+			$where=" and A.product_invoice_entry_id='$id' ";
+			$this->load->model('Invoice_model');
+			$result['res3']=$this->Invoice_model->product_group_by_rate($where);
+			
+			$supplier_id=$result['res2'][0]['supplier_id'];
+			$where=" id='$supplier_id' ";
+			$result['supplier']=$this->Mymodel->select_where('supplier',$where);
+			$this->load->view('invoice/invoice_receive_print',$result);
+		}
+		else
+		{
+			redirect('welcome/');
+		}
+	}
 
 
 

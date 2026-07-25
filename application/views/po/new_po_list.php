@@ -93,9 +93,9 @@
                               <div class="card-title"><?php  echo $seg2;?> List</div>
                                
                                 <button  onClick="fun_export_xls()" class="btn btn-default">Export to Exls</button>
-                                <div id="table_show">
-                                    <?php $this->load->view('po/show_table',$res2);?>
-                                </div>  
+                                 <div id="table_show">
+                                     <?php $this->load->view('po/show_table', array('res2' => $res2, 'po_search_stage' => (isset($po_search_stage) ? $po_search_stage : '')));?>
+                                 </div>  
                             
                             </div>
                         </div>

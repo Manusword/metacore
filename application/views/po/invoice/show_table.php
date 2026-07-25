@@ -48,7 +48,7 @@
                             </a>
                         </td>
                         <td style="width:130px;">   
-                            <a href="<?php echo base_url()?>index.php/Ajex/invoice_receive_print/<?php echo $r['product_invoice_entry_id']?>" target="_blank" title="Print / View" class="btn btn-info" style=" float:left;" >
+                            <a href="<?php echo base_url()?>index.php/Po/invoice_receive_print/<?php echo $r['product_invoice_entry_id']?>" target="_blank" title="Print / View" class="btn btn-info" style=" float:left;" >
                                 Print
                             </a>
                         </td>

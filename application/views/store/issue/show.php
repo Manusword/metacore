@@ -96,8 +96,11 @@
                     <div class="col-md-12">
                       <div class="card mb-4">
                             <div class="card-body">
-                              <div class="card-title" >Issue List</div>
-                                <button  onClick="fun_export_xls()" class="btn btn-default">Export to Exls</button>
+                               <div class="card-title" >Issue List</div>
+                                 <button  onClick="fun_export_xls()" class="btn btn-default text-muted mr-2">Export to Exls</button>
+                                 <a href="<?php echo base_url().'index.php/Welcome/home?Store/issue_consumption_report';?>" class="btn btn-primary" style="background-color:<?php echo $this->Company->table_bg_color();?>; border-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
+                                     <i class="i-Bar-Chart-2 mr-2"></i>Consumption Analysis Report
+                                 </a>
                                 <div id="table_show"><?php $this->load->view('store/issue/show_table',$res2);?></div>  
                                  
                                

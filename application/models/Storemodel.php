@@ -18,6 +18,20 @@ class Storemodel extends CI_Model
         
         if(!empty($product_id) and $product_id>0)
         {
+            if (empty($lotno) && empty($grade)) {
+                $existing_stock = $this->db->order_by('recive_stock_level', 'DESC')
+                                           ->get_where('product_stock', array('product_id' => $product_id))
+                                           ->row_array();
+                if (!empty($existing_stock)) {
+                    $lotno = $existing_stock['lotno'];
+                    $grade = $existing_stock['product_grade_id'];
+                }
+            } elseif (empty($lotno)) {
+                $existing_stock = $this->db->get_where('product_stock', array('product_id' => $product_id, 'product_grade_id' => $grade))->row_array();
+                if (!empty($existing_stock)) {
+                    $lotno = $existing_stock['lotno'];
+                }
+            }
             //check product is exits or not
             $res = $this->get_stock_product_lot_grade($product_id,$lotno,$grade);
             if(!empty($res) and $res[0]['product_stock_id']>0)
@@ -816,10 +830,91 @@ class Storemodel extends CI_Model
         return $query->result_array();
     }//function close
 
-
-
+    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg) {
+        $today = date("Y-m-d H:i:s");
+        $user_email = $this->session->userdata('login_emp_id');
+        
+        // Fetch product details
+        $this->db->select('size, outer_dia_1, category_id, unit_id');
+        $prod = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
+        
+        $size = !empty($prod['size']) ? $prod['size'] : 0;
+        $dia = !empty($prod['outer_dia_1']) ? $prod['outer_dia_1'] : '';
+        $category_id = !empty($prod['category_id']) ? $prod['category_id'] : 0;
+        $unit = !empty($prod['unit_id']) ? $prod['unit_id'] : 0;
+       
+        // 1. Update stock
+        $wip_where = array(
+            'stock_dept' => $dept,
+            'product_id' => $product_id,
+            'dia' => $dia,
+            'grade_id' => $grade_id,
+            'product_type_id' => $category_id
+        );
+        
+        $existing = $this->db->get_where('stock', $wip_where)->row_array();
+        
+        if (!empty($existing)) {
+            $old_weight = floatval($existing['weight']);
+            $old_coils = intval($existing['no_of_coils']);
+            
+            if ($task === "ADD") {
+                $new_weight = $old_weight + floatval($qty);
+                $new_coils = $old_coils + intval($pkg);
+            } else { // SUB
+                $new_weight = $old_weight - floatval($qty);
+                $new_coils = $old_coils - intval($pkg);
+            }
+            
+            if ($new_weight < 0) { $new_weight = 0; }
+            if ($new_coils < 0) { $new_coils = 0; }
+            
+            $this->db->where('stock_id', $existing['stock_id']);
+            $this->db->update('stock', array(
+                'weight' => $new_weight,
+                'no_of_coils' => $new_coils,
+                'update_by' => $user_email,
+                'update_date' => $today
+            ));
+        } else {
+            if ($task === "ADD") {
+                $this->db->insert('stock', array(
+                    'stock_dept' => $dept,
+                    'product_id' => $product_id,
+                    'size' => $size,
+                    'dia' => $dia,
+                    'grade_id' => $grade_id,
+                    'product_type_id' => $category_id,
+                    'weight' => floatval($qty),
+                    'no_of_coils' => intval($pkg),
+                    'unit' => $unit,
+                    'save_by' => $user_email,
+                    'save_date' => $today
+                ));
+            }
+        }
+        
+        // 2. Insert stock_inout
+        $inout_data = array(
+            'inout' => ($task === "ADD") ? 'IN' : 'OUT',
+            'in_from' => ($task === "ADD") ? 'Store' : $dept,
+            'out_to' => ($task === "ADD") ? $dept : 'Store',
+            'entry_date' => date('Y-m-d'),
+            'product_id' => $product_id,
+            'stock_dept' => $dept,
+            'size' => $size,
+            'dia' => $dia,
+            'grade_id' => $grade_id,
+            'product_type_id' => $category_id,
+            'weight' => floatval($qty),
+            'no_of_coils' => intval($pkg),
+            'unit' => $unit,
+            'remarks' => ($task === "ADD") ? 'Issued from Store' : 'Reversed issue to Store',
+            'save_by' => $user_email,
+            'save_date' => $today
+        );
+        $this->db->insert('stock_inout', $inout_data);
+       
+    }
 
 }//class close
-
-
-

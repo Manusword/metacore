@@ -4,7 +4,7 @@
 body{
     margin:0;
     font-family:'Segoe UI', sans-serif;
-    background:#f5f6fa;
+    background:#0f1015;
 }
 
 /* WRAPPER */
@@ -14,8 +14,6 @@ body{
 }
 
 /* LEFT PANEL */
-
-
 .login-left{
     flex:1;
     padding:60px;
@@ -25,12 +23,11 @@ body{
     justify-content:center;
 
     background:
-        linear-gradient(rgba(20,43,77,.88), rgba(20,43,77,.88)),
+        linear-gradient(rgba(15,16,21,.95), rgba(15,16,21,.95)),
         url('<?php echo base_url("pic/a.jpeg"); ?>');
     background-size:cover;
     background-position:center;
 }
-
 
 .login-left img{
     max-width:160px;
@@ -81,27 +78,30 @@ body{
     display:flex;
     align-items:center;
     justify-content:center;
+    background:#0f1015;
 }
 
 .login-box{
-    background:#ffffff;
+    background:#1a1b20;
     width:100%;
     max-width:380px;
     padding:40px;
     border-radius:10px;
-    box-shadow:0 10px 30px rgba(0,0,0,.1);
-    color:#142B4D;
+    border:1px solid #252630;
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+    color:#ffffff;
 }
 
 .login-box h3{
     font-size:22px;
     font-weight:700;
     margin-bottom:5px;
+    color:#ffffff;
 }
 
 .login-box p{
     font-size:14px;
-    color:#6c757d;
+    color:#a0aec0;
 }
 
 .auth-logo img{
@@ -117,36 +117,45 @@ label{
     font-weight:600;
     margin-bottom:5px;
     display:block;
+    color:#a0aec0;
 }
 
 .form-control{
     width:100%;
     height:45px;
     border-radius:6px;
-    border:1px solid #ccc;
+    border:1px solid #2d2e38;
+    background:#252630;
     padding:0 12px;
     font-size:14px;
+    color:#ffffff;
+}
+.form-control:focus {
+    border-color:#e37209;
+    outline:none;
 }
 
 .btn-login{
     width:100%;
     height:45px;
     margin-top:25px;
-    background:#142B4D;
+    background:#e37209;
     color:#ffffff;
     font-weight:600;
     border:none;
     border-radius:6px;
     cursor:pointer;
+    box-shadow:0 4px 10px rgba(227,114,9,.25);
+    transition:background .2s;
 }
 
 .btn-login:hover{
-    background:#0f223d;
+    background:#c96205;
 }
 
 .error-msg{
     margin-top:10px;
-    color:red;
+    color:#ff5a5f;
     font-weight:600;
     text-align:center;
 }
