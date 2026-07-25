@@ -88,18 +88,18 @@ class Store extends CI_Controller {
   		if(isset($_REQUEST['product_id']))
 		{
 			$product_id = $_REQUEST['product_id'];
-			$lotno_val = isset($_REQUEST['lotno_val']) ? $_REQUEST['lotno_val'] : '';
-			$grade_val = isset($_REQUEST['grade_val']) ? $_REQUEST['grade_val'] : '';
+			//$lotno_val = isset($_REQUEST['lotno_val']) ? $_REQUEST['lotno_val'] : '';
+			//$grade_val = isset($_REQUEST['grade_val']) ? $_REQUEST['grade_val'] : '';
 			
 			// Build query dynamically based on parameters
 			$this->db->select('SUM(recive_stock_level) as qty, SUM(pkg) as pkg');
 			$this->db->where('product_id', $product_id);
-			if (!empty($lotno_val)) {
-				$this->db->where('lotno', $lotno_val);
-			}
-			if (!empty($grade_val)) {
-				$this->db->where('product_grade_id', $grade_val);
-			}
+			// if (!empty($lotno_val)) {
+			// 	$this->db->where('lotno', $lotno_val);
+			// }
+			// if (!empty($grade_val)) {
+			// 	$this->db->where('product_grade_id', $grade_val);
+			// }
 			$res = $this->db->get('product_stock')->row_array();
 			
 			if(!empty($res) && $res['qty'] !== null){
@@ -385,8 +385,9 @@ class Store extends CI_Controller {
 								
 								$data7 = array($product_id,'','',$issueqty[$i],$amt,$issuepkg[$i],0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
+								
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], $dept, $issuepkg[$i]);
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], 'WIP', $issuepkg[$i],'Coil');
 								}
 							}
 						}//amount
@@ -538,7 +539,9 @@ class Store extends CI_Controller {
 			if(!empty($_REQUEST['size'])){$size=$_REQUEST['size'];$where.=" and  P.product_id='$size'   ";}
 			if(!empty($_REQUEST['dia'])){$dia=$_REQUEST['dia'];$where.=" and  A.dia='$dia'   ";}
 			if(!empty($_REQUEST['oil'])){$oil=$_REQUEST['oil'];$where.=" and  A.oil='$oil'   ";}
+			if(!empty($_REQUEST['spool_coil'])){$spool_coil=$_REQUEST['spool_coil'];$where.=" and  A.spool_coil='$spool_coil'   ";}
 			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.grade_id='$grade'   ";}
+			if(!empty($_REQUEST['grade_text'])){$grade_text=$_REQUEST['grade_text'];$where.=" and  P.name LIKE '%$grade_text%'   ";}
 			if(!empty($_REQUEST['unit'])){$unit=$_REQUEST['unit'];$where.=" and  A.unit='$unit'   ";}
 			
 			

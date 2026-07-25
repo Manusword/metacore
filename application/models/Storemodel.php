@@ -769,12 +769,12 @@ class Storemodel extends CI_Model
     {
         $sql="
                     SELECT 
-                    A.stock_id,A.stock_dept,A.size,A.dia,A.oil,A.grade_id,A.no_of_coils,A.weight,A.unit,
+                    A.stock_id,A.stock_dept,A.size,A.dia,A.oil,A.spool_coil,A.grade_id,A.no_of_coils,A.weight,A.unit,
                     P.product_id,P.name as pname,P.size as psize,
                     G.name as gname,
                     U.name as uname
                     FROM stock as A 
-                    LEFT JOIN product P ON P.product_id=A.size
+                    LEFT JOIN product P ON P.product_id=A.product_id
                     LEFT JOIN product_grade G ON G.id=A.grade_id
                     LEFT JOIN unit U ON U.unit_id=A.unit
                     WHERE 1=1 $search 
@@ -789,7 +789,7 @@ class Storemodel extends CI_Model
     {
         $sql="  SELECT  SUM(A.no_of_coils) as no_of_coils,SUM(A.weight) as weight
                     FROM stock as A 
-                    LEFT JOIN product P ON P.product_id=A.size
+                    LEFT JOIN product P ON P.product_id=A.product_id
                     LEFT JOIN product_grade G ON G.id=A.grade_id
                     LEFT JOIN unit U ON U.unit_id=A.unit
                     WHERE 1=1 $search 
@@ -805,7 +805,7 @@ class Storemodel extends CI_Model
      public function get_stockinout_id($id)
      {
          $sql = "SELECT A.*,P.product_id,P.name as pname,P.size as psize FROM stock_inout as A  
-         LEFT JOIN product P ON P.product_id=A.size
+         LEFT JOIN product P ON P.product_id=A.product_id
          WHERE A.stock_inout_id ='$id'";
          $query = $this->db->query($sql);
          return $query->result_array();
@@ -821,7 +821,7 @@ class Storemodel extends CI_Model
                     G.name as gname,
                     U.name as uname
                     FROM stock_inout as A 
-                    LEFT JOIN product P ON P.product_id=A.size
+                    LEFT JOIN product P ON P.product_id=A.product_id
                     LEFT JOIN product_grade G ON G.id=A.grade_id
                     LEFT JOIN unit U ON U.unit_id=A.unit
                     WHERE 1=1 $search 
@@ -830,7 +830,7 @@ class Storemodel extends CI_Model
         return $query->result_array();
     }//function close
 
-    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg) {
+    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil) {
         $today = date("Y-m-d H:i:s");
         $user_email = $this->session->userdata('login_emp_id');
         
@@ -849,6 +849,7 @@ class Storemodel extends CI_Model
             'product_id' => $product_id,
             'dia' => $dia,
             'grade_id' => $grade_id,
+            'spool_coil' => $spool_coil,
             'product_type_id' => $category_id
         );
         
@@ -884,6 +885,7 @@ class Storemodel extends CI_Model
                     'size' => $size,
                     'dia' => $dia,
                     'grade_id' => $grade_id,
+                    'spool_coil' => $spool_coil,
                     'product_type_id' => $category_id,
                     'weight' => floatval($qty),
                     'no_of_coils' => intval($pkg),

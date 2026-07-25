@@ -38,47 +38,67 @@
 
 
    
-                                    <div class="col-md-3" >
-                                              <label for="exampleInputPassword1">Issue No.</label>
-                                              <input type="text" class="form-control" readonly  id="issue_no" value="<?php if(!empty($res2[0]['indent_no'])){echo $res2[0]['indent_no'];}else{echo $next_issue_no;}?>"  >
-                                    </div>
+                                            <div class="col-md-2" >
+                                               <label for="exampleInputPassword1">Issue No.</label>
+                                               <input type="text" class="form-control" readonly  id="issue_no" value="<?php if(!empty($res2[0]['indent_no'])){echo $res2[0]['indent_no'];}else{echo $next_issue_no;}?>"  >
+                                     </div>
 
-                                      <div class="col-md-3">
-                                            <label >Date</label>
-                                            <input type="text" class="form-control"  id="entry_date" required  autocomplete="off" value="<?php if(isset($entry_date))echo $entry_date;?>" >
-                                      </div>
+                                       <div class="col-md-2">
+                                             <label >Date</label>
+                                             <input type="text" class="form-control"  id="entry_date" required  autocomplete="off" value="<?php if(isset($entry_date))echo $entry_date;?>" >
+                                       </div>
 
-                                      <div class="col-md-3">
-                                            <label >Department </label>
-                                              <select class="form-control" id="dept" onChange="fun_get_machine_form_dept_id(this.value,'mc_no','diff_id')">
-                                                  <option value="">Select</option>
-                                                      <?php 
-                                                      foreach($dept as $d)
-                                                      {
-                                                      ?>
-                                                        <option  <?php if(isset($res2[0]['dept'])){if($res2[0]['dept']==$d['department_id']){echo 'selected';}}?> value="<?php echo $d['department_id'];?>"  ><?php echo $d['name'];?></option>
-                                                      <?php 
-                                                      }
-                                                      ?>
-                                              </select>
-                                      </div>
+                                       <div class="col-md-2">
+                                             <label >Department </label>
+                                               <select class="form-control" id="dept" onChange="fun_get_machine_form_dept_id(this.value,'mc_no','diff_id')">
+                                                   <option value="">Select</option>
+                                                       <?php 
+                                                       foreach($dept as $d)
+                                                       {
+                                                       ?>
+                                                         <option  <?php if(isset($res2[0]['dept'])){if($res2[0]['dept']==$d['department_id']){echo 'selected';}}?> value="<?php echo $d['department_id'];?>"  ><?php echo $d['name'];?></option>
+                                                       <?php 
+                                                       }
+                                                       ?>
+                                               </select>
+                                       </div>
 
-                                      <div class="col-md-3">
-                                        <label >M/C No </label>
-                                          <select class="form-control" id="mc_no">
-                                              <option value="">Select</option>
-                                              <?php 
-                                                if(!empty($res2[0]['dept']) and !empty($res2[0]['mc_no']))
-                                                {
-                                                    $machine = $this->Machinemodel->fun_get_machine_form_dept_id($res2[0]['dept']);
-                                                    foreach($machine as $m)
-                                                    {
-                                                      ?><option <?php if($m['mc_id'] == $res2[0]['mc_no']){ echo "selected";}?> value="<?php echo $m['mc_id'];?>"><?php echo $m['name'];?></option><?php 
-                                                    }
-                                                }
-                                              ?>
-                                          </select>
-                                      </div>
+                                       <div class="col-md-2">
+                                         <label >M/C No </label>
+                                           <select class="form-control" id="mc_no">
+                                               <option value="">Select</option>
+                                               <?php 
+                                                 if(!empty($res2[0]['dept']) and !empty($res2[0]['mc_no']))
+                                                 {
+                                                     $machine = $this->Machinemodel->fun_get_machine_form_dept_id($res2[0]['dept']);
+                                                     foreach($machine as $m)
+                                                     {
+                                                       ?><option <?php if($m['mc_id'] == $res2[0]['mc_no']){ echo "selected";}?> value="<?php echo $m['mc_id'];?>"><?php echo $m['name'];?></option><?php 
+                                                     }
+                                                 }
+                                               ?>
+                                           </select>
+                                       </div>
+
+                                       <?php
+                                       $default_grade = '';
+                                       if (isset($res3) && count($res3) > 0) {
+                                           $default_grade = $res3[0]['grade'];
+                                       }
+                                       ?>
+                                       <div class="col-md-4" id="top_grade_container">
+                                           <label>Grade </label>
+                                           <select class="form-control" id="top_grade" onChange="applyTopGradeToRows();">
+                                               <option value="">Select Grade</option>
+                                               <?php 
+                                               foreach($grade as $g) {
+                                               ?>
+                                                   <option <?php if($default_grade == $g['id']){ echo 'selected'; } ?> value="<?php echo $g['id']; ?>"><?php echo $g['name']; ?></option>
+                                               <?php 
+                                               }
+                                               ?>
+                                           </select>
+                                       </div>
 
 
 
@@ -94,8 +114,6 @@
                                                       <div class="widget-content nopadding">
                                                             <div style=" margin-left:40px;">
                                                                     <input class="form-control-new" readonly  value="Product" type="text" style=" height:30px; width:200px; border:none; background-color:#f7f7f5; margin-left:5px;" />
-                                                                    <input class="form-control-new grade" id="header_grade" readonly  value="Grade"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
-                                                                    <input class="form-control-new lotno" id="header_lotno" readonly  value="Lotno"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
                                                                     <input class="form-control-new" readonly  value="UOM"  type="text" style=" height:30px; width:50px;border:none; background-color:#f7f7f5;" />
                                                                     <input class="form-control-new" readonly  value="Total Qty"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
                                                                     <input class="form-control-new" readonly  value="Issue Qty"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
@@ -130,23 +148,10 @@
                                                                               <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; " class="detailsid" id="detailsid_<?php echo $k;?>"  value="<?php echo $w['details_id'];?>"  />
                                                                               <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_<?php echo $k;?>"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" value="<?php echo $pname;?>" />
                                                                               <input type="hidden"  class="goods"  id="goods_<?php echo $k;?>" value="<?php echo $product_id2;?>"  />
-                                                                              <select   style="height:33px; width:80px; " class="grade"  id="grade_<?php echo $k;?>" onChange="fun_issue_product_get_qty(this.id)">
-                                                                                <option value="">Grade</option>
-                                                                                <?php 
-                                                                                  foreach($grade as $c)
-                                                                                  {
-                                                                                      ?>
-                                                                                        <option <?php if(!empty($w['grade'])){ if($w['grade'] == $c['id']){ echo "selected";} } ?>   value="<?php echo $c['id'];?>">
-                                                                                          <?php echo $c['name'];?>
-                                                                                        </option>
-                                                                                      <?php
-                                                                                  }
-                                                                                ?>
-                                                                              </select>
-                                                                              <select   style="height:33px; width:80px; " class="lotno"  id="lotno_<?php echo $k;?>" onChange="fun_issue_product_get_qty(this.id)">
-                                                                                <option value="">Lotno</option>
-                                                                                <option <?php if(!empty($w['lotno'])){ echo "selected"; } ?> ><?php echo $w['lotno'];?></option>
-                                                                              </select>
+                                                                              
+                                                                              <input type="hidden" class="grade" name="grade[]" id="grade_<?php echo $k;?>" value="<?php echo isset($w['grade']) ? $w['grade'] : ''; ?>" />
+                                                                              <input type="hidden" class="lotno" name="lotno[]" id="lotno_<?php echo $k;?>" value="<?php echo isset($w['lotno']) ? $w['lotno'] : ''; ?>" />
+
                                                                               <input type="text"   style="height:33px; width:50px; " readonly class="uom" id="uom_<?php echo $k;?>" value="<?php echo $current_unit_name;?>" />
                                                                               <input type="text"   style="height:33px; width:80px; " readonly class="totalqty" id="totalqty_<?php echo $k;?>"   />
                                                                               <input type="number"   style="height:33px; width:80px; " class="issueqty" id="issueqty_<?php echo $k;?>"   value="<?php echo $w['issuequnt'];?>"  />
@@ -171,12 +176,10 @@
                                                                            <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; " class="detailsid" id="detailsid_"  />
                                                                            <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')"  />
                                                                            <input type="hidden"  class="goods"  id="goods_"  />
-                                                                           <select   style="height:33px; width:80px;  " class="grade"  id="grade_" onChange="fun_issue_product_get_qty(this.id)">
-                                                                             <option value="">Grade</option>
-                                                                           </select>
-                                                                           <select   style="height:33px; width:80px; " class="lotno"  id="lotno_" onChange="fun_issue_product_get_qty(this.id)">
-                                                                             <option value="">Lotno</option>
-                                                                           </select>
+                                                                           
+                                                                           <input type="hidden" class="grade" name="grade[]" id="grade_" value="" />
+                                                                           <input type="hidden" class="lotno" name="lotno[]" id="lotno_" value="" />
+
                                                                            <input type="text"   style="height:33px; width:50px; " readonly class="uom" id="uom_"  />
                                                                            <input type="text"   style="height:33px; width:80px; " readonly class="totalqty" id="totalqty_"  />
                                                                            <input type="number"   style="height:33px; width:80px; " class="issueqty" id="issueqty_"  />
@@ -203,12 +206,10 @@
                                                                       <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; "  class="detailsid" id="detailsid_" />
                                                                       <input type="text" style="height:33px;   width:200px; margin-left:5px; "   class="goods2"   id="goods2_"  onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')"  />
                                                                       <input type="hidden"  class="goods"  id="goods_"  />
-                                                                      <select   style="height:33px; width:80px; " class="grade"  id="grade_" onChange="fun_issue_product_get_qty(this.id)">
-                                                                        <option value="">Grade</option>
-                                                                      </select>
-                                                                      <select   style="height:33px; width:80px;" class="lotno"  id="lotno_" onChange="fun_issue_product_get_qty(this.id)">
-                                                                        <option value="">Lotno</option>
-                                                                      </select>
+                                                                      
+                                                                      <input type="hidden" class="grade" name="grade[]" id="grade_" value="" />
+                                                                      <input type="hidden" class="lotno" name="lotno[]" id="lotno_" value="" />
+
                                                                       <input type="text"   style="height:33px; width:50px; " readonly class="uom" id="uom_"  />
                                                                       <input type="text"   style="height:33px; width:80px; " readonly class="totalqty" id="totalqty_"  />
                                                                       <input type="number"   style="height:33px; width:80px; " class="issueqty" id="issueqty_"  />
@@ -295,11 +296,24 @@
 
 <script type="text/javascript">
     function applyIssueTypeFields() {
-        // Permanently hide Grade and Lotno columns
-        $('#header_grade').hide();
-        $('#header_lotno').hide();
-        $('.grade').hide();
-        $('.lotno').hide();
+        var issueType = $('input[name="issue_type"]:checked').val();
+        
+        if (issueType === 'RM') {
+            $('#top_grade_container').show();
+        } else {
+            $('#top_grade_container').hide();
+            $('#top_grade').val('');
+        }
+        
+        // Sync row values based on top grade
+        applyTopGradeToRows();
+    }
+
+    function applyTopGradeToRows() {
+        var topGradeVal = $('#top_grade').val() || '';
+        
+        // Update all hidden inputs of class 'grade' in the rows
+        $('input.grade').val(topGradeVal);
         
         // Recalculate quantities for all rows
         $('[id^="goods2_"]').each(function() {
@@ -326,11 +340,16 @@
         }, 
         function(data, textStatus) {	
             $(uom_id).val(data);
+            
+            // Sync with current top grade value
+            var topGradeVal = $('#top_grade').val() || '';
+            $('#grade_' + id_no).val(topGradeVal);
+            
             fun_issue_product_get_qty("goods2_" + id_no);
         });
     }
 
-    // Override global fun_issue_product_get_qty to always fetch overall product stock
+    // Override global fun_issue_product_get_qty to fetch stock based on selected grade (if RM)
     function fun_issue_product_get_qty(id) {
         var id2 = id.split("_");
         var id_no = id2[1];
@@ -338,8 +357,14 @@
         var product_id = $(goods_id).val();
         if (!product_id) return;
         
+        var issueType = $('input[name="issue_type"]:checked').val();
         var lotno_val = '';
         var grade_val = '';
+        
+        if (issueType === 'RM') {
+            grade_val = $('#top_grade').val() || '';
+        }
+        
         var totalqty_id = "#totalqty_" + id_no;
         
         jQuery.post("<?php echo base_url().'index.php/Store/get_total_qty_with_product_id_grade_lotno';?>", 

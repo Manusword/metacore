@@ -550,7 +550,9 @@ $(document).ready(function(e) {
 		 var size=$('#goods_').val();
 		 var dia=$('#dia').val();
 		 var oil=$('#oil').val();
+		 var spool_coil=$('#spool_coil').val();
 		 var grade=$('#grade').val();
+		 var grade_text=$('#grade_text').val();
 		 var unit=$('#unit').val();
 		 var search1=1;
 		 
@@ -562,7 +564,9 @@ $(document).ready(function(e) {
 					size:size,
 					dia:dia,
 					oil:oil,
+					spool_coil:spool_coil,
 					grade:grade,
+					grade_text:grade_text,
 					unit:unit,
 					 search1:search1,
 				 }, 
