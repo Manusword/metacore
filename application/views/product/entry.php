@@ -145,7 +145,8 @@
                                                           <option value="">Select</option>
                                                           <option <?php if($curr_type == 'RM') echo "selected";?> value="RM">Raw Material (RM)</option>
                                                           <option <?php if($curr_type == 'Consumable') echo "selected";?> value="Consumable">Consumable</option>
-                                                          <option <?php if($curr_type == 'Other') echo "selected";?> value="Other">Other</option>
+                                                          <option <?php if($curr_type == 'FG') echo "selected";?> value="FG">FG</option>
+                                                           <option <?php if($curr_type == 'Other') echo "selected";?> value="Other">Other</option>
                                                     </select>
                                             </div>
 
