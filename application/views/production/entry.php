@@ -14,6 +14,15 @@
   $selected_mc_id = isset($res2[0]['mc_id']) ? $res2[0]['mc_id'] : '';
 ?>  
 
+<style>
+.text-primary {
+    color: <?php echo $this->Company->table_bg_color(); ?> !important;
+}
+.border-primary {
+    border-color: <?php echo $this->Company->table_bg_color(); ?> !important;
+}
+</style>
+
 <!-- ============ Body content start ============= -->
 <div class="main-content">
     <div class="breadcrumb mb-4">
@@ -31,7 +40,7 @@
         <div class="col-md-7">
             <div class="card mb-4 shadow-sm">
                 <div class="card-body">
-                    <h5 class="card-title text-primary"><i class="i-Edit mr-2"></i>Log Production</h5>
+                    <h5 class="card-title text-primary" id="log_production_header"><i class="i-Edit mr-2"></i>Log Production</h5>
                     
                     <form id="production_entry_form">
                         <input type="hidden" id="entry_id" value="<?php if(isset($res2[0]['entry_id'])) echo $res2[0]['entry_id'];?>">
@@ -51,8 +60,8 @@
                                 </select>
                             </div>
 
-                            <!-- Machine Select -->
-                            <div class="col-md-12 mb-3">
+                            <!-- Machine Select & Speed -->
+                            <div class="col-md-6 mb-3">
                                 <label class="font-weight-bold">Select Machine</label>
                                 <select class="form-control" id="mc_no" required onChange="fetchMachineActivePlan(this.value)">
                                     <option value="">Select Machine</option>
@@ -62,19 +71,32 @@
                                 </select>
                             </div>
 
-                            <!-- Plan Select -->
-                            <div class="col-md-12 mb-3">
-                                <label class="font-weight-bold text-primary">Select Production Plan <span class="text-danger">*</span></label>
-                                <select class="form-control" id="entry_plan_id" required onChange="loadSelectedPlanDetails(this.value)">
-                                    <option value="">Select Plan</option>
-                                    <?php foreach($active_plans as $ap) { 
-                                         $code = $ap['plan_code'] ? $ap['plan_code'] : ('Plan #' . $ap['plan_id']);
-                                         $display_text = $code . " | " . $ap['in_name'] . " &rarr; " . $ap['out_name'] . " (" . $ap['gname'] . ") - Qty: " . $ap['target_qty'] . " Kg - Machine: " . $ap['mname'];
-                                    ?>
-                                        <option <?php if($plan_id == $ap['plan_id']) echo 'selected'; ?> value="<?php echo $ap['plan_id']; ?>"><?php echo $display_text; ?></option>
-                                    <?php } ?>
-                                </select>
+                            <div class="col-md-6 mb-3">
+                                <label class="font-weight-bold">Current Speed (Mtrs/Min)</label>
+                                <input type="number" step="any" class="form-control" id="current_speed" placeholder="Enter Speed" value="<?php echo isset($res2[0]['current_speed']) ? $res2[0]['current_speed'] : ''; ?>" onkeyup="calculateProductionTarget()" onchange="calculateProductionTarget()">
                             </div>
+
+                            <!-- Plan Specs Wrapper (Machine Ke Niche) -->
+                            <div class="col-md-12 mb-3" id="form_plan_spec_wrapper" style="display: none;">
+                                <div class="p-2 border rounded bg-light d-flex justify-content-between align-items-center">
+                                    <span class="font-weight-bold text-dark text-12">Selected Plan Spec:</span>
+                                    <span class="font-weight-bold text-success text-13" id="form_plan_spec_text">-</span>
+                                </div>
+                            </div>
+
+                            <!-- Plan Select Hidden -->
+                             <input type="hidden" id="entry_plan_id" value="<?php echo $plan_id; ?>">
+
+                             <!-- Spools Count & Weight (Machine ke baad) -->
+                             <div class="col-md-6 mb-3">
+                                 <label class="font-weight-bold text-danger">No. of Coils/Spools Produced <span class="text-danger">*</span></label>
+                                 <input type="number" class="form-control" id="no_of_spools" required placeholder="Enter Spools count" value="<?php echo $no_of_spools; ?>" onKeyup="generateSpoolDetails(this.value)" onChange="generateSpoolDetails(this.value)">
+                             </div>
+
+                             <div class="col-md-6 mb-3">
+                                 <label class="font-weight-bold">Total Weight (Kgs)</label>
+                                 <input type="number" step="any" class="form-control" id="total_qty" value="<?php echo $total_qty; ?>" onkeyup="updatePlanViewWeight()" onchange="updatePlanViewWeight()">
+                             </div>
 
                             <!-- Operator & Helper -->
                             <div class="col-md-6 mb-3">
@@ -87,32 +109,42 @@
                                 <input type="text" class="form-control" id="helper_id" placeholder="Search Helper" onKeyUp="op_search(this.id)" value="<?php echo $helper_id; ?>">
                             </div>
 
-                            <!-- Shift Hours & Downtime -->
-                            <div class="col-md-4 mb-3">
-                                <label class="font-weight-bold">Shift Hours</label>
-                                <input type="number" step="any" class="form-control" id="shift_hours" required value="<?php echo $shift_hours; ?>">
-                            </div>
+                             <!-- Shift Hours & Downtime -->
+                             <div class="col-md-3 mb-3">
+                                 <label class="font-weight-bold">Shift Hours</label>
+                                 <input type="number" step="any" class="form-control" id="shift_hours" required value="<?php echo $shift_hours; ?>" onkeyup="calculateRunningHours()" onchange="calculateRunningHours()">
+                             </div>
 
-                            <div class="col-md-4 mb-3">
-                                <label class="font-weight-bold">Down Time (Hrs)</label>
-                                <input type="number" step="any" class="form-control" id="down_time" value="<?php echo $down_time; ?>">
-                            </div>
+                             <div class="col-md-3 mb-3">
+                                 <label class="font-weight-bold">Down Time (Hrs)</label>
+                                 <input type="number" step="any" class="form-control" id="down_time" value="<?php echo $down_time; ?>" onkeyup="calculateRunningHours()" onchange="calculateRunningHours()">
+                             </div>
 
-                            <div class="col-md-4 mb-3">
-                                <label class="font-weight-bold">Down Reason</label>
-                                <input type="text" class="form-control" id="down_reason" placeholder="Reason" value="<?php echo $down_reason; ?>">
-                            </div>
+                             <div class="col-md-3 mb-3">
+                                 <label class="font-weight-bold">Machine Running Hours</label>
+                                 <input type="number" step="any" class="form-control" id="machine_running_hours" readonly value="<?php echo floatval($shift_hours) - floatval($down_time); ?>">
+                             </div>
 
-                            <!-- Spools Count -->
-                            <div class="col-md-6 mb-3">
-                                <label class="font-weight-bold text-danger">No. of Coils/Spools Produced <span class="text-danger">*</span></label>
-                                <input type="number" class="form-control" id="no_of_spools" required placeholder="Enter Spools count" value="<?php echo $no_of_spools; ?>" onKeyup="generateSpoolDetails(this.value)" onChange="generateSpoolDetails(this.value)">
-                            </div>
+                             <div class="col-md-3 mb-3">
+                                 <label class="font-weight-bold">Down Reason</label>
+                                 <input type="text" class="form-control" id="down_reason" placeholder="Reason" value="<?php echo $down_reason; ?>">
+                             </div>
 
-                            <div class="col-md-6 mb-3">
-                                <label class="font-weight-bold">Total Weight (Kgs)</label>
-                                <input type="number" step="any" class="form-control" id="total_qty" readonly value="<?php echo $total_qty; ?>">
-                            </div>
+                             <!-- Production Target & Efficiency -->
+                             <div class="col-md-6 mb-3">
+                                 <label class="font-weight-bold">Production Target (Kgs)</label>
+                                 <input type="number" step="any" class="form-control" id="production_target" readonly value="<?php echo isset($res2[0]['production_target']) ? $res2[0]['production_target'] : '0.00'; ?>">
+                             </div>
+
+                             <div class="col-md-6 mb-3">
+                                 <label class="font-weight-bold">Efficiency (%)</label>
+                                 <div class="input-group">
+                                     <input type="number" step="any" class="form-control" id="eff_per" readonly value="<?php echo isset($res2[0]['eff_per']) ? $res2[0]['eff_per'] : '0.00'; ?>">
+                                     <div class="input-group-append">
+                                         <span class="input-group-text">%</span>
+                                     </div>
+                                 </div>
+                             </div>
 
                             <!-- Remarks -->
                             <div class="col-md-12 mb-3">
@@ -127,10 +159,10 @@
 
         <!-- Plan Info Column -->
         <div class="col-md-5">
-            <div class="card mb-4 shadow-sm border-primary">
-                <div class="card-header bg-primary text-white font-weight-bold"><i class="i-Information mr-2"></i>Active Running Plan</div>
-                <div class="card-body bg-light" id="active_plan_info_box">
-                    <div class="text-center text-muted italic p-4">Please select a machine to load its active plan.</div>
+            <div class="card mb-4 shadow-sm" style="background-color: #333333 !important; border: 1px solid #444444 !important;">
+                <div class="card-header font-weight-bold" style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; border-bottom: 1px solid #444444 !important;"><i class="i-Information mr-2"></i>Active Running Plan</div>
+                <div class="card-body" id="active_plan_info_box" style="background-color: #333333 !important; color: #cbd5e1 !important; padding: 15px;">
+                    <div class="text-center italic p-4" style="color: #a3a3a3 !important;">Please select a machine to load its active plan.</div>
                 </div>
             </div>
         </div>
@@ -239,11 +271,21 @@
             var uts = $("input[name='uts[]']").map(function(){return $(this).val();}).get();
             var breaking_load = $("input[name='breaking_load[]']").map(function(){return $(this).val();}).get();
             var spool_status = $("select[name='spool_status[]']").map(function(){return $(this).val();}).get();
+            var total_qty = $('#total_qty').val();
+            var no_of_spools = $('#no_of_spools').val();
 
-            if (spool_no.length === 0) {
-                alert("Please specify at least one coil/spool record.");
+            if (!total_qty || parseFloat(total_qty) <= 0) {
+                alert("Please specify total weight (Kgs) produced.");
                 return false;
             }
+            if (!no_of_spools || parseInt(no_of_spools) <= 0) {
+                alert("Please specify number of coils/spools produced.");
+                return false;
+            }
+
+            var current_speed = $('#current_speed').val();
+            var production_target = $('#production_target').val();
+            var eff_per = $('#eff_per').val();
 
             $('#btn_save_production').prop('disabled', true);
 
@@ -259,6 +301,11 @@
                 down_time: down_time,
                 down_reason: down_reason,
                 remarks: remarks,
+                total_qty: total_qty,
+                no_of_spools: no_of_spools,
+                current_speed: current_speed,
+                production_target: production_target,
+                eff_per: eff_per,
                 spool_no: spool_no,
                 actual_size: actual_size,
                 spool_weight: spool_weight,
@@ -272,7 +319,7 @@
                 if (data === "Success") {
                     fun_message('success', 'Success', 'Production entry logged successfully.', 'toast-bottom-right');
                     setTimeout(function() {
-                        window.location.href = "<?php echo base_url().'index.php/Welcome/home?Production/list'; ?>";
+                        window.location.href = "<?php echo base_url().'index.php/Welcome/home?Production/add'; ?>";
                     }, 1000);
                 } else {
                     alert(data);
@@ -282,44 +329,133 @@
         });
     });
 
+    function calculateRunningHours() {
+        var shift = parseFloat($('#shift_hours').val()) || 0;
+        var down = parseFloat($('#down_time').val()) || 0;
+        var running = shift - down;
+        if (running < 0) running = 0;
+        $('#machine_running_hours').val(running.toFixed(2));
+        calculateProductionTarget();
+    }
+
+    function calculateProductionTarget() {
+        var speed = parseFloat($('#current_speed').val()) || 0;
+        var hours = parseFloat($('#machine_running_hours').val()) || 0;
+        
+        var size = 0;
+        if (window.selected_plan_json && window.selected_plan_json.size) {
+            size = parseFloat(window.selected_plan_json.size) || 0;
+        }
+
+        var target = 0;
+        if (speed > 0 && hours > 0 && size > 0) {
+            target = speed * 60 * hours * size * size * 0.00617;
+        }
+        
+        $('#production_target').val(target.toFixed(2));
+        
+        // Calculate efficiency
+        var total_qty = parseFloat($('#total_qty').val()) || 0;
+        var eff = 0;
+        if (target > 0) {
+            eff = (total_qty / target) * 100;
+        }
+        $('#eff_per').val(eff.toFixed(1));
+    }
+
     function fetchMachineActivePlan(mc_id) {
         if (!mc_id) {
-            $('#active_plan_info_box').html('<div class="text-center text-muted italic p-4">Please select a machine to load its active plan.</div>');
+            $('#active_plan_info_box').html('<div class="text-center italic p-4" style="color: #a3a3a3 !important;">Please select a machine to load its active plan.</div>');
             $('#entry_plan_id').val('');
             return;
         }
 
-        $('#active_plan_info_box').html('<div class="text-center p-4">Fetching machine active plan...</div>');
+        $('#active_plan_info_box').html('<div class="text-center p-4" style="color: #cbd5e1 !important;"><i class="i-Loading mr-2"></i>Fetching machine active plans...</div>');
 
-        // Fetch details from plan list using direct DB check or controller method
         jQuery.post("<?php echo base_url().'index.php/Production/fun_machine_active_plan_details';?>", 
         {
             mc_id: mc_id
         }, 
         function(data) {
             try {
-                var json = JSON.parse(data);
-                if (json && json.plan_id) {
-                    $('#entry_plan_id').val(json.plan_id);
-                    loadSelectedPlanDetails(json.plan_id);
+                var plans = JSON.parse(data);
+                if (plans && plans.length > 0) {
+                    var html = '<h6 class="font-weight-bold mb-2" style="color: #f8fafc !important;">Available Plans:</h6>' +
+                        '<div class="table-responsive"><table class="table table-sm m-0" style="font-size: 11px; color: #cbd5e1 !important; border-color: #4a3e62 !important;">' +
+                        '<thead><tr style="background-color: #222222 !important; color: #f8fafc !important;"><th style="white-space: nowrap;">Select</th><th style="white-space: nowrap;">Plan Code</th><th style="white-space: nowrap;">Spec</th><th style="white-space: nowrap;">Grade</th><th class="text-right" style="white-space: nowrap;">Target</th><th class="text-right" style="white-space: nowrap;">Produced</th><th class="text-right" style="white-space: nowrap;">Rem</th></tr></thead>' +
+                        '<tbody>';
+                    
+                    var current_selected_plan = $('#entry_plan_id').val() || '<?php echo $plan_id; ?>';
+                    
+                    plans.forEach(function(p, i) {
+                        var plan_label = p.plan_code ? p.plan_code : ('P' + p.plan_id);
+                        var remaining = parseFloat(p.target_qty) - parseFloat(p.produced_qty);
+                        if (remaining < 0) remaining = 0;
+                        
+                        var checked = "";
+                        if (current_selected_plan) {
+                            if (p.plan_id == current_selected_plan) checked = "checked";
+                        } else if (i === 0) {
+                            checked = "checked";
+                        }
+                        
+                        // Shorten names for table space efficiency
+                        var in_short = p.in_name ? p.in_name.replace('GI HC ', '') : '';
+                        var out_short = p.out_name ? p.out_name.replace('GI HC ', '') : '';
+                        
+                        html += '<tr style="border-bottom: 1px solid #4a3e62 !important;">' +
+                            '<td class="align-middle text-center"><input type="radio" name="selected_plan_radio" value="' + p.plan_id + '" ' + checked + ' onChange="selectPlanFromRadio(this.value)"></td>' +
+                            '<td class="align-middle" style="white-space: nowrap;"><span style="background-color: #222222 !important; color: #ffffff !important; padding: 2px 6px; border-radius: 4px; font-weight: bold; border: 1px solid #444444; font-size: 10px;">' + plan_label + '</span></td>' +
+                            '<td class="align-middle" style="white-space: nowrap; font-weight: bold; color: #f8fafc !important;">' + in_short + ' &rarr; <span style="color: #4ade80 !important;">' + out_short + '</span></td>' +
+                            '<td class="align-middle" style="white-space: nowrap; color: #cbd5e1 !important;">' + (p.gname || '-') + '</td>' +
+                            '<td class="text-right align-middle" style="white-space: nowrap; color: #cbd5e1 !important;">' + parseFloat(p.target_qty).toFixed(0) + '</td>' +
+                            '<td class="text-right align-middle text-success font-weight-bold cell-plan-produced-' + p.plan_id + '" style="white-space: nowrap; color: #4ade80 !important;">' + parseFloat(p.produced_qty).toFixed(0) + '</td>' +
+                            '<td class="text-right align-middle cell-plan-rem-' + p.plan_id + '" data-target="' + p.target_qty + '" data-produced="' + p.produced_qty + '" style="color: #fda4af !important; font-weight: bold; font-size: 11px; white-space: nowrap; background-color: rgba(253, 164, 175, 0.1) !important;">' + remaining.toFixed(0) + '</td>' +
+                            '</tr>';
+                    });
+                    html += '</tbody></table></div>';
+                    html += '<div id="selected_plan_detail_view" class="mt-3"></div>';
+                    
+                    $('#active_plan_info_box').html(html);
+                    
+                    var checked_val = $('input[name="selected_plan_radio"]:checked').val();
+                    if (checked_val) {
+                        selectPlanFromRadio(checked_val);
+                    }
                 } else {
-                    $('#active_plan_info_box').html('<div class="alert alert-warning m-0">No active plan scheduled on this machine. Please select a plan manually from the list above.</div>');
+                    $('#active_plan_info_box').html('<div class="alert alert-warning m-0">No active plan scheduled on this machine. Please select another machine.</div>');
                     $('#entry_plan_id').val('');
+                    $('#form_plan_spec_wrapper').hide();
+                    $('#log_production_header').html('<i class="i-Edit mr-2"></i>Log Production');
                 }
             } catch(e) {
-                $('#active_plan_info_box').html('<div class="alert alert-danger m-0">Error fetching plan details.</div>');
+                console.error(e);
+                $('#active_plan_info_box').html('<div class="alert alert-danger m-0">Error parsing plans list.</div>');
                 $('#entry_plan_id').val('');
+                $('#form_plan_spec_wrapper').hide();
+                $('#log_production_header').html('<i class="i-Edit mr-2"></i>Log Production');
             }
         });
     }
 
+    function selectPlanFromRadio(plan_id) {
+        // Update both the input/select value and fetch detailed view
+        $('#entry_plan_id').val(plan_id);
+        loadSelectedPlanDetails(plan_id);
+    }
+
     function loadSelectedPlanDetails(plan_id) {
         if (!plan_id) {
-            $('#active_plan_info_box').html('<div class="text-center text-muted italic p-4">Please select a plan to view its requirements.</div>');
+            $('#selected_plan_detail_view').html('');
+            $('#form_plan_spec_wrapper').hide();
+            $('#log_production_header').html('<i class="i-Edit mr-2"></i>Log Production');
             return;
         }
 
-        $('#active_plan_info_box').html('<div class="text-center p-4">Loading plan details...</div>');
+        var rad = $('input[name="selected_plan_radio"][value="' + plan_id + '"]');
+        if (rad.length > 0 && !rad.is(':checked')) {
+            rad.prop('checked', true);
+        }
 
         jQuery.post("<?php echo base_url().'index.php/Production/fun_plan_details';?>", 
         {
@@ -329,28 +465,70 @@
             try {
                 var json = JSON.parse(data);
                 if (json && json.plan_id) {
+                    window.selected_plan_json = json;
                     var plan_label = json.plan_code ? json.plan_code : ('#' + json.plan_id);
-                    var html = '<table class="table table-sm table-striped m-0" style="font-size: 13px;">' +
-                        '<tr><td class="font-weight-bold">Plan Code:</td><td class="font-weight-bold text-success">' + plan_label + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">Scheduled Machine:</td><td class="font-weight-bold text-dark">' + json.mname + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">Input Wire:</td><td>' + json.in_name + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">Output Wire:</td><td class="text-success font-weight-bold">' + json.out_name + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">Grade:</td><td>' + json.gname + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">Target Qty:</td><td>' + parseFloat(json.target_qty).toFixed(2) + ' Kgs</td></tr>' +
-                        '<tr><td class="font-weight-bold">Produced Qty:</td><td class="text-primary font-weight-bold">' + parseFloat(json.produced_qty).toFixed(2) + ' Kgs</td></tr>' +
-                        '<tr><td class="font-weight-bold">Speed Config:</td><td>' + json.target_speed + ' kg/hr</td></tr>' +
-                        '<tr><td class="font-weight-bold">Customer:</td><td>' + (json.customer_name || '-') + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">UTS Specs:</td><td>' + (json.uts_req || '-') + '</td></tr>' +
-                        '<tr><td class="font-weight-bold">Breaking Load:</td><td>' + (json.breaking_load_req || '-') + '</td></tr>' +
-                        '</table>';
-                    $('#active_plan_info_box').html(html);
+                    var remaining = parseFloat(json.target_qty) - parseFloat(json.produced_qty);
+                    if (remaining < 0) remaining = 0;
+                    
+                    // Show Spec under Select Machine
+                    $('#form_plan_spec_text').html(json.in_name + ' &rarr; ' + json.out_name + ' (<span class="text-dark font-weight-bold">' + (json.gname || '-') + '</span>)');
+                    $('#form_plan_spec_wrapper').show();
+
+                    // Update header title to show the plan code
+                    $('#log_production_header').html('<i class="i-Edit mr-2"></i>Log Production - <span style="color: <?php echo $this->Company->table_bg_color(); ?>; font-weight: bold;">' + plan_label + '</span>');
+
+                    var html = '<div class="card border mt-3 shadow-sm" style="background-color: rgba(0, 0, 0, 0.2) !important; border-color: #4a3e62 !important;"><div class="card-body p-3">' +
+                        '<h6 class="font-weight-bold text-white mb-2">Selected Plan Specs: ' + plan_label + '</h6>' +
+                        '<table class="table table-sm table-bordered m-0 text-white" style="font-size: 11px; color: #cbd5e1 !important; border-color: #4a3e62 !important;">' +
+                        '<tr><td class="font-weight-bold" style="width: 35%; color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Inlet &rarr; Outlet:</td><td class="font-weight-bold" style="color: #f8fafc !important; border-color: #4a3e62 !important;">' + json.in_name + ' &rarr; <span style="color: #4ade80 !important;">' + json.out_name + '</span></td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Grade:</td><td class="font-weight-bold" style="color: #cbd5e1 !important; border-color: #4a3e62 !important;">' + (json.gname || '-') + '</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Available WIP Stock:</td><td class="font-weight-bold" style="color: #fcd34d !important; border-color: #4a3e62 !important;">' + parseFloat(json.wip_weight).toFixed(2) + ' Kgs (' + json.wip_coils + ' Coils)</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Current FG Stock:</td><td class="font-weight-bold" style="color: #4ade80 !important; border-color: #4a3e62 !important;">' + parseFloat(json.fg_weight).toFixed(2) + ' Kgs</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Target Qty:</td><td class="font-weight-bold" style="color: #f8fafc !important; border-color: #4a3e62 !important;"><span id="detail_target_qty" data-val="' + json.target_qty + '">' + parseFloat(json.target_qty).toFixed(2) + '</span> Kgs</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Original Produced:</td><td class="font-weight-bold" style="color: #f8fafc !important; border-color: #4a3e62 !important;"><span id="detail_orig_produced_qty" data-val="' + json.produced_qty + '">' + parseFloat(json.produced_qty).toFixed(2) + '</span> Kgs</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">New Produced Qty:</td><td class="font-weight-bold text-success" style="border-color: #4a3e62 !important; color: #4ade80 !important;"><span id="detail_new_produced_qty">' + parseFloat(json.produced_qty).toFixed(2) + '</span> Kgs</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Remaining Qty:</td><td class="font-weight-bold" style="border-color: #4a3e62 !important;"><span id="detail_rem_qty" style="color: #fda4af !important; background-color: rgba(253, 164, 175, 0.15); padding: 1px 6px; border-radius: 4px;">' + remaining.toFixed(2) + '</span> Kgs</td></tr>' +
+                        '<tr><td class="font-weight-bold" style="color: #cbd5e1 !important; background-color: rgba(255, 255, 255, 0.03) !important; border-color: #4a3e62 !important;">Customer:</td><td class="font-weight-bold" style="color: #cbd5e1 !important; border-color: #4a3e62 !important;">' + (json.customer_name || '-') + '</td></tr>' +
+                        '</table></div></div>';
+                    
+                    $('#selected_plan_detail_view').html(html);
+                    
+                    // Update remaining calculations immediately
+                    updatePlanViewWeight();
                 } else {
-                    $('#active_plan_info_box').html('<div class="alert alert-danger m-0">Plan details not found.</div>');
+                    $('#selected_plan_detail_view').html('<div class="alert alert-danger m-0">Plan details not found.</div>');
+                    $('#form_plan_spec_wrapper').hide();
+                    $('#log_production_header').html('<i class="i-Edit mr-2"></i>Log Production');
                 }
             } catch(e) {
-                $('#active_plan_info_box').html('<div class="alert alert-danger m-0">Error parsing plan details.</div>');
+                console.error(e);
+                $('#selected_plan_detail_view').html('<div class="alert alert-danger m-0">Error loading plan details.</div>');
+                $('#form_plan_spec_wrapper').hide();
+                $('#log_production_header').html('<i class="i-Edit mr-2"></i>Log Production');
             }
         });
+    }
+
+    function updatePlanViewWeight() {
+        var typed_weight = parseFloat($('#total_qty').val()) || 0;
+        
+        var target = parseFloat($('#detail_target_qty').attr('data-val')) || 0;
+        var orig_produced = parseFloat($('#detail_orig_produced_qty').attr('data-val')) || 0;
+        
+        var new_produced = orig_produced + typed_weight;
+        var new_rem = target - new_produced;
+        if (new_rem < 0) new_rem = 0;
+        
+        $('#detail_new_produced_qty').text(new_produced.toFixed(2));
+        $('#detail_rem_qty').text(new_rem.toFixed(2));
+        
+        var selected_plan_id = $('#entry_plan_id').val();
+        if (selected_plan_id) {
+            $('.cell-plan-produced-' + selected_plan_id).text(new_produced.toFixed(1));
+            $('.cell-plan-rem-' + selected_plan_id).css('color', '#fda4af').text(new_rem.toFixed(1));
+        }
+        
+        calculateProductionTarget();
     }
 
     function generateSpoolDetails(count) {
@@ -360,13 +538,13 @@
         if (qty <= 0) {
             tbody.html('<tr id="empty_spool_placeholder"><td colspan="8" class="text-muted italic py-4">No coils logged yet. Enter the spools count above to populate QC records.</td></tr>');
             $('#total_qty').val('0.00');
+            updatePlanViewWeight();
             return;
         }
 
-        // Get count of existing rows if editing or already entered
         var existing_rows = tbody.find('tr:not(#empty_spool_placeholder)');
         if (existing_rows.length == qty) {
-            return; // Already generated same amount
+            return; 
         }
 
         $('#empty_spool_placeholder').remove();
@@ -376,7 +554,6 @@
             var default_weight = '';
             var default_size = '';
             
-            // Try to keep previous values if they exist
             var prev_row = existing_rows.eq(i-1);
             if (prev_row.length > 0) {
                 default_weight = prev_row.find("input[name='spool_weight[]']").val() || '';
@@ -386,7 +563,7 @@
             html += '<tr>' +
                 '<td class="align-middle font-weight-bold">' + i + '<input type="hidden" name="spool_no[]" value="' + i + '"></td>' +
                 '<td><input type="text" class="form-control form-control-sm" name="actual_size[]" value="' + default_size + '" placeholder="e.g. 0.37"></td>' +
-                '<td><input type="number" step="any" class="form-control form-control-sm spool-weight-input" name="spool_weight[]" required value="' + default_weight + '" onKeyup="calculateSumWeight()"></td>' +
+                '<td><input type="number" step="any" class="form-control form-control-sm spool-weight-input" name="spool_weight[]" required value="' + default_weight + '" onkeyup="calculateSumWeight()" onchange="calculateSumWeight()"></td>' +
                 '<td><input type="text" class="form-control form-control-sm" name="tolerance[]" placeholder="+/- 0.01"></td>' +
                 '<td><input type="text" class="form-control form-control-sm" name="surface[]" placeholder="Clean/Bright"></td>' +
                 '<td><input type="text" class="form-control form-control-sm" name="uts[]" placeholder="UTS"></td>' +
@@ -410,5 +587,6 @@
             total += val;
         });
         $('#total_qty').val(total.toFixed(2));
+        updatePlanViewWeight();
     }
 </script>

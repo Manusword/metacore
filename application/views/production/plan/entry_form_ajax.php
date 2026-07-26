@@ -53,9 +53,9 @@ if (!empty($out_product_id)) {
         
         <div class="form-row">
             <!-- Grade -->
-            <div class="col-md-6 mb-3">
+            <div class="col-md-12 mb-3">
                 <label class="font-weight-bold">Grade <span class="text-danger">*</span></label>
-                <select class="form-control" id="form_grade_id" required>
+                <select class="form-control" id="form_grade_id" required style="width: 100% !important;">
                     <option value="">Select Grade</option>
                     <?php foreach($grade as $g) { ?>
                         <option <?php if($grade_id == $g['id']) echo 'selected'; ?> value="<?php echo $g['id']; ?>"><?php echo $g['name']; ?></option>
@@ -66,45 +66,45 @@ if (!empty($out_product_id)) {
             <!-- Inlet Size / Input Product Autocomplete -->
             <div class="col-md-12 mb-3">
                 <label class="font-weight-bold">Input Product (Type & Click to Select) <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="ingoods2_" placeholder="Type input product (e.g. GI HC 2.00 MM)" required value="<?php echo $in_product_name; ?>" onKeyUp="fun_get_product(this.id,'ingoods2_','ingoods_','direct_stock_product_callback')">
+                <input type="text" class="form-control" id="ingoods2_" required value="<?php echo $in_product_name; ?>" onKeyUp="fun_get_product(this.id,'ingoods2_','ingoods_','direct_stock_product_callback')">
                 <input type="hidden" id="ingoods_" value="<?php echo $in_product_id; ?>">
             </div>
 
             <!-- Outlet Size / Output Product Autocomplete -->
             <div class="col-md-12 mb-3">
                 <label class="font-weight-bold">Output Product (Type & Click to Select) <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="outgoods2_" placeholder="Type output product (e.g. GI HC 0.37 MM)" required value="<?php echo $out_product_name; ?>" onKeyUp="fun_get_product(this.id,'outgoods2_','outgoods_','direct_stock_product_callback')">
+                <input type="text" class="form-control" id="outgoods2_" required value="<?php echo $out_product_name; ?>" onKeyUp="fun_get_product(this.id,'outgoods2_','outgoods_','direct_stock_product_callback')">
                 <input type="hidden" id="outgoods_" value="<?php echo $out_product_id; ?>">
             </div>
 
             <!-- Size, Tolerance, Min Size, Max Size Row -->
             <div class="col-md-4 mb-3">
                 <label class="font-weight-bold">Size (MM)</label>
-                <input type="text" class="form-control" id="form_out_size" placeholder="Size" value="<?php echo $size; ?>" onkeyup="calculateMinMaxSizes()">
+                <input type="text" class="form-control" id="form_out_size" value="<?php echo $size; ?>" onkeyup="calculateMinMaxSizes()">
             </div>
             <div class="col-md-4 mb-3">
                 <label class="font-weight-bold">Tolerance</label>
-                <input type="text" class="form-control" id="form_tolerance" placeholder="Tolerance" value="<?php echo $tolerance; ?>" onkeyup="calculateMinMaxSizes()" onchange="calculateMinMaxSizes()">
+                <input type="text" class="form-control" id="form_tolerance" value="<?php echo $tolerance; ?>" onkeyup="calculateMinMaxSizes()" onchange="calculateMinMaxSizes()">
             </div>
             <div class="col-md-2 mb-3">
                 <label class="font-weight-bold">Min Size</label>
-                <input type="text" class="form-control" id="form_min_size" placeholder="Min" readonly value="<?php echo $min_size; ?>">
+                <input type="text" class="form-control" id="form_min_size" readonly value="<?php echo $min_size; ?>">
             </div>
             <div class="col-md-2 mb-3">
                 <label class="font-weight-bold">Max Size</label>
-                <input type="text" class="form-control" id="form_max_size" placeholder="Max" readonly value="<?php echo $max_size; ?>">
+                <input type="text" class="form-control" id="form_max_size" readonly value="<?php echo $max_size; ?>">
             </div>
 
             <!-- Target Qty -->
             <div class="col-md-6 mb-3">
                 <label class="font-weight-bold">Target Qty (Kgs) <span class="text-danger">*</span></label>
-                <input type="number" step="any" class="form-control" id="form_target_qty" placeholder="Target Quantity" required value="<?php echo $target_qty; ?>">
+                <input type="number" step="any" class="form-control" id="form_target_qty" required value="<?php echo $target_qty; ?>">
             </div>
 
             <!-- Target Speed -->
             <div class="col-md-6 mb-3">
                 <label class="font-weight-bold">Target Speed (Kgs/Hour) <span class="text-danger">*</span></label>
-                <input type="number" step="any" class="form-control" id="form_target_speed" placeholder="Production Speed" required value="<?php echo $target_speed; ?>">
+                <input type="number" step="any" class="form-control" id="form_target_speed" required value="<?php echo $target_speed; ?>">
             </div>
 
             <!-- Customer -->
@@ -127,19 +127,19 @@ if (!empty($out_product_id)) {
             <!-- UTS Request -->
             <div class="col-md-6 mb-3">
                 <label class="font-weight-bold">UTS Requirement</label>
-                <input type="text" class="form-control" id="form_uts_req" placeholder="e.g. 450 - 550" value="<?php echo $uts_req; ?>">
+                <input type="text" class="form-control" id="form_uts_req" value="<?php echo $uts_req; ?>">
             </div>
 
             <!-- Breaking Load Request -->
             <div class="col-md-6 mb-3">
                 <label class="font-weight-bold">Breaking Load Requirement</label>
-                <input type="text" class="form-control" id="form_breaking_load_req" placeholder="e.g. Min 40 kg" value="<?php echo $breaking_load_req; ?>">
+                <input type="text" class="form-control" id="form_breaking_load_req" value="<?php echo $breaking_load_req; ?>">
             </div>
 
             <!-- Status -->
-            <div class="col-md-6 mb-3">
+            <div class="col-md-12 mb-3">
                 <label class="font-weight-bold">Status</label>
-                <select class="form-control" id="form_status">
+                <select class="form-control" id="form_status" style="width: 100% !important;">
                     <option <?php if($status == 'Planned') echo 'selected'; ?> value="Planned">Planned</option>
                     <option <?php if($status == 'Running') echo 'selected'; ?> value="Running">Running</option>
                     <option <?php if($status == 'Completed') echo 'selected'; ?> value="Completed">Completed</option>
@@ -150,7 +150,7 @@ if (!empty($out_product_id)) {
             <!-- Other Demand / Operator Notes -->
             <div class="col-md-12 mb-3">
                 <label class="font-weight-bold">Other Demands / Operator Instructions</label>
-                <textarea class="form-control" id="form_other_demand" rows="3" placeholder="Enter special instructions"><?php echo $other_demand; ?></textarea>
+                <textarea class="form-control" id="form_other_demand" rows="3"><?php echo $other_demand; ?></textarea>
             </div>
         </div>
     </form>

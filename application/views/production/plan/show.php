@@ -1,24 +1,24 @@
 <style>
-    /* Premium High-Contrast Dark Theme (Matches user dashboard theme) */
+    /* Dark Warm Grey dashboard Theme (Matches Store stocklist theme) */
     .kanban-col-card {
-        background-color: #1e293b !important; /* slate-800 */
-        border: 1px solid #334155 !important;
+        background-color: #333333 !important;
+        border: 1px solid #444444 !important;
         color: #f8fafc !important;
         border-radius: 10px !important;
     }
     
     .kanban-col-header {
-        background-color: #0f172a !important; /* slate-900 */
-        border-bottom: 1px solid #334155 !important;
+        background-color: #222222 !important;
+        border-bottom: 1px solid #444444 !important;
         color: #f8fafc !important;
         border-radius: 10px 10px 0 0 !important;
     }
 
     .machine-column, #unassigned-pool {
         min-height: 550px;
-        background-color: #0f172a !important; /* slate-900 */
+        background-color: #222222 !important;
         border-radius: 0 0 8px 8px;
-        border: 1px solid #334155;
+        border: 1px solid #444444;
     }
 
     .ui-autocomplete {
@@ -35,8 +35,8 @@
     
     /* Card Styles */
     .plan-card {
-        background-color: #1e293b !important; /* slate-800 */
-        border: 1px solid #475569 !important;
+        background-color: #333333 !important;
+        border: 1px solid #555555 !important;
         color: #cbd5e1 !important;
         transition: transform 0.2s, box-shadow 0.2s;
         border-radius: 8px !important;
@@ -47,7 +47,7 @@
     .plan-card:hover {
         transform: translateY(-2px);
         box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5) !important;
-        border-color: #64748b !important;
+        border-color: #666666 !important;
         z-index: 50 !important;
     }
     
@@ -60,15 +60,15 @@
         color: #f8fafc !important;
     }
     
-    /* Highlight Multi-Machine Plans */
+    /* Highlight Multi-Machine Plans with warm amber/brown tint */
     .plan-card.multi-machine-plan {
-        background-color: #2e1065 !important; /* violet-950 */
-        border: 1px solid #6b21a8 !important; /* purple-800 */
+        background-color: #3f2d1e !important;
+        border: 1px solid #d97706 !important;
     }
 
     .ui-state-highlight {
-        border: 2px dashed #64748b;
-        background-color: #1e293b;
+        border: 2px dashed #666666;
+        background-color: #222222;
         height: 140px;
         margin-bottom: 1rem;
         border-radius: 8px;
@@ -76,13 +76,13 @@
     
     /* Checklist Dropdown (Dark Background, White Text) */
     .dropdown-menu-keep-open {
-        background-color: #1e293b !important; /* slate-800 */
-        border: 1px solid #475569 !important;
+        background-color: #333333 !important;
+        border: 1px solid #555555 !important;
         box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
     }
     
     .dropdown-menu-keep-open .mc-row:hover {
-        background-color: #334155 !important;
+        background-color: #444444 !important;
     }
 </style>
 
@@ -97,7 +97,7 @@
             </ul>
         </div>
         <div>
-            <button onclick="loadPlanModal('')" class="btn btn-primary px-4 shadow-lg font-weight-bold" data-toggle="modal" data-target=".plan-modal-lg" style="background-color: #2563eb; border: none;">
+            <button onclick="loadPlanModal('')" class="btn px-4 shadow-lg font-weight-bold" data-toggle="modal" data-target=".plan-modal-lg" style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; border: none;">
                 <i class="i-Add mr-2"></i>Create Global Plan
             </button>
         </div>
@@ -108,9 +108,9 @@
     <!-- Kanban Board Layout -->
     <div class="row">
         <!-- Unassigned Pool Column -->
-        <div class="col-md-3">
+        <div class="col-md-2 mb-3">
             <div class="card kanban-col-card shadow-lg" style="min-height: 750px;">
-                <div class="card-header font-weight-bold d-flex align-items-center" style="background-color: #1e1b4b !important; color: #e0e7ff !important; border-radius: 10px 10px 0 0; border-bottom: 1px solid #312e81;">
+                <div class="card-header font-weight-bold d-flex align-items-center" style="background-color: #222222 !important; color: #cbd5e1 !important; border-radius: 10px 10px 0 0; border-bottom: 1px solid #444444;">
                     <i class="i-Folder-Archive mr-2 text-18 text-warning"></i>Global Plan Pool (Unassigned)
                 </div>
                 <div class="card-body p-2" id="unassigned-pool" style="min-height: 650px;">
@@ -122,17 +122,20 @@
                         echo '<div class="text-center text-muted italic p-4 empty-msg">No unassigned plans. Drag here to unassign.</div>';
                     }
                     foreach ($unassigned_plans as $p) {
+                        $rem = floatval($p['target_qty']) - floatval($p['produced_qty']);
+                        if ($rem < 0) $rem = 0;
                     ?>
                         <div class="card mb-3 plan-card shadow-sm cursor-grab" data-plan-id="<?php echo $p['plan_id']; ?>" id="plan-<?php echo $p['plan_id']; ?>" style="border-left: 4px solid #eab308 !important;">
                             <div class="card-body p-3">
                                 <div class="d-flex justify-content-between align-items-center mb-2">
-                                    <span class="badge font-weight-bold text-12 px-2 py-1" style="background-color: #fef9c3 !important; color: #a16207 !important; border: 1px solid #ca8a04 !important;"><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></span>
-                                    <span class="badge" style="background-color: #334155 !important; color: #cbd5e1 !important; font-size: 11px;"><?php echo $p['status']; ?></span>
+                                    <span class="badge font-weight-bold text-12 px-2 py-1" style="background-color: #222222 !important; color: #f8fafc !important; border: 1px solid #555555 !important;"><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></span>
+                                    <span class="badge" style="background-color: #444444 !important; color: #cbd5e1 !important; font-size: 11px;"><?php echo $p['status']; ?></span>
                                 </div>
                                 <h6 class="font-weight-bold mb-1" style="color: #f8fafc !important;"><?php echo $p['in_name']; ?> &rarr; <?php echo $p['out_name']; ?></h6>
                                 <div class="text-11 mt-2" style="color: #cbd5e1 !important;">
                                     <strong>Grade:</strong> <?php echo $p['gname']; ?><br>
                                     <strong>Target:</strong> <?php echo number_format($p['target_qty'], 2); ?> Kgs<br>
+                                    <strong>Rem:</strong> <span class="font-weight-bold" style="color: #fda4af; background-color: rgba(253, 164, 175, 0.15); padding: 1px 6px; border-radius: 4px; display: inline-block; font-size: 10px;"><?php echo number_format($rem, 2); ?></span><br>
                                     <strong>Cust:</strong> <?php echo !empty($p['customer_name']) ? $p['customer_name'] : '-'; ?>
                                 </div>
                                 <div class="mt-2 text-right">
@@ -147,8 +150,8 @@
         </div>
 
         <!-- Machine Columns -->
-        <div class="col-md-9">
-            <div class="row">
+        <div class="col-md-10 mb-3">
+            <div class="d-flex flex-wrap flex-md-nowrap" style="gap: 15px; width: 100%; align-items: start;">
                 <?php foreach($machines as $m) { 
                     // Filter plans assigned to this machine
                     $machine_plans = array_filter($plans, function($p) use ($m) {
@@ -173,11 +176,11 @@
                         return $order_a - $order_b;
                     });
                 ?>
-                    <div class="col-md-4 mb-3">
+                    <div class="flex-grow-1" style="min-width: 250px; flex: 1 1 0%;">
                         <div class="card kanban-col-card shadow-lg" style="min-height: 580px;">
                             <div class="card-header kanban-col-header d-flex justify-content-between align-items-center">
                                 <span class="font-weight-bold" style="color: #f8fafc !important;"><i class="i-Gear text-info mr-2"></i><?php echo $m['mname']; ?></span>
-                                <a href="<?php echo base_url().'index.php/Production/print_operator_plan/'.$m['mc_id']; ?>" target="_blank" class="btn btn-info btn-sm text-white py-0 px-2 text-11 shadow-sm font-weight-bold" style="background-color: #0284c7; border: none;">Print</a>
+                                 <a href="<?php echo base_url().'index.php/Production/print_operator_plan/'.$m['mc_id']; ?>" target="_blank" class="btn btn-sm py-0 px-2 text-11 shadow-sm font-weight-bold" style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; border: none;">Print</a>
                             </div>
                             <div class="card-body p-2 machine-column" id="mc-<?php echo $m['mc_id']; ?>" data-mc-id="<?php echo $m['mc_id']; ?>">
                                 <?php 
@@ -199,18 +202,18 @@
                                             <div class="d-flex justify-content-between align-items-center mb-1">
                                                 <div>
                                                     <!-- Global Month Serial Number (Explicit inline styles to prevent theme overrides) -->
-                                                    <span class="badge font-weight-bold text-11 px-2 py-1 mr-1" style="background-color: #0f172a !important; color: #f8fafc !important; border: 1px solid #475569 !important;"><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></span>
+                                                    <span class="badge font-weight-bold text-11 px-2 py-1 mr-1" style="background-color: #222222 !important; color: #f8fafc !important; border: 1px solid #555555 !important;"><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></span>
                                                     <!-- Machine program label (P1, P2, P3...) in Green badge -->
                                                     <span class="badge font-weight-bold text-11 px-2 py-1" style="background-color: #dcfce7 !important; color: #15803d !important; border: 1px solid #15803d !important;">P<?php echo $idx; ?></span>
                                                 </div>
-                                                <span class="badge text-10" style="background-color: #334155 !important; color: #cbd5e1 !important; font-weight: bold;"><?php echo $p['status']; ?></span>
+                                                <span class="badge text-10" style="background-color: #444444 !important; color: #cbd5e1 !important; font-weight: bold;"><?php echo $p['status']; ?></span>
                                             </div>
                                             
                                             <div class="font-weight-bold text-12 mt-1" style="color: #f8fafc !important;"><?php echo $p['in_name']; ?> &rarr; <?php echo $p['out_name']; ?></div>
                                             
                                             <div class="text-10 mt-1 text-left" style="color: #cbd5e1 !important;">
                                                 <strong>T:</strong> <span style="color: #f8fafc !important;"><?php echo number_format($p['target_qty'], 1); ?></span> | <strong>P:</strong> <span class="text-success font-weight-bold"><?php echo number_format($p['produced_qty'], 1); ?></span><br>
-                                                <strong>Rem:</strong> <span class="font-weight-bold" style="color: #b91c1c; background-color: #fee2e2; padding: 1px 6px; border-radius: 4px; display: inline-block; font-size: 10px;"><?php echo number_format($remaining, 1); ?></span><br>
+                                                <strong>Rem:</strong> <span class="font-weight-bold" style="color: #fda4af; background-color: rgba(253, 164, 175, 0.15); padding: 1px 6px; border-radius: 4px; display: inline-block; font-size: 10px;"><?php echo number_format($remaining, 1); ?></span><br>
                                                 <?php
                                                 $start_times = !empty($p['mc_start_times']) ? json_decode($p['mc_start_times'], true) : array();
                                                 $finish_times = !empty($p['mc_finish_times']) ? json_decode($p['mc_finish_times'], true) : array();
@@ -278,15 +281,15 @@
 
 <div class="row mt-5">
     <div class="col-md-12">
-        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #1e293b !important; border: 1px solid #334155 !important; border-radius: 8px !important;">
-            <div class="card-header" style="background-color: #0f172a !important; border-bottom: 1px solid #334155 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
+        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
+            <div class="card-header" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
                 <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Line-Chart mr-2 text-info"></i>Active Programs & Est. Completion Summary</h4>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #1e293b !important;">
+                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: #0f172a !important; color: #94a3b8 !important;">
+                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
                                 <th class="border-0 px-4 py-3">Plan Code</th>
                                 <th class="border-0 px-4 py-3">Product / Spec</th>
                                 <th class="border-0 px-4 py-3">Grade</th>
@@ -386,20 +389,20 @@
 
 <div class="row mt-4">
     <div class="col-md-12">
-        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #1e293b !important; border: 1px solid #334155 !important; border-radius: 8px !important;">
-            <div class="card-header" style="background-color: #0f172a !important; border-bottom: 1px solid #334155 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
+        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
+            <div class="card-header" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
                 <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Line-Chart mr-2 text-info"></i>Active Combined Summary (Finish Size & Grade-wise)</h4>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #1e293b !important;">
+                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: #0f172a !important; color: #94a3b8 !important;">
+                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
                                 <th class="border-0 px-4 py-3">Output Size & Grade</th>
                                 <th class="border-0 px-4 py-3 text-right">Total Combined Order Qty (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Total Produced Qty (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Total Remaining Qty (Kgs)</th>
-                                <th class="border-0 px-4 py-3 text-right">Est. Completion</th>
+                                <th class="border-0 px-4 py-3">Running on Machines</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -415,14 +418,20 @@
                                         'sz_gr' => $grp_key,
                                         'target_qty' => 0,
                                         'produced_qty' => 0,
-                                        'speed_sum' => 0
+                                        'speed_sum' => 0,
+                                        'm_ids' => array()
                                     );
                                 }
                                 $grouped_finish[$grp_key]['target_qty'] += floatval($p['target_qty']);
                                 $grouped_finish[$grp_key]['produced_qty'] += floatval($p['produced_qty']);
                                 
-                                // Accumulate speed
+                                // Accumulate machine IDs
                                 $m_ids = array_filter(explode(',', $p['mc_id']));
+                                foreach($m_ids as $mid) {
+                                    $grouped_finish[$grp_key]['m_ids'][] = $mid;
+                                }
+                                
+                                // Accumulate speed
                                 $num_mcs = count($m_ids);
                                 $speed = floatval($p['target_speed']);
                                 if ($speed <= 0) $speed = 20.00;
@@ -432,7 +441,6 @@
                             $tot_target_f = 0;
                             $tot_produced_f = 0;
                             $tot_remaining_f = 0;
-                            $tot_hours_f = 0;
                             
                             if (empty($grouped_finish)) {
                                 echo '<tr><td colspan="5" class="text-center text-muted py-4">No data available.</td></tr>';
@@ -445,22 +453,27 @@
                                     $tot_produced_f += $data['produced_qty'];
                                     $tot_remaining_f += $rem_f;
                                     
-                                    $grp_speed = $data['speed_sum'];
-                                    $hours_f = $grp_speed > 0 ? $rem_f / $grp_speed : 0;
-                                    
-                                    if ($grp_speed > 0) {
-                                        $tot_hours_f += $hours_f;
-                                        $duration_str_f = sprintf("%.1f Hrs (%.2f Days)", $hours_f, $hours_f / 24);
-                                    } else {
-                                        $duration_str_f = '-';
+                                    // Unique machines running for this size/grade
+                                    $unique_m_ids = array_unique($data['m_ids']);
+                                    $names_arr = array();
+                                    foreach ($unique_m_ids as $mid) {
+                                        foreach($machines as $mac) {
+                                            if ($mac['mc_id'] == $mid) $names_arr[] = $mac['mname'];
+                                        }
                                     }
+                                    $machines_str = !empty($names_arr) ? implode(', ', $names_arr) : 'Unassigned';
+                                    $num_mcs = count($unique_m_ids);
                             ?>
-                                <tr style="border-bottom: 1px solid #334155 !important;">
-                                    <td class="px-4 py-3 font-weight-bold" style="color: #60a5fa !important;"><?php echo $data['sz_gr']; ?></td>
+                                <tr style="border-bottom: 1px solid #444444 !important;">
+                                    <td class="px-4 py-3 font-weight-bold" style="color: #ffffff !important;"><?php echo $data['sz_gr']; ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold"><?php echo number_format($data['target_qty'], 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #4dfa73 !important;"><?php echo number_format($data['produced_qty'], 2); ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold" style="color: #ff6b6b !important;"><?php echo number_format($rem_f, 2); ?></td>
-                                    <td class="px-4 py-3 text-right font-weight-bold" style="color: #e2e8f0 !important;"><?php echo $duration_str_f; ?></td>
+                                    <td class="px-4 py-3">
+                                        <span class="badge font-weight-bold text-11 px-2 py-1" style="background-color: <?php echo $num_mcs > 0 ? '#3b0764 !important; color: #e9d5ff !important; border: 1px solid #d8b4fe !important;' : '#444444 !important; color: #cbd5e1 !important;'; ?>">
+                                            <?php echo $machines_str; ?>
+                                        </span>
+                                    </td>
                                 </tr>
                             <?php
                                 }
@@ -474,9 +487,7 @@
                                     <td class="px-4 py-3 text-right" style="color: #ffffff !important;"><?php echo number_format($tot_target_f, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #4dfa73 !important;"><?php echo number_format($tot_produced_f, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #ff6b6b !important;"><?php echo number_format($tot_remaining_f, 2); ?></td>
-                                    <td class="px-4 py-3 text-right" style="color: #e2e8f0 !important;">
-                                        <?php echo sprintf("%.1f Hrs (%.2f Days)", $tot_hours_f, $tot_hours_f / 24); ?>
-                                    </td>
+                                    <td class="px-4 py-3"></td>
                                 </tr>
                             </tfoot>
                         <?php } ?>
@@ -516,8 +527,8 @@ foreach ($plans as $p) {
 ?>
 <div class="row mt-4">
     <div class="col-md-12">
-        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #1e293b !important; border: 1px solid #334155 !important; border-radius: 8px !important;">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap" style="background-color: #0f172a !important; border-bottom: 1px solid #334155 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
+        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
+            <div class="card-header d-flex justify-content-between align-items-center flex-wrap" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
                 <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Bar-Chart mr-2 text-info"></i>Material Requirement Planning (MRP) & Stock Lifespan Analysis</h4>
                 
                 <!-- Stock filter radio buttons -->
@@ -532,9 +543,9 @@ foreach ($plans as $p) {
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #1e293b !important;">
+                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: #0f172a !important; color: #94a3b8 !important;">
+                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
                                 <th class="border-0 px-4 py-3">RM Input Product</th>
                                 <th class="border-0 px-4 py-3 text-right">Plan Qty Required (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Current RM Stock (Kgs)</th>
@@ -618,17 +629,17 @@ foreach ($plans as $p) {
                                     data-daily-consumption="<?php echo $daily_consumption; ?>">
                                     <td class="px-4 py-3 font-weight-bold" style="color: #cbd5e1 !important;"><?php echo $data['in_name']; ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold"><?php echo number_format($data['total_plan_qty'], 2); ?></td>
-                                    <td class="px-4 py-3 text-right text-info font-weight-bold"><?php echo number_format($rm_stock, 2); ?></td>
+                                    <td class="px-4 py-3 text-right font-weight-bold" style="color: #ffffff !important;"><?php echo number_format($rm_stock, 2); ?></td>
                                     <td class="px-4 py-3 text-right text-warning font-weight-bold"><?php echo number_format($wip_stock, 2); ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold cell-available" style="color: #f1f5f9 !important;"><?php echo number_format($total_available_rm, 2); ?></td>
                                     <td class="px-4 py-3 font-weight-bold" style="color: #94a3b8 !important;"><?php echo $data['out_name']; ?></td>
                                     <td class="px-4 py-3 text-right text-success font-weight-bold"><?php echo number_format($fg_stock, 2); ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold" style="color: #a855f7 !important;"><?php echo number_format($net_plan_qty, 2); ?></td>
-                                    <td class="px-4 py-3 text-right font-weight-bold cell-deficit <?php echo $rm_deficit > 0 ? 'text-danger' : 'text-success'; ?>">
+                                    <td class="px-4 py-3 text-right font-weight-bold cell-deficit" style="color: <?php echo $rm_deficit > 0 ? '#ff6b6b' : '#4dfa73'; ?> !important;">
                                         <?php echo $rm_deficit > 0 ? number_format($rm_deficit, 2) : 'Surplus'; ?>
                                     </td>
-                                    <td class="px-4 py-3 text-right font-weight-bold cell-lifespan" style="color: #ff6b6b !important;"><?php echo $lifespan_str; ?></td>
-                                    <td class="px-4 py-3 text-right font-weight-bold text-danger cell-purchase" style="background-color: <?php echo $rm_deficit > 0 ? 'rgba(239, 68, 68, 0.15) !important;' : 'transparent;'; ?>">
+                                    <td class="px-4 py-3 text-right font-weight-bold cell-lifespan" style="color: #fed7aa !important;"><?php echo $lifespan_str; ?></td>
+                                    <td class="px-4 py-3 text-right font-weight-bold cell-purchase" style="color: #ff6b6b !important;">
                                         <?php echo number_format($rm_deficit, 2); ?>
                                     </td>
                                 </tr>
@@ -642,15 +653,15 @@ foreach ($plans as $p) {
                                 <tr style="background-color: #0f172a !important; font-weight: bold; border-top: 2px solid #475569 !important;">
                                     <td class="px-4 py-3 text-white">TOTALS:</td>
                                     <td class="px-4 py-3 text-right" style="color: #ffffff !important;"><?php echo number_format($tot_req_m, 2); ?></td>
-                                    <td class="px-4 py-3 text-right text-info"><?php echo number_format($tot_rm_m, 2); ?></td>
+                                    <td class="px-4 py-3 text-right text-white"><?php echo number_format($tot_rm_m, 2); ?></td>
                                     <td class="px-4 py-3 text-right text-warning"><?php echo number_format($tot_wip_m, 2); ?></td>
                                     <td class="px-4 py-3 text-right" id="mrp-total-available" style="color: #f1f5f9 !important;"><?php echo number_format($tot_avail_m, 2); ?></td>
                                     <td class="px-4 py-3"></td>
                                     <td class="px-4 py-3 text-right text-success"><?php echo number_format($tot_fg_m, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #a855f7 !important;"><?php echo number_format($tot_net_m, 2); ?></td>
-                                    <td class="px-4 py-3 text-right text-danger" id="mrp-total-deficit"><?php echo number_format($tot_deficit_m, 2); ?></td>
+                                    <td class="px-4 py-3 text-right" id="mrp-total-deficit" style="color: #ff6b6b !important;"><?php echo number_format($tot_deficit_m, 2); ?></td>
                                     <td class="px-4 py-3"></td>
-                                    <td class="px-4 py-3 text-right text-danger" id="mrp-total-purchase" style="background-color: rgba(239, 68, 68, 0.15) !important;"><?php echo number_format($tot_purchase_m, 2); ?></td>
+                                    <td class="px-4 py-3 text-right" id="mrp-total-purchase" style="color: #ff6b6b !important;"><?php echo number_format($tot_purchase_m, 2); ?></td>
                                 </tr>
                             </tfoot>
                         <?php } ?>
@@ -663,8 +674,8 @@ foreach ($plans as $p) {
 
 <div class="row mt-4 mb-5">
     <div class="col-md-12">
-        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #1e293b !important; border: 1px solid #334155 !important; border-radius: 8px !important;">
-            <div class="card-header" style="background-color: #0f172a !important; border-bottom: 1px solid #334155 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
+        <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
+            <div class="card-header" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
                 <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Folder-Archive mr-2 text-info"></i>All Production Plans (Filterable History & Status Tracker)</h4>
             </div>
             <div class="card-body p-3">
@@ -742,9 +753,9 @@ foreach ($plans as $p) {
                 </div>
                 
                 <div class="table-responsive">
-                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #1e293b !important;">
+                    <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: #0f172a !important; color: #94a3b8 !important;">
+                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
                                 <th class="border-0 px-4 py-3">Plan Code</th>
                                 <th class="border-0 px-4 py-3">Save Date</th>
                                 <th class="border-0 px-4 py-3">Inlet Specification &rarr; Outlet Specification</th>
@@ -929,15 +940,10 @@ foreach ($plans as $p) {
             
             row.find('.cell-available').text(avail.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
             row.find('.cell-deficit').text(deficit > 0 ? deficit.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) : 'Surplus');
-            row.find('.cell-deficit').removeClass('text-danger text-success').addClass(deficit > 0 ? 'text-danger' : 'text-success');
+            row.find('.cell-deficit').css('color', deficit > 0 ? '#ff6b6b' : '#4dfa73');
             row.find('.cell-lifespan').text(lifespan_str);
             row.find('.cell-purchase').text(purchase.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-            
-            if (deficit > 0) {
-                row.find('.cell-purchase').css('background-color', 'rgba(239, 68, 68, 0.15)');
-            } else {
-                row.find('.cell-purchase').css('background-color', 'transparent');
-            }
+            row.find('.cell-purchase').css('color', '#ff6b6b');
             
             totalPlan += planQty;
             totalRm += rm;
@@ -951,8 +957,8 @@ foreach ($plans as $p) {
         
         // Update footer totals
         $('#mrp-total-available').text(totalAvail.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-        $('#mrp-total-deficit').text(totalDeficit.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-        $('#mrp-total-purchase').text(totalPurchase.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        $('#mrp-total-deficit').text(totalDeficit.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})).css('color', totalDeficit > 0 ? '#ff6b6b' : '#4dfa73');
+        $('#mrp-total-purchase').text(totalPurchase.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})).css('color', '#ff6b6b');
     }
 
     function filterTable3() {

@@ -7,6 +7,7 @@ class Production extends CI_Controller {
 	{
         parent::__construct();
 		$this->load->model('Base');
+		$this->load->model('Company');
 		
 		$user_email=$this->session->userdata('login_username');
 		if(!$user_email>0){redirect('welcome/');}
@@ -2315,6 +2316,9 @@ class Production extends CI_Controller {
 		$down_time = $this->input->post('down_time');
 		$down_reason = $this->input->post('down_reason');
 		$remarks = $this->input->post('remarks');
+		$current_speed = floatval($this->input->post('current_speed'));
+		$production_target = floatval($this->input->post('production_target'));
+		$eff_per = floatval($this->input->post('eff_per'));
 		
 		$spool_no = $this->input->post('spool_no');
 		$actual_size = $this->input->post('actual_size');
@@ -2332,13 +2336,22 @@ class Production extends CI_Controller {
 			return;
 		}
 		
-		// Sum weights
-		$total_qty = 0;
-		$no_of_spools = 0;
+		// Sum weights if spool weights exist, otherwise use direct total_qty from post
+		$total_qty = floatval($this->input->post('total_qty'));
+		$no_of_spools = intval($this->input->post('no_of_spools'));
+		
 		if (!empty($spool_weight)) {
+			$sum_spool_weight = 0;
+			$count_spools = 0;
 			foreach ($spool_weight as $w_val) {
-				$total_qty += floatval($w_val);
-				$no_of_spools++;
+				if ($w_val !== '') {
+					$sum_spool_weight += floatval($w_val);
+					$count_spools++;
+				}
+			}
+			if ($sum_spool_weight > 0) {
+				$total_qty = $sum_spool_weight;
+				$no_of_spools = $count_spools;
 			}
 		}
 		
@@ -2351,15 +2364,19 @@ class Production extends CI_Controller {
 			if (!empty($old_entry)) {
 				$old_plan = $this->db->get_where('production_plan', array('plan_id' => $old_entry['plan_id']))->row_array();
 				if (!empty($old_plan)) {
+					$old_plan_code = !empty($old_plan['plan_code']) ? $old_plan['plan_code'] : ('P' . $old_plan['plan_id']);
 					// 1. Add back the old quantity of input product to WIP stock
-					$this->adjust_direct_stock('ADD', $old_plan['in_product_id'], $old_plan['grade_id'], $old_entry['total_qty'], $old_entry['no_of_spools'], 'WIP');
+					$this->adjust_direct_stock('ADD', $old_plan['in_product_id'], $old_plan['grade_id'], $old_entry['total_qty'], $old_entry['no_of_spools'], 'WIP', $old_plan_code);
 					// 2. Subtract the old quantity of output product from FG stock
-					$this->adjust_direct_stock('SUB', $old_plan['out_product_id'], $old_plan['grade_id'], $old_entry['total_qty'], $old_entry['no_of_spools'], 'FG');
+					$this->adjust_direct_stock('SUB', $old_plan['out_product_id'], $old_plan['grade_id'], $old_entry['total_qty'], $old_entry['no_of_spools'], 'FG', $old_plan_code);
 				}
 			}
 		}
 		
 		// Save production entry
+		$total_machine_running_hrs = floatval($shift_hours) - floatval($down_time);
+		if ($total_machine_running_hrs < 0) $total_machine_running_hrs = 0;
+
 		$data = array(
 			'plan_id' => $plan_id,
 			'entry_date' => $entry_date,
@@ -2372,7 +2389,11 @@ class Production extends CI_Controller {
 			'down_reason' => $down_reason,
 			'total_qty' => $total_qty,
 			'no_of_spools' => $no_of_spools,
-			'remarks' => $remarks
+			'remarks' => $remarks,
+			'current_speed' => $current_speed,
+			'total_machine_runing_hrs' => $total_machine_running_hrs,
+			'production_target' => $production_target,
+			'eff_per' => $eff_per
 		);
 		
 		if (!empty($entry_id)) {
@@ -2409,10 +2430,11 @@ class Production extends CI_Controller {
 		}
 		
 		// Adjust Stock for this entry
+		$new_plan_code = !empty($plan['plan_code']) ? $plan['plan_code'] : ('P' . $plan['plan_id']);
 		// 1. Subtract input product from WIP
-		$this->adjust_direct_stock('SUB', $plan['in_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'WIP');
+		$this->adjust_direct_stock('SUB', $plan['in_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'WIP', $new_plan_code);
 		// 2. Add output product to FG
-		$this->adjust_direct_stock('ADD', $plan['out_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'FG');
+		$this->adjust_direct_stock('ADD', $plan['out_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'FG', $new_plan_code);
 		
 		// Update produced qty in plan
 		$sum = $this->db->select_sum('total_qty')->get_where('production_entry', array('plan_id' => $plan_id))->row_array();
@@ -2442,7 +2464,7 @@ class Production extends CI_Controller {
 		}
 	}
 
-	private function adjust_direct_stock($action, $product_id, $grade_id, $qty, $coils, $dept)
+	private function adjust_direct_stock($action, $product_id, $grade_id, $qty, $coils, $dept, $plan_code = '')
 	{
 		$qty = floatval($qty);
 		$coils = intval($coils);
@@ -2455,10 +2477,9 @@ class Production extends CI_Controller {
 		$category_id = $p['category_id'];
 		$unit = $p['unit_id'];
 		
-		// Look in stock table
+		// Look in stock table (by product_id and stock_dept only)
 		$stock = $this->db->get_where('stock', array(
 			'product_id' => $product_id,
-			'grade_id' => $grade_id,
 			'stock_dept' => $dept
 		))->row_array();
 		
@@ -2489,23 +2510,89 @@ class Production extends CI_Controller {
 			if (!empty($stock)) {
 				$new_qty = floatval($stock['weight']) - $qty;
 				$new_coils = intval($stock['no_of_coils']) - $coils;
-				if ($new_qty < 0) $new_qty = 0;
-				if ($new_coils < 0) $new_coils = 0;
 				
 				$this->db->update('stock', array(
 					'weight' => $new_qty,
 					'no_of_coils' => $new_coils,
 					'update_date' => date('Y-m-d H:i:s')
 				), array('stock_id' => $stock['stock_id']));
+			} else {
+				// Insert a new row with negative quantity if stock record does not exist
+				$this->db->insert('stock', array(
+					'product_id' => $product_id,
+					'grade_id' => $grade_id,
+					'stock_dept' => $dept,
+					'size' => $size,
+					'spool_coil' => 'Coil',
+					'product_type_id' => $category_id,
+					'weight' => -$qty,
+					'no_of_coils' => -$coils,
+					'unit' => $unit,
+					'save_date' => date('Y-m-d H:i:s')
+				));
 			}
 		}
+
+		// Insert history entry into stock_inout table
+		$inout_action = 'IN';
+		$in_from = 'Production';
+		$out_to = $dept;
+		$remarks = '';
+		
+		if ($action === 'ADD') {
+			if ($dept === 'WIP') {
+				// Reversal of consumption
+				$inout_action = 'IN';
+				$in_from = 'Production';
+				$out_to = 'WIP';
+				$remarks = 'Reversed consumption in Production' . ($plan_code ? ' (Plan ' . $plan_code . ')' : '');
+			} else { // FG
+				// Normal production addition
+				$inout_action = 'IN';
+				$in_from = 'Production';
+				$out_to = 'FG';
+				$remarks = 'Produced in Production' . ($plan_code ? ' (Plan ' . $plan_code . ')' : '');
+			}
+		} else { // SUB
+			if ($dept === 'WIP') {
+				// Normal consumption subtraction
+				$inout_action = 'OUT';
+				$in_from = 'WIP';
+				$out_to = 'Production';
+				$remarks = 'Consumed in Production' . ($plan_code ? ' (Plan ' . $plan_code . ')' : '');
+			} else { // FG
+				// Reversal of production
+				$inout_action = 'OUT';
+				$in_from = 'FG';
+				$out_to = 'Production';
+				$remarks = 'Reversed production in Production' . ($plan_code ? ' (Plan ' . $plan_code . ')' : '');
+			}
+		}
+
+		$this->db->insert('stock_inout', array(
+			'inout' => $inout_action,
+			'in_from' => $in_from,
+			'out_to' => $out_to,
+			'entry_date' => date('Y-m-d'),
+			'product_id' => $product_id,
+			'stock_dept' => $dept,
+			'size' => $size,
+			'grade_id' => $grade_id,
+			'product_type_id' => $category_id,
+			'weight' => $qty,
+			'no_of_coils' => $coils,
+			'unit' => $unit,
+			'remarks' => $remarks,
+			'save_by' => $this->session->userdata('login_emp_id') ? $this->session->userdata('login_emp_id') : 'System',
+			'save_date' => date('Y-m-d H:i:s')
+		));
 	}
 
 	public function fun_machine_active_plan_details()
 	{
 		$mc_id = $this->input->post('mc_id');
 		
-		$plan = $this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname')
+		$plans = $this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname')
 						 ->from('production_plan A')
 						 ->join('product P_in', 'P_in.product_id = A.in_product_id', 'left')
 						 ->join('product P_out', 'P_out.product_id = A.out_product_id', 'left')
@@ -2515,13 +2602,9 @@ class Production extends CI_Controller {
 						 ->order_by("FIELD(A.status, 'Running', 'Planned')")
 						 ->order_by('A.plan_order', 'ASC')
 						 ->order_by('A.plan_id', 'ASC')
-						 ->get()->row_array();
+						 ->get()->result_array();
 		
-		if (!empty($plan)) {
-			echo json_encode($plan);
-		} else {
-			echo json_encode(null);
-		}
+		echo json_encode($plans);
 	}
 
 	public function fun_plan_details()
@@ -2537,6 +2620,22 @@ class Production extends CI_Controller {
 						 ->get()->row_array();
 		
 		if (!empty($plan)) {
+			// Query WIP stock for input product (matching product_id and stock_dept only)
+			$wip_stock = $this->db->get_where('stock', array(
+				'product_id' => $plan['in_product_id'],
+				'stock_dept' => 'WIP'
+			))->row_array();
+			
+			// Query FG stock for output product (matching product_id and stock_dept only)
+			$fg_stock = $this->db->get_where('stock', array(
+				'product_id' => $plan['out_product_id'],
+				'stock_dept' => 'FG'
+			))->row_array();
+			
+			$plan['wip_weight'] = !empty($wip_stock) ? floatval($wip_stock['weight']) : 0.00;
+			$plan['wip_coils'] = !empty($wip_stock) ? intval($wip_stock['no_of_coils']) : 0;
+			$plan['fg_weight'] = !empty($fg_stock) ? floatval($fg_stock['weight']) : 0.00;
+			
 			echo json_encode($plan);
 		} else {
 			echo json_encode(null);
