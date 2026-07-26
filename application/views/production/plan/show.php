@@ -134,6 +134,9 @@
                                 <h6 class="font-weight-bold mb-1" style="color: #f8fafc !important;"><?php echo $p['in_name']; ?> &rarr; <?php echo $p['out_name']; ?></h6>
                                 <div class="text-11 mt-2" style="color: #cbd5e1 !important;">
                                     <strong>Grade:</strong> <?php echo $p['gname']; ?><br>
+                                    <strong>Dia / Spool-Coil:</strong> <?php echo !empty($p['dia']) ? $p['dia'] : '-'; ?> / <?php echo !empty($p['spool_coil']) ? $p['spool_coil'] : '-'; ?><br>
+                                    <strong>UTS / B.L:</strong> <?php echo !empty($p['uts_req']) ? $p['uts_req'] : '-'; ?> / <?php echo !empty($p['breaking_load_req']) ? $p['breaking_load_req'] : '-'; ?><br>
+                                    <strong>Speed:</strong> <?php echo !empty($p['target_speed']) ? $p['target_speed'] : '-'; ?><br>
                                     <strong>Target:</strong> <?php echo number_format($p['target_qty'], 2); ?> Kgs<br>
                                     <strong>Rem:</strong> <span class="font-weight-bold" style="color: #fda4af; background-color: rgba(253, 164, 175, 0.15); padding: 1px 6px; border-radius: 4px; display: inline-block; font-size: 10px;"><?php echo number_format($rem, 2); ?></span><br>
                                     <strong>Cust:</strong> <?php echo !empty($p['customer_name']) ? $p['customer_name'] : '-'; ?>
@@ -212,6 +215,9 @@
                                             <div class="font-weight-bold text-12 mt-1" style="color: #f8fafc !important;"><?php echo $p['in_name']; ?> &rarr; <?php echo $p['out_name']; ?></div>
                                             
                                             <div class="text-10 mt-1 text-left" style="color: #cbd5e1 !important;">
+                                                <strong>Dia / Spool-Coil:</strong> <span style="color: #f8fafc !important;"><?php echo !empty($p['dia']) ? $p['dia'] : '-'; ?> / <?php echo !empty($p['spool_coil']) ? $p['spool_coil'] : '-'; ?></span><br>
+                                                <strong>UTS / B.L:</strong> <span style="color: #f8fafc !important;"><?php echo !empty($p['uts_req']) ? $p['uts_req'] : '-'; ?> / <?php echo !empty($p['breaking_load_req']) ? $p['breaking_load_req'] : '-'; ?></span><br>
+                                                <strong>Speed:</strong> <span style="color: #f8fafc !important;"><?php echo !empty($p['target_speed']) ? $p['target_speed'] : '-'; ?></span><br>
                                                 <strong>T:</strong> <span style="color: #f8fafc !important;"><?php echo number_format($p['target_qty'], 1); ?></span> | <strong>P:</strong> <span class="text-success font-weight-bold"><?php echo number_format($p['produced_qty'], 1); ?></span><br>
                                                 <strong>Rem:</strong> <span class="font-weight-bold" style="color: #fda4af; background-color: rgba(253, 164, 175, 0.15); padding: 1px 6px; border-radius: 4px; display: inline-block; font-size: 10px;"><?php echo number_format($remaining, 1); ?></span><br>
                                                 <?php
@@ -293,6 +299,11 @@
                                 <th class="border-0 px-4 py-3">Plan Code</th>
                                 <th class="border-0 px-4 py-3">Product / Spec</th>
                                 <th class="border-0 px-4 py-3">Grade</th>
+                                <th class="border-0 px-4 py-3 text-center">Dia</th>
+                                <th class="border-0 px-4 py-3 text-center">Spool/Coil</th>
+                                <th class="border-0 px-4 py-3 text-center">UTS</th>
+                                <th class="border-0 px-4 py-3 text-center">B.L</th>
+                                <th class="border-0 px-4 py-3 text-center">Speed</th>
                                 <th class="border-0 px-4 py-3 text-right">Target Qty (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Produced Qty (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Remaining Qty (Kgs)</th>
@@ -308,7 +319,7 @@
                             $tot_hours1 = 0;
                             
                             if (empty($plans)) {
-                                echo '<tr><td colspan="8" class="text-center text-muted py-4">No active plans on the board.</td></tr>';
+                                echo '<tr><td colspan="13" class="text-center text-muted py-4">No active plans on the board.</td></tr>';
                             } else {
                                 foreach($plans as $p) {
                                     $remaining = floatval($p['target_qty']) - floatval($p['produced_qty']);
@@ -351,6 +362,11 @@
                                     <td class="px-4 py-3 font-weight-bold" style="color: #60a5fa !important;"><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></td>
                                     <td class="px-4 py-3 font-weight-bold"><?php echo $p['in_name']; ?> &rarr; <?php echo $p['out_name']; ?></td>
                                     <td class="px-4 py-3"><?php echo $p['gname']; ?></td>
+                                    <td class="px-4 py-3 text-center"><?php echo !empty($p['dia']) ? $p['dia'] : '-'; ?></td>
+                                    <td class="px-4 py-3 text-center"><?php echo !empty($p['spool_coil']) ? $p['spool_coil'] : '-'; ?></td>
+                                    <td class="px-4 py-3 text-center"><?php echo !empty($p['uts_req']) ? $p['uts_req'] : '-'; ?></td>
+                                    <td class="px-4 py-3 text-center"><?php echo !empty($p['breaking_load_req']) ? $p['breaking_load_req'] : '-'; ?></td>
+                                    <td class="px-4 py-3 text-center"><?php echo !empty($p['target_speed']) ? $p['target_speed'] : '-'; ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold"><?php echo number_format($p['target_qty'], 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #4dfa73 !important;"><?php echo number_format($p['produced_qty'], 2); ?></td>
                                     <td class="px-4 py-3 text-right font-weight-bold" style="color: #ff6b6b !important;"><?php echo number_format($remaining, 2); ?></td>
@@ -369,7 +385,7 @@
                         <?php if (!empty($plans)) { ?>
                             <tfoot>
                                 <tr style="background-color: #0f172a !important; font-weight: bold; border-top: 2px solid #475569 !important;">
-                                    <td colspan="3" class="px-4 py-3 text-white">TOTALS:</td>
+                                    <td colspan="8" class="px-4 py-3 text-white">TOTALS:</td>
                                     <td class="px-4 py-3 text-right" style="color: #ffffff !important;"><?php echo number_format($tot_target1, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #4dfa73 !important;"><?php echo number_format($tot_produced1, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #ff6b6b !important;"><?php echo number_format($tot_remaining1, 2); ?></td>
@@ -842,14 +858,14 @@ foreach ($plans as $p) {
 <!-- Plan Form Modal -->
 <div class="modal fade plan-modal-lg" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
-        <div class="modal-content bg-dark text-white">
-            <div class="modal-header text-white" style="background-color: #1e293b; border-bottom: 1px solid #334155;">
-                <h5 class="modal-title" id="exampleModalLabel" style="color: #ffffff !important;"><i class="i-Add mr-2"></i>Manage Production Plan</h5>
+        <div class="modal-content" style="background-color: #1e1e1e !important; color: #cbd5e1 !important; border: 1px solid #444444 !important;">
+            <div class="modal-header text-white" style="background-color: #121212 !important; border-bottom: 1px solid #444444 !important;">
+                <h5 class="modal-title font-weight-bold" id="exampleModalLabel" style="color: #ffffff !important;"><i class="i-Add mr-2 text-success"></i>Manage Production Plan</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #ffffff !important; opacity: 1;">
                     <span aria-hidden="true" style="color: #ffffff !important;">&times;</span>
                 </button>
             </div>
-            <div id="modelDis" style="background-color: #1e293b;">
+            <div id="modelDis" style="background-color: #1e1e1e !important;">
                 <!-- Loaded via AJAX -->
             </div>
         </div>

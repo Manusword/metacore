@@ -31,23 +31,34 @@ if (!empty($out_product_id)) {
 ?>
 
 <style>
+    #ajax_plan_form {
+        font-size: 11px !important;
+    }
     #ajax_plan_form label {
-        color: #f8fafc !important;
+        color: #cbd5e1 !important;
+        font-weight: 600 !important;
+        margin-bottom: 2px !important;
     }
     #ajax_plan_form .form-control {
-        background-color: #ffffff !important;
-        color: #1e293b !important;
-        border: 1px solid #cbd5e1 !important;
+        background-color: #2c2c2c !important;
+        color: #ffffff !important;
+        border: 1px solid #555555 !important;
+        font-size: 11px !important;
+        height: calc(1.5em + 0.5rem + 2px) !important;
+        padding: 0.25rem 0.5rem !important;
+    }
+    #ajax_plan_form textarea.form-control {
+        height: auto !important;
     }
     #ajax_plan_form .form-control:focus {
-        background-color: #ffffff !important;
-        color: #1e293b !important;
+        background-color: #2c2c2c !important;
+        color: #ffffff !important;
         border-color: #3b82f6 !important;
         box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
     }
 </style>
 
-<div class="modal-body text-left text-white" style="background-color: #1e293b; color: #f8fafc !important;">
+<div class="modal-body text-left text-white" style="background-color: #1e1e1e !important; color: #cbd5e1 !important; font-size: 11px !important;">
     <form id="ajax_plan_form">
         <input type="hidden" id="form_plan_id" value="<?php echo $plan_id; ?>">
         
@@ -136,6 +147,21 @@ if (!empty($out_product_id)) {
                 <input type="text" class="form-control" id="form_breaking_load_req" value="<?php echo $breaking_load_req; ?>">
             </div>
 
+            <!-- Dia & Spool/Coil -->
+            <div class="col-md-6 mb-3">
+                <label class="font-weight-bold">Dia (Diameter)</label>
+                <input type="text" class="form-control" id="form_dia" value="<?php echo isset($res2[0]['dia']) ? $res2[0]['dia'] : ''; ?>">
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label class="font-weight-bold">Spool / Coil</label>
+                <select class="form-control" id="form_spool_coil">
+                    <option value="">Select Spool/Coil</option>
+                    <option <?php if(isset($res2[0]['spool_coil']) && $res2[0]['spool_coil'] == 'Spool') echo 'selected'; ?> value="Spool">Spool</option>
+                    <option <?php if(isset($res2[0]['spool_coil']) && $res2[0]['spool_coil'] == 'Coil') echo 'selected'; ?> value="Coil">Coil</option>
+                </select>
+            </div>
+
             <!-- Status -->
             <div class="col-md-12 mb-3">
                 <label class="font-weight-bold">Status</label>
@@ -155,9 +181,9 @@ if (!empty($out_product_id)) {
         </div>
     </form>
 </div>
-<div class="modal-footer" style="background-color: #0f172a; border-top: 1px solid #334155;">
-    <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-    <button type="button" class="btn btn-success px-4" id="btn_save_plan">Save Plan</button>
+<div class="modal-footer" style="background-color: #121212 !important; border-top: 1px solid #444444 !important;">
+    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button>
+    <button type="button" class="btn btn-success btn-sm px-4" id="btn_save_plan">Save Plan</button>
 </div>
 
 <script>
@@ -215,6 +241,8 @@ if (!empty($out_product_id)) {
             var customer_name = $('#form_customer_name').val();
             var uts_req = $('#form_uts_req').val();
             var breaking_load_req = $('#form_breaking_load_req').val();
+            var dia = $('#form_dia').val();
+            var spool_coil = $('#form_spool_coil').val();
             var other_demand = $('#form_other_demand').val();
             var start_date_time = $('#form_start_date_time').val();
             var status = $('#form_status').val();
@@ -242,6 +270,8 @@ if (!empty($out_product_id)) {
                 customer_name: customer_name,
                 uts_req: uts_req,
                 breaking_load_req: breaking_load_req,
+                dia: dia,
+                spool_coil: spool_coil,
                 other_demand: other_demand,
                 start_date_time: start_date_time,
                 status: status
