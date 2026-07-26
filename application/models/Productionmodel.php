@@ -479,8 +479,11 @@ class Productionmodel extends CI_Model
                 D.name as grade_name,
                 I.name as mc_name,
                 J.name as dept_name,
+                CONCAT(E1.first_name, ' ', E1.last_name) as op_fullname1,
+                CONCAT(E2.first_name, ' ', E2.last_name) as op_fullname2,
                 A.operator_id as op_name1,
-                A.helper_id as op_name2
+                A.helper_id as op_name2,
+                (SELECT COUNT(*) FROM production_spool_details WHERE entry_id = A.entry_id) as qc_count
                 
                 FROM production_entry as A 
                 LEFT JOIN production_plan as P ON P.plan_id = A.plan_id
@@ -489,6 +492,8 @@ class Productionmodel extends CI_Model
                 LEFT JOIN product_grade as D ON D.id = P.grade_id 
                 LEFT JOIN machine_list as I ON I.mc_id = A.mc_id
                 LEFT JOIN department as J ON J.department_id = I.dept 
+                LEFT JOIN employee as E1 ON E1.emp_code = A.operator_id
+                LEFT JOIN employee as E2 ON E2.emp_code = A.helper_id
                 WHERE 1=1  $search  
             ";
         $query = $this->db->query($sql);

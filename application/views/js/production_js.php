@@ -466,14 +466,36 @@ $(document).ready(function(e) {
 		var search_date1=$('#search_date1').val();
 		var search_date2=$('#search_date2').val();
 
-		var dept=$('#dept').val();
-		var mc_no=$('#mc_no').val();
+		// Collect multi-select values
+		var mc_no = [];
+		$('.mc_no-checkbox:checked').each(function() { mc_no.push($(this).val()); });
+		
+		var customer_name = [];
+		$('.customer_name-checkbox:checked').each(function() { customer_name.push($(this).val()); });
+		
+		var dia = [];
+		$('.dia-checkbox:checked').each(function() { dia.push($(this).val()); });
+		
+		var spool_coil = [];
+		$('.spool_coil-checkbox:checked').each(function() { spool_coil.push($(this).val()); });
+		
+		var grade = [];
+		$('.grade-checkbox:checked').each(function() { grade.push($(this).val()); });
+		
+		var status = [];
+		$('.status-checkbox:checked').each(function() { status.push($(this).val()); });
+		
+		var down_type = [];
+		$('.down_type-checkbox:checked').each(function() { down_type.push($(this).val()); });
+
+		var operator = [];
+		$('.operator-checkbox:checked').each(function() { operator.push($(this).val()); });
+
+		var helper = [];
+		$('.helper-checkbox:checked').each(function() { helper.push($(this).val()); });
+
 		var base_id=$('#goods_').val();
 		var finish_id=$('#goods32_').val();
-		var grade=$('#grade').val();
-		var product_type=$('#product_type').val();
-		var down_type=$('#down_type').val();
-		//var operator=$('#operator').val();
 		
 		var search1='1';
 		//-------------------------------getting gst type
@@ -483,13 +505,17 @@ $(document).ready(function(e) {
 			{
 				search_date1:search_date1,
 				search_date2:search_date2,
-				dept:dept,
-				mc_no:mc_no,
+				mc_no: JSON.stringify(mc_no),
 				base_id:base_id,
 				finish_id:finish_id,
-				grade:grade,
-				product_type:product_type,
-				down_type:down_type,
+				grade: JSON.stringify(grade),
+				down_type: JSON.stringify(down_type),
+				customer_name: JSON.stringify(customer_name),
+				dia: JSON.stringify(dia),
+				spool_coil: JSON.stringify(spool_coil),
+				status: JSON.stringify(status),
+				operator: JSON.stringify(operator),
+				helper: JSON.stringify(helper),
 				
 				search1:search1,
 			}, 

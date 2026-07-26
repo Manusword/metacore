@@ -159,20 +159,125 @@ class Production extends CI_Controller {
 	//list search
 	public function list()
 	{
-		$result['dept'] = $this->Base->get_all_production_dept();
 		$result['unit'] = $this->Base->get_all_unit();
 		$result['grade'] = $this->Base->get_all_grade();
-		$result['product_type'] = $this->Base->get_all_product_type();
+		
+		// Fetch all active machines directly
+		$result['machines_list'] = $this->db->select('mc_id, name')
+		                                     ->get_where('machine_list', array('status' => 'Working', 'hide_status' => '0'))
+		                                     ->result_array();
+		                                     
+		// Fetch unique customer names from customer table directly so it's not empty!
+		$result['customers'] = $this->db->select('name as customer_name')
+		                                 ->order_by('name', 'ASC')
+		                                 ->get_where('customer', array('status' => 'Active'))
+		                                 ->result_array();
+
+		// Fetch unique dias from plans
+		$result['dias'] = $this->db->select('DISTINCT(dia) as dia')
+		                            ->where('dia IS NOT NULL')
+		                            ->where("dia != ''")
+		                            ->get('production_plan')
+		                            ->result_array();
+
+		// Fetch unique operators & helpers dynamically from employee table and production entries
+		$operators_map = [];
+		$helpers_map = [];
+		$employees = $this->db->select("emp_code, CONCAT(first_name, ' ', last_name) as name")->get('employee')->result_array();
+		foreach ($employees as $e) {
+			$operators_map[$e['emp_code']] = $e['name'];
+			$helpers_map[$e['emp_code']] = $e['name'];
+		}
+		$op_entries = $this->db->select('DISTINCT(operator_id) as code')->where("operator_id != '' and operator_id != '0'")->get('production_entry')->result_array();
+		foreach ($op_entries as $oe) {
+			if (!isset($operators_map[$oe['code']])) {
+				$operators_map[$oe['code']] = $oe['code'];
+			}
+		}
+		$hl_entries = $this->db->select('DISTINCT(helper_id) as code')->where("helper_id != '' and helper_id != '0'")->get('production_entry')->result_array();
+		foreach ($hl_entries as $he) {
+			if (!isset($helpers_map[$he['code']])) {
+				$helpers_map[$he['code']] = $he['code'];
+			}
+		}
+		$result['operators'] = [];
+		foreach ($operators_map as $code => $name) {
+			$result['operators'][] = array('code' => $code, 'name' => $name);
+		}
+		$result['helpers'] = [];
+		foreach ($helpers_map as $code => $name) {
+			$result['helpers'][] = array('code' => $code, 'name' => $name);
+		}
+
 		if(isset($_REQUEST['search1']))
 		{
 			$where = "";
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  J.department_id ='$dept'   ";}
-			if(!empty($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];$where.=" and  A.mc_id='$mc_no'   ";}
-			if(!empty($_REQUEST['base_id'])){$base_id=$_REQUEST['base_id'];$where.=" and  A.in_product_id='$base_id'   ";}
-			if(!empty($_REQUEST['finish_id'])){$finish_id=$_REQUEST['finish_id'];$where.=" and  A.out_product_id='$finish_id'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.grade='$grade'   ";}
-			if(!empty($_REQUEST['product_type'])){$product_type=$_REQUEST['product_type'];$where.=" and  A.product_type='$product_type'   ";}
-			if(!empty($_REQUEST['down_type'])){$down_type=$_REQUEST['down_type'];$where.=" and  (A.down_type1='$down_type' OR  A.down_type2='$down_type')  ";}
+			
+			if(!empty($_REQUEST['mc_no'])) {
+				$mc_no_arr = json_decode($_REQUEST['mc_no'], true);
+				if (!empty($mc_no_arr)) {
+					$where .= " and A.mc_id IN (" . implode(',', array_map('intval', $mc_no_arr)) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['base_id'])){$base_id=$_REQUEST['base_id'];$where.=" and  P.in_product_id='$base_id'   ";}
+			if(!empty($_REQUEST['finish_id'])){$finish_id=$_REQUEST['finish_id'];$where.=" and  P.out_product_id='$finish_id'   ";}
+			
+			if(!empty($_REQUEST['grade'])) {
+				$grade_arr = json_decode($_REQUEST['grade'], true);
+				if (!empty($grade_arr)) {
+					$where .= " and P.grade_id IN (" . implode(',', array_map('intval', $grade_arr)) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['down_type'])) {
+				$down_type_arr = json_decode($_REQUEST['down_type'], true);
+				if (!empty($down_type_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $down_type_arr);
+					$where .= " and (A.down_type1 IN (" . implode(',', $escaped) . ") OR A.down_type2 IN (" . implode(',', $escaped) . ")) ";
+				}
+			}
+			if(!empty($_REQUEST['customer_name'])) {
+				$customer_arr = json_decode($_REQUEST['customer_name'], true);
+				if (!empty($customer_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $customer_arr);
+					$where .= " and P.customer_name IN (" . implode(',', $escaped) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['dia'])) {
+				$dia_arr = json_decode($_REQUEST['dia'], true);
+				if (!empty($dia_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $dia_arr);
+					$where .= " and P.dia IN (" . implode(',', $escaped) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['spool_coil'])) {
+				$spool_coil_arr = json_decode($_REQUEST['spool_coil'], true);
+				if (!empty($spool_coil_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $spool_coil_arr);
+					$where .= " and P.spool_coil IN (" . implode(',', $escaped) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['status'])) {
+				$status_arr = json_decode($_REQUEST['status'], true);
+				if (!empty($status_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $status_arr);
+					$where .= " and P.status IN (" . implode(',', $escaped) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['operator'])) {
+				$operator_arr = json_decode($_REQUEST['operator'], true);
+				if (!empty($operator_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $operator_arr);
+					$where .= " and A.operator_id IN (" . implode(',', $escaped) . ") ";
+				}
+			}
+			if(!empty($_REQUEST['helper'])) {
+				$helper_arr = json_decode($_REQUEST['helper'], true);
+				if (!empty($helper_arr)) {
+					$escaped = array_map(function($val) { return "'" . $this->db->escape_str($val) . "'"; }, $helper_arr);
+					$where .= " and A.helper_id IN (" . implode(',', $escaped) . ") ";
+				}
+			}
+			
 			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
@@ -187,16 +292,14 @@ class Production extends CI_Controller {
 		}
 		else
 		{
-			$search_date = $this->Base->add_no_of_days_in_date_ymd(date("Y-m-d"),'-1');
+			$search_date = date("Y-m-d"); // Changed from yesterday to today so initial load shows today's entries!
 			$result['fdate']=$search_date;
 			$result['tdate']=$search_date;
 			$where=" and A.entry_date = '$search_date'  ORDER by A.entry_date,I.name ASC ";
 			$result['res2']=$this->Productionmodel->get_all_production_with_search($where);
 			$this->load->view('production/show',$result);
-			
-		}//search
-	}//function close
-
+		}
+	}
 
 	//Rope list search
 	public function ropelist()
@@ -2362,11 +2465,13 @@ class Production extends CI_Controller {
 		// Start database transaction
 		$this->db->trans_start();
 		
+		$old_plan_id = '';
 		// Reverse Old Stock Transactions if editing
 		if (!empty($entry_id)) {
 			$old_entry = $this->db->get_where('production_entry', array('entry_id' => $entry_id))->row_array();
 			if (!empty($old_entry)) {
-				$old_plan = $this->db->get_where('production_plan', array('plan_id' => $old_entry['plan_id']))->row_array();
+				$old_plan_id = $old_entry['plan_id'];
+				$old_plan = $this->db->get_where('production_plan', array('plan_id' => $old_plan_id))->row_array();
 				if (!empty($old_plan)) {
 					$old_plan_code = !empty($old_plan['plan_code']) ? $old_plan['plan_code'] : ('P' . $old_plan['plan_id']);
 					// 1. Add back the old quantity of input product to WIP stock
@@ -2418,7 +2523,7 @@ class Production extends CI_Controller {
 		// 2. Add output product to FG
 		$this->adjust_direct_stock('ADD', $plan['out_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'FG', $new_plan_code, $plan['dia'], $plan['spool_coil']);
 		
-		// Update produced qty in plan
+		// Update produced qty in new plan
 		$sum = $this->db->select_sum('total_qty')->get_where('production_entry', array('plan_id' => $plan_id))->row_array();
 		$produced = !empty($sum['total_qty']) ? floatval($sum['total_qty']) : 0.00;
 		
@@ -2433,6 +2538,29 @@ class Production extends CI_Controller {
 			'produced_qty' => $produced,
 			'status' => $plan_status
 		), array('plan_id' => $plan_id));
+
+		// If the plan changed, recalculate and update the old plan's produced_qty and status as well!
+		if (!empty($old_plan_id) && $old_plan_id != $plan_id) {
+			$old_sum = $this->db->select_sum('total_qty')->get_where('production_entry', array('plan_id' => $old_plan_id))->row_array();
+			$old_produced = !empty($old_sum['total_qty']) ? floatval($old_sum['total_qty']) : 0.00;
+			
+			$old_plan_rec = $this->db->get_where('production_plan', array('plan_id' => $old_plan_id))->row_array();
+			if (!empty($old_plan_rec)) {
+				$old_status = $old_plan_rec['status'];
+				if ($old_produced >= floatval($old_plan_rec['target_qty'])) {
+					$old_status = 'Completed';
+				} else if ($old_produced > 0) {
+					$old_status = 'Running';
+				} else {
+					$old_status = 'Planned';
+				}
+				
+				$this->db->update('production_plan', array(
+					'produced_qty' => $old_produced,
+					'status' => $old_status
+				), array('plan_id' => $old_plan_id));
+			}
+		}
 		
 		// Recalculate plan finish times for this machine
 		$this->recalculate_plan_times($plan['mc_id']);
@@ -2852,9 +2980,6 @@ class Production extends CI_Controller {
 		
 		$existing = $this->db->order_by('spool_no', 'ASC')->get_where('production_spool_details', array('entry_id' => $entry_id))->result_array();
 		
-		$this->load->model('Customermodel');
-		$customers = $this->Customermodel->get_all_active_customer();
-		
 		$no_of_spools = intval($entry['no_of_spools']);
 		$avg_weight = floatval($entry['total_qty']) / ($no_of_spools > 0 ? $no_of_spools : 1);
 		
@@ -2862,21 +2987,19 @@ class Production extends CI_Controller {
 		$html .= '<input type="hidden" name="qc_entry_id" value="' . $entry_id . '">';
 		$html .= '<input type="hidden" name="qc_plan_id" value="' . $entry['plan_id'] . '">';
 		$html .= '<div class="table-responsive" style="max-height: 450px; overflow-y: auto;">';
-		$html .= '<table class="table table-bordered table-striped text-center table-sm m-0" style="font-size: 11px; min-width: 1400px; color: #cbd5e1 !important; background-color: #333333 !important; border-color: #444444 !important;">';
+		$html .= '<table class="table table-bordered table-striped text-center table-sm m-0" style="font-size: 11px; width: 100% !important; color: #cbd5e1 !important; background-color: #333333 !important; border-color: #444444 !important;">';
 		$html .= '<thead><tr style="background-color: #222222 !important; color: #f8fafc !important;">';
 		$html .= '<th style="width: 50px;">Spool #</th>';
-		$html .= '<th style="width: 100px;">Spool No <span class="text-danger">*</span></th>';
+		$html .= '<th style="width: 120px;">Spool No <span class="text-danger">*</span></th>';
 		$html .= '<th style="width: 100px;">Actual Size</th>';
 		$html .= '<th style="width: 100px;">Breaking Load</th>';
 		$html .= '<th style="width: 100px;">UTS</th>';
-		$html .= '<th style="width: 100px;">Torsion Test</th>';
-		$html .= '<th style="width: 100px;">Bend Test</th>';
+		$html .= '<th style="width: 100px;">Torsion</th>';
+		$html .= '<th style="width: 100px;">Bend</th>';
 		$html .= '<th style="width: 80px;">RA (%)</th>';
-		$html .= '<th style="width: 120px;">Scratch/Brightness</th>';
-		$html .= '<th style="width: 120px;">Coil Weight (Kgs)</th>';
+		$html .= '<th style="width: 140px;">Scratch/Brightness</th>';
+		$html .= '<th style="width: 130px;">Coil Weight (Kgs)</th>';
 		$html .= '<th style="width: 100px;">Status</th>';
-		$html .= '<th style="width: 100px;">Despatch?</th>';
-		$html .= '<th style="width: 150px;">Customer</th>';
 		$html .= '<th>Remarks</th>';
 		$html .= '</tr></thead>';
 		$html .= '<tbody>';
@@ -2895,8 +3018,6 @@ class Production extends CI_Controller {
 			$remarks_val = isset($spool_data['remarks']) ? $spool_data['remarks'] : '';
 			$coil_weight_val = isset($spool_data['coil_weight']) ? floatval($spool_data['coil_weight']) : round($avg_weight, 2);
 			$status_val = isset($spool_data['status']) ? $spool_data['status'] : 'Pass';
-			$despatch_val = isset($spool_data['despatch_to_customer']) ? intval($spool_data['despatch_to_customer']) : 0;
-			$customer_id_val = isset($spool_data['customer_id']) ? $spool_data['customer_id'] : '';
 			
 			$html .= '<tr>';
 			$html .= '<td class="align-middle font-weight-bold" style="background-color: #2c2c2c !important; color: #f8fafc !important;">' . ($i + 1) . '</td>';
@@ -2915,19 +3036,7 @@ class Production extends CI_Controller {
 			$html .= '<option ' . ($status_val === 'Fail' ? 'selected' : '') . ' value="Fail">Fail</option>';
 			$html .= '</select></td>';
 			
-			$html .= '<td><select class="form-control form-control-sm" name="qc_despatch[]" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important;">';
-			$html .= '<option ' . ($despatch_val === 0 ? 'selected' : '') . ' value="0">No</option>';
-			$html .= '<option ' . ($despatch_val === 1 ? 'selected' : '') . ' value="1">Yes</option>';
-			$html .= '</select></td>';
-			
-			$html .= '<td><select class="form-control form-control-sm" name="qc_customer_id[]" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; width: 140px;">';
-			$html .= '<option value="">Select Customer</option>';
-			foreach ($customers as $c) {
-				$html .= '<option ' . ($customer_id_val == $c['id'] ? 'selected' : '') . ' value="' . $c['id'] . '">' . $c['name'] . '</option>';
-			}
-			$html .= '</select></td>';
-			
-			$html .= '<td><input type="text" class="form-control form-control-sm text-left" name="qc_remarks[]" value="' . htmlspecialchars($remarks_val) . '" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; min-width: 150px;"></td>';
+			$html .= '<td><input type="text" class="form-control form-control-sm text-left" name="qc_remarks[]" value="' . htmlspecialchars($remarks_val) . '" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important;"></td>';
 			$html .= '</tr>';
 		}
 		
@@ -2953,8 +3062,6 @@ class Production extends CI_Controller {
 		$remarks = $this->input->post('qc_remarks');
 		$coil_weight = $this->input->post('qc_coil_weight');
 		$status = $this->input->post('qc_status');
-		$despatch = $this->input->post('qc_despatch');
-		$customer_id = $this->input->post('qc_customer_id');
 		
 		if (empty($entry_id)) {
 			echo "Error: Entry ID is required.";
@@ -2984,8 +3091,8 @@ class Production extends CI_Controller {
 					'remarks' => isset($remarks[$i]) ? $remarks[$i] : '',
 					'coil_weight' => isset($coil_weight[$i]) ? floatval($coil_weight[$i]) : 0.00,
 					'status' => isset($status[$i]) ? $status[$i] : 'Pass',
-					'despatch_to_customer' => isset($despatch[$i]) ? intval($despatch[$i]) : 0,
-					'customer_id' => (!empty($customer_id[$i])) ? intval($customer_id[$i]) : null
+					'despatch_to_customer' => 0,
+					'customer_id' => null
 				);
 				$this->db->insert('production_spool_details', $spool_data);
 			}
