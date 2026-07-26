@@ -224,9 +224,9 @@ ksort($grade_weight);
                         <td class="align-middle font-weight-bold"><?php if(isset($r['weight']))echo number_format($r['weight'], 2);?></td>
                         <td class="align-middle text-muted"><?php if(!empty($r['uname'])){echo $r['uname'];}?></td>
                         <td class="align-middle">
-                            <button type="button" class="btn btn-danger btn-sm" onclick="stockDelete(<?php if(isset($r['stock_id']))echo $r['stock_id']?>)" title="Delete Stock Record"> 
-                                <i class="nav-icon i-Close-Window"></i> Delete
-                            </button>
+                            <a href="<?php echo base_url().'index.php/Welcome/home?Store/direct_stock_entry/'.$r['stock_id']; ?>" class="btn btn-warning btn-sm" title="Correct Stock Record">
+                                <i class="nav-icon i-Pen-2"></i> Correct
+                            </a>
                         </td>
                     </tr>
                     <?php

@@ -1,53 +1,37 @@
+<?php
+$total_qty_sum = 0;
+$total_spools_sum = 0;
+$total_down_sum = 0;
+$total_running_sum = 0;
+
+foreach($res2 as $r) {
+    if (isset($r['total_qty'])) $total_qty_sum += floatval($r['total_qty']);
+    if (isset($r['no_of_spools'])) $total_spools_sum += intval($r['no_of_spools']);
+    if (isset($r['down_time'])) $total_down_sum += floatval($r['down_time']);
+    if (isset($r['shift_hours'])) $total_running_sum += (floatval($r['shift_hours']) - floatval($r['down_time']));
+}
+?>
 
 <div class="table-responsive">
-    <table class="table table-bordered table-striped table-sm" id="printed_table">
+    <table class="table table-bordered table-hover table-striped table-sm text-center" id="printed_table">
         <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
             <tr>
-                <th colspan="12"></th>
-                <td colspan="9" align="center" class="dis_td shift_a" >Shift (A)</td>
-                <td colspan="9"  align="center" class="dis_td shift_b">Shift (B)</td>
-                <th colspan="4"></th>
-            </tr>
-            <tr>
-                <th>#</th>
-                <th>Edit</th>
-                  <th>Date</th>
-                  <th>Dept</th>
-                  <th>M/C</th>
-                  <th style="width:100px">Base</th>
-                  <th>Size</th>
-                  <th>Grade</th>
-                  <th>Product Type</th>
-                  <th>Finish</th>
-                  <th>Size</th>
-                  <th>Speed</th>
-                  
-                  <th class="shift_a">Coil</th>
-                  <th class="shift_a">Wt.</th>
-                  <th class="shift_a">Eff</th>
-                  <th class="shift_a">OP</th>
-                  <th class="shift_a">H.OP</th>
-                  <th class="shift_a">Brk.Down</th>
-                  <th class="shift_a">Reason</th>
-                  <th class="shift_a">Brk.Hours</th>
-                  <th class="shift_a">Run.Hours</th>
-                 
-                  <th class="shift_b">Coil</th>
-                  <th class="shift_b">Wt.</th>
-                  <th class="shift_b">Eff</th>
-                  <th class="shift_b">OP</th>
-                  <th class="shift_b">H.OP</th>
-                  <th class="shift_b">Brk.Down</th>
-                  <th class="shift_b">Reason</th>
-                  <th class="shift_b">Brk.Hours</th>
-                  <th class="shift_b">Run.Hours</th>
-                  
-                  
-                  <th>Coil</th>
-                  <th>Wt.</th>
-                  <th>Unit</th>
-                  <th>Eff</th>
-                  
+                <th class="align-middle">#</th>
+                <th class="align-middle">Edit</th>
+                <th class="align-middle">Date</th>
+                <th class="align-middle">Dept</th>
+                <th class="align-middle">M/C</th>
+                <th class="align-middle text-left">Specification (Inlet &rarr; Outlet)</th>
+                <th class="align-middle">Grade</th>
+                <th class="align-middle">Shift</th>
+                <th class="align-middle">Operator</th>
+                <th class="align-middle">Helper</th>
+                <th class="align-middle">Shift Hours</th>
+                <th class="align-middle">Down Time (Hrs)</th>
+                <th class="align-middle">Down Reason</th>
+                <th class="align-middle">Coils Produced</th>
+                <th class="align-middle">Weight (Kgs)</th>
+                <th class="align-middle">Remarks</th>
             </tr>
         </thead>
         <tbody>
@@ -55,93 +39,55 @@
             $i=1;
             foreach($res2 as $r)
             {
-                if(isset($r['entry_date'])){$entry_date=$this->Base->change_date_dmy($r['entry_date']);}else{$entry_date='';}
+                $entry_date = isset($r['entry_date']) ? $this->Base->change_date_dmy($r['entry_date']) : '';
+                $run_hours = floatval($r['shift_hours']) - floatval($r['down_time']);
                 ?>
                 <tr>
-                    <td><?php echo $i;?>.</td>
-                    <td>
-                        <a  href="<?php base_url()?>home?Production/add/<?php if(isset($r['production_id']))echo $r['production_id']?>" target="_blank"   class="btn btn-warning" >
-                            <i class="nav-icon i-Pen-2"></i>
+                    <td class="align-middle"><?php echo $i;?>.</td>
+                    <td class="align-middle">
+                        <a href="<?php echo base_url(); ?>index.php/Welcome/home?Production/add/<?php echo $r['production_id']; ?>" class="btn btn-warning btn-sm" title="Edit Entry">
+                            <i class="nav-icon i-Pen-2"></i> Edit
                         </a>
                     </td>
-                    <td><?php echo $entry_date;?></td>
-                    <td><?php if(isset($r['dept_name']))echo $r['dept_name'];?></td>
-                    <td><?php if(isset($r['mc_name']))echo $r['mc_name'];?></td>
-                    <td width="100"><?php if(isset($r['in_product_name']))echo $r['in_product_name'];?></td>
-                    <td><?php if(isset($r['in_size']))echo $r['in_size'];?></td>
-                    <td><?php if(isset($r['grade_name']))echo $r['grade_name'];?></td>
-                    <td><?php if(isset($r['product_type_name']))echo $r['product_type_name'];?></td>
-                    <td><?php if(isset($r['out_product_name']))echo $r['out_product_name'];?></td>
-                    <td><?php if(isset($r['out_size']))echo $r['out_size'];?></td>
-                    <td><?php if(isset($r['mc_speed']))echo $r['mc_speed'];?></td>
-                    
-                    <td><?php if(isset($r['no_of_spool1']))echo $t1[] = $r['no_of_spool1'];?></td>
-                    <td style="font-weight:bold"><?php if(isset($r['qty1']))echo $t2[] = $r['qty1'];?></td>
-                    <td><?php if(isset($r['effi1']))echo $t3[] = $r['effi1'];echo "%";?></td>
-                    <td><?php if(isset($r['op_name1'])){echo $r['op_name1'];}else{echo $r['operator_id_1'];}?></td>
-                    <td><?php if(isset($r['helper1'])){echo $r['helper1'];}else{echo $r['helper1'];}?></td>
-                    <td><?php if(isset($r['down_type1']))echo $r['down_type1'];?></td>
-                    <td><?php if(isset($r['down_reason1']))echo $r['down_reason1'];?></td>
-                    <td><?php if(isset($r['down_total_time1']))echo $t4[] = $r['down_total_time1'];?></td>
-                    <td><?php if(isset($r['running_hours_1']))echo $t14[] = $r['running_hours_1'];?></td>
-                   
-                    
-                    <td><?php if(isset($r['no_of_spool2']))echo $t5[] = $r['no_of_spool2'];?></td>
-                    <td style="font-weight:bold"><?php if(isset($r['qty2']))echo $t6[] = $r['qty2'];?></td>
-                    <td><?php if(isset($r['effi2']))echo $t7[] = $r['effi2'];echo "%";?></td>
-                    <td><?php if(isset($r['op_name2'])){echo $r['op_name2'];}else{echo $r['operator_id_2'];}?></td>
-                    <td><?php if(isset($r['helper2'])){echo $r['helper2'];}else{echo $r['helper2'];}?></td>
-                    <td><?php if(isset($r['down_type2']))echo $r['down_type2'];?></td>
-                    <td><?php if(isset($r['down_reason2']))echo $r['down_reason2'];?></td>
-                    <td><?php if(isset($r['down_total_time2']))echo $t8[] = $r['down_total_time2'];?></td>
-                    <td><?php if(isset($r['running_hours_2']))echo $t16[] = $r['running_hours_2'];?></td>
-                    
-                    <td><?php if(isset($r['total_spool']))echo $t9[] = $r['total_spool'];?></td>
-                    <td style="font-weight:bold"><?php if(isset($r['total_qty']))echo $t10[] = $r['total_qty'];?></td>
-                    <td><?php if(isset($r['unit_name']))echo $r['unit_name'];?></td>
-                    <td><?php if(isset($r['total_eff']))echo $t11[] = $r['total_eff'];echo "%";?></td>
-                   
+                    <td class="align-middle"><?php echo $entry_date;?></td>
+                    <td class="align-middle"><?php echo isset($r['dept_name']) ? $r['dept_name'] : '';?></td>
+                    <td class="align-middle font-weight-bold text-dark"><?php echo isset($r['mc_name']) ? $r['mc_name'] : '';?></td>
+                    <td class="align-middle text-left font-weight-bold text-dark">
+                        <?php echo $r['in_product_name']; ?> (&empty; <?php echo $r['in_size']; ?>) &rarr; <?php echo $r['out_product_name']; ?> (&empty; <?php echo $r['out_size']; ?>)
+                    </td>
+                    <td class="align-middle font-weight-bold text-muted"><?php echo isset($r['grade_name']) ? $r['grade_name'] : '';?></td>
+                    <td class="align-middle">
+                        <span class="badge badge-light px-2 py-1" style="font-weight: bold; font-size: 12px;"><?php echo $r['shift']; ?></span>
+                    </td>
+                    <td class="align-middle"><?php echo $r['op_name1'];?></td>
+                    <td class="align-middle"><?php echo $r['op_name2'];?></td>
+                    <td class="align-middle"><?php echo number_format($r['shift_hours'], 1);?></td>
+                    <td class="align-middle text-danger font-weight-bold"><?php echo number_format($r['down_time'], 1);?></td>
+                    <td class="align-middle text-muted" style="font-size: 11px;"><?php echo $r['down_reason'];?></td>
+                    <td class="align-middle font-weight-bold text-primary"><?php echo number_format($r['no_of_spools']);?></td>
+                    <td class="align-middle font-weight-bold text-dark"><?php echo number_format($r['total_qty'], 2);?></td>
+                    <td class="align-middle text-muted" style="font-size: 11px;"><?php echo $r['remarks'];?></td>
                 </tr>
             <?php
             $i++; 
             }
             ?>
-            <tr>
-              <td>#</td>
-              <td></td>   
-                <td colspan="10"></td>
-                <td class="shift_a"><?php if(!empty($t1))echo $a1 = array_sum($t1);?> coil</td>
-                <td class="shift_a" style="font-weight:bold"><?php if(!empty($t2))echo $a2 = array_sum($t2);?> Wt.</td>
-                <td class="shift_a"><?php if(!empty($t3)){$a3 = array_sum($t3); if($a3>0){  echo round($a3/count($t3));echo "%";} }?></td>
-                <td class="shift_a"></td>
-                <td class="shift_a"></td>
-                <td class="shift_a"></td>
-                <td class="shift_a"></td>
-                <td class="shift_a"><?php if(!empty($t4))echo $a4 = array_sum($t4);?> Hours</td>
-                <td class="shift_a"><?php if(!empty($t14))echo $a14 = array_sum($t14);?> Hours</td>
-                
-                <td class="shift_b"><?php if(!empty($t5))echo $a5 = array_sum($t5);?> coil</td>
-                <td class="shift_b" style="font-weight:bold"><?php if(!empty($t6))echo $a6 = array_sum($t6);?> Wt.</td>
-                <td class="shift_b"><?php if(!empty($t7)){$a7 = array_sum($t7); if($a7>0){  echo round($a7/count($t7));echo "%";} }?></td>
-                <td class="shift_b"></td>
-                <td class="shift_b"></td>
-                <td class="shift_b"></td>
-                <td class="shift_b"></td>
-                <td class="shift_b"><?php if(!empty($t8))echo $a8 = array_sum($t8);?> Hours</td>
-                <td class="shift_b"><?php if(!empty($t16))echo $a16 = array_sum($t16);?> Hours</td>
-                
-                <td><?php if(!empty($t9))echo $a9 = array_sum($t9);?> Coil</td>
-                <td style="font-weight:bold"><?php if(!empty($t10))echo $a10 = array_sum($t10);?> Wt.</td>
+            <tr style="background-color: #cbd5e1 !important; font-weight: bold; border-top: 3px solid #64748b;">
+                <td class="align-middle" style="color: #0f172a !important; font-weight: bold;">TOTAL</td>
+                <td colspan="9" style="color: #0f172a !important; font-weight: bold;"></td>
+                <td class="align-middle font-weight-bold"><?php echo number_format($total_running_sum + $total_down_sum, 1); ?> Hrs</td>
+                <td class="align-middle text-danger font-weight-bold"><?php echo number_format($total_down_sum, 1); ?> Hrs</td>
                 <td></td>
-                <td><?php if(!empty($t11)){$a11 = array_sum($t11); if($a11>0){  echo round($a11/count($t11));echo "%";} }?></td>
-                
-                                                     
+                <td class="align-middle text-primary font-weight-bold"><?php echo number_format($total_spools_sum); ?> Coils</td>
+                <td class="align-middle text-dark font-weight-bold" style="color: #0f172a !important; font-weight: bold;"><?php echo number_format($total_qty_sum, 2); ?> Kgs</td>
+                <td></td>
             </tr>            
         </tbody>
     </table>
-
-    <?php 
-        $this->Productionmodel->get_all_emp_ef_between_date($fdate,$tdate);
-        $this->Productionmodel->get_all_machine_ef_between_date($fdate,$tdate);
-    ?>
 </div>
+
+<style>
+    .font-weight-bold {
+        font-weight: 600 !important;
+    }
+</style>

@@ -473,25 +473,20 @@ class Productionmodel extends CI_Model
     public function get_all_production_with_search($search)
     {
          $sql="  SELECT 
-                A.*,
-                B.name as in_product_name,B.size as in_size,
-                C.name as out_product_name,C.size as out_size,
+                A.*, A.entry_id as production_id,
+                B.name as in_product_name, B.size as in_size,
+                C.name as out_product_name, C.size as out_size,
                 D.name as grade_name,
-                E.name as product_type_name,
-                F.name as unit_name,
-                G.first_name as op_name1,
-                H.first_name as op_name2,
                 I.name as mc_name,
-                J.name as dept_name
+                J.name as dept_name,
+                A.operator_id as op_name1,
+                A.helper_id as op_name2
                 
                 FROM production_entry as A 
-                LEFT JOIN product as B ON B.product_id = A.in_product_id
-                LEFT JOIN product as C ON C.product_id = A.out_product_id  
-                LEFT JOIN product_grade as D ON D.id = A.grade 
-                LEFT JOIN product_type as E ON E.id = A.product_type
-                LEFT JOIN unit as F ON F.unit_id = A.unit_id
-                LEFT JOIN employee as G ON G.emp_code = A.operator_id_1
-                LEFT JOIN employee as H ON H.emp_code = A.operator_id_2
+                LEFT JOIN production_plan as P ON P.plan_id = A.plan_id
+                LEFT JOIN product as B ON B.product_id = P.in_product_id
+                LEFT JOIN product as C ON C.product_id = P.out_product_id  
+                LEFT JOIN product_grade as D ON D.id = P.grade_id 
                 LEFT JOIN machine_list as I ON I.mc_id = A.mc_id
                 LEFT JOIN department as J ON J.department_id = I.dept 
                 WHERE 1=1  $search  

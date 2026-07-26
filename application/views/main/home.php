@@ -360,6 +360,18 @@
 					fun_auto_issue_product_grade(id_no,ui.item.value);
 					fun_auto_issue_product_lotno(id_no,ui.item.value);
 				}//msg
+				else if(msg == 'direct_stock_product_callback')
+				{
+					if(typeof direct_stock_product_callback === "function") {
+						direct_stock_product_callback(id_no, ui.item.value);
+					}
+				}
+				else if(msg == 'production_product_callback')
+				{
+					if(typeof production_product_callback === "function") {
+						production_product_callback(id, ui.item.value);
+					}
+				}
 				
 				
 			},

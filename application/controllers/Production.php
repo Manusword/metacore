@@ -105,17 +105,35 @@ class Production extends CI_Controller {
 	//add /edit new production
 	public function add()
 	{
-		$result['dept'] = $this->Base->get_all_production_dept();
-		$result['unit'] = $this->Base->get_all_unit();
+		$result['machines'] = $this->Base->get_all_machine();
 		$result['grade'] = $this->Base->get_all_grade();
-		$result['product_type'] = $this->Base->get_all_product_type();
+		$result['unit'] = $this->Base->get_all_unit();
+		
+		// Get active plans list (Planned or Running) for autocomplete/dropdown selection
+		$this->db->select('A.*, M.name as mname, P_in.name as in_name, P_out.name as out_name, G.name as gname');
+		$this->db->from('production_plan A');
+		$this->db->join('machine_list M', 'M.mc_id = A.mc_id', 'left');
+		$this->db->join('product P_in', 'P_in.product_id = A.in_product_id', 'left');
+		$this->db->join('product P_out', 'P_out.product_id = A.out_product_id', 'left');
+		$this->db->join('product_grade G', 'G.id = A.grade_id', 'left');
+		$this->db->where_in('A.status', array('Planned', 'Running'));
+		$result['active_plans'] = $this->db->get()->result_array();
+
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
-			$result['res2']=$this->Productionmodel->get_production_data_with_id($id);
-		}//strlen
-		$this->load->view('production/entry',$result);
-	}//function close
+			// Fetch main entry
+			$result['res2'] = $this->db->get_where('production_entry', array('entry_id' => $id))->result_array();
+			if (!empty($result['res2'])) {
+				// Fetch spool details
+				$result['spools'] = $this->db->get_where('production_spool_details', array('entry_id' => $id))->result_array();
+				// Fetch plan
+				$result['plan'] = $this->db->get_where('production_plan', array('plan_id' => $result['res2'][0]['plan_id']))->result_array();
+			}
+		}
+		
+		$this->load->view('production/entry', $result);
+	}
 
 	
 
@@ -1054,60 +1072,331 @@ class Production extends CI_Controller {
 
 
 	//Production planing--------------------------------------------------------------------------------------------------------------------
+	//Production planing--------------------------------------------------------------------------------------------------------------------
 	public function plan()
 	{
-		$result['dept'] = $this->Base->get_all_production_dept();
-		$result['unit'] = $this->Base->get_all_unit();
+		$result['machines'] = $this->Base->get_all_machine();
 		$result['grade'] = $this->Base->get_all_grade();
+		$result['unit'] = $this->Base->get_all_unit();
 		$result['product_type'] = $this->Base->get_all_product_type();
 		$result['customer'] = $this->Customermodel->get_all_active_customer();
-		if(isset($_REQUEST['search1']))
-		{
-			
-		}
-		else
-		{
-			$result['search_date'] = $this->Base->add_no_of_days_in_date_ymd(date("Y-m-d"),'-1');
-			$this->load->view('production/plan/show',$result);
-		}//search
-	}//function close
+		
+		// Fetch all plans that are not completed/cancelled
+		$this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname');
+		$this->db->from('production_plan A');
+		$this->db->join('product P_in', 'P_in.product_id = A.in_product_id', 'left');
+		$this->db->join('product P_out', 'P_out.product_id = A.out_product_id', 'left');
+		$this->db->join('product_grade G', 'G.id = A.grade_id', 'left');
+		$this->db->where('A.status !=', 'Completed');
+		$this->db->where('A.status !=', 'Cancelled');
+		$this->db->order_by('A.plan_id', 'ASC');
+		$result['plans'] = $this->db->get()->result_array();
+		
+		// Fetch all plans (including completed/cancelled) for Table 3
+		$this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname');
+		$this->db->from('production_plan A');
+		$this->db->join('product P_in', 'P_in.product_id = A.in_product_id', 'left');
+		$this->db->join('product P_out', 'P_out.product_id = A.out_product_id', 'left');
+		$this->db->join('product_grade G', 'G.id = A.grade_id', 'left');
+		$this->db->order_by('A.save_date', 'DESC');
+		$result['all_plans'] = $this->db->get()->result_array();
+		
+		$this->load->view('production/plan/show', $result);
+	}
 
-	//list search
 	public function planlist()
 	{
-		$result['dept'] = $this->Base->get_all_production_dept();
-		$result['unit'] = $this->Base->get_all_unit();
+		redirect('Production/plan');
+	}
+
+	public function plan_entry()
+	{
+		$plan_id = $this->input->post('plan_id');
 		$result['grade'] = $this->Base->get_all_grade();
+		$result['unit'] = $this->Base->get_all_unit();
 		$result['product_type'] = $this->Base->get_all_product_type();
 		$result['customer'] = $this->Customermodel->get_all_active_customer();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = "";
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  A.dept ='$dept'   ";}
-			if(!empty($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];$where.=" and  A.mc_no='$mc_no'   ";}
-			if(!empty($_REQUEST['base_id'])){$base_id=$_REQUEST['base_id'];$where.=" and  A.inletSize='$base_id'   ";}
-			if(!empty($_REQUEST['finish_id'])){$finish_id=$_REQUEST['finish_id'];$where.=" and  A.outletSize='$finish_id'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.inletGrade='$grade'   ";}
-			if(!empty($_REQUEST['product_type'])){$product_type=$_REQUEST['product_type'];$where.=" and  A.outletgrade='$product_type'   ";}
-			if(!empty($_REQUEST['status'])){$status=$_REQUEST['status'];$where.=" and  A.status='$status'   ";}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
-			{
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.startDateTime >= '$search_date1' and A.startDateTime <= '$search_date2'  ";
-			}
-			$where.="  ORDER by A.dept,A.mc_no ASC ";
-			$result['res2'] = $this->Productionmodel->get_all_plan_with_search($where);
-			$this->load->view('production/plan/show_table2',$result);
+		$result['machines'] = $this->Base->get_all_machine();
+		
+		if (!empty($plan_id)) {
+			$result['res2'] = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->result_array();
 		}
-		else
+		
+		$this->load->view('production/plan/entry_form_ajax', $result);
+	}
+
+	public function plan_save()
+	{
+		$today = date("Y-m-d H:i:s");
+		$user_email = $this->session->userdata('login_emp_id');
+		
+		$plan_id = $this->input->post('plan_id');
+		$mc_id = $this->input->post('mc_id');
+		$in_product_id = $this->input->post('in_product_id');
+		$out_product_id = $this->input->post('out_product_id');
+		$size = $this->input->post('size');
+		$tolerance = $this->input->post('tolerance');
+		$min_size = $this->input->post('min_size');
+		$max_size = $this->input->post('max_size');
+		$grade_id = $this->input->post('grade_id');
+		$target_qty = $this->input->post('target_qty');
+		$target_speed = $this->input->post('target_speed');
+		$customer_name = $this->input->post('customer_name');
+		$uts_req = $this->input->post('uts_req');
+		$breaking_load_req = $this->input->post('breaking_load_req');
+		$other_demand = $this->input->post('other_demand');
+		$start_date_time = $this->input->post('start_date_time');
+		$status = $this->input->post('status') ? $this->input->post('status') : 'Planned';
+		
+		if (empty($start_date_time)) {
+			$start_date_time = date('Y-m-d H:i:s');
+		} else {
+			$start_date_time = date('Y-m-d H:i:s', strtotime($start_date_time));
+		}
+		
+		$data = array(
+			'mc_id' => $mc_id,
+			'in_product_id' => $in_product_id,
+			'out_product_id' => $out_product_id,
+			'size' => $size,
+			'tolerance' => $tolerance,
+			'min_size' => $min_size,
+			'max_size' => $max_size,
+			'grade_id' => $grade_id,
+			'target_qty' => $target_qty,
+			'target_speed' => $target_speed,
+			'customer_name' => $customer_name,
+			'uts_req' => $uts_req,
+			'breaking_load_req' => $breaking_load_req,
+			'other_demand' => $other_demand,
+			'start_date_time' => $start_date_time,
+			'status' => $status
+		);
+		
+		if (!empty($plan_id)) {
+			if (empty($mc_id)) {
+				unset($data['mc_id']);
+			}
+			
+			// Also update the mc_start_times JSON to set the new start time for all currently assigned machines
+			$existing_plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+			if (!empty($existing_plan)) {
+				$target_mc_ids = !empty($mc_id) ? explode(',', $mc_id) : (!empty($existing_plan['mc_id']) ? explode(',', $existing_plan['mc_id']) : array());
+				$start_times_json = !empty($existing_plan['mc_start_times']) ? json_decode($existing_plan['mc_start_times'], true) : array();
+				foreach($target_mc_ids as $m_id) {
+					if (!empty($m_id)) {
+						$start_times_json[$m_id] = $start_date_time;
+					}
+				}
+				$data['mc_start_times'] = json_encode($start_times_json);
+			}
+			
+			$data['update_by'] = $user_email;
+			$data['update_date'] = $today;
+			$this->db->update('production_plan', $data, array('plan_id' => $plan_id));
+			
+			$existing_plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+			if (!empty($existing_plan['mc_id'])) {
+				$m_ids = explode(',', $existing_plan['mc_id']);
+				foreach ($m_ids as $m_id) {
+					if (!empty($m_id)) $this->recalculate_plan_times($m_id);
+				}
+			}
+			echo "Update";
+		} else {
+			$current_month = date('Y-m');
+			$count_plans = $this->db->where("DATE_FORMAT(save_date, '%Y-%m') =", $current_month)->count_all_results('production_plan');
+			$data['plan_code'] = date('M') . '-' . str_pad($count_plans + 1, 2, '0', STR_PAD_LEFT);
+			
+			if (!empty($mc_id)) {
+				$m_ids = explode(',', $mc_id);
+				$start_times_json = array();
+				foreach ($m_ids as $m_id) {
+					if (!empty($m_id)) {
+						$start_times_json[$m_id] = $start_date_time;
+					}
+				}
+				$data['mc_start_times'] = json_encode($start_times_json);
+			}
+			
+			$data['plan_order'] = 1;
+			$data['save_by'] = $user_email;
+			$data['save_date'] = $today;
+			$this->db->insert('production_plan', $data);
+			
+			// Recalculate plan times for newly assigned machines
+			if (!empty($mc_id)) {
+				$m_ids = explode(',', $mc_id);
+				foreach ($m_ids as $m_id) {
+					if (!empty($m_id)) $this->recalculate_plan_times($m_id);
+				}
+			}
+			echo "Save";
+		}
+	}
+
+	public function plan_delete()
+	{
+		$plan_id = $this->input->post('plan_id');
+		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+		if (!empty($plan)) {
+			$this->db->delete('production_plan', array('plan_id' => $plan_id));
+			$this->recalculate_plan_times($plan['mc_id']);
+			echo "Success";
+		} else {
+			echo "Plan not found";
+		}
+	}
+
+	public function plan_reorder()
+	{
+		$plan_id = $this->input->post('plan_id');
+		$direction = $this->input->post('direction'); // 'up' or 'down'
+		
+		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+		if (empty($plan)) {
+			echo "Plan not found";
+			return;
+		}
+		
+		$mc_id = $plan['mc_id'];
+		$curr_order = intval($plan['plan_order']);
+		
+		if ($direction === 'up') {
+			// Find the plan just above this one
+			$prev = $this->db->order_by('plan_order', 'DESC')
+							 ->get_where('production_plan', array(
+								 'mc_id' => $mc_id,
+								 'plan_order <' => $curr_order,
+								 'status !=' => 'Completed',
+								 'status !=' => 'Cancelled'
+							 ))->row_array();
+			if (!empty($prev)) {
+				$this->db->update('production_plan', array('plan_order' => $prev['plan_order']), array('plan_id' => $plan_id));
+				$this->db->update('production_plan', array('plan_order' => $curr_order), array('plan_id' => $prev['plan_id']));
+			}
+		} else {
+			// Find the plan just below this one
+			$next = $this->db->order_by('plan_order', 'ASC')
+							 ->get_where('production_plan', array(
+								 'mc_id' => $mc_id,
+								 'plan_order >' => $curr_order,
+								 'status !=' => 'Completed',
+								 'status !=' => 'Cancelled'
+							 ))->row_array();
+			if (!empty($next)) {
+				$this->db->update('production_plan', array('plan_order' => $next['plan_order']), array('plan_id' => $plan_id));
+				$this->db->update('production_plan', array('plan_order' => $curr_order), array('plan_id' => $next['plan_id']));
+			}
+		}
+		
+		$this->recalculate_plan_times($mc_id);
+		echo "Success";
+	}
+
+	public function recalculate_plan_times($mc_id)
+	{
+		$this->db->where("FIND_IN_SET('$mc_id', mc_id) > 0");
+		$this->db->where('status !=', 'Completed');
+		$this->db->where('status !=', 'Cancelled');
+		$plans = $this->db->get('production_plan')->result_array();
+		
+		// Sort plans in PHP using machine-specific order from mc_orders column
+		usort($plans, function($a, $b) use ($mc_id) {
+			$orders_a = !empty($a['mc_orders']) ? json_decode($a['mc_orders'], true) : array();
+			$order_a = isset($orders_a[$mc_id]) ? intval($orders_a[$mc_id]) : intval($a['plan_order']);
+			
+			$orders_b = !empty($b['mc_orders']) ? json_decode($b['mc_orders'], true) : array();
+			$order_b = isset($orders_b[$mc_id]) ? intval($orders_b[$mc_id]) : intval($b['plan_order']);
+			
+			if ($order_a == $order_b) {
+				return intval($a['plan_id']) - intval($b['plan_id']);
+			}
+			return $order_a - $order_b;
+		});
+		
+		$current_time = date('Y-m-d H:i:s');
+		$previous_finish = $current_time;
+		
+		foreach($plans as $index => $p)
 		{
-			//$search_date = $this->Base->add_no_of_days_in_date_ymd(date("Y-m-d"),'-1');
-			$where=" and A.status='Pending'  ORDER by A.dept,A.mc_no ASC ";
-			$result['res2']=$this->Productionmodel->get_all_plan_with_search($where);
-			$this->load->view('production/plan/show2',$result);
-		}//search
-	}//function close
+			if ($index == 0) {
+				$start_times_json = !empty($p['mc_start_times']) ? json_decode($p['mc_start_times'], true) : array();
+				$mc_start = isset($start_times_json[$mc_id]) ? $start_times_json[$mc_id] : $p['start_date_time'];
+				$start = !empty($mc_start) ? $mc_start : $current_time;
+			} else {
+				$start = $previous_finish;
+			}
+			
+			$qty_to_produce = floatval($p['target_qty']) - floatval($p['produced_qty']);
+			if ($qty_to_produce < 0) $qty_to_produce = 0;
+			
+			$speed = floatval($p['target_speed']);
+			if ($speed <= 0) $speed = 20.00; // default speed fallback
+			
+			// Note: We calculate independently for each machine, so we do NOT multiply speed.
+			// Each machine produces at its own speed.
+			$duration_hours = $qty_to_produce / $speed;
+			
+			$start_ts = strtotime($start);
+			$finish_ts = $start_ts + round($duration_hours * 3600);
+			$finish = date('Y-m-d H:i:s', $finish_ts);
+			
+			// Save the machine-specific start and finish times
+			$start_times_json = !empty($p['mc_start_times']) ? json_decode($p['mc_start_times'], true) : array();
+			$start_times_json[$mc_id] = $start;
+			
+			$finish_times_json = !empty($p['mc_finish_times']) ? json_decode($p['mc_finish_times'], true) : array();
+			$finish_times_json[$mc_id] = $finish;
+			
+			$current_mc_orders = !empty($p['mc_orders']) ? json_decode($p['mc_orders'], true) : array();
+			$current_mc_orders[$mc_id] = $index + 1;
+			
+			$this->db->update('production_plan', array(
+				'start_date_time' => $start,
+				'finish_date_time' => $finish,
+				'plan_order' => $index + 1,
+				'mc_orders' => json_encode($current_mc_orders),
+				'mc_start_times' => json_encode($start_times_json),
+				'mc_finish_times' => json_encode($finish_times_json)
+			), array('plan_id' => $p['plan_id']));
+			
+			$previous_finish = $finish;
+		}
+	}
+
+	public function print_operator_plan()
+	{
+		$mc_id = $this->uri->segment(3);
+		$result['machine'] = $this->db->get_where('machine_list', array('mc_id' => $mc_id))->row_array();
+		
+		$this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname');
+		$this->db->from('production_plan A');
+		$this->db->join('product P_in', 'P_in.product_id = A.in_product_id', 'left');
+		$this->db->join('product P_out', 'P_out.product_id = A.out_product_id', 'left');
+		$this->db->join('product_grade G', 'G.id = A.grade_id', 'left');
+		$this->db->where("FIND_IN_SET('$mc_id', A.mc_id) > 0");
+		$this->db->where('A.status !=', 'Completed');
+		$this->db->where('A.status !=', 'Cancelled');
+		$plans = $this->db->get()->result_array();
+		
+		// Sort plans in PHP using machine-specific order from mc_orders column
+		usort($plans, function($a, $b) use ($mc_id) {
+			$orders_a = !empty($a['mc_orders']) ? json_decode($a['mc_orders'], true) : array();
+			$order_a = isset($orders_a[$mc_id]) ? intval($orders_a[$mc_id]) : intval($a['plan_order']);
+			
+			$orders_b = !empty($b['mc_orders']) ? json_decode($b['mc_orders'], true) : array();
+			$order_b = isset($orders_b[$mc_id]) ? intval($orders_b[$mc_id]) : intval($b['plan_order']);
+			
+			if ($order_a == $order_b) {
+				return intval($a['plan_id']) - intval($b['plan_id']);
+			}
+			return $order_a - $order_b;
+		});
+		
+		$result['plans'] = $plans;
+		$this->load->view('production/plan/print_card', $result);
+	}
 
 
 
@@ -2011,22 +2300,441 @@ class Production extends CI_Controller {
 		
 	}//function close
 
+	public function save_production_entry()
+	{
+		$today = date("Y-m-d H:i:s");
+		$user_email = $this->session->userdata('login_emp_id');
+		
+		$entry_id = $this->input->post('entry_id');
+		$plan_id = $this->input->post('plan_id');
+		$entry_date = $this->Base->change_date_ymd($this->input->post('entry_date'));
+		$shift = $this->input->post('shift');
+		$operator_id = $this->input->post('operator_id');
+		$helper_id = $this->input->post('helper_id');
+		$shift_hours = $this->input->post('shift_hours');
+		$down_time = $this->input->post('down_time');
+		$down_reason = $this->input->post('down_reason');
+		$remarks = $this->input->post('remarks');
+		
+		$spool_no = $this->input->post('spool_no');
+		$actual_size = $this->input->post('actual_size');
+		$spool_weight = $this->input->post('spool_weight');
+		$tolerance = $this->input->post('tolerance');
+		$surface = $this->input->post('surface');
+		$uts = $this->input->post('uts');
+		$breaking_load = $this->input->post('breaking_load');
+		$spool_status = $this->input->post('spool_status');
+		
+		// Load Plan Info
+		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+		if (empty($plan)) {
+			echo "Error: Plan not found";
+			return;
+		}
+		
+		// Sum weights
+		$total_qty = 0;
+		$no_of_spools = 0;
+		if (!empty($spool_weight)) {
+			foreach ($spool_weight as $w_val) {
+				$total_qty += floatval($w_val);
+				$no_of_spools++;
+			}
+		}
+		
+		// Start database transaction
+		$this->db->trans_start();
+		
+		// Reverse Old Stock Transactions if editing
+		if (!empty($entry_id)) {
+			$old_entry = $this->db->get_where('production_entry', array('entry_id' => $entry_id))->row_array();
+			if (!empty($old_entry)) {
+				$old_plan = $this->db->get_where('production_plan', array('plan_id' => $old_entry['plan_id']))->row_array();
+				if (!empty($old_plan)) {
+					// 1. Add back the old quantity of input product to WIP stock
+					$this->adjust_direct_stock('ADD', $old_plan['in_product_id'], $old_plan['grade_id'], $old_entry['total_qty'], $old_entry['no_of_spools'], 'WIP');
+					// 2. Subtract the old quantity of output product from FG stock
+					$this->adjust_direct_stock('SUB', $old_plan['out_product_id'], $old_plan['grade_id'], $old_entry['total_qty'], $old_entry['no_of_spools'], 'FG');
+				}
+			}
+		}
+		
+		// Save production entry
+		$data = array(
+			'plan_id' => $plan_id,
+			'entry_date' => $entry_date,
+			'shift' => $shift,
+			'mc_id' => $plan['mc_id'],
+			'operator_id' => $operator_id,
+			'helper_id' => $helper_id,
+			'shift_hours' => $shift_hours,
+			'down_time' => $down_time,
+			'down_reason' => $down_reason,
+			'total_qty' => $total_qty,
+			'no_of_spools' => $no_of_spools,
+			'remarks' => $remarks
+		);
+		
+		if (!empty($entry_id)) {
+			$data['update_by'] = $user_email;
+			$data['update_date'] = $today;
+			$this->db->update('production_entry', $data, array('entry_id' => $entry_id));
+			// Clear old spool details
+			$this->db->delete('production_spool_details', array('entry_id' => $entry_id));
+		} else {
+			$data['save_by'] = $user_email;
+			$data['save_date'] = $today;
+			$this->db->insert('production_entry', $data);
+			$entry_id = $this->db->insert_id();
+		}
+		
+		// Insert spool details
+		if (!empty($spool_no)) {
+			for ($i = 0; $i < count($spool_no); $i++) {
+				if (!isset($spool_weight[$i]) || $spool_weight[$i] === '') continue;
+				$spool_data = array(
+					'plan_id' => $plan_id,
+					'entry_id' => $entry_id,
+					'spool_no' => $spool_no[$i],
+					'actual_size' => isset($actual_size[$i]) ? $actual_size[$i] : '',
+					'weight' => floatval($spool_weight[$i]),
+					'tolerance' => isset($tolerance[$i]) ? $tolerance[$i] : '',
+					'surface' => isset($surface[$i]) ? $surface[$i] : '',
+					'uts' => isset($uts[$i]) ? $uts[$i] : '',
+					'breaking_load' => isset($breaking_load[$i]) ? $breaking_load[$i] : '',
+					'status' => isset($spool_status[$i]) ? $spool_status[$i] : 'Pass'
+				);
+				$this->db->insert('production_spool_details', $spool_data);
+			}
+		}
+		
+		// Adjust Stock for this entry
+		// 1. Subtract input product from WIP
+		$this->adjust_direct_stock('SUB', $plan['in_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'WIP');
+		// 2. Add output product to FG
+		$this->adjust_direct_stock('ADD', $plan['out_product_id'], $plan['grade_id'], $total_qty, $no_of_spools, 'FG');
+		
+		// Update produced qty in plan
+		$sum = $this->db->select_sum('total_qty')->get_where('production_entry', array('plan_id' => $plan_id))->row_array();
+		$produced = !empty($sum['total_qty']) ? floatval($sum['total_qty']) : 0.00;
+		
+		$plan_status = $plan['status'];
+		if ($produced >= floatval($plan['target_qty'])) {
+			$plan_status = 'Completed';
+		} else {
+			$plan_status = 'Running';
+		}
+		
+		$this->db->update('production_plan', array(
+			'produced_qty' => $produced,
+			'status' => $plan_status
+		), array('plan_id' => $plan_id));
+		
+		// Recalculate plan finish times for this machine
+		$this->recalculate_plan_times($plan['mc_id']);
+		
+		$this->db->trans_complete();
+		
+		if ($this->db->trans_status() === FALSE) {
+			echo "Error saving production entry.";
+		} else {
+			echo "Success";
+		}
+	}
 
-	
+	private function adjust_direct_stock($action, $product_id, $grade_id, $qty, $coils, $dept)
+	{
+		$qty = floatval($qty);
+		$coils = intval($coils);
+		
+		// Fetch product details for size and category_id
+		$p = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
+		if (empty($p)) return;
+		
+		$size = $p['size'];
+		$category_id = $p['category_id'];
+		$unit = $p['unit_id'];
+		
+		// Look in stock table
+		$stock = $this->db->get_where('stock', array(
+			'product_id' => $product_id,
+			'grade_id' => $grade_id,
+			'stock_dept' => $dept
+		))->row_array();
+		
+		if ($action === 'ADD') {
+			if (!empty($stock)) {
+				$new_qty = floatval($stock['weight']) + $qty;
+				$new_coils = intval($stock['no_of_coils']) + $coils;
+				$this->db->update('stock', array(
+					'weight' => $new_qty,
+					'no_of_coils' => $new_coils,
+					'update_date' => date('Y-m-d H:i:s')
+				), array('stock_id' => $stock['stock_id']));
+			} else {
+				$this->db->insert('stock', array(
+					'product_id' => $product_id,
+					'grade_id' => $grade_id,
+					'stock_dept' => $dept,
+					'size' => $size,
+					'spool_coil' => 'Coil',
+					'product_type_id' => $category_id,
+					'weight' => $qty,
+					'no_of_coils' => $coils,
+					'unit' => $unit,
+					'save_date' => date('Y-m-d H:i:s')
+				));
+			}
+		} else { // SUB
+			if (!empty($stock)) {
+				$new_qty = floatval($stock['weight']) - $qty;
+				$new_coils = intval($stock['no_of_coils']) - $coils;
+				if ($new_qty < 0) $new_qty = 0;
+				if ($new_coils < 0) $new_coils = 0;
+				
+				$this->db->update('stock', array(
+					'weight' => $new_qty,
+					'no_of_coils' => $new_coils,
+					'update_date' => date('Y-m-d H:i:s')
+				), array('stock_id' => $stock['stock_id']));
+			}
+		}
+	}
 
+	public function fun_machine_active_plan_details()
+	{
+		$mc_id = $this->input->post('mc_id');
+		
+		$plan = $this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname')
+						 ->from('production_plan A')
+						 ->join('product P_in', 'P_in.product_id = A.in_product_id', 'left')
+						 ->join('product P_out', 'P_out.product_id = A.out_product_id', 'left')
+						 ->join('product_grade G', 'G.id = A.grade_id', 'left')
+						 ->where("FIND_IN_SET('$mc_id', A.mc_id) > 0")
+						 ->where_in('A.status', array('Running', 'Planned'))
+						 ->order_by("FIELD(A.status, 'Running', 'Planned')")
+						 ->order_by('A.plan_order', 'ASC')
+						 ->order_by('A.plan_id', 'ASC')
+						 ->get()->row_array();
+		
+		if (!empty($plan)) {
+			echo json_encode($plan);
+		} else {
+			echo json_encode(null);
+		}
+	}
 
+	public function fun_plan_details()
+	{
+		$plan_id = $this->input->post('plan_id');
+		
+		$plan = $this->db->select('A.*, P_in.name as in_name, P_out.name as out_name, G.name as gname')
+						 ->from('production_plan A')
+						 ->join('product P_in', 'P_in.product_id = A.in_product_id', 'left')
+						 ->join('product P_out', 'P_out.product_id = A.out_product_id', 'left')
+						 ->join('product_grade G', 'G.id = A.grade_id', 'left')
+						 ->where('A.plan_id', $plan_id)
+						 ->get()->row_array();
+		
+		if (!empty($plan)) {
+			echo json_encode($plan);
+		} else {
+			echo json_encode(null);
+		}
+	}
 
+	public function plan_assign()
+	{
+		$plan_id = $this->input->post('plan_id');
+		$mc_id = $this->input->post('mc_id');
+		$action = $this->input->post('action'); // 'move' or 'add'
+		
+		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+		if (empty($plan)) {
+			echo "Error: Plan not found";
+			return;
+		}
+		
+		$old_mc_id = $plan['mc_id'];
+		
+		if ($action === 'move') {
+			$this->db->update('production_plan', array('mc_id' => $mc_id), array('plan_id' => $plan_id));
+		} else { // add
+			if (empty($old_mc_id)) {
+				$new_mc_id = $mc_id;
+			} else {
+				$m_ids = explode(',', $old_mc_id);
+				if (!in_array($mc_id, $m_ids)) {
+					$m_ids[] = $mc_id;
+				}
+				$new_mc_id = implode(',', $m_ids);
+			}
+			$this->db->update('production_plan', array('mc_id' => $new_mc_id), array('plan_id' => $plan_id));
+		}
+		
+		// Recalculate plan finish times for new machine
+		$this->recalculate_plan_times($mc_id);
+		
+		// Recalculate plan finish times for old machine if it was a move
+		if ($action === 'move' && !empty($old_mc_id)) {
+			$old_ids = explode(',', $old_mc_id);
+			foreach ($old_ids as $o_id) {
+				if (!empty($o_id)) $this->recalculate_plan_times($o_id);
+			}
+		}
+		
+		echo "Success";
+	}
 
+	public function plan_bulk_reorder()
+	{
+		$orders_json = $this->input->post('orders');
+		file_put_contents(FCPATH . 'toggle_log.txt', "BULK_REORDER CALL: $orders_json | DATE: " . date('Y-m-d H:i:s') . "\n", FILE_APPEND);
+		
+		$orders = json_decode($orders_json, true);
+		
+		if (empty($orders)) {
+			echo "Error: Invalid orders data";
+			return;
+		}
+		
+		$this->db->trans_start();
+		
+		// Map plan_id => list of machines it is in
+		$plan_machines = array();
+		$machine_specific_orders = array(); // [plan_id][mc_id] => order
+		
+		// Track unassigned plans
+		if (isset($orders['unassigned']) && is_array($orders['unassigned'])) {
+			foreach ($orders['unassigned'] as $plan_id) {
+				$plan_machines[$plan_id] = array();
+			}
+		}
+		
+		// Collect machine assignments and their machine-specific orders
+		foreach ($orders as $key => $plan_ids) {
+			if (strpos($key, 'mc_') === 0) {
+				$mc_id = str_replace('mc_', '', $key);
+				if (is_array($plan_ids)) {
+					foreach ($plan_ids as $index => $plan_id) {
+						if (!isset($plan_machines[$plan_id])) {
+							$plan_machines[$plan_id] = array();
+						}
+						$plan_machines[$plan_id][] = $mc_id;
+						$machine_specific_orders[$plan_id][$mc_id] = $index + 1;
+					}
+				}
+			}
+		}
+		
+		// Update each plan in DB
+		foreach ($plan_machines as $plan_id => $m_ids) {
+			$mc_id_str = implode(',', $m_ids);
+			
+			$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+			if (!empty($plan)) {
+				$current_mc_orders = !empty($plan['mc_orders']) ? json_decode($plan['mc_orders'], true) : array();
+				
+				// Keep only current and active machine orders
+				$new_mc_orders = array();
+				foreach ($m_ids as $m_id) {
+					if (isset($machine_specific_orders[$plan_id][$m_id])) {
+						$new_mc_orders[$m_id] = $machine_specific_orders[$plan_id][$m_id];
+					} elseif (isset($current_mc_orders[$m_id])) {
+						$new_mc_orders[$m_id] = $current_mc_orders[$m_id];
+					} else {
+						$new_mc_orders[$m_id] = 1;
+					}
+				}
+				
+				$new_mc_orders_json = json_encode($new_mc_orders);
+				
+				$global_order = 1;
+				if (!empty($m_ids)) {
+					$first_mc = $m_ids[0];
+					$global_order = isset($new_mc_orders[$first_mc]) ? $new_mc_orders[$first_mc] : 1;
+				}
+				
+				$this->db->update('production_plan', array(
+					'mc_id' => $mc_id_str,
+					'plan_order' => $global_order,
+					'mc_orders' => $new_mc_orders_json
+				), array('plan_id' => $plan_id));
+			}
+		}
+		
+		// Recalculate plan times for all machines listed in the order
+		foreach ($orders as $key => $plan_ids) {
+			if (strpos($key, 'mc_') === 0) {
+				$mc_id = str_replace('mc_', '', $key);
+				if (!empty($mc_id)) {
+					$this->recalculate_plan_times($mc_id);
+				}
+			}
+		}
+		
+		$this->db->trans_complete();
+		
+		if ($this->db->trans_status() === FALSE) {
+			echo "Error updating schedule";
+		} else {
+			echo "Success";
+		}
+	}
 
-
-
-
-	
-	
-	
-	
-	
-	
-	
+	public function plan_toggle_machine()
+	{
+		$plan_id = $this->input->post('plan_id');
+		$mc_id = $this->input->post('mc_id');
+		$checked = $this->input->post('checked'); // '1' or '0'
+		
+		file_put_contents(FCPATH . 'toggle_log.txt', "PLAN_ID: $plan_id | MC_ID: $mc_id | CHECKED: $checked | DATE: " . date('Y-m-d H:i:s') . "\n", FILE_APPEND);
+		
+		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
+		if (empty($plan)) {
+			file_put_contents(FCPATH . 'toggle_log.txt', "ERROR: Plan not found\n", FILE_APPEND);
+			echo "Error: Plan not found";
+			return;
+		}
+		
+		$assigned_arr = !empty($plan['mc_id']) ? explode(',', $plan['mc_id']) : array();
+		$current_mc_orders = !empty($plan['mc_orders']) ? json_decode($plan['mc_orders'], true) : array();
+		
+		if ($checked == '1') {
+			if (!in_array($mc_id, $assigned_arr)) {
+				$assigned_arr[] = $mc_id;
+			}
+			if (!isset($current_mc_orders[$mc_id])) {
+				// Find max order on this machine to assign to the end
+				$max_order = 0;
+				$m_plans = $this->db->where("FIND_IN_SET('$mc_id', mc_id) > 0")->get('production_plan')->result_array();
+				foreach($m_plans as $mp) {
+					$mp_orders = !empty($mp['mc_orders']) ? json_decode($mp['mc_orders'], true) : array();
+					$o = isset($mp_orders[$mc_id]) ? intval($mp_orders[$mc_id]) : intval($mp['plan_order']);
+					if ($o > $max_order) $max_order = $o;
+				}
+				$current_mc_orders[$mc_id] = $max_order + 1;
+			}
+		} else {
+			$assigned_arr = array_diff($assigned_arr, array($mc_id));
+			unset($current_mc_orders[$mc_id]);
+		}
+		
+		$assigned_arr = array_filter(array_unique($assigned_arr));
+		$new_mc_id = implode(',', $assigned_arr);
+		$new_mc_orders_json = json_encode($current_mc_orders);
+		
+		$res = $this->db->update('production_plan', array(
+			'mc_id' => $new_mc_id,
+			'mc_orders' => $new_mc_orders_json
+		), array('plan_id' => $plan_id));
+		
+		file_put_contents(FCPATH . 'toggle_log.txt', "DB UPDATE RESULT: " . ($res ? 'SUCCESS' : 'FAILED') . " | NEW_MC: $new_mc_id | NEW_ORDERS: $new_mc_orders_json\n", FILE_APPEND);
+		
+		// Recalculate plan finish times for the affected machine
+		$this->recalculate_plan_times($mc_id);
+		
+		echo "Success";
+	}
 
 }//close class

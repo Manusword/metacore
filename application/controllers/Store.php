@@ -662,6 +662,70 @@ class Store extends CI_Controller {
 		$this->load->view('stock/inout/receive',$result);
 	}//function close
 
+	// Direct stock entry / adjustment for correcting stock table mismatches
+	public function direct_stock_entry()
+	{
+		$result['grade'] = $this->Base->get_all_grade();
+		$result['unit'] = $this->Base->get_all_unit();
+		if(strlen($this->uri->segment(3)) > 0)
+		{
+			$id = $this->uri->segment(3);
+			$result['res2'] = $this->db->get_where('stock', array('stock_id' => $id))->result_array();
+		}
+		$this->load->view('stock/direct_entry', $result);
+	}
+
+	public function direct_stock_save()
+	{
+		$today = date("Y-m-d H:i:s");
+		$user_email = $this->session->userdata('login_emp_id');
+		
+		$stock_id = $this->input->post('stock_id');
+		$product_id = $this->input->post('product_id');
+		$dept = $this->input->post('dept');
+		$size = $this->input->post('size');
+		$dia = $this->input->post('dia');
+		$oil = $this->input->post('oil');
+		$spool_coil = $this->input->post('spool_coil');
+		$grade_id = $this->input->post('grade_id');
+		$no_of_coils = $this->input->post('no_of_coils');
+		$weight = $this->input->post('weight');
+		$unit = $this->input->post('unit');
+		
+		// Find product category for product_type_id
+		$p_cat = $this->db->select('category_id')->get_where('product', array('product_id' => $product_id))->row_array();
+		$category_id = !empty($p_cat) ? $p_cat['category_id'] : 0;
+		
+		$data = array(
+			'product_id' => $product_id,
+			'stock_dept' => $dept,
+			'size' => $size,
+			'dia' => $dia,
+			'oil' => $oil,
+			'spool_coil' => $spool_coil,
+			'grade_id' => $grade_id,
+			'product_type_id' => $category_id,
+			'no_of_coils' => $no_of_coils,
+			'weight' => $weight,
+			'unit' => $unit
+		);
+		
+		if(!empty($stock_id))
+		{
+			$data['update_by'] = $user_email;
+			$data['update_date'] = $today;
+			$this->db->update('stock', $data, array('stock_id' => $stock_id));
+			echo "Update";
+		}
+		else
+		{
+			$data['save_by'] = $user_email;
+			$data['save_date'] = $today;
+			$this->db->insert('stock', $data);
+			echo "Save";
+		}
+	}
+
 
 	//FG stock_inout list
 	//store->stock->inout->show
