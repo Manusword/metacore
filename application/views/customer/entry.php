@@ -350,6 +350,7 @@
                                                               </div>
                                                       <!------------Row 3 close------------>  
                                                 <?php 
+                                              
                                                 }
                                                 else
                                                 {
@@ -361,6 +362,7 @@
                                                         <input type="hidden"   style="height:33px;   width:200px; margin-left:5px; " class="custname" id="custname_"  />              
                                                 <?php
                                                 }
+                                               
                                                 ?>
 
 
@@ -369,8 +371,9 @@
                                             <div class="col-md-6" style=" margin-top:10px;">
                                                     <label >TCS Charge Apply</label>
                                                     <select class="form-control"  name="is_tcs" id="is_tcs">
+                                                       <option  <?php if(isset($res2[0]['is_tcs'])){if($res2[0]['is_tcs']=='0'){echo "selected";}}?> value="0">No</option>
                                                         <option  <?php  if(isset($res2[0]['is_tcs'])){if($res2[0]['is_tcs']==1){echo "selected";}}?>  value="1">Yes</option>
-                                                        <option  <?php if(isset($res2[0]['is_tcs'])){if($res2[0]['is_tcs']=='0'){echo "selected";}}?> value="0">No</option>
+                                                       
                                                     </select>
                                             </div>
                                                     
@@ -407,8 +410,9 @@
                                             <div class="col-md-6">
                                                   <label for="exampleInputPassword1">Disputed Issue.</label>
                                                     <select class="form-control"  id="disputed_issue">
+                                                       <option  <?php if(isset($res2[0]['disputed_issue']))if($res2[0]['disputed_issue']!=1){echo "selected";}?> value="0">No</option>
                                                       <option  <?php if(isset($res2[0]['disputed_issue']))if($res2[0]['disputed_issue']==1){echo "selected";}?>  value="1">Yes</option>
-                                                      <option  <?php if(isset($res2[0]['disputed_issue']))if($res2[0]['disputed_issue']!=1){echo "selected";}?> value="0">No</option>
+                                                     
                                                     </select>
                                             </div> 
                                         

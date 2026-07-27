@@ -231,6 +231,26 @@ class Dispatch extends CI_Controller {
 
 
 	//------------------------------------------------------------------Schedule
+	public function get_customer_assigned_products()
+	{
+		if(isset($_REQUEST['customer_id']))
+		{
+			$customer_id = $_REQUEST['customer_id'];
+			$rates = $this->Customermodel->get_customer_rate_with_id($customer_id);
+			
+			$options = '<option value="">Select Product</option>';
+			foreach($rates as $r)
+			{
+				$pro = $this->Productmodel->get_product_data_with_id($r['product_id']);
+				if(!empty($pro))
+				{
+					$options .= '<option value="' . $r['product_id'] . '" data-rate="' . $r['rate'] . '">' . htmlspecialchars($pro[0]['name']) . '</option>';
+				}
+			}
+			echo $options;
+		}
+	}
+
 	//new add_schedule
 	public function add_schedule()
 	{
@@ -255,31 +275,31 @@ class Dispatch extends CI_Controller {
 		if(isset($_REQUEST['search1']))
 		{
 			$where = ""; 
-			if(!empty($_REQUEST['customer'])){$customer=$_REQUEST['customer'];$where.=" and  A.customer_id='$customer'   ";}
-			if(!empty($_REQUEST['type_of_bill'])){$type_of_bill=$_REQUEST['type_of_bill'];$where.=" and  A.type_of_bill ='$type_of_bill'   ";}
-			if(!empty($_REQUEST['product'])){$product=$_REQUEST['product'];$where.=" and  B.product_id ='$product'   "; $result['product1'] =$product; }
-			if(!empty($_REQUEST['oil'])){$oil=$_REQUEST['oil'];$where.=" and  B.oil ='$oil'   "; $result['oil1'] =$oil; }
-			if(!empty($_REQUEST['po_no'])){$po_no=$_REQUEST['po_no'];$where.=" and  A.customer_po ='$po_no'   ";}
-			if(!empty($_REQUEST['actual_month2'])){$actual_month2=$_REQUEST['actual_month2'];$where.=" and  A.actual_month ='$actual_month2'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  B.product_grade ='$grade'   ";}
+			if(!empty($_REQUEST['customer'])){$customer=$_REQUEST['customer'];$where.=" and  B.customer_id='$customer'   ";}
+			if(!empty($_REQUEST['type_of_bill'])){$type_of_bill=$_REQUEST['type_of_bill'];$where.=" and  B.type_of_bill ='$type_of_bill'   ";}
+			if(!empty($_REQUEST['product'])){$product=$_REQUEST['product'];$where.=" and  A.product_id ='$product'   "; $result['product1'] =$product; }
+			if(!empty($_REQUEST['oil'])){$oil=$_REQUEST['oil'];$where.=" and  A.oil ='$oil'   "; $result['oil1'] =$oil; }
+			if(!empty($_REQUEST['po_no'])){$po_no=$_REQUEST['po_no'];$where.=" and  B.customer_po ='$po_no'   ";}
+			if(!empty($_REQUEST['actual_month2'])){$actual_month2=$_REQUEST['actual_month2'];$where.=" and  B.actual_month ='$actual_month2'   ";}
+			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.product_grade ='$grade'   ";}
 			if(!empty($_REQUEST['area_location'])){$area_location=$_REQUEST['area_location'];$where.=" and  C.area_location ='$area_location'   ";}
 			if(!empty($_REQUEST['sales_person'])){$sales_person=$_REQUEST['sales_person'];$where.=" and  C.sales_person ='$sales_person'   ";}
 			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and B.from_date between '$search_date1' and '$search_date2'  ";
+				$where.="  and A.from_date between '$search_date1' and '$search_date2'  ";
 			}
-			$where.=" GROUP BY A.schedule_id   ORDER by actual_month,customer_po  ";
-			$result['res2'] = $this->Dispatchmodel->schedule_serach_query($where);
+			$where.=" ORDER BY B.actual_month ASC, B.customer_po ASC ";
+			$result['res2'] = $this->Dispatchmodel->schedule_serach_query2($where);
 			$this->load->view('dispatch/schedule/show_table',$result);
 		}
 		else
 		{
 			$search_date1= date('Y-m-01');
 			$search_date2= date('Y-m-t');
-			$where = "  and A.type_of_bill='Tax Invoice' and B.from_date between '$search_date1' and '$search_date2' GROUP BY A.schedule_id   ORDER by actual_month,customer_po ASC  ";
-			$result['res2'] = $this->Dispatchmodel->schedule_serach_query($where);
+			$where = "  and B.type_of_bill='Tax Invoice' and A.from_date between '$search_date1' and '$search_date2' ORDER BY B.actual_month ASC, B.customer_po ASC  ";
+			$result['res2'] = $this->Dispatchmodel->schedule_serach_query2($where);
 			$this->load->view('dispatch/schedule/show',$result);
 		}
 	}//function close
@@ -359,7 +379,7 @@ class Dispatch extends CI_Controller {
 											'product_id'=>"$product_id2",
 											'rate'=>"$rate[$i]",
 											'product_grade'=>"$grade[$i]",
-											'forecast_qty'=>"$forecast[$i]",
+											'forecast_qty'=> isset($forecast[$i]) ? $forecast[$i] : '',
 											'order_qty'=>"$order[$i]",
 											'unit'=>"$unit[$i]",
 											'amt'=>"$cost[$i]",
@@ -434,7 +454,7 @@ class Dispatch extends CI_Controller {
 												'product_id'=>"$product_id2",
 												'product_grade'=>"$grade[$i]",
 												'rate'=>"$rate[$i]",
-												'forecast_qty'=>"$forecast[$i]",
+												'forecast_qty'=> isset($forecast[$i]) ? $forecast[$i] : '',
 												'order_qty'=>"$order[$i]",
 												'unit'=>"$unit[$i]",
 												'amt'=>"$cost[$i]",
@@ -461,7 +481,7 @@ class Dispatch extends CI_Controller {
 												'product_id'=>"$product_id2",
 												'product_grade'=>"$grade[$i]",
 												'rate'=>"$rate[$i]",
-												'forecast_qty'=>"$forecast[$i]",
+												'forecast_qty'=> isset($forecast[$i]) ? $forecast[$i] : '',
 												'order_qty'=>"$order[$i]",
 												'unit'=>"$unit[$i]",
 												'amt'=>"$cost[$i]",

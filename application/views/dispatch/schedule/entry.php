@@ -10,6 +10,75 @@
                     <h1>Add Schedule</h1>
                 </div>
                 <div class="separator-breadcrumb border-top" ></div>
+                
+                <style>
+                    .main-content {
+                        color: #cbd5e1 !important;
+                    }
+                    .main-content label {
+                        color: #cbd5e1 !important;
+                        font-weight: 600 !important;
+                        margin-bottom: 2px !important;
+                    }
+                    .main-content .form-control, 
+                    .main-content select,
+                    .main-content .form-control-new {
+                        background-color: #222222 !important;
+                        color: #ffffff !important;
+                        border: 1px solid #555555 !important;
+                        border-radius: 4px !important;
+                    }
+                    .main-content .form-control:focus,
+                    .main-content select:focus,
+                    .main-content .form-control-new:focus {
+                        background-color: #222222 !important;
+                        color: #ffffff !important;
+                        border-color: #3b82f6 !important;
+                        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
+                    }
+                    .main-content input[readonly], 
+                    .main-content textarea[readonly] {
+                        background-color: #333333 !important;
+                        color: #cbd5e1 !important;
+                        cursor: not-allowed !important;
+                    }
+                    .card {
+                        background-color: #333333 !important;
+                        border: 1px solid #444444 !important;
+                        border-radius: 8px !important;
+                        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
+                    }
+                    .card-title {
+                        color: #ffffff !important;
+                        font-weight: bold !important;
+                    }
+                    
+                    /* Style inputs/selects in schedule details row */
+                    .widget-content input, 
+                    .widget-content select {
+                        background-color: #222222 !important;
+                        color: #ffffff !important;
+                        border: 1px solid #555555 !important;
+                        border-radius: 4px !important;
+                        padding: 4px 8px !important;
+                    }
+                    .widget-content input[readonly] {
+                        background-color: #333333 !important;
+                        color: #cbd5e1 !important;
+                        cursor: not-allowed !important;
+                    }
+                    /* Headers row stylings (inputs serving as header labels) */
+                    .widget-content input.form-control-new {
+                        background-color: transparent !important;
+                        color: #ffffff !important;
+                        font-weight: bold !important;
+                        border: none !important;
+                        box-shadow: none !important;
+                        text-align: center !important;
+                        pointer-events: none !important;
+                    }
+                </style>
+
                 <div class="row">
                     <div class="col-md-1"></div>
                     <div class="col-md-11">
@@ -83,7 +152,7 @@
                                         */?>
 
                                         <div class="col-md-3" style="margin-top:10px;">
-                                           <label>Actual Month</label>
+                                           <label>Actual Month (202607)</label>
                                            <input type="text" name="actual_month" id="actual_month" class="form-control" value="<?php if(isset($res2[0]['actual_month']))echo $res2[0]['actual_month'];?>" >  
                                         </div>
                                         
@@ -120,9 +189,9 @@
 
 
                                                                   <div style=" margin-left:40px;">
-                                                                      <input class="form-control-new" readonly  value="Description" type="text" style=" height:30px; width:150px; border:none; background-color:#f7f7f5; margin-left:5px;" />
+                                                                      <input class="form-control-new" readonly  value="Product" type="text" style=" height:30px; width:150px; border:none; background-color:#f7f7f5; margin-left:5px;" />
                                                                       <input class="form-control-new" readonly  value="Grade" type="text" style=" height:30px; width:100px; border:none; background-color:#f7f7f5; margin-left:5px;" />
-                                                                      <input class="form-control-new" readonly  value="Oil / W.Oil" type="text" style=" height:30px; width:100px; border:none; background-color:#f7f7f5; margin-left:5px;" />
+                                                                      <input class="form-control-new" readonly  value="Type" type="text" style=" height:30px; width:100px; border:none; background-color:#f7f7f5; margin-left:5px;" />
                                                                       
                                                                       <input class="form-control-new" readonly  value="Price"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
                                                                       
@@ -131,7 +200,7 @@
                                                                       <input class="form-control-new" readonly  value="Amount"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
                                                                       <input class="form-control-new" readonly  value="From Date"  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
                                                                       <input class="form-control-new" readonly  value="To Date"  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
-                                                                      <input class="form-control-new" readonly  value="Forecast Qty"  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
+                                                                      
                                                                       <input class="form-control-new" readonly  value="Spec."  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
 
                                                                   </div>
@@ -161,31 +230,22 @@
                                                                                   <i class="nav-icon i-Close-Window" style="color:white;"></i>
                                                                               </a>
                                                                               <input type="hidden" name="details_id[]" class="details_id"  value="<?php echo $w['details_id'];?>" id="details_id_<?php echo $k;?>">
-                                                                             <?php /*
-                                                                              <select  style="height:33px;   width:250px; margin-left:5px; " id="goods_<?php echo $k;?>" class="goods" onChange="get_customer_product_rate(this.id)">
-                                                                                <?php
-                                                                                  if(isset($res2[0]['customer_id']))
-                                                                                  { 
-                                                                                      $out1 = $this->Customermodel->get_customer_rate_with_id($res2[0]['customer_id']);
-                                                                                      foreach($out1 as $o)
-                                                                                      {
-                                                                                          $pro = $this->Productmodel->get_product_data_with_id($o['product_id']);
-                                                                                          ?>
-                                                                                            <option <?php if($w['product_id']==$o['product_id']){echo "selected";}?>  value="<?php echo $o['product_id'];?>">
-                                                                                              <?php echo $pro[0]['name'];?>
-                                                                                            </option>
-                                                                                          <?php
-                                                                                      }//foreach
-                                                                                  }//isset
-                                                                                ?>
-                                                                                </select>
-                                                                                */?>
-
-                                                                                <input type="text"   style="height:33px;   width:150px; margin-left:5px; " class="goods2" id="goods2_<?php echo $k;?>" onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_rate')" value="<?php echo $pname;?>" />
-                                                                                <input type="hidden"   style="height:33px;   width:40px; " id="goods_<?php echo $k;?>"  name="goods[]" class="goods" placeholder="P.id" value="<?php echo $w['product_id'];?>"  />
-                                                                                        
-
-
+                                                                             
+                                                                               <select id="goods_<?php echo $k;?>" name="goods[]" class="goods select-product" style="height:33px; width:150px; margin-left:5px; ">
+                                                                                   <option value="">Select Product</option>
+                                                                                   <?php
+                                                                                   if (isset($res2[0]['customer_id'])) {
+                                                                                       $rates = $this->Customermodel->get_customer_rate_with_id($res2[0]['customer_id']);
+                                                                                       foreach ($rates as $r) {
+                                                                                           $pro = $this->Productmodel->get_product_data_with_id($r['product_id']);
+                                                                                           if (!empty($pro)) {
+                                                                                               $selected = ($w['product_id'] == $r['product_id']) ? 'selected' : '';
+                                                                                               echo '<option value="' . $r['product_id'] . '" data-rate="' . $r['rate'] . '" ' . $selected . '>' . htmlspecialchars($pro[0]['name']) . '</option>';
+                                                                                           }
+                                                                                       }
+                                                                                   }
+                                                                                   ?>
+                                                                               </select>
 
                                                                                 <select id="grade_<?php echo $k;?>"  name="grade[]" class="grade" style="height:33px; width:100px; margin-left:5px; " >
                                                                                     <option value="">Select</option>
@@ -202,21 +262,20 @@
                                                                               
                                                                                 <select id="oil_"  name="oil[]" class="oil" style="height:33px; width:100px; margin-left:5px; " >
                                                                                   <option value="">Select</option>
-                                                                                  <option <?php if($w['oil']=="Oil"){echo "selected";}?> value="Oil">Oil</option>
-                                                                                  <option <?php if($w['oil']=="Without Oil"){echo "selected";}?> value="Without Oil">Without Oil</option>
-                                                                                  <option <?php if($w['oil']=="Spool"){echo "selected";}?> value="Spool">Spool</option>
+                                                                                   <option <?php if($w['oil']=="Spool"){echo "selected";}?> value="Spool">Spool</option>
+                                                                                    <option <?php if($w['oil']=="Coil"){echo "selected";}?> value="Spool">Coil</option>
                                                                                 </select>
 
-                                                                                <input type="number"   style="height:33px; width:80px; " class="rate" id="rate_<?php echo $k;?>" name="rate[]"  value="<?php echo $w['rate'];?>" />
+                                                                                <input type="number" readonly  style="height:33px; width:80px; " class="rate" id="rate_<?php echo $k;?>" name="rate[]"  value="<?php echo $w['rate'];?>" />
                                                                                 
                                                                                 <input type="number"   style="height:33px; width:80px; " class="order" id="order_<?php echo $k;?>" name="order[]" onKeyUp="fun_cal_cost(this.id)" value="<?php echo $w['order_qty'];?>" />
                                                                                 
                                                                                 <input type="text"   style="height:33px; width:80px; " class="unit" id="unit_<?php echo $k;?>" name="unit[]" value="<?php echo $w['unit'];?>" />
 
-                                                                                <input type="text"   style="height:33px; width:80px; " class="cost" id="cost_<?php echo $k;?>" name="cost[]"  value="<?php echo $saved_amt[] = $w['amt'];?>"/>
+                                                                                <input type="text"  readonly style="height:33px; width:80px; " class="cost" id="cost_<?php echo $k;?>" name="cost[]"  value="<?php echo $saved_amt[] = $w['amt'];?>"/>
                                                                                 <input type="text"   style="height:33px; width:120px; " class="fromdate" id="fromdate_<?php echo $k;?>" name="fromdate[]" placeholder="DD-MM-YYYY" value="<?php echo $from_date1;?>"/>
                                                                                 <input type="text"   style="height:33px; width:120px; " class="todate" id="todate_<?php echo $k;?>" name="todate[]" placeholder="DD-MM-YYYY" value="<?php echo $to_date1;?>"/>
-                                                                                <input type="number"   style="height:33px; width:120px; " class="forecast" id="forecast_<?php echo $k;?>" name="forecast[]"  value="<?php echo $w['forecast_qty'];?>" />
+                                                                               
                                                                                 <input type="text"   style="height:33px; width:120px; " class="proremarks" id="proremarks_<?php echo $k;?>" name="proremarks[]"  value="<?php echo $w['proremarks'];?>" />
                                                                       
                                                                         </div>
@@ -234,18 +293,9 @@
                                                                           </a>
                                                                           <input type="hidden" name="details_id[]" class="details_id"  value="" id="details_id_">
                                                                           
-                                                                          <?php /*
-                                                                          <select id="goods_"  name="goods[]" class="goods" style="height:33px; width:250px; margin-left:5px; " onChange="get_customer_product_rate(this.id)">
-                                                                              <option value="">Select</option>
-                                                                          </select>
-                                                                          */?>
-
-                                                                          <input type="text"   style="height:33px;   width:150px; margin-left:5px; " class="goods2" id="goods2_" onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_rate')" />
-                                                                          <input type="hidden"   style="height:33px;   width:40px; " id="goods_"  name="goods[]" class="goods" placeholder="P.id"  />
-
-
-
-                                                                         
+                                                                          <select id="goods_" name="goods[]" class="goods select-product" style="height:33px; width:150px; margin-left:5px; ">
+                                                                               <option value="">Select Product</option>
+                                                                           </select>
 
                                                                           <select id="grade_"  name="grade[]" class="grade" style="height:33px; width:100px; margin-left:5px; " >
                                                                               <option value="">Select</option>
@@ -262,19 +312,18 @@
 
                                                                           <select id="oil_"  name="oil[]" class="oil" style="height:33px; width:100px; margin-left:5px; " >
                                                                               <option value="">Select</option>
-                                                                              <option value="Oil">Oil</option>
-                                                                              <option value="Without Oil">Without Oil</option>
-                                                                              <option value="Spool">Spool</option>
+                                                                               <option value="Spool">Spool</option>
+                                                                                <option value="Coil">Coil</option>
                                                                           </select>
 
-                                                                          <input type="number"   style="height:33px; width:80px; " class="rate" id="rate_" name="rate[]"  />
+                                                                          <input type="number" readonly  style="height:33px; width:80px; " class="rate" id="rate_" name="rate[]"  />
                                                                           <input type="number"   style="height:33px; width:80px; " class="order" id="order_" name="order[]" onKeyUp="fun_cal_cost(this.id)" />
-                                                                          <input type="text"   style="height:33px; width:80px; " class="unit" id="unit_" name="unit[]" />
+                                                                          <input type="text"   style="height:33px; width:80px; " class="unit" id="unit_" name="unit[]" value="Kgs" />
                                                                           
-                                                                          <input type="text"   style="height:33px; width:80px; " class="cost" id="cost_" name="cost[]" />
+                                                                          <input type="text" readonly  style="height:33px; width:80px; " class="cost" id="cost_" name="cost[]" />
                                                                           <input type="text"   style="height:33px; width:120px; " class="fromdate" id="fromdate_" name="fromdate[]" placeholder="DD-MM-YYYY" value="<?php echo date('d-m-Y');?>"/>
                                                                           <input type="text"   style="height:33px; width:120px; " class="todate" id="todate_" name="todate[]" placeholder="DD-MM-YYYY" value="<?php echo date('t-m-Y');?>" />
-                                                                          <input type="number"   style="height:33px; width:120px; " class="forecast" id="forecast_" name="forecast[]"  />
+                                                                         
                                                                           <input type="text"   style="height:33px; width:120px; " class="proremarks" id="proremarks_" name="proremarks[]"   />
                                                                       
                                                                       </div>
@@ -295,33 +344,21 @@
                                                                           <i class="nav-icon i-Close-Window" style="color:white;"></i>
                                                                       </a>
                                                                       <input type="hidden" name="details_id[]" class="details_id"  value="" id="details_id_">
-                                                                      <?php /*
-                                                                      <select id="goods_"  name="goods[]" class="goods" style="height:33px; width:250px; margin-left:5px; " onChange="get_customer_product_rate(this.id)">
-                                                                        <option value="">Select</option>
-                                                                            <?php
-                                                                            if(isset($res2[0]['customer_id']))
-                                                                            { 
-                                                                                $customer_id= $res2[0]['customer_id'];
-                                                                               $out1 = $this->Customermodel->get_customer_rate_with_id($customer_id);
-                                                                                if(!empty($out1))
-                                                                                {
-                                                                                    foreach($out1 as $o)
-                                                                                    {
-                                                                                        $product_id=$o['product_id'];
-                                                                                        $pro = $this->Productmodel->get_product_data_with_id($o['product_id']);
-                                                                                    ?>
-                                                                                        <option value="<?php echo $o['product_id'];?>"><?php echo $pro[0]['name'];?></option>
-                                                                                    <?php
-                                                                                    }
-                                                                                }
-                                                                        
-                                                                            }
-                                                                            ?>
-                                                                      </select>
-                                                                      */?>
-
-                                                                        <input type="text"   style="height:33px;   width:150px; margin-left:5px; " class="goods2" id="goods2_" onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_rate')" />
-                                                                        <input type="hidden"   style="height:33px;   width:40px; " id="goods_"  name="goods[]" class="goods" placeholder="P.id"  />
+                                                                      
+                                                                       <select id="goods_" name="goods[]" class="goods select-product" style="height:33px; width:150px; margin-left:5px; ">
+                                                                           <option value="">Select Product</option>
+                                                                           <?php
+                                                                           if (isset($res2[0]['customer_id'])) {
+                                                                               $rates = $this->Customermodel->get_customer_rate_with_id($res2[0]['customer_id']);
+                                                                               foreach ($rates as $r) {
+                                                                                   $pro = $this->Productmodel->get_product_data_with_id($r['product_id']);
+                                                                                   if (!empty($pro)) {
+                                                                                       echo '<option value="' . $r['product_id'] . '" data-rate="' . $r['rate'] . '">' . htmlspecialchars($pro[0]['name']) . '</option>';
+                                                                                   }
+                                                                               }
+                                                                           }
+                                                                           ?>
+                                                                       </select>
 
                                                                       <select id="grade_"  name="grade[]" class="grade" style="height:33px; width:100px; margin-left:5px; " >
                                                                           <option value="">Select</option>
@@ -337,17 +374,16 @@
                                                                       </select>
                                                                       <select id="oil_"  name="oil[]" class="oil" style="height:33px; width:100px; margin-left:5px; " >
                                                                           <option value="">Select</option>
-                                                                          <option value="Oil">Oil</option>
-                                                                          <option value="Without Oil">Without Oil</option>
-                                                                          <option value="Spool">Spool</option>
+                                                                            <option value="Spool">Spool</option>
+                                                                            <option value="Coil">Coil</option>
                                                                       </select>
-                                                                      <input type="number"   style="height:33px; width:80px; " class="rate" id="rate_" name="rate[]"  />
-                                                                      <input type="number"   style="height:33px; width:80px; " class="order" id="order_" name="order[]" onKeyUp="fun_cal_cost(this.id)" />
-                                                                      <input type="text"   style="height:33px; width:80px; " class="unit" id="unit_" name="unit[]" />
-                                                                      <input type="text"   style="height:33px; width:80px; " class="cost" id="cost_" name="cost[]" />
+                                                                      <input type="number" readonly  style="height:33px; width:80px; " class="rate" id="rate_" name="rate[]"  />
+                                                                      <input type="number" readonly  style="height:33px; width:80px; " class="order" id="order_" name="order[]" onKeyUp="fun_cal_cost(this.id)" />
+                                                                      <input type="text"  style="height:33px; width:80px; " class="unit" id="unit_" name="unit[]" value="Kgs"/>
+                                                                      <input type="text" readonly  style="height:33px; width:80px; " class="cost" id="cost_" name="cost[]" />
                                                                       <input type="text"   style="height:33px; width:120px; " class="fromdate" id="fromdate_" name="fromdate[]" placeholder="DD-MM-YYYY" value="<?php echo date('d-m-Y');?>"/>
                                                                       <input type="text"   style="height:33px; width:120px; " class="todate" id="todate_" name="todate[]" placeholder="DD-MM-YYYY" value="<?php echo date('t-m-Y');?>" />
-                                                                      <input type="number"   style="height:33px; width:120px; " class="forecast" id="forecast_" name="forecast[]"  />
+                                                                     
                                                                       <input type="text"   style="height:33px; width:120px; " class="proremarks" id="proremarks_" name="proremarks[]"   />
                                                                   </div>
 
@@ -376,7 +412,7 @@
 
                                               <div class="col-md-12" style="height:80px;">
                                                   <label  >Total Amount </label>
-                                                <input type="text" class="form-control" id="total_amt" name="total_amt" value="<?php if(!empty($saved_amt)){ echo round(array_sum($saved_amt));}?>">
+                                                <input type="text" class="form-control" readonly id="total_amt" name="total_amt" value="<?php if(!empty($saved_amt)){ echo round(array_sum($saved_amt));}?>">
                                               </div>
 
                                               <div class="col-md-12" style="height:80px;">

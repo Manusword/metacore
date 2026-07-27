@@ -955,6 +955,51 @@ $(document).ready(function(e) {
 
 
 
+	// Dynamically load assigned products when customer selection changes
+	$('#customer').change(function() {
+		var customer_id = $(this).val();
+		if (customer_id) {
+			$('.loader').show();
+			jQuery.post("<?php echo base_url().'index.php/Dispatch/get_customer_assigned_products';?>", 
+			{
+				customer_id: customer_id
+			}, 
+			function(data) {
+				// Populate all select.goods dropdowns
+				$('select.goods').each(function() {
+					$(this).html(data);
+				});
+				
+				// Reset rates and costs for all rows
+				$('.rate').val('');
+				$('.cost').val('');
+				$('#total_amt').val('0.00');
+				
+				$('.loader').hide();
+			});
+		} else {
+			$('select.goods').html('<option value="">Select Product</option>');
+			$('.rate').val('');
+			$('.cost').val('');
+			$('#total_amt').val('0.00');
+		}
+	});
+
+	// Auto-populate rate when a product is selected
+	$(document).on('change', 'select.goods', function() {
+		var id = $(this).attr('id');
+		var rate = $(this).find('option:selected').attr('data-rate') || '';
+		
+		// Extract index number (id format is goods_ or goods_1000)
+		var id_parts = id.split('_');
+		var id_no = id_parts[1] || '';
+		
+		var rate_id = id_no ? "#rate_" + id_no : "#rate_";
+		$(rate_id).val(rate);
+		
+		// Trigger calculation
+		fun_cal_cost(id);
+	});
 
 });//Document 
 

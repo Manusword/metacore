@@ -102,18 +102,19 @@ class Company extends CI_Model
     //customer_rate_entry_via_customer_add  
     public function customer_rate_entry_via_customer_add()
     {
-        $company_id = $this->session->userdata('company_id');
-        $sql = "SELECT bill_from_customer_rate FROM company where company_id = '$company_id'  ";
-        $query = $this->db->query($sql);
-        $res = $query->result_array();
-        if($res[0]['bill_from_customer_rate'] == 'Yes')
-        {
-            return 'TRUE';
-        }
-        else
-        {
-            return 'FALSE'; 
-        }
+        // $company_id = $this->session->userdata('company_id');
+        // $sql = "SELECT bill_from_customer_rate FROM company where company_id = '$company_id'  ";
+        // $query = $this->db->query($sql);
+        // $res = $query->result_array();
+        // if($res[0]['bill_from_customer_rate'] == 'Yes')
+        // {
+        //     return 'TRUE';
+        // }
+        // else
+        // {
+        //     return 'FALSE'; 
+        // }
+        return 'TRUE';
     }//function close
 
 

@@ -2,6 +2,73 @@
 
         <!-- ============ Body content start ============= -->
         <div class="main-content">
+                <style>
+                    .main-content {
+                        color: #cbd5e1 !important;
+                    }
+                    .main-content label {
+                        color: #cbd5e1 !important;
+                        font-weight: 600 !important;
+                        margin-bottom: 2px !important;
+                        font-size: 11px !important;
+                    }
+                    .main-content .form-control,
+                    .main-content select {
+                        background-color: #222222 !important;
+                        color: #ffffff !important;
+                        border: 1px solid #555555 !important;
+                        border-radius: 4px !important;
+                        height: 33px !important;
+                        font-size: 12px !important;
+                    }
+                    .main-content .form-control:focus,
+                    .main-content select:focus {
+                        border-color: #3b82f6 !important;
+                        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
+                    }
+                    .card {
+                        background-color: #333333 !important;
+                        border: 1px solid #444444 !important;
+                        border-radius: 8px !important;
+                        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
+                    }
+                    .card-title {
+                        color: #ffffff !important;
+                        font-weight: bold !important;
+                    }
+                    .btn-primary, #schedule_search {
+                        background-color: #059669 !important;
+                        border-color: #059669 !important;
+                        color: #ffffff !important;
+                        font-weight: 600 !important;
+                        transition: all 0.2s ease !important;
+                    }
+                    .btn-primary:hover, #schedule_search:hover {
+                        background-color: #047857 !important;
+                        border-color: #047857 !important;
+                    }
+                    /* Styling sub-tables within schedule list */
+                    .table {
+                        color: #cbd5e1 !important;
+                        border-color: #444444 !important;
+                    }
+                    .table th {
+                        background-color: #1e293b !important;
+                        color: #ffffff !important;
+                        border-color: #444444 !important;
+                        font-size: 12px !important;
+                    }
+                    .table td {
+                        background-color: #222222 !important;
+                        border-color: #444444 !important;
+                        font-size: 12px !important;
+                    }
+                    .table-responsive {
+                        background-color: #1e1e1e !important;
+                        border-radius: 8px !important;
+                        border: 1px solid #444444 !important;
+                    }
+                </style>
                 <div class="breadcrumb">
                 
                     <div class="col-md-1">

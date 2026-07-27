@@ -90,9 +90,9 @@ class Dispatchmodel extends CI_Model
         $sql="
                 SELECT 
                             
-                A.product_id,A.rate,A.order_qty,A.unit,A.forecast_qty,A.amt,A.send_qty,A.send_amt,A.plan_remarks,A.stage,A.from_date,A.to_date,
-                B.schedule_id,B.customer_po,B.customer_po_date,B.plan_remarks,B.customer_id,B.schedule_save_date,
-                C.name as cname,C.area_location,C.sales_person,
+                A.details_id,A.product_id,A.product_grade,A.rate,A.order_qty,A.unit,A.forecast_qty,A.amt,A.send_qty,A.send_amt,A.plan_remarks as detail_plan_remarks,A.stage,A.from_date,A.to_date,A.oil,A.proremarks,
+                B.schedule_id,B.customer_po,B.customer_po_date,B.plan_remarks as header_plan_remarks,B.customer_id,B.schedule_save_date,B.actual_month,
+                C.name as cname,C.area_location,C.sales_person,C.telphone,C.email,
                 P.name as pname,
                 G.name as grade_name
                     
