@@ -1101,10 +1101,10 @@ class Store extends CI_Controller {
 			if ($three_month_avg > 0) {
 				$change_pct = round(($diff / $three_month_avg) * 100, 2);
 				$comparison_text = ($diff > 0) ? "Higher (+$change_pct%)" : "Lower ($change_pct%)";
-				$comparison_class = ($diff > 0) ? "text-danger font-weight-bold" : "text-success";
+				$comparison_class = ($diff > 0) ? "text-warning font-weight-bold" : "text-success";
 			} else {
 				$comparison_text = ($current_total > 0) ? "Higher (+100%)" : "Normal";
-				$comparison_class = ($current_total > 0) ? "text-danger font-weight-bold" : "text-muted";
+				$comparison_class = ($current_total > 0) ? "text-warning font-weight-bold" : "text-muted";
 			}
 
 			// Current stock

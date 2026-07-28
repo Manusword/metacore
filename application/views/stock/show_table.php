@@ -78,8 +78,8 @@ ksort($grade_weight);
                 <div class="d-flex align-items-center justify-content-center mb-2">
                     <i class="i-Loading-3 text-primary" style="font-size: 32px; margin-right: 15px;"></i>
                     <div class="content text-left">
-                        <p class="text-muted mt-2 mb-0" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Coils</p>
-                        <p class="lead text-primary text-24 mb-0 font-weight-bold" style="font-size: 22px;"><?php echo number_format($total_coils); ?></p>
+                        <p class="text-muted mt-2 mb-0 text-primary" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Coils</p>
+                        <p class="  text-24 mb-0 font-weight-bold" style="font-size: 18px;"><?php echo number_format($total_coils); ?></p>
                     </div>
                 </div>
                 <!-- Size & Grade Breakdown side-by-side -->
@@ -101,7 +101,7 @@ ksort($grade_weight);
                         </div>
                         <!-- Grade Breakdown -->
                         <div class="col-md-6 col-6 text-left" style="max-height: 120px; overflow-y: auto; padding-left: 10px;">
-                            <p class="font-weight-bold text-muted mb-1" style="font-size: 9px; text-transform: uppercase;">Grade Breakdown:</p>
+                            <p class="font-weight-bold text-muted mb-1 " style="font-size: 9px; text-transform: uppercase;">Grade Breakdown:</p>
                             <?php if(!empty($grade_coils)) { 
                                 foreach($grade_coils as $gr => $coils) { ?>
                                     <div class="d-flex justify-content-between py-1" style="border-bottom: 1px dashed #f1f5f9;">
@@ -125,8 +125,8 @@ ksort($grade_weight);
                 <div class="d-flex align-items-center justify-content-center mb-2">
                     <i class="i-Weight text-success" style="font-size: 32px; margin-right: 15px;"></i>
                     <div class="content text-left">
-                        <p class="text-muted mt-2 mb-0" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Weight</p>
-                        <p class="lead text-success text-24 mb-0 font-weight-bold" style="font-size: 22px;"><?php echo number_format($total_weight, 2); ?></p>
+                        <p class="text-muted mt-2 mb-0 text-primary" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Weight</p>
+                        <p class="lead text-success text-24 mb-0 font-weight-bold" style="font-size: 15px;"><?php echo number_format($total_weight, 2); ?></p>
                     </div>
                 </div>
                 <!-- Size & Grade Breakdown side-by-side -->
@@ -179,9 +179,9 @@ ksort($grade_weight);
     </div>
 </div>
 
-<div class="table-responsive">
-    <table class="table table-bordered table-hover table-striped table-sm text-center" id="printed_table">
-        <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
+<div >
+    <table class="table table-bordered  table-striped table-sm text-center" id="printed_table">
+        <thead >
             <tr>
                 <th class="align-middle">#</th>
                 <th class="align-middle">Dept.</th>
@@ -198,13 +198,13 @@ ksort($grade_weight);
         <tbody>
 		   <?php 
                 $i=1;
-                foreach($res2 as $r)
+                foreach($res2 as $r)    
                 {
                     ?>
                     <tr>
                         <td class="align-middle"><?php echo $i;?>.</td>
                         <td class="align-middle">
-                            <span class="badge <?php echo ($r['stock_dept'] === 'WIP') ? 'badge-warning' : 'badge-success'; ?> font-weight-bold px-2 py-1" style="font-weight: bold; text-transform: uppercase;">
+                            <span  class="<?php if(isset($r['stock_dept']) && strtolower($r['stock_dept'])=='wip'){echo 'badge badge-warning';}else{echo 'badge badge-success';} ?> font-weight-bold px-2 py-1" style="font-weight: bold; text-transform: uppercase;" >
                                 <?php echo isset($r['stock_dept']) ? $r['stock_dept'] : ''; ?>
                             </span>
                         </td>
@@ -224,7 +224,7 @@ ksort($grade_weight);
                         <td class="align-middle font-weight-bold"><?php if(isset($r['weight']))echo number_format($r['weight'], 2);?></td>
                         <td class="align-middle text-muted"><?php if(!empty($r['uname'])){echo $r['uname'];}?></td>
                         <td class="align-middle">
-                            <a href="<?php echo base_url().'index.php/Welcome/home?Store/direct_stock_entry/'.$r['stock_id']; ?>" class="btn btn-warning btn-sm" title="Correct Stock Record">
+                            <a href="<?php echo base_url().'index.php/Welcome/home?Store/direct_stock_entry/'.$r['stock_id']; ?>" class="btn btn-warning btn-sm" title="Correct Stock Record" >
                                 <i class="nav-icon i-Pen-2"></i> Correct
                             </a>
                         </td>
@@ -233,11 +233,11 @@ ksort($grade_weight);
                     $i++; 
                 }
             ?>
-            <tr style="background-color: #cbd5e1 !important; font-weight: bold; border-top: 3px solid #64748b;">
-                <td class="align-middle" style="color: #0f172a !important; font-weight: bold;">TOTAL</td>
+            <tr >
+                <td class="align-middle" >TOTAL</td>
                 <td colspan="5" style="color: #0f172a !important; font-weight: bold;"></td>
-                <td class="align-middle text-primary font-weight-bold" style="font-size: 13px; color: #1e3a8a !important; font-weight: bold;"><?php echo number_format($total_coils); ?></td>
-                <td class="align-middle text-dark font-weight-bold" style="font-size: 13px; color: #0f172a !important; font-weight: bold;"><?php echo number_format($total_weight, 2); ?></td>
+                <td class="align-middle text-primary font-weight-bold" ><?php echo number_format($total_coils); ?></td>
+                <td class="align-middle text-dark font-weight-bold" ><?php echo number_format($total_weight, 2); ?></td>
                 <td colspan="2"></td>
             </tr>
         </tbody>

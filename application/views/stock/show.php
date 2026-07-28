@@ -13,7 +13,7 @@
     <!-- Department Selector Tabs -->
     <div class="row mb-3">
         <div class="col-md-12">
-            <ul class="nav nav-pills nav-fill" id="stockTabs" role="tablist" style="background-color: #f1f5f9; padding: 5px; border-radius: 8px;">
+            <ul class="nav nav-pills nav-fill" id="stockTabs" role="tablist" style="background-color: #383838ff ; padding: 5px; border-radius: 8px;">
                 <li class="nav-item">
                     <a class="nav-link active font-weight-bold text-uppercase py-2" id="fg-tab" data-toggle="tab" href="#fg-content" role="tab" aria-selected="true" onclick="changeDept('FG')" style="border-radius: 6px; cursor: pointer;">
                         <i class="i-Yes mr-2"></i>Finished Goods (FG)
@@ -34,7 +34,7 @@
     <!-- Filter Card -->
     <div class="card mb-4">
         <div class="card-body">
-            <h5 class="card-title text-primary"><i class="i-Filter-2 mr-2"></i>Filter Options</h5>
+            <h5 class="card-title"><i class="i-Filter-2 mr-2"></i>Filter Options</h5>
             <div class="row align-items-end">
                 <div class="col-md-2 col-sm-6 mb-2">
                     <label class="font-weight-bold text-muted" style="font-size: 11px;">Product / Size</label>
@@ -96,7 +96,7 @@
                 </div>
                 
                 <div class="col-md-2 col-sm-12 mb-2">
-                    <button type="button" id="stock_search" class="btn btn-primary btn-block btn-sm" style="background-color: <?php echo $this->Company->table_bg_color(); ?>; border-color: <?php echo $this->Company->table_bg_color(); ?>; color: <?php echo $this->Company->table_ft_color(); ?>;">
+                    <button type="button" id="stock_search" class="btn btn-success btn-block btn-sm" style="background-color: <?php echo $this->Company->table_bg_color(); ?>; border-color: <?php echo $this->Company->table_bg_color(); ?>; color: <?php echo $this->Company->table_ft_color(); ?>;">
                         <i class="i-Magnifi-Glass1 mr-2"></i>Search
                     </button>
                 </div>
@@ -108,7 +108,7 @@
     <div class="card mb-4">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="card-title text-primary m-0" id="report_title"><i class="i-Folder-Archive mr-2"></i>Finished Goods Stock List</h5>
+                <h5 class="card-title m-0" id="report_title"><i class="i-Folder-Archive mr-2"></i>Finished Goods Stock List</h5>
                 <button onclick="fun_export_xls()" class="btn btn-outline-success btn-sm"><i class="i-File-Excel mr-2"></i>Export to Excel</button>
             </div>
             <div id="table_show">

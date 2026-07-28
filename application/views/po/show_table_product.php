@@ -40,7 +40,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                 <div class="row text-center align-items-center">
                     <div class="col-md-2 border-right" style="border-color: #3c3c3c !important;">
                         <h6 style="color: #cccccc !important; font-size: 0.85em; text-transform: uppercase; margin-bottom: 5px;">Total POs</h6>
-                        <span style="font-size: 1.6em; font-weight: bold; color: #e37209 !important;"><?php echo count($unique_pos); ?></span>
+                        <span style="font-size: 1.6em; font-weight: bold; color:  !important;"><?php echo count($unique_pos); ?></span>
                     </div>
                     <div class="col-md-2 border-right" style="border-color: #3c3c3c !important;">
                         <h6 style="color: #cccccc !important; font-size: 0.85em; text-transform: uppercase; margin-bottom: 5px;">Suppliers</h6>
@@ -62,13 +62,13 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                 <div class="row mt-3 align-items-center">
                     <div class="col-md-3">
                         <span style="font-weight: bold; font-size: 0.9em; color: #cccccc !important;">Grand Completion:</span>
-                        <span style="font-weight: bold; color: #e37209 !important; font-size: 1.1em; margin-left: 5px;"><?php echo $grand_progress; ?>%</span>
+                        <span style="font-weight: bold; color:  !important; font-size: 1.1em; margin-left: 5px;"><?php echo $grand_progress; ?>%</span>
                     </div>
                     <div class="col-md-9">
                         <div class="progress" style="height: 12px; border-radius: 6px; background-color: #1a1a1a !important; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);">
                             <div class="progress-bar progress-bar-striped progress-bar-animated" 
                                  role="progressbar" 
-                                 style="width: <?php echo $grand_progress; ?>%; border-radius: 6px; background-color: #e37209 !important;" 
+                                 style="width: <?php echo $grand_progress; ?>%; border-radius: 6px; background-color:yellow  !important;" 
                                  aria-valuenow="<?php echo $grand_progress; ?>" 
                                  aria-valuemin="0" 
                                  aria-valuemax="100">
@@ -176,11 +176,11 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                 <div class="col-md-12 mb-4">
                     <div class="card shadow-sm" style="background-color: #333333 !important; border: 1px solid #444444 !important; color: #e0e0e0 !important; border-radius: 4px;">
                         <!-- Card Header -->
-                        <div class="card-header p-3" style="background-color: #404040 !important; border-bottom: 2px solid #e37209 !important; color: #ffffff !important; border-top-left-radius: 4px; border-top-right-radius: 4px;">
+                        <div class="card-header p-3" style="background-color: #404040 !important; border-bottom: 2px solid  !important; color: #ffffff !important; border-top-left-radius: 4px; border-top-right-radius: 4px;">
                             <div class="row align-items-center">
                                 <div class="col-md-4">
                                     <strong style="color: #cccccc !important; font-size: 0.85em; text-transform: uppercase;">Supplier Name</strong><br>
-                                    <span style="color: #e37209 !important; font-weight: bold; font-size: 1.15em;"><?php echo $supplier_name; ?></span>
+                                    <span style="color:  !important; font-weight: bold; font-size: 1.15em;"><?php echo $supplier_name; ?></span>
                                 </div>
                                 <div class="col-md-3">
                                     <strong style="color: #cccccc !important; font-size: 0.85em; text-transform: uppercase;">Contact Number</strong><br>
@@ -188,7 +188,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                 </div>
                                 <div class="col-md-2">
                                     <strong style="color: #cccccc !important; font-size: 0.85em; text-transform: uppercase;">Total POs</strong><br>
-                                    <span class="badge badge-warning" style="font-size: 1em; background-color: #e37209 !important; color: #ffffff !important;"><?php echo count($po_list); ?></span>
+                                    <span class="badge badge-warning" style="font-size: 1em; background-color:  !important; color: #ffffff !important;"><?php echo count($po_list); ?></span>
                                 </div>
                                 <div class="col-md-3 text-right">
                                     <a href="<?php echo $whatsapp_url; ?>" target="_blank" class="btn btn-sm btn-success mr-2" style="background-color: #25D366 !important; border-color: #25D366 !important; font-weight: bold;">
@@ -212,17 +212,17 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                         <!-- Card Body with Combined Items Table -->
                         <div class="card-body p-0" style="background-color: #333333 !important;">
                             <div class="table-responsive">
-                                <table class="table table-hover table-bordered mb-0 table-sm" style="background-color: transparent !important; color: #e0e0e0 !important; border-color: #444444 !important;">
-                                    <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
+                                <table class="table table-hover table-bordered mb-0 table-sm" >
+                                    <thead>
                                         <tr>
-                                            <th style="width: 50px; text-align: center; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">#</th>
-                                            <th style="border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Item Description (Combined)</th>
-                                            <th style="width: 140px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Rate(s)</th>
-                                            <th style="width: 120px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Total Order Qty</th>
-                                            <th style="width: 80px; text-align: center; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Unit</th>
-                                            <th style="width: 120px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Total Received Qty</th>
-                                            <th style="width: 120px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Total Pending Qty</th>
-                                            <th style="width: 180px; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Combined Progress</th>
+                                            <th >#</th>
+                                            <th >Item Description (Combined)</th>
+                                            <th >Rate(s)</th>
+                                            <th >Total Order Qty</th>
+                                            <th >Unit</th>
+                                            <th >Total Received Qty</th>
+                                            <th >Total Pending Qty</th>
+                                            <th >Combined Progress</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -254,7 +254,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                                         <div class="progress flex-grow-1" style="height: 10px; border-radius: 5px; background-color: #222222 !important;">
                                                             <div class="progress-bar <?php echo ($item_per == 100) ? 'bg-success' : 'bg-primary'; ?>" 
                                                                  role="progressbar" 
-                                                                 style="width: <?php echo $item_per; ?>%; border-radius: 5px; <?php echo ($item_per == 100) ? 'background-color: #28a745 !important;' : 'background-color: #e37209 !important;'; ?>" 
+                                                                 style="width: <?php echo $item_per; ?>%; border-radius: 5px; <?php echo ($item_per == 100) ? 'background-color: #28a745 !important;' : 'background-color:  !important;'; ?>" 
                                                                  aria-valuenow="<?php echo $item_per; ?>" 
                                                                  aria-valuemin="0" 
                                                                  aria-valuemax="100">
@@ -275,7 +275,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                 <div class="col-md-4">
                                     <h5 class="mb-0" style="color: #ffffff !important; font-size: 1.1em; font-weight: bold;">
                                         Supplier Combine Progress:
-                                        <span style="color: <?php echo ($sup_overall_per == 100) ? '#28a745' : '#e37209'; ?> !important; margin-left: 5px;">
+                                        <span style="color: <?php echo ($sup_overall_per == 100) ? '#28a745' : ''; ?> !important; margin-left: 5px;">
                                             <?php echo $sup_overall_per; ?>% Complete
                                          </span>
                                     </h5>
@@ -289,7 +289,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                     <div class="progress" style="height: 20px; border-radius: 10px; background-color: #222222 !important; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);">
                                         <div class="progress-bar progress-bar-striped progress-bar-animated" 
                                              role="progressbar" 
-                                             style="width: <?php echo $sup_overall_per; ?>%; border-radius: 10px; font-weight: bold; line-height: 20px; font-size: 0.9em; <?php echo ($sup_overall_per == 100) ? 'background-color: #28a745 !important;' : 'background-color: #e37209 !important;'; ?>" 
+                                             style="width: <?php echo $sup_overall_per; ?>%; border-radius: 10px; font-weight: bold; line-height: 20px; font-size: 0.9em; <?php echo ($sup_overall_per == 100) ? 'background-color: #28a745 !important;' : 'background-color:  !important;'; ?>" 
                                              aria-valuenow="<?php echo $sup_overall_per; ?>" 
                                              aria-valuemin="0" 
                                              aria-valuemax="100">
@@ -310,6 +310,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                 $grouped_pos[$r['po_id']][] = $r;
             }
 
+            $nos =1;
             foreach ($grouped_pos as $po_id => $items) { 
                 $first_item = $items[0];
                 $po_no = isset($first_item['po_no']) ? $first_item['po_no'] : '';
@@ -324,18 +325,24 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                 $po_total_received = 0;
                 ?>
                 <div class="col-md-12 mb-4">
-                    <div class="card shadow-sm" style="background-color: #333333 !important; border: 1px solid #444444 !important; color: #e0e0e0 !important; border-radius: 4px;">
+                    <div class="card shadow-sm">
                         <!-- PO Card Header Details - High Contrast Dark Mode Theme with Orange Bottom Line -->
-                        <div class="card-header p-3" style="background-color: #404040 !important; border-bottom: 2px solid #e37209 !important; color: #ffffff !important; border-top-left-radius: 4px; border-top-right-radius: 4px;">
+                        <div class="card-header p-3">
                             <div class="row align-items-center">
-                                <div class="col-md-3">
-                                    <strong style="color: #cccccc !important;">PO No:</strong> <span style="color: #e37209 !important; font-weight: bold; font-size: 1.1em;"><?php echo $po_no; ?></span>
+                                <div class="col-md-2" >
+                                    <strong style="color: yellow !important;"><span ><?php echo "$nos"; ?>.</span> PO No:</strong> <span style="color:  !important; font-weight: bold; font-size: 1.1em;"><?php echo $po_no; ?></span>
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-2">
                                     <strong style="color: #cccccc !important;">PO Date:</strong> <span style="color: #ffffff !important;"><?php echo $po_date; ?></span>
                                 </div>
-                                <div class="col-md-3">
+                                <div class="col-md-2">
                                     <strong style="color: #cccccc !important;">Supplier:</strong> <span style="color: #ffffff !important;"><?php echo $supplier_name; ?></span>
+                                </div>
+                                <div class="col-md-2">
+                                    <strong style="color: #cccccc !important;">Address:</strong> <span style="font-size: 0.9em; color: #dddddd !important;"><?php echo $supplier_addr; ?></span>
+                                </div>
+                                <div class="col-md-1">
+                                    <strong style="color: #cccccc !important;">Contact No:</strong> <span style="color: #ffffff !important;"><?php echo !empty($supplier_tel) ? $supplier_tel : 'N/A'; ?></span>
                                 </div>
                                 <div class="col-md-3 text-right">
                                     <?php 
@@ -373,38 +380,33 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                     $po_mail_body = rawurlencode($po_wa_msg);
                                     $po_mail_url = "mailto:{$supplier_email}?subject={$po_mail_subject}&body={$po_mail_body}";
                                     ?>
-                                    <a href="<?php echo $po_whatsapp_url; ?>" target="_blank" class="btn btn-sm btn-success mr-2" style="background-color: #25D366 !important; border-color: #25D366 !important; font-weight: bold;">
-                                        <i class="fab fa-whatsapp mr-1"></i> WhatsApp
+                                    <a href="<?php echo $po_whatsapp_url; ?>" target="_blank" class="btn btn-sm btn-secondary mr-2" >
+                                         WhatsApp
                                     </a>
-                                    <a href="<?php echo $po_mail_url; ?>" class="btn btn-sm btn-info" style="background-color: #0088cc !important; border-color: #0088cc !important; font-weight: bold;">
-                                        <i class="fas fa-envelope mr-1"></i> Email
+                                    <a href="<?php echo $po_mail_url; ?>" class="btn btn-sm btn-secondary mr-2">
+                                         Email
                                     </a>
-                                </div>
-                            </div>
-                            <div class="row mt-2 border-top pt-2" style="border-color: #555555 !important;">
-                                <div class="col-md-6">
-                                    <strong style="color: #cccccc !important;">Address:</strong> <span style="font-size: 0.9em; color: #dddddd !important;"><?php echo $supplier_addr; ?></span>
-                                </div>
-                                <div class="col-md-6 text-right">
-                                    <strong style="color: #cccccc !important;">Contact No:</strong> <span style="color: #ffffff !important;"><?php echo !empty($supplier_tel) ? $supplier_tel : 'N/A'; ?></span>
+                                    <a target="_blank" href="<?php echo base_url(); ?>index.php/Welcome/print_po/<?php echo $po_id; ?>" class="btn btn-sm btn-secondary mr-2">
+                                         Print 
+                                    </a>
                                 </div>
                             </div>
                         </div>
                         
                         <!-- Card Body with Items Table -->
-                        <div class="card-body p-0" style="background-color: #333333 !important;">
-                            <div class="table-responsive">
-                                <table class="table table-hover table-bordered mb-0 table-sm" style="background-color: transparent !important; color: #e0e0e0 !important; border-color: #444444 !important;">
-                                    <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
+                        <div class="card-body p-0">
+                            <div>
+                                <table class="table  table-bordered mb-0 table-sm">
+                                    <thead >
                                         <tr>
-                                            <th style="width: 50px; text-align: center; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">#</th>
-                                            <th style="border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Item/Product Description</th>
-                                            <th style="width: 100px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Rate</th>
-                                            <th style="width: 120px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Order Qty</th>
-                                            <th style="width: 80px; text-align: center; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Unit</th>
-                                            <th style="width: 120px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Received Qty</th>
-                                            <th style="width: 120px; text-align: right; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Pending Qty</th>
-                                            <th style="width: 180px; border-color: #444444 !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; background-color: <?php echo $this->Company->table_bg_color(); ?> !important;">Item Progress</th>
+                                            <th >#</th>
+                                            <th >Item/Product Description</th>
+                                            <th >Rate</th>
+                                            <th >Order Qty</th>
+                                            <th >Unit</th>
+                                            <th >Received Qty</th>
+                                            <th >Pending Qty</th>
+                                            <th >Item Progress</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -426,7 +428,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                             $item_per = ($order_qty > 0) ? round(($received_qty / $order_qty) * 100) : 0;
                                             if ($item_per > 100) { $item_per = 100; }
                                             ?>
-                                            <tr style="border-bottom: 1px solid #444444 !important;">
+                                            <tr >
                                                 <td class="text-center" style="border-color: #444444 !important; color: #dddddd !important; vertical-align: middle;"><?php echo $item_idx++; ?>.</td>
                                                 <td style="border-color: #444444 !important; color: #ffffff !important; vertical-align: middle;"><strong><?php echo $pname; ?></strong></td>
                                                 <td style="border-color: #444444 !important; color: #dddddd !important; vertical-align: middle;" class="text-right">₹<?php echo safe_num_format($rate, 2); ?></td>
@@ -440,7 +442,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                                                         <div class="progress flex-grow-1" style="height: 10px; border-radius: 5px; background-color: #222222 !important;">
                                                             <div class="progress-bar <?php echo ($item_per == 100) ? 'bg-success' : 'bg-primary'; ?>" 
                                                                  role="progressbar" 
-                                                                 style="width: <?php echo $item_per; ?>%; border-radius: 5px; <?php echo ($item_per == 100) ? 'background-color: #28a745 !important;' : 'background-color: #e37209 !important;'; ?>" 
+                                                                 style="width: <?php echo $item_per; ?>%; border-radius: 5px; <?php echo ($item_per == 100) ? 'background-color: #28a745 !important;' : 'background-color:yellow !important;'; ?>" 
                                                                  aria-valuenow="<?php echo $item_per; ?>" 
                                                                  aria-valuemin="0" 
                                                                  aria-valuemax="100">
@@ -464,24 +466,18 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                             if ($po_total_pending < 0) { $po_total_pending = 0; }
                             ?>
                             <div class="row align-items-center">
-                                <div class="col-md-4">
-                                    <h5 class="mb-0" style="color: #ffffff !important; font-size: 1.1em; font-weight: bold;">
-                                        Overall PO Progress:
-                                        <span style="color: <?php echo ($overall_per == 100) ? '#28a745' : '#e37209'; ?> !important; margin-left: 5px;">
-                                            <?php echo $overall_per; ?>% Complete
-                                        </span>
-                                    </h5>
+                                <div class="col-md-10">
                                     <div style="font-size: 0.85em; color: #cccccc !important;" class="mt-1">
                                         Total Ordered: <strong style="color: #ffffff !important;"><?php echo safe_num_format($po_total_ordered, 2); ?></strong> | 
                                         Total Received: <strong style="color: #28a745 !important;"><?php echo safe_num_format($po_total_received, 2); ?></strong> | 
                                         Remaining: <strong style="color: #dc3545 !important;"><?php echo safe_num_format($po_total_pending, 2); ?></strong>
                                     </div>
                                 </div>
-                                <div class="col-md-8">
-                                    <div class="progress" style="height: 20px; border-radius: 10px; background-color: #222222 !important; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);">
+                                <div class="col-md-2">
+                                    <div class="progress" style="height: 10px; border-radius: 10px; background-color: #222222 !important; box-shadow: inset 0 1px 2px rgba(0,0,0,0.5);">
                                         <div class="progress-bar progress-bar-striped progress-bar-animated" 
                                              role="progressbar" 
-                                             style="width: <?php echo $overall_per; ?>%; border-radius: 10px; font-weight: bold; line-height: 20px; font-size: 0.9em; <?php echo ($overall_per == 100) ? 'background-color: #28a745 !important;' : 'background-color: #e37209 !important;'; ?>" 
+                                             style="width: <?php echo $overall_per; ?>%; border-radius: 10px; font-weight: bold; line-height: 20px; font-size: 0.9em; <?php echo ($overall_per == 100) ? 'background-color: #28a745 !important;' : 'background-color:yellow !important;'; ?>" 
                                              aria-valuenow="<?php echo $overall_per; ?>" 
                                              aria-valuemin="0" 
                                              aria-valuemax="100">
@@ -493,7 +489,7 @@ $report_type = isset($report_type) ? $report_type : 'po_wise';
                         </div>
                     </div>
                 </div>
-            <?php } 
+            <?php $nos++; } 
         }
     } ?>
 </div>

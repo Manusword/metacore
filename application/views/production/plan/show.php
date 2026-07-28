@@ -182,7 +182,7 @@
                     <div class="flex-grow-1" style="min-width: 250px; flex: 1 1 0%;">
                         <div class="card kanban-col-card shadow-lg" style="min-height: 580px;">
                             <div class="card-header kanban-col-header d-flex justify-content-between align-items-center">
-                                <span class="font-weight-bold" style="color: #f8fafc !important;"><i class="i-Gear text-info mr-2"></i><?php echo $m['mname']; ?></span>
+                                <span class="font-weight-bold" style="color: #f8fafc !important;"><i class="i-Gear text-secondary mr-2"></i><?php echo $m['mname']; ?></span>
                                  <a href="<?php echo base_url().'index.php/Production/print_operator_plan/'.$m['mc_id']; ?>" target="_blank" class="btn btn-sm py-0 px-2 text-11 shadow-sm font-weight-bold" style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; border: none;">Print</a>
                             </div>
                             <div class="card-body p-2 machine-column" id="mc-<?php echo $m['mc_id']; ?>" data-mc-id="<?php echo $m['mc_id']; ?>">
@@ -289,13 +289,13 @@
     <div class="col-md-12">
         <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
             <div class="card-header" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
-                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Line-Chart mr-2 text-info"></i>Active Programs & Est. Completion Summary</h4>
+                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Line-Chart mr-2 text-secondary"></i>Active Programs & Est. Completion Summary</h4>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
+                            <tr >
                                 <th class="border-0 px-4 py-3">Plan Code</th>
                                 <th class="border-0 px-4 py-3">Product / Spec</th>
                                 <th class="border-0 px-4 py-3">Grade</th>
@@ -359,7 +359,7 @@
                                     }
                             ?>
                                 <tr style="border-bottom: 1px solid #334155 !important;">
-                                    <td class="px-4 py-3 font-weight-bold" style="color: #60a5fa !important;"><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></td>
+                                    <td class="px-4 py-3 font-weight-bold" ><?php echo $p['plan_code'] ? $p['plan_code'] : 'P'.$p['plan_id']; ?></td>
                                     <td class="px-4 py-3 font-weight-bold"><?php echo $p['in_name']; ?> &rarr; <?php echo $p['out_name']; ?></td>
                                     <td class="px-4 py-3"><?php echo $p['gname']; ?></td>
                                     <td class="px-4 py-3 text-center"><?php echo !empty($p['dia']) ? $p['dia'] : '-'; ?></td>
@@ -384,8 +384,8 @@
                         </tbody>
                         <?php if (!empty($plans)) { ?>
                             <tfoot>
-                                <tr style="background-color: #0f172a !important; font-weight: bold; border-top: 2px solid #475569 !important;">
-                                    <td colspan="8" class="px-4 py-3 text-white">TOTALS:</td>
+                                <tr >
+                                    <td colspan="8" class="px-4 py-3 text-secondary">TOTALS:</td>
                                     <td class="px-4 py-3 text-right" style="color: #ffffff !important;"><?php echo number_format($tot_target1, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #4dfa73 !important;"><?php echo number_format($tot_produced1, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #ff6b6b !important;"><?php echo number_format($tot_remaining1, 2); ?></td>
@@ -407,13 +407,13 @@
     <div class="col-md-12">
         <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
             <div class="card-header" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
-                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Line-Chart mr-2 text-info"></i>Active Combined Summary (Finish Size & Grade-wise)</h4>
+                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Line-Chart mr-2 text-secondary"></i>Active Combined Summary (Finish Size & Grade-wise)</h4>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
+                            <tr >
                                 <th class="border-0 px-4 py-3">Output Size & Grade</th>
                                 <th class="border-0 px-4 py-3 text-right">Total Combined Order Qty (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Total Produced Qty (Kgs)</th>
@@ -498,8 +498,8 @@
                         </tbody>
                         <?php if (!empty($grouped_finish)) { ?>
                             <tfoot>
-                                <tr style="background-color: #0f172a !important; font-weight: bold; border-top: 2px solid #475569 !important;">
-                                    <td class="px-4 py-3 text-white">TOTALS:</td>
+                                <tr >
+                                    <td class="px-4 py-3  text-secondary">TOTALS:</td>
                                     <td class="px-4 py-3 text-right" style="color: #ffffff !important;"><?php echo number_format($tot_target_f, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #4dfa73 !important;"><?php echo number_format($tot_produced_f, 2); ?></td>
                                     <td class="px-4 py-3 text-right" style="color: #ff6b6b !important;"><?php echo number_format($tot_remaining_f, 2); ?></td>
@@ -545,7 +545,7 @@ foreach ($plans as $p) {
     <div class="col-md-12">
         <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
-                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Bar-Chart mr-2 text-info"></i>Material Requirement Planning (MRP) & Stock Lifespan Analysis</h4>
+                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Bar-Chart mr-2 text-secondary"></i>Material Requirement Planning (MRP) & Stock Lifespan Analysis</h4>
                 
                 <!-- Stock filter radio buttons -->
                 <div class="d-flex align-items-center text-white text-12 font-weight-bold mt-2 mt-sm-0" style="gap: 20px;">
@@ -561,7 +561,7 @@ foreach ($plans as $p) {
                 <div class="table-responsive">
                     <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
+                            <tr >
                                 <th class="border-0 px-4 py-3">RM Input Product</th>
                                 <th class="border-0 px-4 py-3 text-right">Plan Qty Required (Kgs)</th>
                                 <th class="border-0 px-4 py-3 text-right">Current RM Stock (Kgs)</th>
@@ -666,8 +666,8 @@ foreach ($plans as $p) {
                         </tbody>
                         <?php if (!empty($grouped_rm)) { ?>
                             <tfoot>
-                                <tr style="background-color: #0f172a !important; font-weight: bold; border-top: 2px solid #475569 !important;">
-                                    <td class="px-4 py-3 text-white">TOTALS:</td>
+                                <tr >
+                                    <td class="px-4 py-3  text-secondary">TOTALS:</td>  
                                     <td class="px-4 py-3 text-right" style="color: #ffffff !important;"><?php echo number_format($tot_req_m, 2); ?></td>
                                     <td class="px-4 py-3 text-right text-white"><?php echo number_format($tot_rm_m, 2); ?></td>
                                     <td class="px-4 py-3 text-right text-warning"><?php echo number_format($tot_wip_m, 2); ?></td>
@@ -692,7 +692,7 @@ foreach ($plans as $p) {
     <div class="col-md-12">
         <div class="card bg-slate-800 text-white shadow-lg mb-4" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
             <div class="card-header" style="background-color: #222222 !important; border-bottom: 1px solid #444444 !important; border-radius: 8px 8px 0 0 !important; padding: 15px 20px;">
-                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Folder-Archive mr-2 text-info"></i>All Production Plans (Filterable History & Status Tracker)</h4>
+                <h4 class="card-title mb-0 text-white font-weight-bold"><i class="i-Folder-Archive mr-2 text-secondary"></i>All Production Plans (Filterable History & Status Tracker)</h4>
             </div>
             <div class="card-body p-3">
                 <!-- Filters row -->
@@ -771,7 +771,7 @@ foreach ($plans as $p) {
                 <div class="table-responsive">
                     <table class="table table-dark table-striped mb-0 text-white" style="background-color: #333333 !important; font-size: 11px !important;">
                         <thead>
-                            <tr style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important;">
+                            <tr >
                                 <th class="border-0 px-4 py-3">Plan Code</th>
                                 <th class="border-0 px-4 py-3">Save Date</th>
                                 <th class="border-0 px-4 py-3">Inlet Specification &rarr; Outlet Specification</th>
@@ -819,7 +819,7 @@ foreach ($plans as $p) {
                                     data-target="<?php echo $ap['target_qty']; ?>"
                                     data-produced="<?php echo $ap['produced_qty']; ?>"
                                     data-remaining="<?php echo $rem3; ?>">
-                                    <td class="px-4 py-3 font-weight-bold" style="color: #60a5fa !important;"><?php echo $ap['plan_code'] ? $ap['plan_code'] : 'P'.$ap['plan_id']; ?></td>
+                                    <td class="px-4 py-3 font-weight-bold" ><?php echo $ap['plan_code'] ? $ap['plan_code'] : 'P'.$ap['plan_id']; ?></td>
                                     <td class="px-4 py-3"><?php echo date('d-m-Y', strtotime($ap['save_date'])); ?></td>
                                     <td class="px-4 py-3 font-weight-bold"><?php echo $ap['in_name']; ?> &rarr; <?php echo $ap['out_name']; ?></td>
                                     <td class="px-4 py-3"><?php echo $ap['gname']; ?></td>
@@ -839,8 +839,8 @@ foreach ($plans as $p) {
                         </tbody>
                         <?php if (!empty($all_plans)) { ?>
                             <tfoot>
-                                <tr style="background-color: #0f172a !important; font-weight: bold; border-top: 2px solid #475569 !important;">
-                                    <td colspan="4" class="px-4 py-3 text-white">TOTALS:</td>
+                                <tr >
+                                    <td colspan="4" class="px-4 py-3 text-secondary">TOTALS:</td>
                                     <td class="px-4 py-3 text-right" id="hist-total-target" style="color: #ffffff !important;"><?php echo number_format($tot_target3, 2); ?></td>
                                     <td class="px-4 py-3 text-right" id="hist-total-produced" style="color: #4dfa73 !important;"><?php echo number_format($tot_produced3, 2); ?></td>
                                     <td class="px-4 py-3 text-right" id="hist-total-remaining" style="color: #ff6b6b !important;"><?php echo number_format($tot_remaining3, 2); ?></td>

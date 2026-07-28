@@ -9,7 +9,39 @@
     </div>
     
     <div class="separator-breadcrumb border-top"></div>
+<style>
+    /* ==========================
+   Dark Theme Nav Tabs
+========================== */
 
+#reportTabs {
+    border-bottom: 1px solid #374151;
+}
+
+#reportTabs .nav-link {
+    background: #1f2937;
+    color: #cbd5e1 !important;
+    border: 1px solid #374151;
+    border-bottom: none;
+    font-weight: 600;
+    transition: all .3s ease;
+}
+
+#reportTabs .nav-link:hover {
+    background: #2d3748;
+    color: #ffffff !important;
+}
+
+#reportTabs .nav-link.active {
+    background: #111111ff;
+    color: #ffffff !important;
+    border-color: #3b82f6;
+}
+
+#reportTabs .nav-item + .nav-item .nav-link {
+    border-left: 1px solid #4b5563;
+}
+</style>
     <!-- Filter Card -->
     <div class="card mb-4">
         <div class="card-body">
@@ -89,7 +121,7 @@
                                         <th colspan="<?php echo count($dates_list); ?>" class="text-center py-1">Daily Issue Break-up</th>
                                         <th rowspan="2" class="align-middle">Total Issued</th>
                                         <th rowspan="2" class="align-middle">Trend</th>
-                                        <th rowspan="2" class="align-middle bg-info text-white">Current Stock</th>
+                                        <th rowspan="2" class="align-middle bg-warning text-white">Current Stock</th>
                                         <th rowspan="2" class="align-middle">Min Level</th>
                                         <th rowspan="2" class="align-middle">Reorder Lvl</th>
                                         <th rowspan="2" class="align-middle">Max Level</th>
@@ -129,9 +161,9 @@
                                                 }
                                                 ?>
 
-                                                <td class="align-middle font-weight-bold text-dark" style="background-color: #f1f5f9;"><?php echo number_format($p['current_total'], 2); ?></td>
+                                                <td class="align-middle font-weight-bold text-dark" ><?php echo number_format($p['current_total'], 2); ?></td>
                                                 <td class="align-middle <?php echo $p['comparison_class']; ?>"><?php echo $p['comparison_text']; ?></td>
-                                                <td class="align-middle font-weight-bold text-primary" style="background-color: #ecfdf5; font-size: 12px;"><?php echo number_format($p['current_stock'], 2); ?></td>
+                                                <td class="align-middle font-weight-bold text-primary" style=" font-size: 12px;"><?php echo number_format($p['current_stock'], 2); ?></td>
                                                 <td class="align-middle text-muted"><?php echo number_format(floatval($p['economic']), 2); ?></td>
                                                 <td class="align-middle font-weight-bold"><?php echo number_format($p['reorder'], 2); ?></td>
                                                 <td class="align-middle text-muted"><?php echo number_format(floatval($p['max_level']), 2); ?></td>
