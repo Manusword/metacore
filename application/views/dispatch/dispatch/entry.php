@@ -126,12 +126,23 @@
                                       
 
                                     <div class="col-md-3" >
-                                        <label >Export Bill?</label>
-                                        <select  class="form-control"  style=" width:100%" id="isexport" >
-                                              <option <?php if(isset($res2[0]['isexport'])){if($res2[0]['isexport']=='No'){echo "selected";}}?> value="No">No</option>
-                                              <option <?php if(isset($res2[0]['isexport'])){if($res2[0]['isexport']=='Yes'){echo "selected";}}?> value="Yes">Yes</option>
-                                        </select>
-                                    </div>      
+                                         <label >Export Bill?</label>
+                                         <select  class="form-control"  style=" width:100%" id="isexport" >
+                                               <option <?php if(isset($res2[0]['isexport'])){if($res2[0]['isexport']=='No'){echo "selected";}}?> value="No">No</option>
+                                               <option <?php if(isset($res2[0]['isexport'])){if($res2[0]['isexport']=='Yes'){echo "selected";}}?> value="Yes">Yes</option>
+                                         </select>
+                                     </div>      
+
+                                     <?php if(isset($res2[0]['dispatch_id']) && $res2[0]['dispatch_id'] > 0) { ?>
+                                     <div class="col-md-3" >
+                                         <label >Bill Status</label>
+                                         <select class="form-control" style="width:100%" id="is_it_cancel_select">
+                                               <option <?php if(isset($res2[0]['is_it_cancel']) && $res2[0]['is_it_cancel']=='0') echo "selected";?> value="0">Active</option>
+                                               <option <?php if(isset($res2[0]['is_it_cancel']) && $res2[0]['is_it_cancel']=='1') echo "selected";?> value="1">Cancelled</option>
+                                               <option <?php if(isset($res2[0]['is_it_cancel']) && $res2[0]['is_it_cancel']=='2') echo "selected";?> value="2">Material Returned</option>
+                                         </select>
+                                     </div>
+                                     <?php } ?>
 
                                     
                                     
@@ -240,9 +251,9 @@
                                                                               
                                                                                                   //---------getting product name by custome 
                                                                                                   $rate = $this->Customermodel->get_customer_product_rate($customer_id,$product_id);
-                                                                                                  if(!empty($rate))
+                                                                                                  if(!empty($rate) and !empty($rate[0]['custname']))
                                                                                                   {
-                                                                                                      $custname= ' "'.$rate[0]['custname'].'"';
+                                                                                                      $custname= $rate[0]['custname'];
                                                                                                   }
                                                                                                   else
                                                                                                   {
@@ -377,9 +388,9 @@
                                                                               
                                                                                                   //---------getting product name by custome 
                                                                                                   $rate = $this->Customermodel->get_customer_product_rate($customer_id,$product_id);
-                                                                                                  if(!empty($rate))
+                                                                                                  if(!empty($rate) and !empty($rate[0]['custname']))
                                                                                                   {
-                                                                                                      $custname= ' "'.$rate[0]['custname'].'"';
+                                                                                                      $custname= $rate[0]['custname'];
                                                                                                   }
                                                                                                   else
                                                                                                   {

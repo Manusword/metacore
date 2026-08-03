@@ -973,6 +973,7 @@ class Po extends CI_Controller {
 		}else{$product_invoice_save_date1 = date('Y-m-d');$product_invoice_save_no = date('Ymd').'01';}
 		if(isset($_REQUEST['invoice_no'])){$invoice_no=$_REQUEST['invoice_no'];}else{$invoice_no='';}
 		if(isset($_REQUEST['type'])){$type=$_REQUEST['type'];}else{$type='';}
+		$status = isset($_REQUEST['status']) ? $_REQUEST['status'] : 'Active';
 		if(isset($_REQUEST['raw_material_from'])){$raw_material_from=$_REQUEST['raw_material_from'];}else{$raw_material_from='';}
 		
 		if(isset($_REQUEST['invoice_date'])){
@@ -1183,6 +1184,34 @@ class Po extends CI_Controller {
 		//----------------------------------------------------------------------update
 		if(!empty($_REQUEST['id']) and !empty($_REQUEST['supplier_id']))
 		{
+			$old_invoice = $this->db->get_where('product_invoice_entry', array('product_invoice_entry_id' => $id))->row_array();
+			if (!empty($old_invoice) && $old_invoice['status'] == 'Active' && ($status == 'Cancelled' || $status == 'Returned')) {
+				// 1. Revert Stock and PO received qty/amt
+				$details = $this->db->get_where('product_invoice_entry_details', array('product_invoice_entry_id' => $id))->result_array();
+				foreach ($details as $det) {
+					if ($det['qc_check'] != 1) { // Same check as normal update
+						// Subtract from raw material stock (SUB)
+						$data7 = array($det['product_id'], '', '', $det['net'], $det['amount'], $det['package'], 0);
+						$this->Storemodel->update_stock("SUB", "Invoice Cancelled/Returned $id", $data7);
+						
+						// Subtract from PO received qty
+						if (!empty($det['poid'])) {
+							$this->Pomodel->min_recieve_qty_amount($det['poid'], $det['net'], $det['amount']);
+						}
+					}
+				}
+				
+				// 2. Delete Accounts Voucher
+				$this->load->model('account/Account_model', 'Acc');
+				$this->Acc->delete_invoice_voucher($id);
+
+				// 3. Update invoice header status
+				$this->Mymodel->update('product_invoice_entry', array('status' => $status, 'update_by' => $user_email, 'update_date' => $today), array('product_invoice_entry_id' => $id));
+				
+				echo "Update";
+				return;
+			}
+
 			//-------------------------------------------------checking invoice is already exites or not start
 			$where3=" supplier_id='$supplier_id' and invoice_no='$invoice_no' and invoice_date='$invoice_date1'    ";
 			$out=$this->Mymodel->select_where('product_invoice_entry',$where3);
@@ -1223,6 +1252,7 @@ class Po extends CI_Controller {
 							'diff_weight_bridge'=>"$diff_weight_bridge",
 							'coil_wise_details'=>"$coil_wise_details",
 							'same_company'=>"$same_company",
+							'status'=>"$status",
 					);
 			$where=array('product_invoice_entry_id'=>"$id");   
 			$this->Mymodel->update('product_invoice_entry',$data,$where);

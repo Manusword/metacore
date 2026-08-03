@@ -708,7 +708,84 @@ class Account_model extends CI_Model {
             $voucher_id = $res[0]['voucher_id'];
             
             // 2. Delete voucher details
-            $this->db->query("DELETE FROM acc_voucher_details WHERE voucher_id = ?", array($voucher_id));
+            $this->db->query("DELETE FROM acc_voucher_entries WHERE voucher_id = ?", array($voucher_id));
+            
+            // 3. Delete voucher header
+            $this->db->query("DELETE FROM acc_vouchers WHERE id = ?", array($voucher_id));
+        }
+    }
+
+    public function sync_dispatch_voucher($dispatch_id, $customer_id, $date, $dispatch_no, $amount) {
+        // 1. Get or create Customer Ledger (Group 11 = Sundry Debtors)
+        $query = $this->db->get_where('acc_ledgers', array('customer_id' => $customer_id));
+        $ledger = $query->row_array();
+        if (!empty($ledger)) {
+            $customer_ledger_id = $ledger['id'];
+        } else {
+            $ledger_data = array(
+                'name' => null,
+                'group_id' => 11, // Sundry Debtors
+                'opening_balance' => 0.00,
+                'opening_type' => 'Dr',
+                'description' => 'Auto-created customer account',
+                'customer_id' => $customer_id,
+                'supplier_id' => null
+            );
+            $this->db->insert('acc_ledgers', $ledger_data);
+            $customer_ledger_id = $this->db->insert_id();
+        }
+
+        // 2. Prepare Double Entry (Debit Customer [id = $customer_ledger_id], Credit Sales [id = 4])
+        $entries = array(
+            array(
+                'ledger_id' => $customer_ledger_id,
+                'type' => 'Dr',
+                'amount' => $amount
+            ),
+            array(
+                'ledger_id' => 4, // Sales Account
+                'type' => 'Cr',
+                'amount' => $amount
+            )
+        );
+
+        $narration = "Sales Dispatch Invoice No: " . $dispatch_no . " / Date: " . $date;
+
+        // 3. Check if dispatch already has a voucher_id
+        $disp_query = $this->db->get_where('dispatch', array('dispatch_id' => $dispatch_id));
+        $dispatch = $disp_query->row_array();
+        
+        if (!empty($dispatch) && !empty($dispatch['voucher_id'])) {
+            // Update existing voucher
+            $voucher_id = $dispatch['voucher_id'];
+            $this->update_voucher($voucher_id, $date, $narration, $amount, $entries);
+        } else {
+            // Create new voucher
+            $res = $this->save_voucher($date, 'Sales', $narration, $entries);
+            if ($res['status'] === 'success') {
+                // Fetch the new voucher_id
+                $v_query = $this->db->get_where('acc_vouchers', array('voucher_no' => $res['voucher_no']));
+                $voucher = $v_query->row_array();
+                if (!empty($voucher)) {
+                    $voucher_id = $voucher['id'];
+                    // Update dispatch with voucher_id
+                    $this->db->where('dispatch_id', $dispatch_id);
+                    $this->db->update('dispatch', array('voucher_id' => $voucher_id));
+                }
+            }
+        }
+    }
+
+    public function delete_dispatch_voucher($dispatch_id)
+    {
+        // 1. Get voucher_id from dispatch
+        $query = $this->db->query("SELECT voucher_id FROM dispatch WHERE dispatch_id = ?", array($dispatch_id));
+        $res = $query->result_array();
+        if (!empty($res) && !empty($res[0]['voucher_id'])) {
+            $voucher_id = $res[0]['voucher_id'];
+            
+            // 2. Delete voucher details
+            $this->db->query("DELETE FROM acc_voucher_entries WHERE voucher_id = ?", array($voucher_id));
             
             // 3. Delete voucher header
             $this->db->query("DELETE FROM acc_vouchers WHERE id = ?", array($voucher_id));

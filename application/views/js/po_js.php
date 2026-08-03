@@ -912,6 +912,7 @@ $(document).ready(function(e) {
 			var amount_weight_sum=$('#amount_weight_sum').val();
 			var grandtotal=$('#grandtotal').val();
 			var remarks=$('#remarks').val();
+			var status=$('#status').val() || 'Active';
 
 			var ext_weight_bridge=$('#ext_weight_bridge').val();
 			var int_weight_bridge=$('#int_weight_bridge').val();
@@ -935,6 +936,7 @@ $(document).ready(function(e) {
 							  {
 									id:id,
 									invoice_no:invoice_no,
+									status:status,
 									old_entry_date:old_entry_date,
 									old_invoice_no:old_invoice_no,
 									product_invoice_save_date:product_invoice_save_date,
@@ -1492,9 +1494,29 @@ function fun_invoice_product_not_delete_msg()
 	return false;
 }
 
-
-
-
+function fun_cancel_purchase_invoice(invoice_id) {
+    if (confirm("Are you sure you want to cancel this purchase invoice?")) {
+        $('.loader').show();
+        jQuery.post("<?php echo base_url().'index.php/Ajex/invoice_delete1';?>", 
+        {
+            dispatch_id: invoice_id,
+            action_type: 'Cancel'
+        }, 
+        function(data) {
+            $('.loader').hide();
+            if (data.trim() === 'Save') {
+                fun_message_popup('success', 'Invoice Cancelled Successfully', '', 'btn btn-lg btn-success', '');
+                if (jQuery('#po_invoice_search').length) {
+                    jQuery('#po_invoice_search').click();
+                } else {
+                    location.reload();
+                }
+            } else {
+                fun_message('error', 'Error', data, 'toast-bottom-right');
+            }
+        });
+    }
+}
 
 </script>
   

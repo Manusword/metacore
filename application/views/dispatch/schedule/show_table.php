@@ -840,12 +840,12 @@
     <table style="width:100%; border-collapse:collapse; font-size:11px; min-width:1000px;" id="rm_purchase_table">
         <thead>
             <tr style="background:#303030; border-bottom:2px solid #444;">
-                <th style="padding:8px 6px; text-align:center; color:#94a3b8; font-weight:700; white-space:nowrap; width:32px;" title="Check rows to include in RM Purchase Order">
-                    <input type="checkbox" id="rm_chk_all" title="Select / Deselect All" style="accent-color:#34d399; width:14px; height:14px; cursor:pointer;">
-                </th>
                 <th style="padding:8px; text-align:left; color:#94a3b8; font-weight:700; white-space:nowrap;">FG Product</th>
                 <th style="padding:8px; text-align:left; color:#94a3b8; font-weight:700;">Grade</th>
                 <th style="padding:8px 6px; text-align:right; color:#f87171; font-weight:700; white-space:nowrap;" title="Supply Balance = remaining qty to deliver to customer. This is the FG we must have.">FG Needed<br><span style="font-size:9px;font-weight:400;">(Supply Bal.)</span></th>
+                <th style="padding:8px 6px; text-align:center; color:#94a3b8; font-weight:700; white-space:nowrap; width:32px;" title="Check rows to include in RM Purchase Order">
+                    <input type="checkbox" id="rm_chk_all" title="Select / Deselect All" style="accent-color:#34d399; width:14px; height:14px; cursor:pointer;">
+                </th>
                 <th style="padding:8px 6px; text-align:left; color:#fbbf24; font-weight:700; border-left:2px solid #4a3a1a; white-space:nowrap;">RM Used (Input)</th>
                 <th style="padding:8px 6px; text-align:right; color:#fb923c; font-weight:700; white-space:nowrap;" title="Total planned qty for this RM in production_plan (same as Planned Qty above)">Planned Qty<br><span style="font-size:9px;font-weight:400;color:#94a3b8;">(all plans)</span></th>
                 <th style="padding:8px 6px; text-align:right; color:#a78bfa; font-weight:700; white-space:nowrap;">Produced</th>

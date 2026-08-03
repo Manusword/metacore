@@ -90,6 +90,17 @@
 
                                             <input type="hidden" class="form-control"   name="same_company" id="same_company"  value="No">
 
+                                            <?php if(isset($res2[0]['product_invoice_entry_id']) && $res2[0]['product_invoice_entry_id'] > 0) { ?>
+                                             <div class="col-md-3">
+                                                 <label>Bill Status</label>
+                                                 <select class="form-control" name="status" id="status">
+                                                     <option value="Active" <?php if(isset($res2[0]['status']) && $res2[0]['status'] == 'Active') echo 'selected';?>>Active</option>
+                                                     <option value="Cancelled" <?php if(isset($res2[0]['status']) && $res2[0]['status'] == 'Cancelled') echo 'selected';?>>Cancelled</option>
+                                                     <option value="Returned" <?php if(isset($res2[0]['status']) && $res2[0]['status'] == 'Returned') echo 'selected';?>>Material Returned</option>
+                                                 </select>
+                                             </div>
+                                             <?php } ?>
+
                                             
 
                                           

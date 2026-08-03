@@ -208,11 +208,12 @@ class Company extends CI_Model
     //tcs val
     public function dispatch_entry_charge_apply_tcs_val()
     {
-        $company_id = $this->session->userdata('company_id');
-        $sql = "SELECT dispatch_entry_charge_apply_tcs, dispatch_entry_charge_apply_tcs_val FROM company where company_id = '$company_id' ";
-        $query = $this->db->query($sql);
-        $res = $query->result_array();
-        if(!empty($res) && $res[0]['dispatch_entry_charge_apply_tcs'] == 1){return $res[0]['dispatch_entry_charge_apply_tcs_val']; }else{return "";}
+        // $company_id = $this->session->userdata('company_id');
+        // $sql = "SELECT dispatch_entry_charge_apply_tcs, dispatch_entry_charge_apply_tcs_val FROM company where company_id = '$company_id' ";
+        // $query = $this->db->query($sql);
+        // $res = $query->result_array();
+        // if(!empty($res) && $res[0]['dispatch_entry_charge_apply_tcs'] == 1){return $res[0]['dispatch_entry_charge_apply_tcs_val']; }else{return "";}
+        return "";
     }//function close
 
 

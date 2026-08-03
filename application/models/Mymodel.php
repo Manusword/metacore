@@ -4642,8 +4642,92 @@ class Mymodel extends CI_Model
 	
 	
 	
-	
-}//class close
+	public function adjust_dispatch_stock($action, $product_id, $grade_id, $spool_coil, $qty, $coils, $user_email, $today)
+	{
+		$qty = floatval($qty);
+		$coils = intval($coils);
+		if ($qty == 0 && $coils == 0) return;
+
+		// Normalize spool_coil
+		$spool_coil_norm = 'Coil';
+		if ($spool_coil === 'Spool' || $spool_coil === 'Coil') {
+			$spool_coil_norm = $spool_coil;
+		}
+
+		// Fetch product details
+		$p = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
+		$size = !empty($p) ? $p['size'] : '';
+		$category_id = !empty($p) ? $p['category_id'] : 0;
+		$unit = !empty($p) ? $p['unit_id'] : 0;
+
+		// Look in stock table
+		$where_stock = array(
+			'product_id' => $product_id,
+			'grade_id' => $grade_id,
+			'spool_coil' => $spool_coil_norm,
+			'stock_dept' => 'FG'
+		);
+		$stock = $this->db->get_where('stock', $where_stock)->row_array();
+
+		if ($action === 'ADD') {
+			// Reverting/Adding back stock
+			if (!empty($stock)) {
+				$new_qty = floatval($stock['weight']) + $qty;
+				$new_coils = intval($stock['no_of_coils']) + $coils;
+				$this->db->update('stock', array(
+					'weight' => $new_qty,
+					'no_of_coils' => $new_coils,
+					'update_by' => $user_email,
+					'update_date' => $today
+				), array('stock_id' => $stock['stock_id']));
+			} else {
+				$this->db->insert('stock', array(
+					'product_id' => $product_id,
+					'grade_id' => $grade_id,
+					'stock_dept' => 'FG',
+					'size' => $size,
+					'dia' => '',
+					'oil' => '',
+					'spool_coil' => $spool_coil_norm,
+					'product_type_id' => $category_id,
+					'weight' => $qty,
+					'no_of_coils' => $coils,
+					'unit' => $unit,
+					'save_by' => $user_email,
+					'save_date' => $today
+				));
+			}
+		} else { // SUB
+			// Subtracting stock for dispatch
+			if (!empty($stock)) {
+				$new_qty = floatval($stock['weight']) - $qty;
+				$new_coils = intval($stock['no_of_coils']) - $coils;
+				$this->db->update('stock', array(
+					'weight' => $new_qty,
+					'no_of_coils' => $new_coils,
+					'update_by' => $user_email,
+					'update_date' => $today
+				), array('stock_id' => $stock['stock_id']));
+			} else {
+				$this->db->insert('stock', array(
+					'product_id' => $product_id,
+					'grade_id' => $grade_id,
+					'stock_dept' => 'FG',
+					'size' => $size,
+					'dia' => '',
+					'oil' => '',
+					'spool_coil' => $spool_coil_norm,
+					'product_type_id' => $category_id,
+					'weight' => -$qty,
+					'no_of_coils' => -$coils,
+					'unit' => $unit,
+					'save_by' => $user_email,
+					'save_date' => $today
+				));
+			}
+		}
+	}
+}
 
 
 

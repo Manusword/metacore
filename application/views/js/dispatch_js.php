@@ -190,6 +190,7 @@
 		var unitname_id = "#unitname_".concat(id_no);
 		var discountdetails_id = "#discountdetails_".concat(id_no);
 		
+		
 		if(bill_type==1 || bill_type==3 || cust_sech_details_id.length>6)
 		{
 			
@@ -212,6 +213,14 @@
 						$(price_id).val(data2[2]);
 						$(hsn_id).val(data2[3]);
 						$(unitname_id).val(data2[4]);
+						//$('#is_rajasthan').val(data2[8]);
+						if(data2[8] == "Yes"){
+							$('#sgst_per').val(data2[5]);
+							$('#cgst_per').val(data2[6]);
+						}
+						else{
+							$('#igst_per').val(data2[7]);
+						}
 						
 						////--------calling total funtion same funtion in add button delete button
 						fun_get_total();	 
@@ -633,6 +642,7 @@ $(document).ready(function(e) {
 			var url=$('#url').val();
 			var id=$('#id').val();
 			var old_grand_total_amt=$('#old_grand_total_amt').val();
+			var is_it_cancel = $('#is_it_cancel_select').val() || '0';
 			
 			var entry_date=$('#entry_date').val();if(entry_date==''){$('#entry_date').focus();fun_message('warning','Warning','Select Date','toast-bottom-right');return false;}
 			var type_of_bill=$('#type_of_bill').val();if(type_of_bill==''){$('#type_of_bill').focus();fun_message('warning','Warning','Select type Of Bill','toast-bottom-right');return false;}
@@ -735,6 +745,7 @@ $(document).ready(function(e) {
 									place_of_supply:place_of_supply,
 									discount_offer:discount_offer,
 									isexport:isexport,
+									is_it_cancel:is_it_cancel,
 									
 									dispatch_details_id:dispatch_details_id,
 									oldgoodsid:oldgoodsid,
@@ -1003,7 +1014,31 @@ $(document).ready(function(e) {
 
 });//Document 
 
-
+function fun_cancel_dispatch_bill(dispatch_id) {
+    if (confirm("Are you sure you want to cancel this dispatch bill?")) {
+        $('.loader').show();
+        jQuery.post("<?php echo base_url().'index.php/Ajex/dispatch_delete1';?>", 
+        {
+            dispatch_id: dispatch_id,
+            action_type: 'Cancel'
+        }, 
+        function(data) {
+            $('.loader').hide();
+            if (data.trim() === 'Save') {
+                fun_message_popup('success', 'Bill Cancelled Successfully', '', 'btn btn-lg btn-success', '');
+                if (jQuery('#dispatch_search').length) {
+                    jQuery('#dispatch_search').click();
+                } else if (jQuery('#dispatch_search4').length) {
+                    jQuery('#dispatch_search4').click();
+                } else {
+                    location.reload();
+                }
+            } else {
+                fun_message('error', 'Error', data, 'toast-bottom-right');
+            }
+        });
+    }
+}
 
 </script>
 

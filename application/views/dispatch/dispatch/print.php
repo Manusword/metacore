@@ -1,31 +1,13 @@
 <?php 
 	$com = $this->Company->profile();
-	$com2 = $this->Company->dispatch_details();
-	$com3 = $this->Company->our_gst_details();
 	$last_line = $this->Company->dispatch_last_line_details();
 	$line_12 = $this->Company->get_full_line_12();
 	$line_13 = $this->Company->get_extra_dispatch_qty_per();
 	
-	
-if(isset($_REQUEST['page_no']))
-{	
-	
-	$o=$_REQUEST['page_no'];
-	
-	if($o==1){$page_type="Original For Recipient";}
-	elseif($o==2){$page_type="Duplicate For Transporter";}
-	elseif($o==3){$page_type="Triplicate For Supplier";}
-	elseif($o==4){$page_type="Extra Copy";}
-	else{$page_type="";}
-}
-else
-{
-	$page_type = "Original For Recipient";
-}
-
-$package=array();
-$qty=array();
-
+    $pages_to_print = array(1, 2, 3, 4);
+    if (isset($_REQUEST['page_no']) && $_REQUEST['page_no'] > 1) {
+        $pages_to_print = array((int)$_REQUEST['page_no']);
+    }
 ?>
 
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN">
@@ -36,17 +18,51 @@ $qty=array();
 	<meta http-equiv="content-type" content="text/html; charset=utf-8"/>
 	<title>Tax Invoice</title>
 	<meta name="author" content="Keep codeing, keepcoding.in,Manorajan, Manu "/>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 	
 	<style type="text/css">
-		body,div,table,thead,tbody,tfoot,tr,th,td,p {font-family: Arial font-size:x-small }
+		body,div,table,thead,tbody,tfoot,tr,th,td,p {
+            font-family: 'Inter', sans-serif !important;
+            font-size: 11px;
+            color: #1e293b;
+        }
 		a.comment-indicator:hover + comment { background:#ffd; position:absolute; display:block; border:1px solid black; padding:0.5em;  } 
 		a.comment-indicator { background:red; display:inline-block; border:1px solid black; width:0.5em; height:0.5em;  } 
 		comment { display:none;  } 
-		
+        
+        @media print {
+            .page-break {
+                page-break-after: always;
+                break-after: page;
+            }
+            body {
+                margin: 0;
+                padding: 0;
+            }
+        }
+        body {
+            background-color: #ffffff !important;
+            color: #000000 !important;
+        }
 	</style>
 	
 </head>
 <body>
+<?php
+$total_pages = count($pages_to_print);
+foreach ($pages_to_print as $index => $o) {
+	if($o==1){$page_type="Original For Recipient";}
+	elseif($o==2){$page_type="Duplicate For Transporter";}
+	elseif($o==3){$page_type="Triplicate For Supplier";}
+	elseif($o==4){$page_type="Extra Copy";}
+	else{$page_type="";}
+
+    $package = array();
+    $qty = array();
+?>
+<div class="<?php echo ($index < $total_pages - 1) ? 'page-break' : ''; ?>" style="width: 100%; max-width: 800px; margin: 0 auto; box-sizing: border-box; padding: 10px;">
 <table cellspacing="0" border="0">
 	<colgroup width="39"></colgroup>
 	<colgroup width="387"></colgroup>
@@ -74,32 +90,20 @@ $qty=array();
 	*/?>
 
     <tr>
-        <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" colspan=9 height="100" align="center" valign=top>
+        <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000; padding: 12px 10px;" colspan=9 valign=top>
         
-        
-			<table style="width:100%; height:80;">
+			<table style="width:100%; border-collapse: collapse; border: none;">
 				<tr>
-					<td style="width:25%"><img src="<?php echo base_url().$com[0]['details3'];?>" height="75" width="75"></td>
-					<td>
-						<table style="border:none; border:white; font-family: Arial">
-							<tr>
-								<td><p  align="center" style="font-size:26px; font-weight:bold; "><?php echo $com[0]['details1'];?></p></td>
-							</tr>
-							<tr><td align="center" style="font-size:18px;"><?php echo $com2[0]['details1'];?></td></tr>
-							<tr><td align="center" style="font-size:14px;"><?php echo $com2[0]['details2'];?></td></tr>
-							<tr><td align="center" style="font-size:14px;">Phone : <?php echo $com2[0]['details3'];?>, Email : <?php echo $com2[0]['details4'];?></td></tr>
-							
-							<tr>
-								<td>
-									<p  align="center" style="font-size:12px; font-weight:bold; margin-top:5px;">
-										GST NO. : <?php echo $com3[0]['details1'];?>
-										<br>
-										State : <?php echo $com3[0]['details2'];?>, 
-										State Code : <?php echo $com3[0]['details3'];?>
-									</p>
-								</td>
-							</tr>
-						</table>
+					<td style="width:20%; text-align: center; vertical-align: middle; padding-right: 15px; border: none;">
+                        <img src="<?php echo base_url().$com[0]['logo'];?>" style="max-height: 90px; max-width: 150px; width: auto; height: auto; object-fit: contain;">
+                    </td>
+					<td style="width:80%; text-align: center; border: none; font-family: 'Inter', sans-serif;">
+						<div style="font-size: 24px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #0f172a; line-height: 1.2;"><?php echo $com[0]['full_name'];?></div>
+						<div style="font-size: 11px; color: #475569; margin-top: 5px; font-weight: 500; line-height: 1.4;"><?php echo $com[0]['full_address'];?></div>
+						<div style="font-size: 11px; color: #475569; margin-top: 2px; font-weight: 500;">Phone : <?php echo $com[0]['mob1'];?> | Email : <?php echo $com[0]['email'];?></div>
+						<div style="font-size: 11px; font-weight: 700; color: #0f172a; margin-top: 6px; background: #e2e8f0; padding: 4px 10px; display: inline-block; border-radius: 4px;">
+							GSTIN : <?php echo $com[0]['gstno'];?> &nbsp;|&nbsp; State : <?php echo $com[0]['state'];?> (State Code : <?php echo $com[0]['state_code'];?>)
+						</div>
 					</td>
 				</tr>
 			</table> 
@@ -618,7 +622,7 @@ $qty=array();
         	
             <span style="font-weight:bold; ">
             		Terms &amp; Conditions      
-                    <span style="float:right; margin-right:0%; font-size:14px;">For <?php echo $com[0]['details1'];?></span>
+                     <span style="float:right; margin-right:0%; font-size:14px;">For <?php echo $com[0]['full_name'];?></span>
             </span>
             
             <br>
@@ -642,7 +646,10 @@ $qty=array();
 	<span style="font-size:14px; font-weight:bold"><?php echo $last_line[0]['details9'];?></span> 
 <?php }?>
 
-
+</div>
+<?php
+} // end foreach
+?>
 </body>
 </html>
 

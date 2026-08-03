@@ -43,9 +43,14 @@
                         <td><?php echo $rs_gst[]=(int)$r['gstcharge']+(int)$r['ffc_gst_amt'];?></td>
                         <td><?php echo $rs[]=(int)$r['grandtotal'];?></td>
                         <td style="width:130px;">   
-                            <a target="_blank"   href="<?php echo base_url().'index.php/Welcome/home?';?>Po/add_invoice/<?php if(isset($r['product_invoice_entry_id']))echo $r['product_invoice_entry_id']?>"  class="btn btn-warning" style=" float:left;">
+                            <a target="_blank"   href="<?php echo base_url().'index.php/Welcome/home?';?>Po/add_invoice/<?php if(isset($r['product_invoice_entry_id']))echo $r['product_invoice_entry_id']?>"  class="btn btn-warning" style=" float:left;" title="Edit Invoice">
                                 <i class="nav-icon i-Pen-2"></i>
                             </a>
+                            <?php if ($r['status'] == 'Active') { ?>
+                            <button onclick="fun_cancel_purchase_invoice(<?php echo $r['product_invoice_entry_id'];?>)" class="btn btn-danger" title="Cancel Invoice" style="float:left; margin-left:5px;">
+                                <i class="nav-icon i-Close-Window"></i>
+                            </button>
+                            <?php } ?>
                         </td>
                         <td style="width:130px;">   
                             <a href="<?php echo base_url()?>index.php/Po/invoice_receive_print/<?php echo $r['product_invoice_entry_id']?>" target="_blank" title="Print / View" class="btn btn-info" style=" float:left;" >

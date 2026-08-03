@@ -120,16 +120,53 @@
             color: #ffffff !important;
         }
 
-        /* table hover override */
+        /* table hover override & global styling */
         .table-responsive table tbody tr:hover { background-color: #404040 !important; }
         
-        th {
-            color: #ffffff !important;
-            border-bottom: 2px solid #444444 !important;
+        /* Unified Modern Table Styles */
+        .table, .table-responsive table {
+            background-color: #2b2b2b !important;
+            color: #f1f5f9 !important;
+            font-size: 11px !important;
+            border-collapse: collapse !important;
+            width: 100% !important;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border: 1px solid #3d3d3d !important;
         }
-        td {
-            color: #e0e0e0 !important;
-            border-top: 1px solid #444444 !important;
+        .table th, .table-responsive table th, th {
+            background-color: #1e1e1e !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.05em !important;
+            padding: 10px 8px !important;
+            border: 1px solid #3d3d3d !important;
+            border-bottom: 2px solid #555555 !important;
+            vertical-align: middle !important;
+        }
+        .table td, .table-responsive table td, td {
+            padding: 8px 8px !important;
+            border: 1px solid #3d3d3d !important;
+            color: #e2e8f0 !important;
+            vertical-align: middle !important;
+        }
+        .table-striped tbody tr:nth-of-type(odd), .table-responsive table tbody tr:nth-of-type(odd) {
+            background-color: #323232 !important;
+        }
+        .table-striped tbody tr:nth-of-type(even), .table-responsive table tbody tr:nth-of-type(even) {
+            background-color: #2b2b2b !important;
+        }
+        .table-hover tbody tr:hover, .table-responsive table tbody tr:hover, tbody tr:hover {
+            background-color: #404040 !important;
+            color: #ffffff !important;
+        }
+        
+        /* Badges & Labels adjustments for tables */
+        .label, .badge {
+            font-size: 9px !important;
+            font-weight: 700 !important;
+            padding: 3px 6px !important;
+            border-radius: 4px !important;
         }
         
         .form-control {

@@ -183,9 +183,22 @@ class Dispatch extends CI_Controller {
 				$unit= $out1[0]['unit'];
 				
 				
-				//geting HSN Code
-				$out9 = $this->Dispatchmodel->get_last_dispatch_from_product_hsn($product_id);
-				if(!empty($out9)){$hsn_code=$out9[0]['hsn'];}else{$hsn_code='72171010';}
+				//geting HSN Code 
+				$hsn_code='';
+				$sgst='';
+				$cgst='';
+				$igst='';
+
+				$out9 = $this->Productmodel->get_product_data_with_id($product_id);
+				if(!empty($out9)){
+					$hsn_code=$out9[0]['hsn_code'];
+					$sgst=$out9[0]['sgst'];
+					$cgst=$out9[0]['cgst'];
+					$igst=$out9[0]['igst'];
+				}
+
+				//$out9 = $this->Dispatchmodel->get_last_dispatch_from_product_hsn($product_id);
+				//if(!empty($out9)){$hsn_code=$out9[0]['hsn'];}else{$hsn_code='72171010';}
 
 				//geting unit Name of this customer
 				//$out9 = $this->Dispatchmodel->get_last_dispatch_from_product_unit($customer_id,$product_id);
@@ -198,8 +211,21 @@ class Dispatch extends CI_Controller {
 					//checking rate come form custmore rate table or schedule table
 					if($this->Company->dispatch_entry_get_deafult_rate_come() == 1){$custname_rate = $rate;}else{ $custname_rate = $schedule_rate; }
 				}else{ $custname_rate = $schedule_rate;}
+
+				//---------getting product rate by customer 
+				$cus_query = $this->db->query("SELECT state, gst_no FROM customer WHERE id = ?", array($customer_id));
+				$cus_data = $cus_query->result_array();
+				$is_rajasthan = "No";
+				if (!empty($cus_data)) {
+					$state = strtolower(trim($cus_data[0]['state']));
+					$gst_no = trim($cus_data[0]['gst_no']);
+					$state_code = substr($gst_no, 0, 2);
+					if ($state === 'rajasthan' || $state_code === '08') {
+						$is_rajasthan = "Yes";
+					}
+				}
 	
-				echo $order_qty.'~'.$send_qty.'~'.$custname_rate.'~'.$hsn_code.'~'.$unit;
+				echo $order_qty.'~'.$send_qty.'~'.$custname_rate.'~'.$hsn_code.'~'.$unit.'~'.$sgst.'~'.$cgst.'~'.$igst.'~'.$is_rajasthan;
 	
 			}else{ echo "No Customer Schedule Found";exit;}
 	
@@ -730,6 +756,7 @@ class Dispatch extends CI_Controller {
 		if(isset($_REQUEST['entry_date'])){$entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);}else{$entry_date=date('Y-m-d');}
 		if(!empty($_REQUEST['invoice_no'])){$vr_no=$_REQUEST['invoice_no'];}else{$vr_no = $this->Dispatchmodel->get_next_bill_no($entry_date);} 
 		if(isset($_REQUEST['id'])){$id=$_REQUEST['id'];}else{$id='';}
+		$is_it_cancel = isset($_REQUEST['is_it_cancel']) ? $_REQUEST['is_it_cancel'] : '0';
 		if(isset($_REQUEST['old_grand_total_amt'])){$old_grand_total_amt=$_REQUEST['old_grand_total_amt'];}else{$old_grand_total_amt='';}
 		if(isset($_REQUEST['type_of_bill'])){$type_of_bill=$_REQUEST['type_of_bill'];}else{$type_of_bill='';}
 		if(isset($_REQUEST['customer_id'])){$customer_id=$_REQUEST['customer_id'];}else{$customer_id='';}
@@ -801,10 +828,10 @@ class Dispatch extends CI_Controller {
 					$product_id=$out[0]['product_id'];
 					$order_qty=$out[0]['order_qty'];
 					$already_send=$out[0]['send_qty'];
-					$new_qty=round((int)$out[0]['send_qty']+(int)$net[$i]);
+					$new_qty=round((float)$out[0]['send_qty']+(float)$net[$i]);
 					
-					$per=round(($order_qty*$per_send)/100);
-					$per_qty=round($per+$order_qty);
+					$per=round(((float)$order_qty*(float)$per_send)/100);
+					$per_qty=round((float)$per+(float)$order_qty);
 					
 					if($new_qty<=$per_qty)
 					{
@@ -881,8 +908,8 @@ class Dispatch extends CI_Controller {
 						
 						
 						$order_qty=$out[0]['order_qty'];
-						$new_qty=round($out[0]['send_qty'],3)+round($net[$i],3);
-						$new_amt=round($out[0]['send_amt'],3)+round($total_amount[$i],3);
+						$new_qty=round((float)$out[0]['send_qty'],3)+round((float)$net[$i],3);
+						$new_amt=round((float)$out[0]['send_amt'],3)+round((float)$total_amount[$i],3);
 						if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
 						
 						$data2=array();
@@ -908,24 +935,9 @@ class Dispatch extends CI_Controller {
 						$where4=array('details_id'=>"$customer_schedule_details_id");   
 						$this->Mymodel->update('customer_schedule_details',$data4,$where4);
 
-						/*
-						//finish good update hoga
-						$data5=array(
-										'assigned_status'=>"2",
-										'dispatch_id'=>"$new_id",
-										'dispatch_details_id'=>"$dispatch_details_id"
-									);
-						$where5=array(
-										'assigned_status'=>"1",
-										'schedule_id'=>"$po_no",
-										'sech_details_id'=>"$customer_schedule_details_id"
-									);
-						//$where2=array('fg_production_id'=>"$fg_production_id");   
-						$this->Mymodel->update('fg_production',$data5,$where5);	
-						*/
 						
 						//--- sub update stock and balance
-						//$this->Stock->min_stock_form_invoice($product_id,$net[$i],$total_amount[$i],'Dispatch','',$today,'','');
+						$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $net[$i], $package[$i], $user_email, $today);
 						
 					}//$total_amount
 					
@@ -933,6 +945,10 @@ class Dispatch extends CI_Controller {
 			}//id
 			
 			
+			// Sync with Accounting Voucher
+			$this->load->model('account/Account_model', 'Acc');
+			$this->Acc->sync_dispatch_voucher($new_id, $customer_id, $entry_date, $vr_no, $grandtotal2);
+
 			//-----------------Mail
 			//if($type_of_bill=='Tax Invoice'){ $this->Dispatchmodel->mail_dispatch($new_id,'New');}
 			echo "Save";
@@ -945,7 +961,44 @@ class Dispatch extends CI_Controller {
 		//----------------------------------------------------------------------update
 		if(!empty($_REQUEST['id']) and !empty($_REQUEST['customer_id']))
 		{
-				
+				// Check transition to Cancelled/Returned
+				$old_dispatch = $this->db->get_where('dispatch', array('dispatch_id' => $id))->row_array();
+				if (!empty($old_dispatch) && $old_dispatch['is_it_cancel'] == '0' && ($is_it_cancel == '1' || $is_it_cancel == '2')) {
+					// 1. Revert Stock and Schedule
+					$details = $this->db->get_where('dispatch_details', array('dispatch_id' => $id))->result_array();
+					foreach ($details as $det) {
+						$sch = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($det['customer_schedule_details_id']);
+						if (!empty($sch)) {
+							$grade_id = $sch[0]['product_grade'];
+							$spool_coil = $sch[0]['oil'];
+							
+							// Revert stock (ADD back)
+							$this->Mymodel->adjust_dispatch_stock('ADD', $det['product_id'], $grade_id, $spool_coil, $det['qty'], $det['package_no'], $user_email, $today);
+							
+							// Revert schedule dispatched qty/amt
+							$new_send_qty = round((float)$sch[0]['send_qty'] - (float)$det['qty'], 3);
+							$new_send_amt = round((float)$sch[0]['send_amt'] - (float)$det['total_amt'], 3);
+							$stage = ($new_send_qty >= $sch[0]['order_qty']) ? '1' : '0';
+							
+							$this->Mymodel->update('customer_schedule_details', array(
+								'send_qty' => $new_send_qty,
+								'send_amt' => $new_send_amt,
+								'stage' => $stage
+							), array('details_id' => $det['customer_schedule_details_id']));
+						}
+					}
+					
+					// 2. Delete Accounts Voucher
+					$this->load->model('account/Account_model', 'Acc');
+					$this->Acc->delete_dispatch_voucher($id);
+
+					// 3. Update dispatch header status
+					$this->Mymodel->update('dispatch', array('is_it_cancel' => $is_it_cancel, 'update_by' => $user_email, 'update_date' => $today), array('dispatch_id' => $id));
+					
+					echo "Update";
+					return;
+				}
+
 				//-------------------------------------Checking dispatch qty not more than 150% of order qty
 				for($i=0;$i<$no_of_row;$i++)
 				{
@@ -958,11 +1011,11 @@ class Dispatch extends CI_Controller {
 						$product_id=$out[0]['product_id'];
 						$order_qty=$out[0]['order_qty'];
 						$already_send=$out[0]['send_qty'];
-						$now_send_qty=round($out[0]['send_qty'],3)-round($oldqty[$i],3);
+						$now_send_qty=round((float)$out[0]['send_qty'],3)-round((float)$oldqty[$i],3);
 						$new_qty=$now_send_qty+$net[$i];
 						
-						$per=round(($order_qty*$per_send)/100);
-						$per_qty=round($per+$order_qty);
+						$per=round(((float)$order_qty*(float)$per_send)/100);
+						$per_qty=round((float)$per+(float)$order_qty);
 						if($new_qty<=$per_qty)
 						{
 							//ok
@@ -1017,6 +1070,7 @@ class Dispatch extends CI_Controller {
 								'grandtotal'=>"$grandtotal",
 								'grandtotal2'=>"$grandtotal2",
 								'remarks'=>"$remarks",
+								'is_it_cancel'=>"$is_it_cancel",
 								'update_by'=>"$user_email",
 								'update_date'=>"$today",
 							);
@@ -1041,8 +1095,8 @@ class Dispatch extends CI_Controller {
 								{
 									$product_id=$out[0]['product_id'];
 									$order_qty=$out[0]['order_qty'];
-									$new_qty=round($out[0]['send_qty'],3)-round($oldqty[$i],3);
-									$new_amt=round($out[0]['send_amt'],3)-round($oldamt[$i],3);
+									$new_qty=round((float)$out[0]['send_qty'],3)-round((float)$oldqty[$i],3);
+									$new_amt=round((float)$out[0]['send_amt'],3)-round((float)$oldamt[$i],3);
 									if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
 								}
 								else
@@ -1051,6 +1105,15 @@ class Dispatch extends CI_Controller {
 									$new_amt=$oldamt[$i];
 									$stage='0';
 								}
+								// Query the old dispatch detail record to revert stock
+								$old_detail = $this->db->get_where('dispatch_details', array('dispatch_details_id' => $dispatch_details_id[$i]))->row_array();
+								if (!empty($old_detail)) {
+									$old_sch = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($old_detail['customer_schedule_details_id']);
+									$old_grade_id = !empty($old_sch) ? $old_sch[0]['product_grade'] : 0;
+									$old_spool_coil = !empty($old_sch) ? $old_sch[0]['oil'] : '';
+									$this->Mymodel->adjust_dispatch_stock('ADD', $old_detail['product_id'], $old_grade_id, $old_spool_coil, $old_detail['qty'], $old_detail['package_no'], $user_email, $today);
+								}
+
 								//customer_schedule update
 								$data4=array('send_qty'=>"$new_qty",'send_amt'=>"$new_amt",'stage'=>"$stage");
 								$where4=array('details_id'=>"$customer_schedule_details_id");   
@@ -1068,8 +1131,8 @@ class Dispatch extends CI_Controller {
 								$po_no=$out[0]['schedule_id'];
 
 								$order_qty=$out[0]['order_qty'];
-								$new_qty=round($out[0]['send_qty'],3)+round($net[$i],3);
-								$new_amt=round($out[0]['send_amt'],3)+round($total_amount[$i],3);
+								$new_qty=round((float)$out[0]['send_qty'],3)+round((float)$net[$i],3);
+								$new_amt=round((float)$out[0]['send_amt'],3)+round((float)$total_amount[$i],3);
 								if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
 								
 								$data2=array();
@@ -1098,7 +1161,7 @@ class Dispatch extends CI_Controller {
 								
 								
 								//--- addding update stock and balance
-								//$this->Stock->min_stock_form_invoice($product_id,$net[$i],$total_amount[$i],'Dispatch','',$today,'','');
+								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $net[$i], $package[$i], $user_email, $today);
 							}
 							else
 							{
@@ -1112,8 +1175,8 @@ class Dispatch extends CI_Controller {
 
 								
 								$order_qty=$out[0]['order_qty'];
-								$new_qty=round($out[0]['send_qty'],2)+round($net[$i],2);
-								$new_amt=round($out[0]['send_amt'],2)+round($total_amount[$i],2);
+								$new_qty=round((float)$out[0]['send_qty'],2)+round((float)$net[$i],2);
+								$new_amt=round((float)$out[0]['send_amt'],2)+round((float)$total_amount[$i],2);
 								if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
 								
 								$data2=array();
@@ -1139,13 +1202,17 @@ class Dispatch extends CI_Controller {
 								$this->Mymodel->update('customer_schedule_details',$data4,$where4);
 								
 								//--- sub update stock and balance
-								//$this->Stock->min_stock_form_invoice($product_id,$net[$i],$total_amount[$i],'Dispatch','',$today,'','');
+								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $net[$i], $package[$i], $user_email, $today);
 							}
 						}//$total_amount
 						
 					}//for loop
 				}//id
 			
+			// Sync with Accounting Voucher
+			$this->load->model('account/Account_model', 'Acc');
+			$this->Acc->sync_dispatch_voucher($id, $customer_id, $entry_date, $vr_no, $grandtotal2);
+
 			//-----------------Mail
 			//if($type_of_bill=='Tax Invoice'){ $this->Dispatchmodel->mail_dispatch($new_id,'Update');}
 			echo "Update";

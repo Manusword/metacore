@@ -5699,7 +5699,7 @@ class Ajex extends CI_Controller {
 			{
 				$action_type=$_REQUEST['action_type'];
 				$dispatch_id=$_REQUEST['dispatch_id'];
-				$query=" SELECT customer_schedule_details_id,qty,total_amt,product_id FROM dispatch_details WHERE  dispatch_id='$dispatch_id' ";
+				$query=" SELECT customer_schedule_details_id,qty,package_no,total_amt,product_id FROM dispatch_details WHERE  dispatch_id='$dispatch_id' ";
 				$res2=$this->Mymodel->query1($query);
 				if(!empty($res2))
 				{ 
@@ -5707,6 +5707,7 @@ class Ajex extends CI_Controller {
 					{
 						$customer_schedule_details_id = $r['customer_schedule_details_id'];
 						$qty = $r['qty'];
+						$package_no = $r['package_no'];
 						$total_amt = $r['total_amt'];
 						$product_id = $r['product_id'];
 						
@@ -5717,11 +5718,11 @@ class Ajex extends CI_Controller {
 						{
 							//qty min
 							$total_qty_send = $out[0]['send_qty'];
-							$current_qty = round($total_qty_send-$qty,2);
+							$current_qty = round((float)$total_qty_send-(float)$qty,2);
 							
 							//amt min
 							$total_amt_send = $out[0]['send_amt'];
-							$current_amt = round($total_amt_send-$total_amt,2);
+							$current_amt = round((float)$total_amt_send-(float)$total_amt,2);
 							
 							//stage 
 							if($current_qty >= $out[0]['order_qty'])
@@ -5744,7 +5745,11 @@ class Ajex extends CI_Controller {
 							 $this->Mymodel->update('customer_schedule_details',$data,$where);	
 
 							//---update stock and balance
-							$this->Stock->stock_form_invoice($product_id,$qty,$total_amt,'Dispatch bill delete','',date('Y-m-d'),'','');
+							$sch = $this->db->get_where('customer_schedule_details', array('details_id' => $customer_schedule_details_id))->row_array();
+							$grade_id = !empty($sch) ? $sch['product_grade'] : 0;
+							$spool_coil = !empty($sch) ? $sch['oil'] : '';
+							$emp_id = $this->session->userdata('login_emp_id');
+							$this->Mymodel->adjust_dispatch_stock('ADD', $product_id, $grade_id, $spool_coil, $qty, $package_no, $emp_id, date('Y-m-d H:i:s'));
 							 
 						}
 						else
@@ -5754,6 +5759,9 @@ class Ajex extends CI_Controller {
 						
 						
 					}//foreach
+					
+					$this->load->model('account/Account_model', 'Acc');
+					$this->Acc->delete_dispatch_voucher($dispatch_id);
 					
 					
 					
@@ -5925,11 +5933,12 @@ class Ajex extends CI_Controller {
 					{
 						$dispatch_details_id3 = $d;
 						//-------------------------
-						$query=" SELECT customer_schedule_details_id,qty,total_amt,dispatch_id,product_id FROM dispatch_details WHERE  dispatch_details_id='$dispatch_details_id3' ";
+						$query=" SELECT customer_schedule_details_id,qty,package_no,total_amt,dispatch_id,product_id FROM dispatch_details WHERE  dispatch_details_id='$dispatch_details_id3' ";
 						$res2=$this->Mymodel->query1($query);
 						$dispatch_id = $res2[0]['dispatch_id'];
 						$customer_schedule_details_id = $res2[0]['customer_schedule_details_id'];
 						$qty = $res2[0]['qty'];
+						$package_no = $res2[0]['package_no'];
 						$total_amt = $res2[0]['total_amt'];
 						$product_id = $res2[0]['product_id'];
 						
@@ -5941,11 +5950,11 @@ class Ajex extends CI_Controller {
 						{
 							//qty min
 							$total_qty_send = $out[0]['send_qty'];
-							$current_qty = round($total_qty_send-$qty,2);
+							$current_qty = round((float)$total_qty_send-(float)$qty,2);
 							
 							//amt min
 							$total_amt_send = $out[0]['send_amt'];
-							$current_amt = round($total_amt_send-$total_amt,2);
+							$current_amt = round((float)$total_amt_send-(float)$total_amt,2);
 							
 							//stage 
 							if($current_qty >= $out[0]['order_qty'])
@@ -5967,7 +5976,11 @@ class Ajex extends CI_Controller {
 							 $this->Mymodel->update('customer_schedule_details',$data,$where);
 							 
 							//---update stock and balance
-							$this->Stock->stock_form_invoice($product_id,$qty,$total_amt,'Dispatch bill delete','',date('Y-m-d'),'','');
+							$sch = $this->db->get_where('customer_schedule_details', array('details_id' => $customer_schedule_details_id))->row_array();
+							$grade_id = !empty($sch) ? $sch['product_grade'] : 0;
+							$spool_coil = !empty($sch) ? $sch['oil'] : '';
+							$emp_id = $this->session->userdata('login_emp_id');
+							$this->Mymodel->adjust_dispatch_stock('ADD', $product_id, $grade_id, $spool_coil, $qty, $package_no, $emp_id, date('Y-m-d H:i:s'));
 							 
 						}
 						else
@@ -6216,7 +6229,7 @@ class Ajex extends CI_Controller {
 			if(isset($_REQUEST['dispatch_id']))
 			{
 				$product_invoice_entry_id=$_REQUEST['dispatch_id'];
-				$query=" SELECT poid,net,amount FROM product_invoice_entry_details WHERE  product_invoice_entry_id='$product_invoice_entry_id' ";
+				$query=" SELECT details_id,product_id,net,package,amount,poid FROM product_invoice_entry_details WHERE  product_invoice_entry_id='$product_invoice_entry_id' ";
 				$res2=$this->Mymodel->query1($query);
 				if(!empty($res2))
 				{
@@ -6225,6 +6238,9 @@ class Ajex extends CI_Controller {
 						$customer_schedule_details_id = $r['poid'];
 						$qty = $r['net'];
 						$total_amt = $r['amount'];
+						
+						$data7 = array($r['product_id'], '', '', $qty, $total_amt, $r['package'], 0);
+						$this->Storemodel->update_stock("SUB", "Invoice Deletion/Cancellation $product_invoice_entry_id", $data7);
 						
 						//----------min in po_entry_details 
 						$query=" SELECT rev_qunt,rev_amount,stage, qunt as order_qty FROM po_entry_details WHERE  po_entry_details_id='$customer_schedule_details_id' ";
@@ -6271,12 +6287,16 @@ class Ajex extends CI_Controller {
 					$this->load->model('account/Account_model', 'Acc');
 					$this->Acc->delete_invoice_voucher($product_invoice_entry_id);
 					
-					//-------deteting invoice
-					$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
-					$this->Mymodel->deletedata('product_invoice_entry',$where9);
-					
-					$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
-					$this->Mymodel->deletedata('product_invoice_entry_details',$where9);
+					if (isset($_REQUEST['action_type']) && $_REQUEST['action_type'] == 'Cancel') {
+						$this->Mymodel->update('product_invoice_entry', array('status' => 'Cancelled'), array('product_invoice_entry_id' => $product_invoice_entry_id));
+					} else {
+						//-------deteting invoice
+						$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
+						$this->Mymodel->deletedata('product_invoice_entry',$where9);
+						
+						$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
+						$this->Mymodel->deletedata('product_invoice_entry_details',$where9);
+					}
 					
 					echo "Save";
 					
@@ -6414,12 +6434,15 @@ class Ajex extends CI_Controller {
 					{
 						$dispatch_details_id3 = $d;
 						//-------------------------
-						$query=" SELECT poid,net,amount,product_invoice_entry_id FROM product_invoice_entry_details WHERE  details_id='$dispatch_details_id3' ";
+						$query=" SELECT details_id,product_id,net,package,amount,poid,product_invoice_entry_id FROM product_invoice_entry_details WHERE  details_id='$dispatch_details_id3' ";
 						$res2=$this->Mymodel->query1($query);
 						$product_invoice_entry_id = $res2[0]['product_invoice_entry_id'];
 						$poid = $res2[0]['poid'];
 						$qty = $res2[0]['net'];
 						$total_amt = $res2[0]['amount'];
+						
+						$data7 = array($res2[0]['product_id'], '', '', $qty, $total_amt, $res2[0]['package'], 0);
+						$this->Storemodel->update_stock("SUB", "Invoice Item Delete $product_invoice_entry_id", $data7);
 						
 								
 						//----------min in customer_schedule_details 

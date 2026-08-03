@@ -41,7 +41,7 @@
                         <td>
                						<table class="table table-bordered">
                                             <thead>
-                                                <tr  <?php if($r['is_it_cancel']==1){?>style=" background-color:#FFDFEF"<?php }else{?>style=" background-color:#DFF" <?php }?>>
+                                                <tr  <?php if($r['is_it_cancel']==1){?>style=" background-color:#4a1e26 !important;"<?php }else{?>style=" background-color:#1b2e3c !important;" <?php }?>>
                                                     <th>#</th>
                                                     <th>Product</th>
                                                     <th>Qty</th>
@@ -92,7 +92,7 @@
                                                     //Getting customer product name
                                                     //$product_name_customer_called = $this->Mymodel->get_customer_product_name($customer_id,$product_id);
 													?>
-													<tr style="background-color:white;">
+													<tr>
                                                         <td><?php echo $j;?></td>
                                                         <td><?php echo $out2[0]['name'];?></td>
                                                         <td><?php echo $o['qty'];if($r['is_it_cancel']==1){$qty[]=0;}else{$qty[]=$o['qty'];}?></td>
@@ -114,15 +114,15 @@
 													$j++;
 												}
 												?>
-                                                <tr>
+                                                <tr style="background-color: #222 !important;">
                                                         <td>#</td>
                                                         <td></td>
-                                                        <td style="color:black; font-weight:bolder"><?php  if(!empty($qty))echo $qty_total[]= array_sum($qty);?></td>
+                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($qty))echo $qty_total[]= array_sum($qty);?></td>
                                                         <td></td>
                                                         <td></td>
-                                                        <td style="color:black; font-weight:bolder"><?php  if(!empty($package_no))echo array_sum($package_no);?></td>
-                                                        <td style="color:black; font-weight:bolder"><?php  if(!empty($rate))echo array_sum($rate);?></td>
-                                                        <td style="color:blue; font-weight:bolder"><?php  if(!empty($total_amt))echo array_sum($total_amt);?></td>
+                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($package_no))echo array_sum($package_no);?></td>
+                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($rate))echo array_sum($rate);?></td>
+                                                        <td style="color:#60a5fa; font-weight:bolder"><?php  if(!empty($total_amt))echo array_sum($total_amt);?></td>
                                                  </tr>
                                             </tbody>
                                     </table>   
@@ -140,19 +140,20 @@
                         <td><?php echo $r['tds_val']; $tds_val[]=$r['tds_val'];?></td>
                         <td><?php echo $r['grandtotal2']; if($r['is_it_cancel']==1){$gtotal2[]=0;}else{$gtotal2[]=$r['grandtotal2'];}?></td>
                         <td>
-                            <a  href="<?php base_url()?>home?Dispatch/add_dispatch/<?php if(isset($r['dispatch_id']))echo $r['dispatch_id']?>" target="_blank"   class="btn btn-warning" >
+                            <a  href="<?php base_url()?>home?Dispatch/add_dispatch/<?php if(isset($r['dispatch_id']))echo $r['dispatch_id']?>" target="_blank"   class="btn btn-warning" title="Edit Dispatch" >
                                 <i class="nav-icon i-Pen-2"></i>
                             </a>
+                            <?php if ($r['is_it_cancel'] == 0) { ?>
+                            <button onclick="fun_cancel_dispatch_bill(<?php echo $r['dispatch_id'];?>)" class="btn btn-danger" title="Cancel Bill" style="margin-top: 5px;">
+                                <i class="nav-icon i-Close-Window"></i>
+                            </button>
+                            <?php } ?>
                         </td>
                         <td>
-                            <?php $id=$r['dispatch_id']; //$this->Base->encode($r['dispatch_id']);?>
-                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=1&item=18" >Page 1</a>
-                            <!-- <br><br>
-                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=2&item=18" >Page 2</a>
-                            <br><br>
-                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=3&item=18" >Page 3</a>
-                            <br><br>
-                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=4&item=18" >Page 4</a> -->
+                            <?php $id=$r['dispatch_id']; ?>
+                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=1&item=18" class="btn btn-info btn-sm" style="display:inline-block; font-size:10px; padding:4px 8px;" title="Print all 4 copies">
+                                <i class="nav-icon i-Billing"></i> Print Invoice
+                            </a>
                         </td>
                
                     </tr>
@@ -162,14 +163,14 @@
                 ?>
         </tbody>
         <tfoot>
-            <tr style="background-color:white;">
+            <tr style="background-color:#1e1e1e !important;">
                 <th>#</th>
                 <th colspan="4"></th>
-                <th style="color:black; font-weight:bolder">Qty Total: <?php  if(!empty($qty_total))echo array_sum($qty_total);?> </th>
-                <th style="color:blue; font-weight:bolder"><?php  if(!empty($total))echo array_sum($total);?></th>
-                <th style="color:black; font-weight:bolder"><?php  if(!empty($gtotal))echo array_sum($gtotal);?></th>
-                <th style="color:black; font-weight:bolder"><?php  if(!empty($tds_val))echo array_sum($tds_val);?></th>
-                <th style="color:black; font-weight:bolder"><?php  if(!empty($gtotal2))echo array_sum($gtotal2);?></th>
+                <th style="color:#ffffff; font-weight:bolder">Qty Total: <?php  if(!empty($qty_total))echo array_sum($qty_total);?> </th>
+                <th style="color:#60a5fa; font-weight:bolder"><?php  if(!empty($total))echo array_sum($total);?></th>
+                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($gtotal))echo array_sum($gtotal);?></th>
+                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($tds_val))echo array_sum($tds_val);?></th>
+                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($gtotal2))echo array_sum($gtotal2);?></th>
                 <th></th>
                 <th></th>
             </tr>
