@@ -39,66 +39,89 @@ class Account_model extends CI_Model {
         return $this->db->insert('acc_ledgers', $data);
     }
 
+    // ---------------------------------------------------- Audit Trail Logger
+    public function log_audit($action, $table_name, $record_id, $old_data = null, $new_data = null) {
+        $user_id = $this->session->userdata('login_id');
+        $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '';
+        $this->db->insert('acc_audit_log', [
+            'user_id'    => $user_id,
+            'action'     => $action,
+            'table_name' => $table_name,
+            'record_id'  => $record_id,
+            'old_data'   => $old_data ? json_encode($old_data) : null,
+            'new_data'   => $new_data ? json_encode($new_data) : null,
+            'ip_address' => $ip
+        ]);
+    }
+
+    // ---------------------------------------------------- Period Lock Check
+    public function is_date_locked($date) {
+        $company_id = $this->session->userdata('company_id');
+        $row = $this->db->query("SELECT accounts_lock_date FROM company WHERE company_id = ?", [$company_id])->row_array();
+        if (!empty($row) && !empty($row['accounts_lock_date'])) {
+            return (strtotime($date) <= strtotime($row['accounts_lock_date']));
+        }
+        return false;
+    }
+
     // ---------------------------------------------------- Vouchers (Save with Double Entry check)
     public function save_voucher($date, $type, $narration, $entries) {
+
+        // Period lock check
+        if ($this->is_date_locked($date)) {
+            return ['status' => 'error', 'message' => 'Period is locked. This date is locked by the administrator. Please contact admin.'];
+        }
+
         $this->db->trans_start();
 
         // 1. Generate unique voucher number
         $prefix = strtoupper(substr($type, 0, 3));
-        $year = date('Y', strtotime($date));
         $count_sql = "SELECT COUNT(*) as cnt FROM acc_vouchers WHERE type = ?";
-        $cnt = $this->db->query($count_sql, array($type))->row()->cnt + 1;
+        $cnt = $this->db->query($count_sql, [$type])->row()->cnt + 1;
         $voucher_no = $prefix . '-' . str_pad($cnt, 4, '0', STR_PAD_LEFT);
 
         // 2. Validate debits = credits
         $total_dr = 0;
         $total_cr = 0;
         foreach ($entries as $entry) {
-            if ($entry['type'] === 'Dr') {
-                $total_dr += floatval($entry['amount']);
-            } else {
-                $total_cr += floatval($entry['amount']);
-            }
+            if ($entry['type'] === 'Dr') { $total_dr += floatval($entry['amount']); }
+            else { $total_cr += floatval($entry['amount']); }
         }
 
         if (abs($total_dr - $total_cr) > 0.001) {
-            return array('status' => 'error', 'message' => 'Total Debit must equal Total Credit. Dr: ' . $total_dr . ', Cr: ' . $total_cr);
+            return ['status' => 'error', 'message' => 'Total Debit must equal Total Credit. Dr: ' . $total_dr . ', Cr: ' . $total_cr];
         }
-
         if ($total_dr <= 0) {
-            return array('status' => 'error', 'message' => 'Voucher amount must be greater than zero.');
+            return ['status' => 'error', 'message' => 'Voucher amount must be greater than zero.'];
         }
 
         // 3. Insert Voucher Header
-        $voucher = array(
-            'voucher_no' => $voucher_no,
-            'date' => $date,
-            'type' => $type,
-            'narration' => $narration,
-            'total_amount' => $total_dr
-        );
+        $voucher = ['voucher_no' => $voucher_no, 'date' => $date, 'type' => $type, 'narration' => $narration, 'total_amount' => $total_dr];
         $this->db->insert('acc_vouchers', $voucher);
         $voucher_id = $this->db->insert_id();
 
         // 4. Insert Entries
         foreach ($entries as $entry) {
-            $e_data = array(
-                'voucher_id' => $voucher_id,
-                'ledger_id' => $entry['ledger_id'],
-                'entry_type' => $entry['type'],
-                'amount' => floatval($entry['amount'])
-            );
-            $this->db->insert('acc_voucher_entries', $e_data);
+            $this->db->insert('acc_voucher_entries', [
+                'voucher_id'  => $voucher_id,
+                'ledger_id'   => $entry['ledger_id'],
+                'entry_type'  => $entry['type'],
+                'amount'      => floatval($entry['amount'])
+            ]);
         }
 
         $this->db->trans_complete();
 
         if ($this->db->trans_status() === FALSE) {
-            return array('status' => 'error', 'message' => 'Database transaction failed.');
+            return ['status' => 'error', 'message' => 'Database transaction failed.'];
         }
 
-        return array('status' => 'success', 'voucher_no' => $voucher_no);
+        // Audit log
+        $this->log_audit('INSERT', 'acc_vouchers', $voucher_id, null, array_merge($voucher, ['entries' => $entries]));
+
+        return ['status' => 'success', 'voucher_no' => $voucher_no, 'voucher_id' => $voucher_id];
     }
+
 
     // ---------------------------------------------------- Reports
     public function get_daybook($from_date = null, $to_date = null) {
@@ -608,187 +631,345 @@ class Account_model extends CI_Model {
     }
 
     public function update_voucher($voucher_id, $date, $narration, $amount, $entries) {
+
+        // Period lock check
+        if ($this->is_date_locked($date)) {
+            return false; // blocked by period lock
+        }
+
+        // Fetch old data for audit
+        $old_v = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
+        $old_e = $this->db->get_where('acc_voucher_entries', ['voucher_id' => $voucher_id])->result_array();
+
         $this->db->trans_start();
 
-        // 1. Update Voucher Header
-        $voucher = array(
-            'date' => $date,
-            'narration' => $narration,
-            'total_amount' => $amount
-        );
+        $voucher = ['date' => $date, 'narration' => $narration, 'total_amount' => $amount];
         $this->db->where('id', $voucher_id);
         $this->db->update('acc_vouchers', $voucher);
 
-        // 2. Delete existing entries
         $this->db->where('voucher_id', $voucher_id);
         $this->db->delete('acc_voucher_entries');
 
-        // 3. Insert New Entries
         foreach ($entries as $entry) {
-            $e_data = array(
-                'voucher_id' => $voucher_id,
-                'ledger_id' => $entry['ledger_id'],
-                'entry_type' => $entry['type'],
-                'amount' => floatval($entry['amount'])
-            );
-            $this->db->insert('acc_voucher_entries', $e_data);
+            $this->db->insert('acc_voucher_entries', [
+                'voucher_id'  => $voucher_id,
+                'ledger_id'   => $entry['ledger_id'],
+                'entry_type'  => $entry['type'],
+                'amount'      => floatval($entry['amount'])
+            ]);
         }
 
         $this->db->trans_complete();
-        return $this->db->trans_status();
+        $ok = $this->db->trans_status();
+
+        if ($ok) {
+            $this->log_audit('UPDATE', 'acc_vouchers', $voucher_id,
+                array_merge($old_v ?: [], ['entries' => $old_e]),
+                array_merge($voucher,      ['entries' => $entries])
+            );
+        }
+        return $ok;
     }
 
+    // ---------------------------------------------------- Cancel Voucher (Reverse Entries)
+    public function cancel_voucher($voucher_id) {
+        $old_v = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
+        if (empty($old_v)) return false;
+
+        if ($this->is_date_locked($old_v['date'])) return false;
+
+        $this->db->where('id', $voucher_id)->update('acc_vouchers', ['status' => 'Cancelled']);
+
+        $this->log_audit('CANCEL', 'acc_vouchers', $voucher_id, $old_v, ['status' => 'Cancelled']);
+        return true;
+    }
+
+    // ---------------------------------------------------- Delete Voucher (Hard Delete - manual vouchers only)
+    public function delete_voucher_by_id($voucher_id) {
+        $old_v = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
+        if (empty($old_v)) return false;
+
+        if ($this->is_date_locked($old_v['date'])) return false;
+
+        $old_e = $this->db->get_where('acc_voucher_entries', ['voucher_id' => $voucher_id])->result_array();
+
+        $this->db->where('voucher_id', $voucher_id)->delete('acc_voucher_entries');
+        $this->db->where('id', $voucher_id)->delete('acc_vouchers');
+
+        $this->log_audit('DELETE', 'acc_vouchers', $voucher_id,
+            array_merge($old_v, ['entries' => $old_e]), null
+        );
+        return true;
+    }
+
+    // ---------------------------------------------------- Get Voucher List
+    public function get_voucher_list($from_date = null, $to_date = null, $type = null) {
+        $where = "WHERE 1=1";
+        $params = [];
+        if ($from_date && $to_date) {
+            $where .= " AND V.date BETWEEN ? AND ?";
+            $params[] = $from_date;
+            $params[] = $to_date;
+        }
+        if ($type) {
+            $where .= " AND V.type = ?";
+            $params[] = $type;
+        }
+        $sql = "
+            SELECT V.*,
+                   GROUP_CONCAT(CONCAT(COALESCE(C.name, S.name, L.name), ' (', E.entry_type, ': ₹', FORMAT(E.amount,2), ')') SEPARATOR '<br>') as entry_details
+            FROM acc_vouchers V
+            INNER JOIN acc_voucher_entries E ON V.id = E.voucher_id
+            INNER JOIN acc_ledgers L ON E.ledger_id = L.id
+            LEFT JOIN customer C ON L.customer_id = C.id
+            LEFT JOIN supplier S ON L.supplier_id = S.id
+            $where
+            GROUP BY V.id
+            ORDER BY V.date DESC, V.id DESC
+        ";
+        return $this->db->query($sql, $params)->result_array();
+    }
+
+    // ---------------------------------------------------- Get Single Voucher for Edit
+    public function get_voucher_detail($voucher_id) {
+        $voucher = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
+        if (!$voucher) return null;
+        $entries = $this->db->query("
+            SELECT E.*, COALESCE(C.name, S.name, L.name) as ledger_name, G.name as group_name
+            FROM acc_voucher_entries E
+            INNER JOIN acc_ledgers L ON E.ledger_id = L.id
+            INNER JOIN acc_groups G ON L.group_id = G.id
+            LEFT JOIN customer C ON L.customer_id = C.id
+            LEFT JOIN supplier S ON L.supplier_id = S.id
+            WHERE E.voucher_id = ?
+        ", [$voucher_id])->result_array();
+        return ['voucher' => $voucher, 'entries' => $entries];
+    }
+
+    // ---------------------------------------------------- Audit Log List
+    public function get_audit_log($limit = 200) {
+        $sql = "
+            SELECT A.*, U.first_name, U.last_name
+            FROM acc_audit_log A
+            LEFT JOIN employee U ON A.user_id = U.id
+            ORDER BY A.timestamp DESC
+            LIMIT ?
+        ";
+        return $this->db->query($sql, [$limit])->result_array();
+    }
+
+    // ---------------------------------------------------- Closing Stock Valuation
+    public function get_closing_stock_value() {
+        // Store stock (product_stock) - company's raw material store
+        $store_sql = "
+            SELECT COALESCE(SUM(ps.recive_stock_level * ps.recive_stock_level_cost), 0) as store_value
+            FROM product_stock ps
+            WHERE ps.status = 1 AND ps.recive_stock_level > 0
+        ";
+        $store = $this->db->query($store_sql)->row_array();
+        $store_value = floatval($store['store_value']);
+
+        // WIP stock (stock table) - weight-based, use avg purchase cost from product_stock
+        $wip_sql = "
+            SELECT s.product_id, SUM(CAST(s.weight AS DECIMAL(15,3))) as total_weight,
+                   COALESCE(AVG(ps.recive_stock_level_cost), 0) as avg_cost
+            FROM stock s
+            LEFT JOIN product_stock ps ON s.product_id = ps.product_id AND ps.status = 1
+            GROUP BY s.product_id
+        ";
+        $wip_rows = $this->db->query($wip_sql)->result_array();
+        $wip_value = 0;
+        foreach ($wip_rows as $r) {
+            $wip_value += floatval($r['total_weight']) * floatval($r['avg_cost']);
+        }
+
+        return [
+            'store_value' => round($store_value, 2),
+            'wip_value'   => round($wip_value, 2),
+            'total_value' => round($store_value + $wip_value, 2)
+        ];
+    }
+
+    // ---------------------------------------------------- GST B2B Summary (for GSTR-1)
+    public function get_gst_b2b_summary($from_date, $to_date) {
+        // Get dispatch invoices (sales) with customer GSTIN, place of supply, HSN, amounts
+        $sql = "
+            SELECT
+                c.name as customer_name,
+                c.gst_no as customer_gstin,
+                c.state as place_of_supply,
+                d.dispatch_id,
+                d.entry_date as invoice_date,
+                dd.hsn_code,
+                dd.gst_per,
+                SUM(dd.total) as taxable_value,
+                SUM(CASE WHEN c.state = (SELECT state FROM company LIMIT 1) THEN dd.cgst ELSE 0 END) as cgst,
+                SUM(CASE WHEN c.state = (SELECT state FROM company LIMIT 1) THEN dd.sgst ELSE 0 END) as sgst,
+                SUM(CASE WHEN c.state != (SELECT state FROM company LIMIT 1) THEN dd.igst ELSE 0 END) as igst
+            FROM dispatch d
+            INNER JOIN dispatch_details dd ON d.dispatch_id = dd.dispatch_id
+            INNER JOIN customer c ON d.customer_id = c.id
+            WHERE d.entry_date BETWEEN ? AND ?
+              AND COALESCE(d.is_it_cancel, 0) = 0
+            GROUP BY c.id, dd.hsn_code, dd.gst_per
+            ORDER BY c.name, dd.hsn_code
+        ";
+        return $this->db->query($sql, [$from_date, $to_date])->result_array();
+    }
+
+    // ---------------------------------------------------- GST HSN Wise Summary
+    public function get_gst_hsn_summary($from_date, $to_date) {
+        $sql = "
+            SELECT
+                dd.hsn_code,
+                dd.gst_per,
+                COUNT(DISTINCT d.dispatch_id) as no_of_invoices,
+                SUM(dd.qty) as total_qty,
+                SUM(dd.total) as taxable_value,
+                SUM(dd.cgst) as total_cgst,
+                SUM(dd.sgst) as total_sgst,
+                SUM(dd.igst) as total_igst
+            FROM dispatch d
+            INNER JOIN dispatch_details dd ON d.dispatch_id = dd.dispatch_id
+            WHERE d.entry_date BETWEEN ? AND ?
+              AND COALESCE(d.is_it_cancel, 0) = 0
+            GROUP BY dd.hsn_code, dd.gst_per
+            ORDER BY dd.hsn_code
+        ";
+        return $this->db->query($sql, [$from_date, $to_date])->result_array();
+    }
+
+    // ---------------------------------------------------- BRS - Get Bank Entries
+    public function get_brs_entries($ledger_id, $from_date = null, $to_date = null) {
+        $where = " WHERE E.ledger_id = ? ";
+        $params = [$ledger_id];
+        if ($from_date && $to_date) {
+            $where .= " AND V.date BETWEEN ? AND ? ";
+            $params[] = $from_date;
+            $params[] = $to_date;
+        }
+        $sql = "
+            SELECT V.id as voucher_id, V.voucher_no, V.date, V.narration, V.type,
+                   E.id as entry_id, E.entry_type, E.amount, E.clearance_date
+            FROM acc_voucher_entries E
+            INNER JOIN acc_vouchers V ON E.voucher_id = V.id
+            $where
+            ORDER BY V.date ASC, V.id ASC
+        ";
+        return $this->db->query($sql, $params)->result_array();
+    }
+
+    // ---------------------------------------------------- BRS - Save Clearance Date
+    public function save_brs_clearance($entry_id, $clearance_date) {
+        $this->db->where('id', $entry_id)->update('acc_voucher_entries', [
+            'clearance_date' => $clearance_date ?: null
+        ]);
+        return $this->db->affected_rows() > 0;
+    }
+
+    // ---------------------------------------------------- Sync Invoice Voucher
     public function sync_invoice_voucher($invoice_id, $supplier_id, $date, $invoice_no, $amount) {
-        // 1. Get or create Supplier Ledger
         $query = $this->db->get_where('acc_ledgers', array('supplier_id' => $supplier_id));
         $ledger = $query->row_array();
         if (!empty($ledger)) {
             $supplier_ledger_id = $ledger['id'];
         } else {
             $ledger_data = array(
-                'name' => null,
-                'group_id' => 8,
-                'opening_balance' => 0.00,
-                'opening_type' => 'Cr',
-                'description' => 'Auto-created supplier account',
-                'customer_id' => null,
-                'supplier_id' => $supplier_id
+                'name' => null, 'group_id' => 8, 'opening_balance' => 0.00,
+                'opening_type' => 'Cr', 'description' => 'Auto-created supplier account',
+                'customer_id' => null, 'supplier_id' => $supplier_id
             );
             $this->db->insert('acc_ledgers', $ledger_data);
             $supplier_ledger_id = $this->db->insert_id();
         }
 
-        // 2. Prepare Double Entry (Debit Purchase Account [id = 5], Credit Supplier [id = $supplier_ledger_id])
-        $entries = array(
-            array(
-                'ledger_id' => 5, // Purchase Account
-                'type' => 'Dr',
-                'amount' => $amount
-            ),
-            array(
-                'ledger_id' => $supplier_ledger_id,
-                'type' => 'Cr',
-                'amount' => $amount
-            )
-        );
-
+        $entries = [
+            ['ledger_id' => 5, 'type' => 'Dr', 'amount' => $amount],
+            ['ledger_id' => $supplier_ledger_id, 'type' => 'Cr', 'amount' => $amount]
+        ];
         $narration = "Purchase Invoice Entry No: " . $invoice_no . " / Date: " . $date;
 
-        // 3. Check if invoice already has a voucher_id
         $inv_query = $this->db->get_where('product_invoice_entry', array('product_invoice_entry_id' => $invoice_id));
         $invoice = $inv_query->row_array();
-        
+
         if (!empty($invoice) && !empty($invoice['voucher_id'])) {
-            // Update existing voucher
-            $voucher_id = $invoice['voucher_id'];
-            $this->update_voucher($voucher_id, $date, $narration, $amount, $entries);
+            $this->update_voucher($invoice['voucher_id'], $date, $narration, $amount, $entries);
         } else {
-            // Create new voucher
             $res = $this->save_voucher($date, 'Purchase', $narration, $entries);
             if ($res['status'] === 'success') {
-                // Fetch the new voucher_id
                 $v_query = $this->db->get_where('acc_vouchers', array('voucher_no' => $res['voucher_no']));
                 $voucher = $v_query->row_array();
                 if (!empty($voucher)) {
-                    $voucher_id = $voucher['id'];
-                    // Update invoice with voucher_id
                     $this->db->where('product_invoice_entry_id', $invoice_id);
-                    $this->db->update('product_invoice_entry', array('voucher_id' => $voucher_id));
+                    $this->db->update('product_invoice_entry', array('voucher_id' => $voucher['id']));
                 }
             }
         }
     }
 
-    public function delete_invoice_voucher($invoice_id)
-    {
-        // 1. Get voucher_id from invoice
+    // ---------------------------------------------------- Delete Invoice Voucher
+    public function delete_invoice_voucher($invoice_id) {
         $query = $this->db->query("SELECT voucher_id FROM product_invoice_entry WHERE product_invoice_entry_id = ?", array($invoice_id));
         $res = $query->result_array();
         if (!empty($res) && !empty($res[0]['voucher_id'])) {
             $voucher_id = $res[0]['voucher_id'];
-            
-            // 2. Delete voucher details
+            $old = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
             $this->db->query("DELETE FROM acc_voucher_entries WHERE voucher_id = ?", array($voucher_id));
-            
-            // 3. Delete voucher header
             $this->db->query("DELETE FROM acc_vouchers WHERE id = ?", array($voucher_id));
+            $this->log_audit('DELETE', 'acc_vouchers', $voucher_id, $old, null);
         }
     }
 
+    // ---------------------------------------------------- Sync Dispatch Voucher
     public function sync_dispatch_voucher($dispatch_id, $customer_id, $date, $dispatch_no, $amount) {
-        // 1. Get or create Customer Ledger (Group 11 = Sundry Debtors)
         $query = $this->db->get_where('acc_ledgers', array('customer_id' => $customer_id));
         $ledger = $query->row_array();
         if (!empty($ledger)) {
             $customer_ledger_id = $ledger['id'];
         } else {
             $ledger_data = array(
-                'name' => null,
-                'group_id' => 11, // Sundry Debtors
-                'opening_balance' => 0.00,
-                'opening_type' => 'Dr',
-                'description' => 'Auto-created customer account',
-                'customer_id' => $customer_id,
-                'supplier_id' => null
+                'name' => null, 'group_id' => 11, 'opening_balance' => 0.00,
+                'opening_type' => 'Dr', 'description' => 'Auto-created customer account',
+                'customer_id' => $customer_id, 'supplier_id' => null
             );
             $this->db->insert('acc_ledgers', $ledger_data);
             $customer_ledger_id = $this->db->insert_id();
         }
 
-        // 2. Prepare Double Entry (Debit Customer [id = $customer_ledger_id], Credit Sales [id = 4])
-        $entries = array(
-            array(
-                'ledger_id' => $customer_ledger_id,
-                'type' => 'Dr',
-                'amount' => $amount
-            ),
-            array(
-                'ledger_id' => 4, // Sales Account
-                'type' => 'Cr',
-                'amount' => $amount
-            )
-        );
-
+        $entries = [
+            ['ledger_id' => $customer_ledger_id, 'type' => 'Dr', 'amount' => $amount],
+            ['ledger_id' => 4, 'type' => 'Cr', 'amount' => $amount]
+        ];
         $narration = "Sales Dispatch Invoice No: " . $dispatch_no . " / Date: " . $date;
 
-        // 3. Check if dispatch already has a voucher_id
         $disp_query = $this->db->get_where('dispatch', array('dispatch_id' => $dispatch_id));
         $dispatch = $disp_query->row_array();
-        
+
         if (!empty($dispatch) && !empty($dispatch['voucher_id'])) {
-            // Update existing voucher
-            $voucher_id = $dispatch['voucher_id'];
-            $this->update_voucher($voucher_id, $date, $narration, $amount, $entries);
+            $this->update_voucher($dispatch['voucher_id'], $date, $narration, $amount, $entries);
         } else {
-            // Create new voucher
             $res = $this->save_voucher($date, 'Sales', $narration, $entries);
             if ($res['status'] === 'success') {
-                // Fetch the new voucher_id
                 $v_query = $this->db->get_where('acc_vouchers', array('voucher_no' => $res['voucher_no']));
                 $voucher = $v_query->row_array();
                 if (!empty($voucher)) {
-                    $voucher_id = $voucher['id'];
-                    // Update dispatch with voucher_id
                     $this->db->where('dispatch_id', $dispatch_id);
-                    $this->db->update('dispatch', array('voucher_id' => $voucher_id));
+                    $this->db->update('dispatch', array('voucher_id' => $voucher['id']));
                 }
             }
         }
     }
 
-    public function delete_dispatch_voucher($dispatch_id)
-    {
-        // 1. Get voucher_id from dispatch
+    // ---------------------------------------------------- Delete Dispatch Voucher
+    public function delete_dispatch_voucher($dispatch_id) {
         $query = $this->db->query("SELECT voucher_id FROM dispatch WHERE dispatch_id = ?", array($dispatch_id));
         $res = $query->result_array();
         if (!empty($res) && !empty($res[0]['voucher_id'])) {
             $voucher_id = $res[0]['voucher_id'];
-            
-            // 2. Delete voucher details
+            $old = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
             $this->db->query("DELETE FROM acc_voucher_entries WHERE voucher_id = ?", array($voucher_id));
-            
-            // 3. Delete voucher header
             $this->db->query("DELETE FROM acc_vouchers WHERE id = ?", array($voucher_id));
+            $this->log_audit('DELETE', 'acc_vouchers', $voucher_id, $old, null);
         }
     }
 }

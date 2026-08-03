@@ -62,6 +62,17 @@
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
+                                <!-- Closing Stock -->
+                                <?php if (!empty($closing_stock)): ?>
+                                <tr style="background-color: #e8f5e9;">
+                                    <td><strong>Closing Stock (Store RM)</strong></td>
+                                    <td class="text-right" style="color: #2e7d32; font-weight: bold;"><?= ind_money_format($closing_stock['store_value'], true) ?></td>
+                                </tr>
+                                <tr style="background-color: #e8f5e9;">
+                                    <td><strong>Closing Stock (WIP)</strong></td>
+                                    <td class="text-right" style="color: #2e7d32; font-weight: bold;"><?= ind_money_format($closing_stock['wip_value'], true) ?></td>
+                                </tr>
+                                <?php endif; ?>
                             </tbody>
                         </table>
                     </div>

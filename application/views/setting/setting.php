@@ -18,6 +18,7 @@
             <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-design">Design</a></li>
             <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-email">Email</a></li>
             <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#tab-security">Security</a></li>
+            <li class="nav-item"><a class="nav-link text-warning" data-toggle="tab" href="#tab-period-lock"><i class="i-Lock-2"></i> Period Lock</a></li>
         </ul>
 
         <div class="tab-content">
@@ -231,6 +232,32 @@
                 </div>
             </div>
 
+            <!-- ================= PERIOD LOCK (Accounting) ================= -->
+            <div class="tab-pane fade" id="tab-period-lock">
+                <div class="card">
+                    <div class="card-body">
+                        <h4><i class="i-Lock-2"></i> Accounting Period Lock</h4>
+                        <div class="alert alert-warning py-2" style="font-size: 13px;">
+                            <strong>Warning:</strong> All vouchers with dates on or before the lock date will be read-only.
+                            No new entries can be saved, edited, or deleted for locked periods.
+                            Leave blank to disable the lock.
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4">
+                                <label>Lock Date (Accounts Locked Up To)</label>
+                                <input type="date" id="accounts_lock_date" class="form-control"
+                                    value="<?php echo (!empty($com[0]) && !empty($com[0]['accounts_lock_date'])) ? $com[0]['accounts_lock_date'] : ''; ?>">
+                                <small class="text-muted">Vouchers on or before this date cannot be created/edited/deleted.</small>
+                            </div>
+                        </div>
+                        <div class="text-center mt-4">
+                            <button class="btn btn-warning" onclick="savePeriodLock()"><i class="i-Lock-2"></i> Save Period Lock</button>
+                            <button class="btn btn-outline-secondary ml-2" onclick="clearPeriodLock()">Clear Lock (Unlock All)</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
       </div>
     </div>
     </div>
@@ -312,6 +339,18 @@ function saveOther() {
     postSettings('other', {
         back_date_absent: val,
     });
+}
+
+function savePeriodLock() {
+    var lockDate = $('#accounts_lock_date').val();
+    if (lockDate && !confirm('Lock all accounting entries on or before ' + lockDate + '?\nThis will PREVENT editing of vouchers in this period.')) return;
+    postSettings('period_lock', { accounts_lock_date: lockDate });
+}
+
+function clearPeriodLock() {
+    if (!confirm('Remove period lock? All periods will become editable again.')) return;
+    $('#accounts_lock_date').val('');
+    postSettings('period_lock', { accounts_lock_date: '' });
 }
 
 </script>

@@ -37,6 +37,14 @@
                                         <td class="text-right" style="font-weight: 500;"><?= ind_money_format($exp['amount'], true) ?></td>
                                     </tr>
                                 <?php endforeach; ?>
+
+                                <!-- Closing Stock on INCOME side via contra-entry on Expenses side -->
+                                <?php if (!empty($closing_stock)): ?>
+                                <tr style="background-color: #e3f2fd;">
+                                    <td><strong>Less: Closing Stock (Store + WIP)</strong></td>
+                                    <td class="text-right" style="color: #1565c0; font-weight: bold;">(<?= ind_money_format($closing_stock['total_value'], true) ?>)</td>
+                                </tr>
+                                <?php endif; ?>
                                 
                                 <?php if ($net_profit >= 0): ?>
                                     <tr style="font-weight: bold; background-color: #e8f5e9; color: green;">

@@ -264,14 +264,27 @@ class Company extends CI_Model
     }//function close
 
     //get_fin_year
+    // public function get_fin_year()
+    // {
+    //     $company_id = $this->session->userdata('company_id');
+    //     $sql = "SELECT fin_year FROM company where company_id = '$company_id' ";
+    //     $query = $this->db->query($sql);
+    //     $res = $query->result_array();
+    //     if(!empty($res)){return $res[0]['fin_year']; }else{ return date('Y');}
+    // }//function close
+
+    // Get Current Financial Year Start
     public function get_fin_year()
     {
-        $company_id = $this->session->userdata('company_id');
-        $sql = "SELECT fin_year FROM company where company_id = '$company_id' ";
-        $query = $this->db->query($sql);
-        $res = $query->result_array();
-        if(!empty($res)){return $res[0]['fin_year']; }else{ return date('Y');}
-    }//function close
+        $currentMonth = date('n'); // 1 = Jan, 4 = Apr
+        $currentYear  = date('Y');
+
+        if ($currentMonth >= 4) {
+            return $currentYear;
+        } else {
+            return $currentYear - 1;
+        }
+    }
 
     
 

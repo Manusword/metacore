@@ -9,7 +9,7 @@
                 <th>Customer</th>
                 <th>Vehicle</th>
                 <th>Details</th>
-                <th style=" color:blue">Total</th>
+                <th>Total</th>
                 <th>Sub Total</th>
                 <th>TCS Value</th>
                 <th>Grand Total</th>
@@ -49,7 +49,7 @@
                                                     <th>HSN</th>
                                                     <th>Package</th>
                                                     <th>Rate</th>
-                                                    <th style=" color:blue">Amount</th>
+                                                    <th>Amount</th>
                                                     <th>Sch. Rate</th>
                                                     <th>Diff. Rate</th>
                                                 </tr>
@@ -122,13 +122,13 @@
                                                         <td></td>
                                                         <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($package_no))echo array_sum($package_no);?></td>
                                                         <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($rate))echo array_sum($rate);?></td>
-                                                        <td style="color:#60a5fa; font-weight:bolder"><?php  if(!empty($total_amt))echo array_sum($total_amt);?></td>
+                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($total_amt))echo array_sum($total_amt);?></td>
                                                  </tr>
                                             </tbody>
                                     </table>   
                         </td>
                         <td>
-                                <span style=" color:blue">
+                                <span>
                                 <?php  echo $r['total']; if($r['is_it_cancel']==1){$total[]=0;}else{$total[]=$r['total'];}?> 
                                 </span>
                                 <br>
@@ -151,7 +151,7 @@
                         </td>
                         <td>
                             <?php $id=$r['dispatch_id']; ?>
-                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=1&item=18" class="btn btn-info btn-sm" style="display:inline-block; font-size:10px; padding:4px 8px;" title="Print all 4 copies">
+                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=1&item=18" class="btn btn-outline-light btn-sm" style="display:inline-block; font-size:10px; padding:4px 8px; border: 1px solid #555; color: #cbd5e1 !important;" title="Print all 4 copies">
                                 <i class="nav-icon i-Billing"></i> Print Invoice
                             </a>
                         </td>
@@ -167,7 +167,7 @@
                 <th>#</th>
                 <th colspan="4"></th>
                 <th style="color:#ffffff; font-weight:bolder">Qty Total: <?php  if(!empty($qty_total))echo array_sum($qty_total);?> </th>
-                <th style="color:#60a5fa; font-weight:bolder"><?php  if(!empty($total))echo array_sum($total);?></th>
+                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($total))echo array_sum($total);?></th>
                 <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($gtotal))echo array_sum($gtotal);?></th>
                 <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($tds_val))echo array_sum($tds_val);?></th>
                 <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($gtotal2))echo array_sum($gtotal2);?></th>

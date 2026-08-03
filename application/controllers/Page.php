@@ -446,6 +446,14 @@ class Page extends CI_Controller {
 
 				break;
 
+			/* ================= PERIOD LOCK (Accounts) ================= */
+			case 'period_lock':
+				$lock_date = $this->input->post('accounts_lock_date');
+				$this->db->update('company', [
+					'accounts_lock_date' => $lock_date ? $lock_date : null
+				]);
+				break;
+
 			default:
 				echo 'Unknown settings group';
 				return;

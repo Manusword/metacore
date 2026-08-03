@@ -27,11 +27,11 @@
                 ?>
         </tbody>
         <tfoot>
-            <tr style="background-color:white;">
+            <tr style="background-color:#1e1e1e !important;">
                 <th>#</th>
                 <?php if($customer_hide != 'Yes'){?><th></th><?php }?>
                 <th></th>
-                <th style="color:black; font-weight:bolder">Qty Total: <?php  if(!empty($qty_total))echo array_sum($qty_total);?> </th>
+                <th style="color:#ffffff; font-weight:bolder">Qty Total: <?php  if(!empty($qty_total))echo array_sum($qty_total);?> </th>
             </tr>
         </tfoot>
     </table>
