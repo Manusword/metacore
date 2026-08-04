@@ -110,7 +110,22 @@ class Production extends CI_Controller {
 		$result['grade'] = $this->Base->get_all_grade();
 		$result['unit'] = $this->Base->get_all_unit();
 		
-		// Get active plans list (Planned or Running) for autocomplete/dropdown selection
+		// Load active employees for Operator and Helper dropdowns
+		// role_in_department: 2 = Operator, 3 = Helper
+		$op_sql = "SELECT id, emp_code, first_name, last_name 
+		            FROM employee WHERE active='Active' AND owner < 1 
+		            AND role_in_department = 2
+		            ORDER BY first_name, last_name ASC";
+		$hp_sql = "SELECT id, emp_code, first_name, last_name 
+		            FROM employee WHERE active='Active' AND owner < 1 
+		            AND role_in_department = 3
+		            ORDER BY first_name, last_name ASC";
+		$operators = $this->db->query($op_sql)->result_array();
+		$helpers   = $this->db->query($hp_sql)->result_array();
+		$result['operators'] = $operators;
+		$result['helpers']   = $helpers;
+		
+		// Get Active plans list (Planned or Running) for autocomplete/dropdown selection
 		$this->db->select('A.*, M.name as mname, P_in.name as in_name, P_out.name as out_name, G.name as gname');
 		$this->db->from('production_plan A');
 		$this->db->join('machine_list M', 'M.mc_id = A.mc_id', 'left');
@@ -801,41 +816,50 @@ class Production extends CI_Controller {
 
 
 
-	//list3 search
+	//list3 search - Operator wise EFF/KG date-wise report
 	public function list3()
 	{
-		$result['dept'] = $this->Base->get_all_production_dept();
-		
+		$year      = !empty($_REQUEST['year'])      ? intval($_REQUEST['year'])      : intval(date('Y'));
+		$month     = !empty($_REQUEST['month'])     ? intval($_REQUEST['month'])     : intval(date('m'));
+		$view_type = !empty($_REQUEST['view_type']) ? $_REQUEST['view_type']         : 'EFF';
+
+		$result['year']      = $year;
+		$result['month']     = $month;
+		$result['view_type'] = $view_type;
+
 		if(isset($_REQUEST['search1']))
 		{
-			if(!empty($_REQUEST['dept'])){$dept = $_REQUEST['dept'];}else{$dept = 5;}
-			if(!empty($_REQUEST['year'])){$year = $_REQUEST['year'];}else{$year  = date('Y');}
-			if(!empty($_REQUEST['month'])){$month = $_REQUEST['month'];}else{$month = date('m');}
-			$data = $this->Productionmodel->get_dept_emp_detials($dept,$year,$month);
-			//$this->Productionmodel->get_all_production_report($dept,$year,$month);
+			// AJAX POST — run query and return HTML fragment
+			$this->Productionmodel->get_operator_report($year, $month, $view_type);
 		}
 		else
 		{
-			$this->load->view('production/show3',$result);
+			// GET — show filter view (JS will auto-load data)
+			$this->load->view('production/show3', $result);
 		}//search
 	}//function close
 
 
-	//list4 search
+	//list4 search - Machine wise EFF/KG date-wise report
 	public function list4()
 	{
-		$result['dept'] = $this->Base->get_all_production_dept();
+		$year      = !empty($_REQUEST['year'])      ? intval($_REQUEST['year'])      : intval(date('Y'));
+		$month     = !empty($_REQUEST['month'])     ? intval($_REQUEST['month'])     : intval(date('m'));
+		$view_type = !empty($_REQUEST['view_type']) ? $_REQUEST['view_type']         : 'EFF';
+
+		$result['year']      = $year;
+		$result['month']     = $month;
+		$result['view_type'] = $view_type;
+
 		if(isset($_REQUEST['search1']))
 		{
-			if(!empty($_REQUEST['dept'])){$dept = $_REQUEST['dept'];}else{$dept = 5;}
-			if(!empty($_REQUEST['year'])){$year = $_REQUEST['year'];}else{$year  = date('Y');}
-			if(!empty($_REQUEST['month'])){$month = $_REQUEST['month'];}else{$month = date('m');}
-			//$this->Productionmodel->get_all_production_report2($dept,$year,$month);
-			$this->Productionmodel->get_dept_machine_detials($dept,$year,$month);
+			// AJAX POST — run query and return HTML fragment
+			$this->Productionmodel->get_machine_report($year, $month, $view_type);
 		}
 		else
 		{
-			$this->load->view('production/show4',$result);
+			// GET — show filter view (JS will auto-load data)
+			$this->load->view('production/show4', $result);
 		}//search
 	}//function close
 

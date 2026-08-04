@@ -1157,6 +1157,7 @@ class Hr extends CI_Controller {
 		//$result['dept']=$this->Base->get_hr_dept();
 		//$result['con']=$this->Base->get_all_contractor_code();
 		$result['dept']=$this->Base->get_hr_dept();
+		$result['role']=$this->Base->get_all_dept_role();
 		// $result['conMaster']=$this->Base->get_payroll_master();
 		// $result['con']=$this->Base->get_payroll_contractor();
 		// $result['con2']=$this->Base->get_all_contractor_code();
@@ -1170,6 +1171,7 @@ class Hr extends CI_Controller {
 			if(!empty($_REQUEST['emp_id'])){$emp_id=$_REQUEST['emp_id'];$where.=" and  B.emp_code='$emp_id'   ";}
 			if(!empty($_REQUEST['bio_id'])){$bio_id=$_REQUEST['bio_id'];$where.=" and  B.bio_code='$bio_id'   ";}
 			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  B.department_id='$dept'   ";}
+			if(!empty($_REQUEST['role1'])){$role1=$_REQUEST['role1'];$where.=" and  B.role_in_department='$role1'   ";}
 			if(!empty($_REQUEST['hod'])){$hod=$_REQUEST['hod'];$where.=" and  B.hod_status='$hod'   ";}
 			if(!empty($_REQUEST['staff'])){$staff=$_REQUEST['staff'];$where.=" and  B.staff_tech='$staff'   ";}
 			if(!empty($_REQUEST['active'])){$active=$_REQUEST['active'];$where.=" and  B.active='$active'   ";}
@@ -1252,7 +1254,7 @@ class Hr extends CI_Controller {
 			$basicDetails   = $this->Hrmodel->get_emp_details_with_emp_code($login_emp_code);
 			$defaultUnit    = $basicDetails[0]['company_role'] ?? '';
 			$result['def_dept']='';
-			$where.=" and B.company_role = '$defaultUnit'  and owner < 1 and  B.active='Active'  and B.mater_roll='Yes'  GROUP BY B.id   ORDER by B.department_id,B.role_in_department,B.first_name Asc  ";
+			$where.="  and owner < 1 and  B.active='Active'  GROUP BY B.id   ORDER by B.department_id,B.role_in_department,B.first_name Asc  ";
 			$result['res2']=$this->Hrmodel->get_emp_deatis_search($where);
 			$this->load->view('hr/emp/show',$result);
 		}

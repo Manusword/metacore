@@ -98,15 +98,65 @@
                                  <input type="number" step="any" class="form-control" id="total_qty" value="<?php echo $total_qty; ?>" onkeyup="updatePlanViewWeight()" onchange="updatePlanViewWeight()">
                              </div>
 
-                            <!-- Operator & Helper -->
+                            <!-- Operator & Helper - Custom Searchable Dropdown -->
                             <div class="col-md-6 mb-3">
                                 <label class="font-weight-bold">Operator Name</label>
-                                <input type="text" class="form-control" id="operator_id" placeholder="Search Operator" onKeyUp="op_search(this.id)" value="<?php echo $operator_id; ?>">
+                                <div class="custom-search-select" id="op_wrapper">
+                                    <input type="hidden" id="operator_id" value="<?= htmlspecialchars($operator_id) ?>">
+                                    <input type="text" class="form-control" id="op_search_box"
+                                        placeholder="🔍 Type to search operator..."
+                                        autocomplete="off"
+                                        value="<?php
+                                            if (!empty($operator_id) && !empty($operators)) {
+                                                foreach($operators as $op) {
+                                                    if($op['id'] == $operator_id) {
+                                                        echo htmlspecialchars($op['emp_code'].' - '.$op['first_name'].' '.$op['last_name']);
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        ?>"
+                                        onfocus="showDropdown('op')" onkeyup="filterDropdown('op', this.value)">
+                                    <div class="cssd-list" id="op_list">
+                                        <div class="cssd-item" data-val="" onclick="selectItem('op', '', '-- None --')">-- None --</div>
+                                        <?php if (!empty($operators)): foreach($operators as $op): ?>
+                                        <div class="cssd-item" data-val="<?= $op['id'] ?>" onclick="selectItem('op', '<?= $op['id'] ?>', '<?= addslashes($op['emp_code'].' - '.$op['first_name'].' '.$op['last_name']) ?>')">
+                                            <span style="color:#90caf9;font-size:11px;"><?= htmlspecialchars($op['emp_code']) ?></span>
+                                            <?= htmlspecialchars($op['first_name'].' '.$op['last_name']) ?>
+                                        </div>
+                                        <?php endforeach; endif; ?>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="col-md-6 mb-3">
                                 <label class="font-weight-bold">Helper Name</label>
-                                <input type="text" class="form-control" id="helper_id" placeholder="Search Helper" onKeyUp="op_search(this.id)" value="<?php echo $helper_id; ?>">
+                                <div class="custom-search-select" id="hp_wrapper">
+                                    <input type="hidden" id="helper_id" value="<?= htmlspecialchars($helper_id) ?>">
+                                    <input type="text" class="form-control" id="hp_search_box"
+                                        placeholder="🔍 Type to search helper..."
+                                        autocomplete="off"
+                                        value="<?php
+                                            if (!empty($helper_id) && !empty($helpers)) {
+                                                foreach($helpers as $hp) {
+                                                    if($hp['id'] == $helper_id) {
+                                                        echo htmlspecialchars($hp['emp_code'].' - '.$hp['first_name'].' '.$hp['last_name']);
+                                                        break;
+                                                    }
+                                                }
+                                            }
+                                        ?>"
+                                        onfocus="showDropdown('hp')" onkeyup="filterDropdown('hp', this.value)">
+                                    <div class="cssd-list" id="hp_list">
+                                        <div class="cssd-item" data-val="" onclick="selectItem('hp', '', '-- None --')">-- None --</div>
+                                        <?php if (!empty($helpers)): foreach($helpers as $hp): ?>
+                                        <div class="cssd-item" data-val="<?= $hp['id'] ?>" onclick="selectItem('hp', '<?= $hp['id'] ?>', '<?= addslashes($hp['emp_code'].' - '.$hp['first_name'].' '.$hp['last_name']) ?>')">
+                                            <span style="color:#a5d6a7;font-size:11px;"><?= htmlspecialchars($hp['emp_code']) ?></span>
+                                            <?= htmlspecialchars($hp['first_name'].' '.$hp['last_name']) ?>
+                                        </div>
+                                        <?php endforeach; endif; ?>
+                                    </div>
+                                </div>
                             </div>
 
                              <!-- Shift Hours & Downtime -->
@@ -462,4 +512,68 @@
         
         calculateProductionTarget();
     }
+</script>
+
+<style>
+/* Custom Searchable Dropdown */
+.custom-search-select { position: relative; }
+.cssd-list {
+    display: none;
+    position: absolute;
+    top: 100%; left: 0; right: 0;
+    background: #1e2a3a;
+    border: 1px solid #2d4a6a;
+    border-radius: 6px;
+    max-height: 220px;
+    overflow-y: auto;
+    z-index: 9999;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+}
+.cssd-list.open { display: block; }
+.cssd-item {
+    padding: 8px 12px;
+    cursor: pointer;
+    color: #cbd5e1;
+    font-size: 13px;
+    border-bottom: 1px solid #263447;
+    transition: background 0.15s;
+}
+.cssd-item:hover { background: #1a3a5c; color: #fff; }
+.cssd-item.hidden { display: none; }
+</style>
+
+<script>
+// Custom searchable dropdown — no external library needed
+function showDropdown(prefix) {
+    document.getElementById(prefix + '_list').classList.add('open');
+    // Close on outside click
+    setTimeout(function() {
+        document.addEventListener('click', function closeDD(e) {
+            var wrapper = document.getElementById(prefix + '_wrapper');
+            if (!wrapper.contains(e.target)) {
+                document.getElementById(prefix + '_list').classList.remove('open');
+                document.removeEventListener('click', closeDD);
+            }
+        });
+    }, 10);
+}
+
+function filterDropdown(prefix, query) {
+    var items = document.querySelectorAll('#' + prefix + '_list .cssd-item');
+    var q = query.toLowerCase().trim();
+    items.forEach(function(item) {
+        if (q === '' || item.textContent.toLowerCase().indexOf(q) !== -1) {
+            item.classList.remove('hidden');
+        } else {
+            item.classList.add('hidden');
+        }
+    });
+    document.getElementById(prefix + '_list').classList.add('open');
+}
+
+function selectItem(prefix, val, label) {
+    document.getElementById(prefix === 'op' ? 'operator_id' : 'helper_id').value = val;
+    document.getElementById(prefix + '_search_box').value = label === '-- None --' ? '' : label;
+    document.getElementById(prefix + '_list').classList.remove('open');
+}
 </script>

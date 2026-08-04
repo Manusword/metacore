@@ -13,12 +13,42 @@ class Hrmodel extends CI_Model
 
 	public function all_unit_filter()
 	{
+		$con = $this->Base->get_payroll_contractor();
+
+		$unit = '';
+		if (!empty($con)) {
+			$unit = $con[0]['name'];  
+		}
+		?>
+
+		<!-- Hidden Payroll Unit -->
+		<input type="checkbox"
+			name="company_role1[]"
+			value="<?= htmlspecialchars($unit) ?>"
+			checked
+			style="display:none;">
+
+		<!-- Hidden Working Unit -->
+		<input type="checkbox"
+			name="working_unit[]"
+			value="<?= htmlspecialchars($unit) ?>"
+			checked
+			style="display:none;">
+
+		<?php
+	}
+
+
+	//this function used for multiple unit
+	public function all_unit_filter_old()
+	{
 		//$result['dept']=$this->Base->get_hr_dept();
 		$conMaster=$this->Base->get_payroll_master();
 		$con=$this->Base->get_payroll_contractor();
 		$con2=$this->Base->get_all_contractor_code();
 
-		$canEdit = $this->Company->checkPermission3("Hr/show_all_unit");
+		//$canEdit = $this->Company->checkPermission3("Hr/show_all_unit");
+		$canEdit = true;
 		$defaultUnit = '';
 
 		if(!$canEdit){

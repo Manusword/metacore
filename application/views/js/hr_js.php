@@ -522,6 +522,7 @@ $(document).ready(function(e) {
 		//let search_plant=$('#search_plant').val();
 		
 		let doj1=$('#doj1').val();
+		let role1=$('#role1').val();
 		let dor1=$('#dor1').val();
 		let report_type1=$('#report_type1').val();
 		let search1=1;
@@ -566,6 +567,7 @@ $(document).ready(function(e) {
 					mater_roll:mater_roll,
 					current_shift:current_shift,
 					search_plant:working_unit,
+					role1:role1,
 					doj1:doj1,
 					dor1:dor1,
 					report_type1:report_type1,

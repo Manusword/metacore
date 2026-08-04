@@ -2790,9 +2790,296 @@ class Productionmodel extends CI_Model
     }//function close
 
 
+	/**
+	 * Operator-wise date-wise EFF% or KG production report (for list3)
+	 * No dept filter — shows ALL operators across all departments.
+	 */
+    public function get_operator_report($year, $month, $view_type = 'EFF')
+    {
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $from_date = sprintf("%04d-%02d-01", $year, $month);
+        $to_date   = sprintf("%04d-%02d-%02d", $year, $month, $daysInMonth);
+        $month_name = $this->Base->change_number_into_month($month);
+
+        // Fetch all production entries with operator info
+        $sql = "SELECT 
+                    A.entry_date,
+                    A.operator_id,
+                    A.eff_per,
+                    A.total_qty,
+                    CONCAT(E.first_name, ' ', E.last_name) as op_name,
+                    E.emp_code
+                FROM production_entry AS A
+                LEFT JOIN employee AS E ON E.id = A.operator_id
+                WHERE A.entry_date BETWEEN '$from_date' AND '$to_date'
+                ORDER BY A.entry_date ASC";
+        $query = $this->db->query($sql);
+        $entries = $query->result_array();
+
+        // Build data structure: [op_name][day] = [values]
+        $data = [];
+        $op_names = [];
+
+        foreach ($entries as $row) {
+            $day = intval(date('j', strtotime($row['entry_date'])));
+            $op_id = !empty($row['operator_id']) ? $row['operator_id'] : 0;
+            if (!$op_id) continue;
+
+            $name = !empty($row['op_name']) ? trim($row['op_name']) : ('Emp#' . $op_id);
+            $op_names[$op_id] = $name;
+
+            $val = ($view_type === 'KG') ? floatval($row['total_qty']) : floatval($row['eff_per']);
+            $data[$op_id][$day][] = $val;
+        }
+
+        // Build report rows
+        $report = [];
+        $day_totals = array_fill(1, $daysInMonth, 0);
+        $day_counts  = array_fill(1, $daysInMonth, 0);
+
+        foreach ($data as $op_id => $days) {
+            $row = ['name' => $op_names[$op_id], 'op_id' => $op_id];
+            $total = 0; $cnt = 0;
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                if (isset($days[$d]) && count($days[$d]) > 0) {
+                    $avg = array_sum($days[$d]) / count($days[$d]);
+                    $row[$d] = round($avg, 1);
+                    $total += $avg; $cnt++;
+                    $day_totals[$d] += $avg;
+                    $day_counts[$d]++;
+                } else {
+                    $row[$d] = '';
+                }
+            }
+            $row['total'] = $cnt > 0 ? round($total, 1) : '';
+            $row['avg']   = $cnt > 0 ? round($total / $cnt, 1) : '';
+            $row['days']  = $cnt;
+            $report[] = $row;
+        }
+
+        // Sort by avg descending
+        usort($report, function($a, $b) { return $b['avg'] <=> $a['avg']; });
+
+        $unit = ($view_type === 'KG') ? 'Kg' : '%';
+        $title = ($view_type === 'KG') ? 'Production (KG)' : 'Efficiency (%)';
+        ?>
+        <style>
+            .rpt-table { width:100%; border-collapse:collapse; font-size:12px; }
+            .rpt-table th { background:#1a2535; color:#90caf9; padding:6px 8px; border:1px solid #2d3a4a; white-space:nowrap; text-align:center; }
+            .rpt-table td { border:1px solid #2d3a4a; padding:5px 7px; white-space:nowrap; text-align:center; }
+            .rpt-table tr:hover td { background:#1a2535; }
+            .rpt-table .col-name { text-align:left; font-weight:600; color:#e2e8f0; min-width:130px; }
+            .rpt-table .col-total { font-weight:700; color:#fbbf24; }
+            .rpt-table .col-avg   { font-weight:700; }
+            .rpt-footer td { background:#1e2a3a; font-weight:700; color:#e0e0e0; }
+        </style>
+        <div class="table-responsive">
+        <h5 style="color:#90caf9; margin-bottom:10px;">📊 Operator-wise <?= $title ?> — <?= $month_name ?>-<?= $year ?></h5>
+        <table class="rpt-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th class="col-name" style="text-align:left;">Operator</th>
+                    <?php for ($d = 1; $d <= $daysInMonth; $d++): ?>
+                        <th><?= $d ?></th>
+                    <?php endfor; ?>
+                    <th style="color:#fbbf24;">Days</th>
+                    <th style="color:#fbbf24;">Total<?= $unit === 'Kg' ? ' Kg' : '' ?></th>
+                    <th style="color:#4ade80;">Avg<?= $unit ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php $k = 1; foreach ($report as $r): ?>
+                <tr>
+                    <td style="color:#9ca3af;"><?= $k++ ?></td>
+                    <td class="col-name"><?= htmlspecialchars($r['name']) ?></td>
+                    <?php for ($d = 1; $d <= $daysInMonth; $d++):
+                        $v = $r[$d];
+                        $cls = ($view_type === 'EFF' && $v !== '') ? $this->Base->get_percent_color($v) : '';
+                        $display = $v !== '' ? $v . ($view_type === 'KG' ? '' : '%') : '';
+                    ?>
+                        <td class="<?= $cls ?>"><?= $display ?></td>
+                    <?php endfor; ?>
+                    <td class="col-total"><?= $r['days'] ?: '' ?></td>
+                    <td class="col-total"><?= $r['total'] !== '' ? $r['total'] : '' ?></td>
+                    <td class="col-avg <?= ($view_type === 'EFF' && $r['avg'] !== '') ? $this->Base->get_percent_color($r['avg']) : '' ?>">
+                        <?= $r['avg'] !== '' ? $r['avg'] . $unit : '' ?>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+            <tfoot class="rpt-footer">
+                <tr>
+                    <td colspan="2" style="text-align:left;">📈 Day Total / Avg</td>
+                    <?php
+                    $grand_total = 0; $grand_days = 0;
+                    for ($d = 1; $d <= $daysInMonth; $d++):
+                        $dv = $day_counts[$d] > 0 ? round($day_totals[$d] / $day_counts[$d], 1) : '';
+                        $grand_total += $day_totals[$d];
+                        $grand_days += $day_counts[$d];
+                    ?>
+                        <td class="<?= ($view_type === 'EFF' && $dv !== '') ? $this->Base->get_percent_color($dv) : '' ?>">
+                            <?= $dv !== '' ? $dv . $unit : '' ?>
+                        </td>
+                    <?php endfor; ?>
+                    <?php $overall_avg = $grand_days > 0 ? round($grand_total / $grand_days, 1) : ''; ?>
+                    <td>—</td>
+                    <td style="color:#fbbf24;"><?= $grand_total > 0 ? round($grand_total, 1) : '' ?></td>
+                    <td class="<?= ($view_type === 'EFF' && $overall_avg !== '') ? $this->Base->get_percent_color($overall_avg) : '' ?>">
+                        <?= $overall_avg !== '' ? $overall_avg . $unit : '' ?>
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+        </div>
+        <?php
+        if (empty($report)) {
+            echo '<div class="alert alert-info mt-3">No production data found for ' . $month_name . '-' . $year . '</div>';
+        }
+    }//function close
 
 
-    
+    /**
+     * Machine-wise date-wise EFF% or KG production report (for list4)
+     */
+    public function get_machine_report($year, $month, $view_type = 'EFF')
+    {
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        $from_date = sprintf("%04d-%02d-01", $year, $month);
+        $to_date   = sprintf("%04d-%02d-%02d", $year, $month, $daysInMonth);
+        $month_name = $this->Base->change_number_into_month($month);
+
+        $sql = "SELECT 
+                    A.entry_date,
+                    A.mc_id,
+                    A.eff_per,
+                    A.total_qty,
+                    M.name as mc_name,
+                    D.name as dept_name
+                FROM production_entry AS A
+                LEFT JOIN machine_list AS M ON M.mc_id = A.mc_id
+                LEFT JOIN department  AS D ON D.department_id = M.dept
+                WHERE A.entry_date BETWEEN '$from_date' AND '$to_date'
+                ORDER BY M.name ASC, A.entry_date ASC";
+        $query = $this->db->query($sql);
+        $entries = $query->result_array();
+
+        $data = [];
+        $mc_names = [];
+
+        foreach ($entries as $row) {
+            $day = intval(date('j', strtotime($row['entry_date'])));
+            $mc_id = $row['mc_id'];
+            $mc_name = !empty($row['mc_name']) ? trim($row['mc_name']) : ('MC#' . $mc_id);
+            $mc_names[$mc_id] = $mc_name;
+            $val = ($view_type === 'KG') ? floatval($row['total_qty']) : floatval($row['eff_per']);
+            $data[$mc_id][$day][] = $val;
+        }
+
+        $report = [];
+        $day_totals = array_fill(1, $daysInMonth, 0);
+        $day_counts  = array_fill(1, $daysInMonth, 0);
+
+        foreach ($data as $mc_id => $days) {
+            $row = ['mc_name' => $mc_names[$mc_id]];
+            $total = 0; $cnt = 0;
+            for ($d = 1; $d <= $daysInMonth; $d++) {
+                if (isset($days[$d]) && count($days[$d]) > 0) {
+                    $avg = array_sum($days[$d]) / count($days[$d]);
+                    $row[$d] = round($avg, 1);
+                    $total += $avg; $cnt++;
+                    $day_totals[$d] += $avg;
+                    $day_counts[$d]++;
+                } else {
+                    $row[$d] = '';
+                }
+            }
+            $row['total'] = $cnt > 0 ? round($total, 1) : '';
+            $row['avg']   = $cnt > 0 ? round($total / $cnt, 1) : '';
+            $row['days']  = $cnt;
+            $report[] = $row;
+        }
+
+        usort($report, function($a, $b) { return $b['avg'] <=> $a['avg']; });
+
+        $unit  = ($view_type === 'KG') ? 'Kg' : '%';
+        $title = ($view_type === 'KG') ? 'Production (KG)' : 'Efficiency (%)';
+        ?>
+        <style>
+            .rpt-table { width:100%; border-collapse:collapse; font-size:12px; }
+            .rpt-table th { background:#1a2535; color:#90caf9; padding:6px 8px; border:1px solid #2d3a4a; white-space:nowrap; text-align:center; }
+            .rpt-table td { border:1px solid #2d3a4a; padding:5px 7px; white-space:nowrap; text-align:center; }
+            .rpt-table tr:hover td { background:#1a2535; }
+            .rpt-table .col-name { text-align:left; font-weight:600; color:#e2e8f0; min-width:120px; }
+            .rpt-table .col-total { font-weight:700; color:#fbbf24; }
+            .rpt-table .col-avg   { font-weight:700; }
+            .rpt-footer td { background:#1e2a3a; font-weight:700; color:#e0e0e0; }
+        </style>
+        <div class="table-responsive">
+        <h5 style="color:#90caf9; margin-bottom:10px;">🏭 Machine-wise <?= $title ?> — <?= $month_name ?>-<?= $year ?></h5>
+        <table class="rpt-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th class="col-name" style="text-align:left;">Machine</th>
+                    <?php for ($d = 1; $d <= $daysInMonth; $d++): ?>
+                        <th><?= $d ?></th>
+                    <?php endfor; ?>
+                    <th style="color:#fbbf24;">Days</th>
+                    <th style="color:#fbbf24;">Total<?= $unit === 'Kg' ? ' Kg' : '' ?></th>
+                    <th style="color:#4ade80;">Avg<?= $unit ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php $k = 1; foreach ($report as $r): ?>
+                <tr>
+                    <td style="color:#9ca3af;"><?= $k++ ?></td>
+                    <td class="col-name"><?= htmlspecialchars($r['mc_name']) ?></td>
+                    <?php for ($d = 1; $d <= $daysInMonth; $d++):
+                        $v = $r[$d];
+                        $cls = ($view_type === 'EFF' && $v !== '') ? $this->Base->get_percent_color($v) : '';
+                        $display = $v !== '' ? $v . ($view_type === 'KG' ? '' : '%') : '';
+                    ?>
+                        <td class="<?= $cls ?>"><?= $display ?></td>
+                    <?php endfor; ?>
+                    <td class="col-total"><?= $r['days'] ?: '' ?></td>
+                    <td class="col-total"><?= $r['total'] !== '' ? $r['total'] : '' ?></td>
+                    <td class="col-avg <?= ($view_type === 'EFF' && $r['avg'] !== '') ? $this->Base->get_percent_color($r['avg']) : '' ?>">
+                        <?= $r['avg'] !== '' ? $r['avg'] . $unit : '' ?>
+                    </td>
+                </tr>
+                <?php endforeach; ?>
+            </tbody>
+            <tfoot class="rpt-footer">
+                <tr>
+                    <td colspan="2" style="text-align:left;">📈 Day Total / Avg</td>
+                    <?php
+                    $grand_total = 0; $grand_days = 0;
+                    for ($d = 1; $d <= $daysInMonth; $d++):
+                        $dv = $day_counts[$d] > 0 ? round($day_totals[$d] / $day_counts[$d], 1) : '';
+                        $grand_total += $day_totals[$d];
+                        $grand_days += $day_counts[$d];
+                    ?>
+                        <td class="<?= ($view_type === 'EFF' && $dv !== '') ? $this->Base->get_percent_color($dv) : '' ?>">
+                            <?= $dv !== '' ? $dv . $unit : '' ?>
+                        </td>
+                    <?php endfor; ?>
+                    <?php $overall_avg = $grand_days > 0 ? round($grand_total / $grand_days, 1) : ''; ?>
+                    <td>—</td>
+                    <td style="color:#fbbf24;"><?= $grand_total > 0 ? round($grand_total, 1) : '' ?></td>
+                    <td class="<?= ($view_type === 'EFF' && $overall_avg !== '') ? $this->Base->get_percent_color($overall_avg) : '' ?>">
+                        <?= $overall_avg !== '' ? $overall_avg . $unit : '' ?>
+                    </td>
+                </tr>
+            </tfoot>
+        </table>
+        </div>
+        <?php
+        if (empty($report)) {
+            echo '<div class="alert alert-info mt-3">No production data found for ' . $month_name . '-' . $year . '</div>';
+        }
+    }//function close
+
 
 
     //hours Req change

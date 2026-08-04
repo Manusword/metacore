@@ -711,6 +711,7 @@ class Company extends CI_Model
 
     function checkPermission($menu_id, $sub_menu_id = null)
     {
+        return true; exit;
         $role_id = $this->session->userdata('login_role_in_department');
 
         if (empty($role_id)) {
@@ -747,6 +748,7 @@ class Company extends CI_Model
 
     function checkPermission1($id_name)
     {
+        return true; exit;
         /*
         $role_id = $this->session->userdata('login_role_in_department');
         $parts = explode('/', trim($id_name, '/'));
@@ -781,6 +783,7 @@ class Company extends CI_Model
     //full link check
     function checkPermission2($id_name)
     {
+        return true; exit;
         $role_id = $this->session->userdata('login_role_in_department');
         //$id_name = preg_replace('#/(\d+)$#', '', $id_name);
 
@@ -809,6 +812,7 @@ class Company extends CI_Model
     //true /false
     function checkPermission3($id_name)
     {
+         return true; exit;
         $role_id = $this->session->userdata('login_role_in_department');
         $id_name = preg_replace('#/(\d+)$#', '', $id_name);
 

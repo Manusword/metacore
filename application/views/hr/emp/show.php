@@ -39,6 +39,21 @@
                                             </select>
                                         </div>
 
+                                         <div class="col-md-1" >
+                                            <label >Role.</label>
+                                            <select class="form-control" id="role1" >
+                                            	<option value="">All</option>
+                                               <?php 
+											   	foreach($role as $r)
+												{
+											   		?>
+                                               			<option value="<?php echo $r['role_id'];?>"><?php echo $r['name'];?></option>
+                                               		<?php 
+											   	}
+											   ?>
+                                            </select>
+                                        </div>
+
                                         <div class="col-md-1">
                                             <label >DOJ</label>
                                             <input type="month" class="form-control"  id="doj1"  >
