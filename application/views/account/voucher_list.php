@@ -105,9 +105,17 @@
                                         <td>
                                             <?php if (!$is_cancelled): ?>
                                             <div class="btn-group btn-group-sm">
-                                                <a href="<?= base_url('index.php/account/voucher/edit/'.$v['id']) ?>" class="btn btn-outline-primary" title="Edit"><i class="i-Edit"></i></a>
+                                                <?php
+                                                $is_auto = (strpos($v['voucher_no'], 'SAL-') === 0 || strpos($v['voucher_no'], 'PUR-') === 0);
+                                                if ($is_auto): ?>
+                                                    <span style="display:inline-block; font-size:10px; padding:3px 7px; border-radius:4px; background:#1a2e3a; color:#90caf9; border:1px solid #2196f3; cursor:help;" title="Auto-generated from Dispatch/Invoice. Edit from that module.">
+                                                        <i class="i-Information"></i> Edit from source
+                                                    </span>
+                                                <?php else: ?>
+                                                    <a href="javascript:void(0)" onclick="showPage('account/voucher/edit/<?= $v['id'] ?>')" class="btn btn-outline-primary" title="Edit"><i class="i-Edit"></i></a>
+                                                <?php endif; ?>
                                                 <button class="btn btn-outline-warning btn-cancel-voucher" data-id="<?= $v['id'] ?>" title="Cancel"><i class="i-Close-Window"></i></button>
-                                                <?php if (strpos($v['voucher_no'], 'SAL-') === false && strpos($v['voucher_no'], 'PUR-') === false): ?>
+                                                <?php if (!$is_auto): ?>
                                                 <button class="btn btn-outline-danger btn-delete-voucher" data-id="<?= $v['id'] ?>" title="Delete"><i class="i-Trash"></i></button>
                                                 <?php endif; ?>
                                             </div>

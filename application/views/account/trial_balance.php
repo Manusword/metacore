@@ -36,8 +36,14 @@
                                 <?php $i = 1; foreach ($rows as $r): ?>
                                     <tr>
                                         <td><?= $i++ ?></td>
-                                        <td style="font-weight: bold; color: #111;"><?= $r['name'] ?></td>
-                                        <td><span class="badge badge-secondary"><?= $r['group'] ?></span></td>
+                                        <td style="font-weight: bold;"><?= $r['name'] ?></td>
+                                        <td>
+                                            <?php
+                                            $grp_badge = ['Asset'=>'badge-info','Liability'=>'badge-danger','Income'=>'badge-success','Expense'=>'badge-warning'];
+                                            $gb = isset($grp_badge[$r['group_type']]) ? $grp_badge[$r['group_type']] : 'badge-info';
+                                            ?>
+                                            <span class="badge <?= $gb ?>"><?= $r['group'] ?></span>
+                                        </td>
                                         <td><?= $r['opening'] ?></td>
                                         <td class="text-right text-success"><?= ($r['dr_total'] > 0) ? ind_money_format($r['dr_total']) : '-' ?></td>
                                         <td class="text-right text-danger"><?= ($r['cr_total'] > 0) ? ind_money_format($r['cr_total']) : '-' ?></td>

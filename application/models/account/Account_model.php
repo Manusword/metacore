@@ -220,7 +220,8 @@ class Account_model extends CI_Model {
     public function get_trial_balance() {
         $sql = "
             SELECT 
-                L.id, COALESCE(C.name, S.name, L.name) as name, L.opening_balance, L.opening_type, G.name as group_name,
+                L.id, COALESCE(C.name, S.name, L.name) as name, L.opening_balance, L.opening_type, 
+                G.name as group_name, G.type as group_type,
                 COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
                 COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
             FROM acc_ledgers L
@@ -255,18 +256,19 @@ class Account_model extends CI_Model {
             }
 
             $rows[] = array(
-                'name' => $l['name'],
-                'group' => $l['group_name'],
-                'opening' => $l['opening_balance'] . ' ' . $l['opening_type'],
-                'dr_total' => $l['dr_total'],
-                'cr_total' => $l['cr_total'],
+                'name'         => $l['name'],
+                'group'        => $l['group_name'],
+                'group_type'   => $l['group_type'],
+                'opening'      => $l['opening_balance'] . ' ' . $l['opening_type'],
+                'dr_total'     => $l['dr_total'],
+                'cr_total'     => $l['cr_total'],
                 'closing_amount' => $closing_amount,
-                'closing_type' => $closing_type
+                'closing_type'   => $closing_type
             );
         }
 
         return array(
-            'rows' => $rows,
+            'rows'     => $rows,
             'total_dr' => $total_dr,
             'total_cr' => $total_cr
         );
@@ -792,7 +794,9 @@ class Account_model extends CI_Model {
 
     // ---------------------------------------------------- GST B2B Summary (for GSTR-1)
     public function get_gst_b2b_summary($from_date, $to_date) {
-        // Get dispatch invoices (sales) with customer GSTIN, place of supply, HSN, amounts
+        // Get dispatch invoices (sales) with customer GSTIN
+        // dispatch_details columns: hsn, rate, total_amt, qty
+        // No dedicated cgst/sgst/igst columns — calculate from total_amt * gst rate if needed
         $sql = "
             SELECT
                 c.name as customer_name,
@@ -800,41 +804,35 @@ class Account_model extends CI_Model {
                 c.state as place_of_supply,
                 d.dispatch_id,
                 d.entry_date as invoice_date,
-                dd.hsn_code,
-                dd.gst_per,
-                SUM(dd.total) as taxable_value,
-                SUM(CASE WHEN c.state = (SELECT state FROM company LIMIT 1) THEN dd.cgst ELSE 0 END) as cgst,
-                SUM(CASE WHEN c.state = (SELECT state FROM company LIMIT 1) THEN dd.sgst ELSE 0 END) as sgst,
-                SUM(CASE WHEN c.state != (SELECT state FROM company LIMIT 1) THEN dd.igst ELSE 0 END) as igst
+                dd.hsn as hsn_code,
+                SUM(CAST(dd.total_amt AS DECIMAL(15,2))) as taxable_value,
+                COUNT(DISTINCT d.dispatch_id) as invoice_count
             FROM dispatch d
             INNER JOIN dispatch_details dd ON d.dispatch_id = dd.dispatch_id
             INNER JOIN customer c ON d.customer_id = c.id
             WHERE d.entry_date BETWEEN ? AND ?
               AND COALESCE(d.is_it_cancel, 0) = 0
-            GROUP BY c.id, dd.hsn_code, dd.gst_per
-            ORDER BY c.name, dd.hsn_code
+            GROUP BY c.id, dd.hsn
+            ORDER BY c.name, dd.hsn
         ";
         return $this->db->query($sql, [$from_date, $to_date])->result_array();
     }
 
     // ---------------------------------------------------- GST HSN Wise Summary
     public function get_gst_hsn_summary($from_date, $to_date) {
+        // dispatch_details columns: hsn, qty, total_amt (no gst_per, cgst, sgst, igst columns)
         $sql = "
             SELECT
-                dd.hsn_code,
-                dd.gst_per,
+                dd.hsn as hsn_code,
                 COUNT(DISTINCT d.dispatch_id) as no_of_invoices,
-                SUM(dd.qty) as total_qty,
-                SUM(dd.total) as taxable_value,
-                SUM(dd.cgst) as total_cgst,
-                SUM(dd.sgst) as total_sgst,
-                SUM(dd.igst) as total_igst
+                SUM(CAST(dd.qty AS DECIMAL(15,3))) as total_qty,
+                SUM(CAST(dd.total_amt AS DECIMAL(15,2))) as taxable_value
             FROM dispatch d
             INNER JOIN dispatch_details dd ON d.dispatch_id = dd.dispatch_id
             WHERE d.entry_date BETWEEN ? AND ?
               AND COALESCE(d.is_it_cancel, 0) = 0
-            GROUP BY dd.hsn_code, dd.gst_per
-            ORDER BY dd.hsn_code
+            GROUP BY dd.hsn
+            ORDER BY dd.hsn
         ";
         return $this->db->query($sql, [$from_date, $to_date])->result_array();
     }

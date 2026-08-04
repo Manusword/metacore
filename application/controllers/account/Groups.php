@@ -39,4 +39,22 @@ class Groups extends CI_Controller {
             echo "Error saving group.";
         }
     }
+
+    public function update() {
+        $id     = intval($this->input->post('id'));
+        $name   = trim($this->input->post('name'));
+        $parent = $this->input->post('parent_id') ?: null;
+        $type   = $this->input->post('type');
+
+        if (!$id || empty($name) || empty($type)) {
+            echo "Group ID, name and type are required."; return;
+        }
+
+        $this->db->where('id', $id)->update('acc_groups', [
+            'name'      => $name,
+            'parent_id' => $parent,
+            'type'      => $type
+        ]);
+        echo $this->db->affected_rows() >= 0 ? "Updated" : "Error updating group.";
+    }
 }

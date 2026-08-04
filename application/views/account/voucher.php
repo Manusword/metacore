@@ -66,10 +66,10 @@
                                     </td>
                                     <td></td>
                                 </tr>
-                                <tr style="background-color: #fff3cd;">
-                                    <td colspan="3" class="text-right" style="font-weight: bold; vertical-align: middle;">Difference:</td>
+                                <tr style="background-color: #2d1a1a;">
+                                    <td colspan="3" class="text-right" style="font-weight: bold; vertical-align: middle; color: #ff8080;">Difference:</td>
                                     <td>
-                                        <input type="text" class="form-control" id="difference_display" readonly style="font-weight: bold; color: red; background-color: #f1f1f1;" value="0.00">
+                                        <input type="text" class="form-control" id="difference_display" readonly style="font-weight: bold; color: #ff4444; background-color: #3a2020; border-color:#5a3030;" value="0.00">
                                     </td>
                                     <td></td>
                                 </tr>

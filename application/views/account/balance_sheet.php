@@ -64,13 +64,13 @@
                                 <?php endforeach; ?>
                                 <!-- Closing Stock -->
                                 <?php if (!empty($closing_stock)): ?>
-                                <tr style="background-color: #e8f5e9;">
-                                    <td><strong>Closing Stock (Store RM)</strong></td>
-                                    <td class="text-right" style="color: #2e7d32; font-weight: bold;"><?= ind_money_format($closing_stock['store_value'], true) ?></td>
+                                <tr style="background-color: #1a3a2a; border-left: 4px solid #4caf50;">
+                                    <td style="color:#81c784; font-weight:bold;">📦 Closing Stock (Store RM)</td>
+                                    <td class="text-right" style="color: #a5d6a7; font-weight: bold;"><?= ind_money_format($closing_stock['store_value'], true) ?></td>
                                 </tr>
-                                <tr style="background-color: #e8f5e9;">
-                                    <td><strong>Closing Stock (WIP)</strong></td>
-                                    <td class="text-right" style="color: #2e7d32; font-weight: bold;"><?= ind_money_format($closing_stock['wip_value'], true) ?></td>
+                                <tr style="background-color: #1a2e3a; border-left: 4px solid #2196f3;">
+                                    <td style="color:#64b5f6; font-weight:bold;">🔧 Closing Stock (WIP)</td>
+                                    <td class="text-right" style="color: #90caf9; font-weight: bold;"><?= ind_money_format($closing_stock['wip_value'], true) ?></td>
                                 </tr>
                                 <?php endif; ?>
                             </tbody>

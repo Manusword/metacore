@@ -44,4 +44,26 @@ class Ledgers extends CI_Controller {
             echo "Error saving ledger.";
         }
     }
+
+    public function update() {
+        $id       = intval($this->input->post('id'));
+        $name     = trim($this->input->post('name'));
+        $group_id = intval($this->input->post('group_id'));
+        $ob       = floatval($this->input->post('opening_balance'));
+        $obtype   = $this->input->post('opening_type') ?: 'Dr';
+        $desc     = trim($this->input->post('description'));
+
+        if (!$id || empty($name) || !$group_id) {
+            echo "Ledger ID, name and group are required."; return;
+        }
+
+        $this->db->where('id', $id)->update('acc_ledgers', [
+            'name'            => $name,
+            'group_id'        => $group_id,
+            'opening_balance' => $ob,
+            'opening_type'    => $obtype,
+            'description'     => $desc
+        ]);
+        echo $this->db->affected_rows() >= 0 ? "Updated" : "Error updating ledger.";
+    }
 }
