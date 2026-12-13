@@ -1,135 +1,523 @@
 <?php
-// Compute totals before rendering
-$total_qty_sum = 0;
-$total_cost_sum = 0;
-$total_pkg_sum = 0;
-$product_ids = [];
+$history_map = isset($history_map) && is_array($history_map) ? $history_map : array();
+$lot_map = isset($lot_map) && is_array($lot_map) ? $lot_map : array();
 
-foreach($res2 as $r) {
-    if (isset($r['total_qty'])) {
-        $total_qty_sum += floatval($r['total_qty']);
-    }
-    if (isset($r['total_cost'])) {
-        $total_cost_sum += floatval($r['total_cost']);
-    }
-    if (isset($r['total_pkg'])) {
-        $total_pkg_sum += floatval($r['total_pkg']);
-    }
-    if (isset($r['product_id'])) {
-        $product_ids[] = $r['product_id'];
+$total_items = is_array($res2) ? count($res2) : 0;
+$total_qty_sum = 0.0;
+$total_cost_sum = 0.0;
+$total_pkg_sum = 0.0;
+$total_in_sum = 0.0;
+$total_out_sum = 0.0;
+$total_pending_po_sum = 0.0;
+$out_of_stock_cnt = 0;
+$low_stock_cnt = 0;
+$healthy_cnt = 0;
+$type_counts = array('RM' => 0, 'Consumable' => 0, 'FG' => 0, 'Other' => 0);
+
+if (!empty($res2)) {
+    foreach ($res2 as $r) {
+        $q = isset($r['total_qty']) ? floatval($r['total_qty']) : 0;
+        $c = isset($r['total_cost']) ? floatval($r['total_cost']) : 0;
+        $p = isset($r['total_pkg']) ? floatval($r['total_pkg']) : 0;
+        $re = isset($r['reorder']) ? floatval($r['reorder']) : 0;
+        $in_q = isset($r['total_in_qty']) ? floatval($r['total_in_qty']) : 0;
+        $out_q = isset($r['total_out_qty']) ? floatval($r['total_out_qty']) : 0;
+        $po_q = isset($r['pending_po_qty']) ? floatval($r['pending_po_qty']) : 0;
+
+        $total_qty_sum += $q;
+        $total_cost_sum += $c;
+        $total_pkg_sum += $p;
+        $total_in_sum += $in_q;
+        $total_out_sum += $out_q;
+        $total_pending_po_sum += $po_q;
+
+        if ($q <= 0) {
+            $out_of_stock_cnt++;
+        } elseif ($re > 0 && $q <= $re) {
+            $low_stock_cnt++;
+        } else {
+            $healthy_cnt++;
+        }
+
+        $pt = isset($r['product_type']) ? trim($r['product_type']) : 'Other';
+        if (isset($type_counts[$pt])) $type_counts[$pt]++;
+        else $type_counts['Other']++;
     }
 }
-$unique_products_count = count(array_unique($product_ids));
 ?>
 
-<!-- KPI Cards -->
-<div class="row mb-4">
-    <div class="col-lg-4 col-md-4 col-sm-6 mb-2">
-        <div class="card card-icon-bg card-icon-bg-primary o-hidden" style="border-radius: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; padding: 15px;">
-            <div class="card-body text-center d-flex align-items-center justify-content-center">
-                <i class="i-Box-Full text-primary" style="font-size: 32px; margin-right: 15px;"></i>
-                <div class="content text-left">
-                    <p class="text-muted mt-2 mb-0" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Items</p>
-                    <p class="lead text-primary text-24 mb-0 font-weight-bold" style="font-size: 20px;"><?php echo number_format($unique_products_count); ?></p>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="col-lg-4 col-md-4 col-sm-6 mb-2">
-        <div class="card card-icon-bg card-icon-bg-primary o-hidden" style="border-radius: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; padding: 15px;">
-            <div class="card-body text-center d-flex align-items-center justify-content-center">
-                <i class="i-Loading-3 text-success" style="font-size: 32px; margin-right: 15px;"></i>
-                <div class="content text-left">
-                    <p class="text-muted mt-2 mb-0" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Store Qty</p>
-                    <p class="lead text-success text-24 mb-0 font-weight-bold" style="font-size: 20px;"><?php echo number_format($total_qty_sum, 2); ?></p>
-                </div>
-            </div>
-        </div>
+<style>
+    .st-kpi-strip {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .st-kpi-box {
+        background-color: var(--erp-surface);
+        border: 1px solid var(--erp-border-strong);
+        border-left: 3px solid #e37209;
+        border-radius: 6px;
+        padding: 10px 14px;
+        min-width: 140px;
+        flex: 1;
+        transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .st-kpi-clickable {
+        cursor: pointer;
+    }
+    .st-kpi-clickable:hover {
+        border-color: #e37209;
+        transform: translateY(-1px);
+    }
+    .st-kpi-label {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--erp-text-muted);
+        font-weight: 600;
+    }
+    .st-kpi-val {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: var(--erp-text-strong);
+        margin-top: 2px;
+    }
+    .st-kpi-sub {
+        font-size: 0.72rem;
+        color: var(--erp-text-muted);
+        margin-top: 2px;
+    }
+    .st-table {
+        background-color: var(--erp-input-ro) !important;
+        color: var(--erp-text) !important;
+        border-collapse: collapse;
+        margin-bottom: 0;
+    }
+    .st-table > thead > tr > th {
+        background-color: var(--erp-surface-alt) !important;
+        color: var(--erp-text-strong) !important;
+        border-color: var(--erp-border-strong) !important;
+        font-size: 0.74rem;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        padding: 10px 8px !important;
+        white-space: nowrap;
+    }
+    .st-table > tbody > tr.st-main-row > td {
+        border-color: var(--erp-border) !important;
+        padding: 9px 8px !important;
+        vertical-align: middle !important;
+        font-size: 0.84rem;
+    }
+    .st-table > tbody > tr.st-main-row:hover > td {
+        background-color: var(--erp-row-hover) !important;
+    }
+    .st-cat-row > td {
+        background-color: var(--erp-surface-alt) !important;
+        color: #e37209 !important;
+        font-weight: 700;
+        font-size: 0.88rem;
+        letter-spacing: 0.5px;
+        border-bottom: 2px solid #e37209 !important;
+        padding: 8px 12px !important;
+    }
+    .st-detail-row > td {
+        background-color: var(--erp-surface-alt) !important;
+        padding: 12px 16px !important;
+        border-color: var(--erp-border-strong) !important;
+    }
+    .st-subtable {
+        width: 100%;
+        background-color: var(--erp-surface-card);
+        border: 1px solid var(--erp-border-strong);
+        border-collapse: collapse;
+        margin-bottom: 0;
+    }
+    .st-subtable th {
+        background-color: var(--erp-surface-2) !important;
+        color: #e37209 !important;
+        border: 1px solid var(--erp-border) !important;
+        padding: 6px 8px !important;
+        font-size: 0.72rem;
+        text-transform: uppercase;
+    }
+    .st-subtable td {
+        border: 1px solid var(--erp-border) !important;
+        padding: 6px 8px !important;
+        font-size: 0.8rem;
+        color: #e5e7eb;
+    }
+    .st-table > tfoot > tr > th,
+    .st-table > tfoot > tr > td {
+        background-color: var(--erp-surface-alt) !important;
+        color: var(--erp-text-strong) !important;
+        border-top: 2px solid #e37209 !important;
+        border-color: var(--erp-border-strong) !important;
+        padding: 10px 8px !important;
+        font-weight: 700;
+        font-size: 0.88rem;
+    }
+    .st-pill {
+        display: inline-block;
+        padding: 3px 7px;
+        border-radius: 4px;
+        font-size: 0.71rem;
+        font-weight: 700;
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+    .st-health-out { background-color: rgba(239,68,68,0.22); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.45); }
+    .st-health-low { background-color: rgba(245,158,11,0.22); color: var(--erp-amber); border: 1px solid rgba(245,158,11,0.45); }
+    .st-health-ok { background-color: rgba(34,197,94,0.2); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.4); }
+    .st-health-over { background-color: rgba(56,189,248,0.2); color: var(--erp-cyan-bright); border: 1px solid rgba(56,189,248,0.4); }
+    .st-type-rm { background-color: #2563eb; color: #ffffff; }
+    .st-type-con { background-color: #d97706; color: #ffffff; }
+    .st-type-fg { background-color: #059669; color: #ffffff; }
+    .st-type-other { background-color: #52525b; color: #ffffff; }
+    .st-ledger-btn {
+        background-color: var(--erp-surface-3);
+        color: #ffffff !important;
+        border: 1px solid #5c677d;
+        border-radius: 5px;
+        padding: 4px 9px;
+        font-size: 0.76rem;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .st-ledger-btn:hover, .st-ledger-btn.active {
+        background-color: #e37209;
+        border-color: #e37209;
+    }
+    .st-task-add { background-color: rgba(34,197,94,0.2); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.4); }
+    .st-task-sub { background-color: rgba(239,68,68,0.2); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.4); }
+    .st-task-new { background-color: rgba(56,189,248,0.2); color: var(--erp-cyan-bright); border: 1px solid rgba(56,189,248,0.4); }
+    .st-task-upd { background-color: rgba(245,158,11,0.2); color: var(--erp-amber); border: 1px solid rgba(245,158,11,0.4); }
+</style>
+
+<!-- Executive Store KPI Strip (Click alert cards to quick-filter!) -->
+<div class="st-kpi-strip">
+    <div class="st-kpi-box st-kpi-clickable" onclick="quickFilterStoreStatus('')" title="Show all items">
+        <div class="st-kpi-label">Total SKUs</div>
+        <div class="st-kpi-val"><?php echo number_format($total_items); ?></div>
+        <div class="st-kpi-sub">RM: <?php echo $type_counts['RM']; ?> | Con: <?php echo $type_counts['Consumable']; ?> | FG: <?php echo $type_counts['FG']; ?></div>
     </div>
 
-    <div class="col-lg-4 col-md-4 col-sm-12 mb-2">
-        <div class="card card-icon-bg card-icon-bg-primary o-hidden" style="border-radius: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; padding: 15px;">
-            <div class="card-body text-center d-flex align-items-center justify-content-center">
-                <i class="i-Money-2 text-warning" style="font-size: 32px; margin-right: 15px;"></i>
-                <div class="content text-left">
-                    <p class="text-muted mt-2 mb-0" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Store Cost</p>
-                    <p class="lead text-warning text-24 mb-0 font-weight-bold" style="font-size: 20px;">₹ <?php echo number_format($total_cost_sum, 2); ?></p>
-                </div>
-            </div>
-        </div>
+    <div class="st-kpi-box st-kpi-clickable" style="border-left-color: #38bdf8;" onclick="quickFilterStoreStatus('in_stock')" title="Filter In Stock items">
+        <div class="st-kpi-label">Total Stock Qty</div>
+        <div class="st-kpi-val" style="color: var(--erp-cyan-bright);"><?php echo number_format($total_qty_sum, 2); ?></div>
+        <div class="st-kpi-sub">Packages: <?php echo number_format($total_pkg_sum); ?></div>
+    </div>
+
+    <div class="st-kpi-box" style="border-left-color: #22c55e;">
+        <div class="st-kpi-label">Stock Valuation</div>
+        <div class="st-kpi-val" style="color: var(--erp-green);">₹<?php echo number_format($total_cost_sum, 2); ?></div>
+        <div class="st-kpi-sub">In: <?php echo number_format($total_in_sum, 1); ?> | Out: <?php echo number_format($total_out_sum, 1); ?></div>
+    </div>
+
+    <div class="st-kpi-box st-kpi-clickable" style="border-left-color: #ef4444;" onclick="quickFilterStoreStatus('out_of_stock')" title="Click to filter Out of Stock">
+        <div class="st-kpi-label">Out of Stock</div>
+        <div class="st-kpi-val" style="color: var(--erp-red);"><?php echo $out_of_stock_cnt; ?></div>
+        <div class="st-kpi-sub">Qty = 0 items</div>
+    </div>
+
+    <div class="st-kpi-box st-kpi-clickable" style="border-left-color: #f59e0b;" onclick="quickFilterStoreStatus('low_stock')" title="Click to filter Low / Re-order Alert">
+        <div class="st-kpi-label">Low / Re-order</div>
+        <div class="st-kpi-val" style="color: var(--erp-amber);"><?php echo $low_stock_cnt; ?></div>
+        <div class="st-kpi-sub">At or below reorder</div>
+    </div>
+
+    <div class="st-kpi-box st-kpi-clickable" style="border-left-color: #a855f7;" onclick="quickFilterStoreStatus('pending_po')" title="Click to filter items with Pending POs">
+        <div class="st-kpi-label">Incoming (PO)</div>
+        <div class="st-kpi-val" style="color: var(--erp-purple);"><?php echo number_format($total_pending_po_sum, 2); ?></div>
+        <div class="st-kpi-sub">On-order from suppliers</div>
     </div>
 </div>
 
+<?php if (!empty($res2)): ?>
+<div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap: 8px;">
+    <div style="font-size: 0.82rem; color: var(--erp-text-muted);">
+        Showing <strong style="color: var(--erp-text-strong);"><?php echo $total_items; ?></strong> store item<?php echo $total_items == 1 ? '' : 's'; ?>
+        <span style="margin-left: 8px; color: var(--erp-text-muted);">(Click KPI cards above to quick-filter, or click <strong>Ledger ▾</strong> to view movement history)</span>
+    </div>
+    <button type="button" id="st_toggle_all_ledgers" class="btn btn-sm btn-outline-light" data-expanded="0">
+        Expand All Ledgers
+    </button>
+</div>
+<?php endif; ?>
+
 <div class="table-responsive">
-    <table class="table table-bordered table-hover table-striped table-sm text-center" id="printed_table">
-        <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
+    <table class="table table-bordered table-sm st-table" id="printed_table">
+        <thead>
             <tr>
-                <th class="align-middle">#</th>
-                <th class="align-middle">ID</th>
-                <th class="align-middle text-left">Category</th>
-                <th class="align-middle text-left">Name</th>
-                <th class="align-middle text-left">Details</th>
-                <th class="align-middle">Grade</th>
-                <th class="align-middle">Size</th>
-                <th class="align-middle">Min Level</th>
-                <th class="align-middle">Re-order Level</th>
-                <th class="align-middle">Max Level</th>
-                <th class="align-middle" style="width: 150px;">Stock Level Status</th>
-                <th class="align-middle">Total Qty</th>
-                <th class="align-middle">Total Cost</th>
-                <th class="align-middle">Total Pkg</th>
-                <th class="align-middle">Unit</th>
+                <th class="text-center" style="width: 42px;">#</th>
+                <th class="text-center">Health</th>
+                <th>Product Name &amp; Info</th>
+                <th class="text-center">Type</th>
+                <th class="text-right">Stock Qty</th>
+                <th class="text-center">Unit / Pkgs</th>
+                <th class="text-right">Avg Rate (₹)</th>
+                <th class="text-right">Stock Value (₹)</th>
+                <th style="min-width: 135px;">Levels (Min / Re / Max)</th>
+                <th class="text-center">In / Out</th>
+                <th class="text-right">Incoming PO</th>
+                <th class="text-center">Last Updated</th>
+                <th class="text-center" style="min-width: 145px;">Ledger &amp; Actions</th>
             </tr>
         </thead>
         <tbody>
-		   <?php 
-                $i=1;
-                foreach($res2 as $r)
-                {
-                    $graph = $this->Storemodel->get_compair_graph($r['total_qty'],$r['economic'],$r['reorder'],$r['max_level']);
+        <?php if (empty($res2)): ?>
+            <tr>
+                <td colspan="13" class="text-center py-4" style="color: var(--erp-text-muted);">
+                    No store stock items found matching your filters.
+                </td>
+            </tr>
+        <?php else: ?>
+            <?php
+            $i = 1;
+            $current_cat = null;
+            foreach ($res2 as $r)
+            {
+                $cat_name = !empty($r['cname']) ? $r['cname'] : 'Uncategorized';
+                if ($current_cat !== $cat_name) {
+                    $current_cat = $cat_name;
                     ?>
-                    <tr>
-                        <td class="align-middle"><?php echo $i;?>.</td>
-                        <td class="align-middle text-muted"><?php if(isset($r['product_id'])){echo $r['product_id'];}?></td>
-                        <td class="align-middle text-left"><?php if(isset($r['cname'])){echo $r['cname'];}?></td>
-                        <td class="align-middle text-left font-weight-bold text-dark"><?php if(isset($r['pname']))echo $r['pname'];?></td>
-                        <td class="align-middle text-left text-muted" style="font-size: 11px;"><?php if(isset($r['details']))echo $r['details'];?></td>
-                        <td class="align-middle font-weight-bold"><?php if(isset($r['gname']))echo $r['gname'];?></td>
-                        <td class="align-middle"><?php if(isset($r['size']))echo $r['size'];?></td>
-                        <td class="align-middle"><?php if(isset($r['economic']))echo number_format($r['economic']);?></td>
-                        <td class="align-middle text-danger font-weight-bold"><?php if(isset($r['reorder']))echo number_format($r['reorder']);?></td>
-                        <td class="align-middle"><?php if(isset($r['max_level']))echo number_format($r['max_level']);?></td>
-                        <td class="align-middle">
-                            <div class="progress" style="height: 16px; border-radius: 4px;">
-                                <div class="progress-bar progress-bar-striped progress-bar-animated bg-<?php echo $graph[1];?>" role="progressbar" style="width:<?php echo $graph[0];?>%" aria-valuenow="<?php echo $graph[0];?>" aria-valuemin="0" aria-valuemax="100">
-                                    <span style="font-size: 10px; font-weight: bold;"><?php echo $graph[0];?>%</span>
-                                </div>
-                            </div>
-                        </td>
-                        <td class="align-middle font-weight-bold text-primary"><?php if(isset($r['total_qty']))echo number_format($r['total_qty'], 2);?></td>
-                        <td class="align-middle font-weight-bold text-dark">₹ <?php if(isset($r['total_cost']))echo number_format($r['total_cost'], 2);?></td>
-                        <td class="align-middle text-muted"><?php if(isset($r['total_pkg']))echo number_format($r['total_pkg']);?></td>
-                        <td class="align-middle text-muted" style="font-size: 11px;"><?php if(!empty($r['uname'])){echo $r['uname'];}?></td>
+                    <tr class="st-cat-row">
+                        <td colspan="13"><?php echo strtoupper(htmlspecialchars($current_cat, ENT_QUOTES, 'UTF-8')); ?></td>
                     </tr>
                     <?php
-                    $i++; 
                 }
+
+                $pid = (int)$r['product_id'];
+                $qty = isset($r['total_qty']) ? floatval($r['total_qty']) : 0;
+                $cost = isset($r['total_cost']) ? floatval($r['total_cost']) : 0;
+                $pkg = isset($r['total_pkg']) ? floatval($r['total_pkg']) : 0;
+                $avg_rate = ($qty > 0) ? ($cost / $qty) : (isset($r['purchase_rate']) ? floatval($r['purchase_rate']) : 0);
+
+                $min_l = isset($r['economic']) ? floatval($r['economic']) : 0;
+                $re_l = isset($r['reorder']) ? floatval($r['reorder']) : 0;
+                $max_l = isset($r['max_level']) ? floatval($r['max_level']) : 0;
+
+                $in_q = isset($r['total_in_qty']) ? floatval($r['total_in_qty']) : 0;
+                $out_q = isset($r['total_out_qty']) ? floatval($r['total_out_qty']) : 0;
+                $po_q = isset($r['pending_po_qty']) ? floatval($r['pending_po_qty']) : 0;
+
+                // Stock health & capped progress bar
+                if ($qty <= 0) {
+                    $health_lbl = 'Out of Stock';
+                    $health_cls = 'st-health-out';
+                    $bar_color = '#ef4444';
+                    $bar_pct = 0;
+                    $qty_color = '#f87171';
+                } elseif ($min_l > 0 && $qty <= $min_l) {
+                    $health_lbl = 'Critical';
+                    $health_cls = 'st-health-out';
+                    $bar_color = '#ef4444';
+                    $bar_pct = ($max_l > 0) ? min(100, max(8, round(($qty / $max_l) * 100))) : 20;
+                    $qty_color = '#f87171';
+                } elseif ($re_l > 0 && $qty <= $re_l) {
+                    $health_lbl = 'Re-order';
+                    $health_cls = 'st-health-low';
+                    $bar_color = '#f59e0b';
+                    $bar_pct = ($max_l > 0) ? min(100, round(($qty / $max_l) * 100)) : 50;
+                    $qty_color = '#fbbf24';
+                } elseif ($max_l > 0 && $qty > $max_l) {
+                    $health_lbl = 'Overstock';
+                    $health_cls = 'st-health-over';
+                    $bar_color = '#38bdf8';
+                    $bar_pct = 100;
+                    $qty_color = '#38bdf8';
+                } else {
+                    $health_lbl = 'Healthy';
+                    $health_cls = 'st-health-ok';
+                    $bar_color = '#22c55e';
+                    $bar_pct = ($max_l > 0) ? min(100, round(($qty / $max_l) * 100)) : 100;
+                    $qty_color = '#4ade80';
+                }
+
+                $pt = isset($r['product_type']) ? trim($r['product_type']) : '';
+                $pt_cls = ($pt === 'RM') ? 'st-type-rm' : (($pt === 'Consumable') ? 'st-type-con' : (($pt === 'FG') ? 'st-type-fg' : 'st-type-other'));
+
+                $hist_rows = isset($history_map[$pid]) ? $history_map[$pid] : array();
+                $lot_rows = isset($lot_map[$pid]) ? $lot_map[$pid] : array();
+                $last_upd = (!empty($r['last_updated']) && $r['last_updated'] !== '0000-00-00 00:00:00') ? date('d-m-Y', strtotime($r['last_updated'])) : '-';
+                ?>
+                <tr class="st-main-row">
+                    <td class="text-center" style="color: var(--erp-text-muted);"><?php echo $i++; ?>.</td>
+
+                    <td class="text-center">
+                        <span class="st-pill <?php echo $health_cls; ?>"><?php echo $health_lbl; ?></span>
+                    </td>
+
+                    <td>
+                        <div style="color: var(--erp-text-strong); font-weight: 700;">
+                            <?php echo htmlspecialchars($r['pname'], ENT_QUOTES, 'UTF-8'); ?>
+                            <small style="color: #777777; font-family: monospace; font-weight: 400;">#<?php echo $pid; ?></small>
+                        </div>
+                        <div style="font-size: 0.76rem; color: var(--erp-text-muted); margin-top: 2px;">
+                            <?php
+                            $meta_bits = array();
+                            if (!empty($r['details'])) $meta_bits[] = htmlspecialchars($r['details'], ENT_QUOTES, 'UTF-8');
+                            if (!empty($r['brand'])) $meta_bits[] = 'Brand: '.htmlspecialchars($r['brand'], ENT_QUOTES, 'UTF-8');
+                            if (!empty($r['hsn_code'])) $meta_bits[] = 'HSN: '.htmlspecialchars($r['hsn_code'], ENT_QUOTES, 'UTF-8');
+                            if (!empty($r['size'])) $meta_bits[] = 'Size: '.htmlspecialchars($r['size'], ENT_QUOTES, 'UTF-8');
+                            echo !empty($meta_bits) ? implode(' &bull; ', $meta_bits) : '-';
+                            ?>
+                        </div>
+                    </td>
+
+                    <td class="text-center">
+                        <span class="st-pill <?php echo $pt_cls; ?>"><?php echo $pt !== '' ? htmlspecialchars($pt, ENT_QUOTES, 'UTF-8') : 'Other'; ?></span>
+                    </td>
+
+                    <td class="text-right font-weight-bold" style="color: <?php echo $qty_color; ?>; font-size: 0.96rem; white-space: nowrap;">
+                        <?php echo number_format($qty, 2); ?>
+                    </td>
+
+                    <td class="text-center" style="white-space: nowrap;">
+                        <div style="color: var(--erp-text-strong);"><?php echo !empty($r['uname']) ? htmlspecialchars($r['uname'], ENT_QUOTES, 'UTF-8') : '-'; ?></div>
+                        <?php if ($pkg > 0): ?><small style="color: var(--erp-text-muted);">Pkgs: <?php echo number_format($pkg); ?></small><?php endif; ?>
+                    </td>
+
+                    <td class="text-right" style="color: var(--erp-text); white-space: nowrap;">
+                        ₹<?php echo number_format($avg_rate, 2); ?>
+                    </td>
+
+                    <td class="text-right font-weight-bold" style="color: #e37209; white-space: nowrap;">
+                        ₹<?php echo number_format($cost, 2); ?>
+                    </td>
+
+                    <td>
+                        <div style="font-size: 0.74rem; color: var(--erp-text-label); margin-bottom: 4px; white-space: nowrap;">
+                            Min: <strong><?php echo $min_l; ?></strong> | Re: <strong style="color: var(--erp-amber);"><?php echo $re_l; ?></strong> | Max: <strong><?php echo $max_l; ?></strong>
+                        </div>
+                        <div class="progress" style="height: 8px; border-radius: 4px; background-color: var(--erp-surface-3);">
+                            <div class="progress-bar" style="width: <?php echo $bar_pct; ?>%; background-color: <?php echo $bar_color; ?>; border-radius: 4px;"></div>
+                        </div>
+                    </td>
+
+                    <td class="text-center" style="font-size: 0.76rem; white-space: nowrap;">
+                        <span style="color: var(--erp-green); font-weight: 600;">In: <?php echo number_format($in_q, 1); ?></span><br>
+                        <span style="color: var(--erp-amber); font-weight: 600;">Out: <?php echo number_format($out_q, 1); ?></span>
+                    </td>
+
+                    <td class="text-right" style="white-space: nowrap;">
+                        <?php if ($po_q > 0): ?>
+                            <span class="st-pill st-health-over">+<?php echo number_format($po_q, 2); ?></span>
+                        <?php else: ?>
+                            <span style="color: #666666;">0</span>
+                        <?php endif; ?>
+                    </td>
+
+                    <td class="text-center" style="font-size: 0.78rem; color: var(--erp-text-label); white-space: nowrap;">
+                        <?php echo $last_upd; ?>
+                    </td>
+
+                    <td class="text-center" style="white-space: nowrap;">
+                        <button type="button" class="st-ledger-btn" data-target="#st_detail_row_<?php echo $pid; ?>" onclick="toggleStoreLedgerRow(this)">
+                            Ledger (<?php echo count($hist_rows); ?>) <span class="toggle-arrow">▾</span>
+                        </button>
+                        <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Product/add/<?php echo $pid; ?>" class="btn btn-sm btn-warning" style="padding: 3px 7px; color: #111111 !important; font-weight: 600;" title="Edit Product">
+                            <i class="nav-icon i-Pen-2"></i>
+                        </a>
+                    </td>
+                </tr>
+
+                <!-- Expandable Stock Ledger & Lot Breakdown -->
+                <tr class="st-detail-row" id="st_detail_row_<?php echo $pid; ?>" style="display: none;">
+                    <td colspan="13">
+                        <div class="row">
+                            <div class="col-md-4 mb-2">
+                                <div style="font-size: 0.76rem; color: #e37209; font-weight: 700; text-transform: uppercase; margin-bottom: 6px;">
+                                    Lot / Grade Stock Breakdown
+                                </div>
+                                <table class="st-subtable">
+                                    <thead>
+                                        <tr>
+                                            <th>Lot No</th>
+                                            <th>Grade</th>
+                                            <th class="text-right">Qty</th>
+                                            <th class="text-right">Value (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php if (empty($lot_rows)): ?>
+                                            <tr><td colspan="4" class="text-center" style="color: var(--erp-text-muted);">No stock rows</td></tr>
+                                        <?php else: foreach ($lot_rows as $lr): ?>
+                                            <tr>
+                                                <td><?php echo !empty($lr['lotno']) ? htmlspecialchars($lr['lotno'], ENT_QUOTES, 'UTF-8') : '<span style="color:#777;">General</span>'; ?></td>
+                                                <td><?php echo !empty($lr['grade_name']) ? htmlspecialchars($lr['grade_name'], ENT_QUOTES, 'UTF-8') : (!empty($lr['product_grade_id']) ? htmlspecialchars($lr['product_grade_id'], ENT_QUOTES, 'UTF-8') : '-'); ?></td>
+                                                <td class="text-right font-weight-bold" style="color: var(--erp-cyan-bright);"><?php echo number_format(floatval($lr['recive_stock_level']), 2); ?></td>
+                                                <td class="text-right">₹<?php echo number_format(floatval($lr['recive_stock_level_cost']), 2); ?></td>
+                                            </tr>
+                                        <?php endforeach; endif; ?>
+                                    </tbody>
+                                </table>
+                                <div class="mt-2 d-flex flex-wrap" style="gap: 6px;">
+                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Store/issue_request" class="btn btn-sm btn-outline-light" style="font-size:0.74rem; padding:3px 8px;">Issue Stock</a>
+                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Po/add" class="btn btn-sm btn-primary" style="font-size:0.74rem; padding:3px 8px; background-color:#e37209; border-color:#e37209; color:#ffffff !important;">Create PO</a>
+                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Store/list_stock_update" class="btn btn-sm btn-outline-warning" style="font-size:0.74rem; padding:3px 8px;">Manual Adjust</a>
+                                </div>
+                            </div>
+
+                            <div class="col-md-8 mb-2">
+                                <div style="font-size: 0.76rem; color: #e37209; font-weight: 700; text-transform: uppercase; margin-bottom: 6px;">
+                                    Recent Stock Movement History (Last 10)
+                                </div>
+                                <table class="st-subtable">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th class="text-center">Type</th>
+                                            <th>Reference / Remarks</th>
+                                            <th class="text-right">Closing Qty</th>
+                                            <th class="text-right">Closing Value (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php if (empty($hist_rows)): ?>
+                                            <tr><td colspan="5" class="text-center" style="color: var(--erp-text-muted);">No recent movement history recorded.</td></tr>
+                                        <?php else: foreach ($hist_rows as $hr):
+                                            $tk = strtoupper(trim($hr['task_status']));
+                                            $tk_cls = ($tk === 'ADD') ? 'st-task-add' : (($tk === 'SUB') ? 'st-task-sub' : (($tk === 'NEW') ? 'st-task-new' : 'st-task-upd'));
+                                        ?>
+                                            <tr>
+                                                <td style="white-space:nowrap;"><?php echo (!empty($hr['save_date']) && $hr['save_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($hr['save_date'])) : '-'; ?></td>
+                                                <td class="text-center"><span class="st-pill <?php echo $tk_cls; ?>"><?php echo htmlspecialchars($tk, ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                                <td><?php echo htmlspecialchars($hr['comment_status'], ENT_QUOTES, 'UTF-8'); ?></td>
+                                                <td class="text-right font-weight-bold" style="color: var(--erp-text-strong);"><?php echo number_format(floatval($hr['recive_stock_level']), 2); ?></td>
+                                                <td class="text-right" style="color: var(--erp-green);">₹<?php echo number_format(floatval($hr['recive_stock_level_cost']), 2); ?></td>
+                                            </tr>
+                                        <?php endforeach; endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                <?php
+            }
             ?>
-            <tr style="background-color: #cbd5e1 !important; font-weight: bold; border-top: 3px solid #64748b;">
-                <td class="align-middle" style="color: #0f172a !important; font-weight: bold;">TOTAL</td>
-                <td colspan="10" style="color: #0f172a !important; font-weight: bold;"></td>
-                <td class="align-middle text-primary font-weight-bold" style="font-size: 13px; color: #1e3a8a !important; font-weight: bold;"><?php echo number_format($total_qty_sum, 2); ?></td>
-                <td class="align-middle text-dark font-weight-bold" style="font-size: 13px; color: #0f172a !important; font-weight: bold;">₹ <?php echo number_format($total_cost_sum, 2); ?></td>
-                <td class="align-middle text-muted font-weight-bold" style="font-size: 13px;"><?php echo number_format($total_pkg_sum); ?></td>
-                <td colspan="1"></td>
-            </tr>
+        <?php endif; ?>
         </tbody>
+        <?php if (!empty($res2)): ?>
+        <tfoot>
+            <tr>
+                <th colspan="4" class="text-right">TOTAL (<?php echo $total_items; ?> Items):</th>
+                <th class="text-right" style="color: var(--erp-cyan-bright) !important;"><?php echo number_format($total_qty_sum, 2); ?></th>
+                <th class="text-center" style="color: var(--erp-text-muted) !important;"><?php echo number_format($total_pkg_sum); ?> pkgs</th>
+                <th></th>
+                <th class="text-right" style="color: #e37209 !important;">₹<?php echo number_format($total_cost_sum, 2); ?></th>
+                <th></th>
+                <th class="text-center" style="font-size: 0.78rem;">
+                    <span style="color: var(--erp-green);">In: <?php echo number_format($total_in_sum, 1); ?></span> /
+                    <span style="color: var(--erp-amber);">Out: <?php echo number_format($total_out_sum, 1); ?></span>
+                </th>
+                <th class="text-right" style="color: var(--erp-purple) !important;"><?php echo number_format($total_pending_po_sum, 2); ?></th>
+                <th colspan="2"></th>
+            </tr>
+        </tfoot>
+        <?php endif; ?>
     </table>
 </div>
-
-<style>
-    .font-weight-bold {
-        font-weight: 600 !important;
-    }
-</style>

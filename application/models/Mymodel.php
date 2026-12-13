@@ -4644,88 +4644,96 @@ class Mymodel extends CI_Model
 	
 	public function adjust_dispatch_stock($action, $product_id, $grade_id, $spool_coil, $qty, $coils, $user_email, $today)
 	{
-		$qty = floatval($qty);
+		$qty = round(floatval($qty), 2);
 		$coils = intval($coils);
+		$product_id = intval($product_id);
+		$grade_id = intval($grade_id);
 		if ($qty == 0 && $coils == 0) return;
 
-		// Normalize spool_coil
-		$spool_coil_norm = 'Coil';
-		if ($spool_coil === 'Spool' || $spool_coil === 'Coil') {
-			$spool_coil_norm = $spool_coil;
-		}
+		$spool_coil_norm = trim((string)$spool_coil) !== '' ? trim((string)$spool_coil) : 'Wooden Reel';
 
 		// Fetch product details
 		$p = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
-		$size = !empty($p) ? $p['size'] : '';
-		$category_id = !empty($p) ? $p['category_id'] : 0;
-		$unit = !empty($p) ? $p['unit_id'] : 0;
+		$spec_label = !empty($p['name']) ? $p['name'] : '';
+		$size = !empty($p['size']) ? $p['size'] : '';
+		$category_id = !empty($p['category_id']) ? intval($p['category_id']) : 0;
+		$unit = !empty($p['unit_id']) ? intval($p['unit_id']) : 1;
 
-		// Look in stock table
-		$where_stock = array(
+		// Match FG stock cleanly by (stock_dept='FG', product_id, grade_id) — same key used by Rope Production!
+		$stock = $this->db->get_where('stock', array(
 			'product_id' => $product_id,
 			'grade_id' => $grade_id,
-			'spool_coil' => $spool_coil_norm,
 			'stock_dept' => 'FG'
-		);
-		$stock = $this->db->get_where('stock', $where_stock)->row_array();
-
-		if ($action === 'ADD') {
-			// Reverting/Adding back stock
-			if (!empty($stock)) {
-				$new_qty = floatval($stock['weight']) + $qty;
-				$new_coils = intval($stock['no_of_coils']) + $coils;
-				$this->db->update('stock', array(
-					'weight' => $new_qty,
-					'no_of_coils' => $new_coils,
-					'update_by' => $user_email,
-					'update_date' => $today
-				), array('stock_id' => $stock['stock_id']));
-			} else {
-				$this->db->insert('stock', array(
-					'product_id' => $product_id,
-					'grade_id' => $grade_id,
-					'stock_dept' => 'FG',
-					'size' => $size,
-					'dia' => '',
-					'oil' => '',
-					'spool_coil' => $spool_coil_norm,
-					'product_type_id' => $category_id,
-					'weight' => $qty,
-					'no_of_coils' => $coils,
-					'unit' => $unit,
-					'save_by' => $user_email,
-					'save_date' => $today
-				));
-			}
-		} else { // SUB
-			// Subtracting stock for dispatch
-			if (!empty($stock)) {
-				$new_qty = floatval($stock['weight']) - $qty;
-				$new_coils = intval($stock['no_of_coils']) - $coils;
-				$this->db->update('stock', array(
-					'weight' => $new_qty,
-					'no_of_coils' => $new_coils,
-					'update_by' => $user_email,
-					'update_date' => $today
-				), array('stock_id' => $stock['stock_id']));
-			} else {
-				$this->db->insert('stock', array(
-					'product_id' => $product_id,
-					'grade_id' => $grade_id,
-					'stock_dept' => 'FG',
-					'size' => $size,
-					'dia' => '',
-					'oil' => '',
-					'spool_coil' => $spool_coil_norm,
-					'product_type_id' => $category_id,
-					'weight' => -$qty,
-					'no_of_coils' => -$coils,
-					'unit' => $unit,
-					'save_by' => $user_email,
-					'save_date' => $today
-				));
-			}
+		))->row_array();
+		if (empty($stock) && $grade_id > 0) {
+			$stock = $this->db->get_where('stock', array(
+				'product_id' => $product_id,
+				'grade_id' => 0,
+				'stock_dept' => 'FG'
+			))->row_array();
 		}
+
+		$delta_wt = ($action === 'ADD') ? $qty : -$qty;
+		$delta_coils = ($action === 'ADD') ? $coils : -$coils;
+
+		if (!empty($stock)) {
+			// Never allow FG stock weight or reel/coil count to go below 0
+			$new_wt = max(0, round(floatval($stock['weight']) + $delta_wt, 2));
+			$new_coils = max(0, intval($stock['no_of_coils']) + $delta_coils);
+			$this->db->update('stock', array(
+				'weight' => $new_wt,
+				'no_of_coils' => $new_coils,
+				'update_by' => $user_email,
+				'update_date' => $today
+			), array('stock_id' => $stock['stock_id']));
+		} else {
+			// If item isn't in FG Ready yet, keep stock at 0 instead of inserting negative
+			$init_wt = max(0, round($delta_wt, 2));
+			$init_coils = max(0, $delta_coils);
+			$this->db->insert('stock', array(
+				'product_id' => $product_id,
+				'spec_label' => $spec_label,
+				'grade_id' => $grade_id,
+				'stock_dept' => 'FG',
+				'size' => $size,
+				'dia' => $size,
+				'oil' => '',
+				'spool_coil' => $spool_coil_norm,
+				'product_type_id' => $category_id,
+				'weight' => $init_wt,
+				'no_of_coils' => $init_coils,
+				'unit' => $unit,
+				'save_by' => $user_email,
+				'save_date' => $today,
+				'update_by' => 0,
+				'update_date' => '0000-00-00 00:00:00'
+			));
+		}
+
+		// Record stock movement in stock_inout audit ledger
+		$this->db->insert('stock_inout', array(
+			'product_id' => $product_id,
+			'spec_label' => $spec_label,
+			'inout' => ($action === 'ADD') ? 'IN' : 'OUT',
+			'in_from' => ($action === 'ADD') ? 'Dispatch Return/Cancel' : 'FG',
+			'out_to' => ($action === 'ADD') ? 'FG' : 'Customer Dispatch',
+			'entry_date' => date('Y-m-d'),
+			'stock_dept' => 'FG',
+			'size' => $size,
+			'dia' => $size,
+			'oil' => '',
+			'spool_coil' => $spool_coil_norm,
+			'grade_id' => $grade_id,
+			'product_type_id' => $category_id,
+			'no_of_coils' => $coils,
+			'weight' => $qty,
+			'unit' => $unit,
+			'remarks' => ($action === 'ADD') ? 'Dispatch Cancelled / Reversed to FG' : 'Dispatched to Customer',
+			'save_by' => $user_email,
+			'save_date' => $today,
+			'update_by' => 0,
+			'update_date' => '0000-00-00 00:00:00'
+		));
 	}
 }
 

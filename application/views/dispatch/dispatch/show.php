@@ -1,108 +1,340 @@
-         
+<style>
+    .dl-wrap { color: var(--erp-text); }
+    .dl-head {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--erp-border);
+    }
+    .dl-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--erp-text-strong); display: flex; align-items: center; gap: 10px; }
+    .dl-pill {
+        display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+        background: var(--erp-accent-soft); color: var(--erp-accent-text); border: 1px solid rgba(227,114,9,0.4);
+    }
+    .dl-sub { font-size: 12px; color: var(--erp-text-muted); margin-top: 2px; }
+    .dl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dl-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 6px;
+        font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none !important;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-raised); color: var(--erp-text-strong) !important;
+    }
+    .dl-btn:hover { background: var(--erp-row-hover); border-color: #e37209; color: var(--erp-text-strong) !important; }
+    .dl-btn.primary { background: #e37209; border-color: #e37209; color: #ffffff !important; }
+    .dl-btn.primary:hover { background: #cf6506; }
 
-        <!-- ============ Body content start ============= -->
-        <div class="main-content">
-                <div class="breadcrumb">
-                
-                    <div class="col-md-2">
-                        <label>Form Date</label>
-                        <input type="text" class="form-control" id="search_date1" name="search_date1" value="<?php echo date('d-m-Y')?>" required  >
-                    </div>
-                    
-                    <div class="col-md-2">
-                        <label>To Date</label>
-                        <input type="text" class="form-control" id="search_date2" name="search_date2" value="<?php echo date('d-m-Y');?>" required>
-                    </div>
+    .dl-card {
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 10px;
+        padding: 14px 16px; margin-bottom: 14px; box-shadow: var(--erp-shadow);
+    }
+    .dl-lbl { display: block; font-size: 11px; font-weight: 600; color: var(--erp-text-label); margin-bottom: 4px; }
+    .dl-wrap .form-control {
+        background-color: var(--erp-input-bg) !important; border: 1px solid var(--erp-border-strong) !important;
+        color: var(--erp-text-strong) !important; border-radius: 6px !important; height: 34px; font-size: 12px;
+    }
 
-                    <div class="col-md-2" >
-                        <label for="exampleInputPassword1">Select Customer</label>
-                            <select  class="form-control"  style=" width: 100%"  id="customer"   >
-                                <option value="">Select</option>
-                                    <?Php 
-                                    foreach($customer as $c)
-                                    {
-                                        ?>
-                                            <option  value="<?php echo $c['id'];?>">
-                                            <?php echo $c['name'];?>
-                                            </option>
-                                        <?php
-                                    }//foreach
-                                    ?>		
-                            </select>
-                    </div>
+    .dl-quick-bar {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--erp-border);
+    }
+    .dl-qchip {
+        padding: 4px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text-label);
+    }
+    .dl-qchip:hover, .dl-qchip.active { background: var(--erp-accent-soft); border-color: #e37209; color: var(--erp-accent-text); }
 
-                   
-                    
-                   
-                    <?php /*
-                    <div class="col-md-2" >
-                        <label >Grade</label>
-                        <select class="form-control" id="grade"  >
-                            <option value="">All</option>
-                            <?php foreach($grade as $d){?>
-                                <option value="<?php echo $d['id'];?>"><?php echo $d['name'];?></option>
-                            <?php }?>
-                        </select>
-                    </div>
-                    */?>
+    /* KPI Strip */
+    .dl-kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(150px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 1100px) { .dl-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .dl-kpi {
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-left: 3px solid #e37209;
+        border-radius: 9px; padding: 11px 14px; box-shadow: var(--erp-shadow);
+    }
+    .dl-kpi.cyan { border-left-color: #38bdf8; }
+    .dl-kpi.green { border-left-color: #4ade80; }
+    .dl-kpi.amber { border-left-color: #f59e0b; }
+    .dl-kpi.purple { border-left-color: #c084fc; }
+    .dl-kpi-lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--erp-text-muted); font-weight: 700; }
+    .dl-kpi-val { font-size: 20px; font-weight: 800; color: var(--erp-text-strong); margin-top: 2px; line-height: 1.15; }
+    .dl-kpi-sub { font-size: 11px; color: var(--erp-text-muted); margin-top: 3px; }
 
-                    <div class="col-md-2" >
-                        <label >Product (Select via Click)</label>
-                        <input type="text"  class="form-control"   id="name2_" placeholder="Type to Select" onKeyUp="fun_get_product(this.id,'name2_','name_','diff_id_one_search')">
-                        <input type="hidden"  class="form-control"   id="name_">
-                    </div>
+    /* Register Table */
+    .dl-tbl-card {
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 10px;
+        overflow: hidden; box-shadow: var(--erp-shadow);
+    }
+    .dl-tbl-bar {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 10px; padding: 11px 15px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border);
+    }
+    .dl-tbl { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--erp-text); }
+    .dl-tbl thead th {
+        background: var(--erp-thead-bg); color: var(--erp-text-label); font-size: 10.5px; font-weight: 700;
+        text-transform: uppercase; padding: 10px 9px; border-bottom: 1px solid var(--erp-border); white-space: nowrap;
+    }
+    .dl-tbl tbody tr.dl-main-row td {
+        padding: 10px 9px; border-bottom: 1px solid var(--erp-border-soft); vertical-align: top;
+    }
+    .dl-tbl tbody tr.dl-main-row:hover { background: var(--erp-row-hover); }
+    .dl-tbl tbody tr.dl-row-cancel td { opacity: 0.68; }
+    .dl-tbl tfoot td {
+        background: var(--erp-surface-2) !important; color: var(--erp-text-strong) !important;
+        font-weight: 800; padding: 10px 9px; border-top: 2px solid #e37209;
+    }
 
-                    <div class="col-md-1" >
-                        <label >Bill No.</label>
-                        <input type="text"  class="form-control"   id="no">
-                    </div>
+    /* Expandable Items Drawer */
+    .dl-sub-row { display: none; background: var(--erp-surface-2); }
+    .dl-sub-row.open { display: table-row; }
+    .dl-sub-box { padding: 10px 14px 12px 34px; border-bottom: 1px solid var(--erp-border); }
+    .dl-sub-tbl {
+        width: 100%; border-collapse: collapse; font-size: 11.5px;
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 6px; overflow: hidden;
+    }
+    .dl-sub-tbl thead th {
+        background: var(--erp-surface-3); color: var(--erp-text-muted); font-size: 10px;
+        text-transform: uppercase; padding: 7px 8px; border-bottom: 1px solid var(--erp-border);
+    }
+    .dl-sub-tbl tbody td { padding: 7px 8px; border-bottom: 1px solid var(--erp-border-soft); color: var(--erp-text); }
 
-                    <div class="col-md-1" >
-                        <label >Type Of Bill</label>
-                            <select class="form-control" id="type_of_bill"  >
-                            <option>Tax Invoice</option>
-                            <option>Rejection Invoice</option>
-                        </select>
-                    </div>
+    /* Badges & Actions */
+    .dl-badge {
+        display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap;
+    }
+    .dl-badge.active { background: var(--erp-green-soft); color: var(--erp-green); }
+    .dl-badge.cancel { background: var(--erp-red-soft); color: var(--erp-red); }
+    .dl-badge.ret { background: var(--erp-amber-soft); color: var(--erp-amber); }
+    .dl-badge.inv { background: var(--erp-cyan-soft); color: var(--erp-cyan); }
+    .dl-badge.rej { background: var(--erp-accent-soft); color: var(--erp-accent-text); }
 
-                    <div class="col-md-1" >
-                        <label for="exampleInputPassword1">Cancel Bill</label>
-                        <select  class="form-control"  style=" width: 100%" id="cancel_status" >
-                            <option>All</option>
-                            <option value='1'>Cancelled</option>
-                            <option value='2'>Uncancelled</option>
-                        </select>
-                    </div> 
-                                        
-                    
-                    
-                    
-                     <div class="col-md-1">
-                        <input type="button" id="dispatch_search" class="btn" style=" margin-top:25px; background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;"  name="search" value="Search" >
-                    </div>
+    .dl-item-toggle {
+        display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px;
+        font-size: 11px; font-weight: 700; cursor: pointer;
+        border: 1px solid rgba(227,114,9,0.45); background: var(--erp-accent-soft); color: var(--erp-accent-text);
+    }
+    .dl-item-toggle:hover { background: #e37209; color: #ffffff; }
+    .dl-act-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 4px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; cursor: pointer;
+        text-decoration: none !important; border: 1px solid var(--erp-border-strong);
+        background: var(--erp-surface-raised); color: var(--erp-text-strong) !important;
+    }
+    .dl-act-btn:hover { border-color: #e37209; color: var(--erp-accent-text) !important; }
+    .dl-act-btn.edit { background: var(--erp-accent-soft); border-color: rgba(227,114,9,0.45); color: var(--erp-accent-text) !important; }
+    .dl-act-btn.print { background: var(--erp-cyan-soft); border-color: rgba(2,132,199,0.4); color: var(--erp-cyan) !important; }
+    .dl-act-btn.cancel { background: var(--erp-red-soft); border-color: rgba(239,68,68,0.4); color: var(--erp-red) !important; }
+</style>
 
-                </div>
-                <div class="separator-breadcrumb border-top" ></div>
-                <div class="row">
-                    <div class="col-md-12">
-                      <div class="card mb-4">
-                            <div class="card-body">
-                              <div class="card-title" >Dispatch List</div>
-                                <button  onClick="fun_export_xls()" class="btn btn-default">Export to Exls</button>
-                                <div id="table_show"><?php $this->load->view('dispatch/dispatch/show_table',$res2);?></div>  
-                                 
-                               
-                            </div>
-                        </div>
-                    </div>
-                    
-                </div><!-- end of main-content -->   
+<div class="main-content dl-wrap">
+    <!-- Header -->
+    <div class="dl-head">
+        <div>
+            <h1 class="dl-title">
+                <span>Wire Rope &amp; Strand Dispatch Register</span>
+                <span class="dl-pill">TAX INVOICES &amp; LOGISTICS</span>
+            </h1>
+            <div class="dl-sub">Track dispatched bills, Net/Gross weight, Reels/Batches, Transport/Vehicle/LR/E-Way details, GST &amp; Invoice prints</div>
+        </div>
+        <div class="dl-btns">
+            <a class="dl-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/schedule_list'; ?>"><i class="i-Receipt-4"></i> Customer Orders</a>
+            <a class="dl-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Transport/index'; ?>"><i class="i-Truck"></i> Transport Master</a>
+            <button type="button" class="dl-btn" onclick="exportDispatchXls();"><i class="i-File-Excel"></i> Export Excel</button>
+            <a class="dl-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"><i class="i-Add"></i> + New Dispatch</a>
+        </div>
+    </div>
 
+    <!-- Filter Card -->
+    <div class="dl-card">
+        <div class="form-row">
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="dl-lbl">From Date</label>
+                <input type="text" class="form-control" id="dl_date1" value="<?php echo date('01-m-Y'); ?>" autocomplete="off">
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="dl-lbl">To Date</label>
+                <input type="text" class="form-control" id="dl_date2" value="<?php echo date('d-m-Y'); ?>" autocomplete="off">
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="dl-lbl">Customer</label>
+                <select class="form-control" id="dl_customer" onchange="runDispatchSearch();">
+                    <option value="">All Customers</option>
+                    <?php if (!empty($customer)) { foreach ($customer as $c) { ?>
+                        <option value="<?php echo intval($c['id']); ?>"><?php echo htmlspecialchars($c['name']); ?></option>
+                    <?php } } ?>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="dl-lbl">Rope / Strand Product</label>
+                <select class="form-control" id="dl_product" onchange="runDispatchSearch();">
+                    <option value="">All Products</option>
+                    <?php if (!empty($fg_products)) { foreach ($fg_products as $p) { ?>
+                        <option value="<?php echo intval($p['product_id']); ?>"><?php echo htmlspecialchars($p['name']); ?></option>
+                    <?php } } ?>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="dl-lbl">Bill / Vehicle / LR / E-Way</label>
+                <input type="text" class="form-control" id="dl_no" placeholder="Search bill, truck, LR..." onkeydown="if(event.key==='Enter') runDispatchSearch();">
+            </div>
+            <div class="col-md-1 col-sm-6 mb-2">
+                <label class="dl-lbl">Bill Type</label>
+                <select class="form-control" id="dl_type" onchange="runDispatchSearch();">
+                    <option value="All">All</option>
+                    <option value="Tax Invoice">Tax Inv</option>
+                    <option value="Rejection Invoice">Rejection</option>
+                </select>
+            </div>
+            <div class="col-md-1 col-sm-6 mb-2">
+                <label class="dl-lbl">Status</label>
+                <select class="form-control" id="dl_status" onchange="runDispatchSearch();">
+                    <option value="All">All</option>
+                    <option value="0">Active</option>
+                    <option value="1">Cancelled</option>
+                    <option value="returned">Returned</option>
+                </select>
+            </div>
+        </div>
 
+        <div class="dl-quick-bar">
+            <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
+                <span style="font-size:11px; color:var(--erp-text-muted); font-weight:700;">Quick Range:</span>
+                <button type="button" class="dl-qchip" onclick="setDlRange('today', this);">Today</button>
+                <button type="button" class="dl-qchip active" onclick="setDlRange('month', this);">This Month</button>
+                <button type="button" class="dl-qchip" onclick="setDlRange('30d', this);">Last 30 Days</button>
+                <button type="button" class="dl-qchip" onclick="setDlRange('all', this);">All Bills</button>
+            </div>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                <span id="dl_loading" style="display:none; font-size:11.5px; color:var(--erp-accent-text); font-weight:700;">Loading register...</span>
+                <button type="button" class="dl-btn" style="padding:5px 11px;" onclick="resetDlFilters();">Reset</button>
+                <button type="button" id="dispatch_search" class="dl-btn primary" style="padding:5px 14px;" onclick="runDispatchSearch();">Search Register</button>
+            </div>
+        </div>
+    </div>
 
+    <!-- Live KPI + Table Output -->
+    <div id="table_show">
+        <?php $this->load->view('dispatch/dispatch/show_table', array('res2' => $res2, 'details_map' => $details_map, 'product1' => $product1)); ?>
+    </div>
+</div>
 
+<script>
+    function dlFmtDate(d) {
+        var dd = String(d.getDate()).padStart(2, '0');
+        var mm = String(d.getMonth() + 1).padStart(2, '0');
+        return dd + '-' + mm + '-' + d.getFullYear();
+    }
 
-<?php $this->load->view('js/dispatch_js');?>
+    function setDlRange(mode, btn) {
+        $('.dl-qchip').removeClass('active');
+        if (btn) $(btn).addClass('active');
+        var now = new Date();
+        if (mode === 'today') {
+            $('#dl_date1').val(dlFmtDate(now));
+            $('#dl_date2').val(dlFmtDate(now));
+        } else if (mode === 'month') {
+            $('#dl_date1').val(dlFmtDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+            $('#dl_date2').val(dlFmtDate(now));
+        } else if (mode === '30d') {
+            var past = new Date(now.getTime() - 29 * 86400000);
+            $('#dl_date1').val(dlFmtDate(past));
+            $('#dl_date2').val(dlFmtDate(now));
+        } else {
+            $('#dl_date1').val('');
+            $('#dl_date2').val('');
+        }
+        runDispatchSearch();
+    }
 
+    function resetDlFilters() {
+        var now = new Date();
+        $('#dl_date1').val(dlFmtDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+        $('#dl_date2').val(dlFmtDate(now));
+        $('#dl_customer').val('');
+        $('#dl_product').val('');
+        $('#dl_no').val('');
+        $('#dl_type').val('All');
+        $('#dl_status').val('All');
+        $('.dl-qchip').removeClass('active').eq(1).addClass('active');
+        runDispatchSearch();
+    }
 
- 
+    function runDispatchSearch() {
+        $('#dl_loading').show();
+        jQuery.post("<?php echo base_url() . 'index.php/Dispatch/dispatch_list'; ?>", {
+            search1: 1,
+            v2: 1,
+            search_date1: $('#dl_date1').val(),
+            search_date2: $('#dl_date2').val(),
+            customer: $('#dl_customer').val(),
+            product: $('#dl_product').val(),
+            no: $('#dl_no').val(),
+            type_of_bill: $('#dl_type').val(),
+            cancel_status: $('#dl_status').val()
+        }, function(html) {
+            $('#dl_loading').hide();
+            $('#table_show').html(html);
+        });
+    }
+
+    function toggleDlItems(did, btn) {
+        var $sub = $('#dl_sub_' + did);
+        var isOpen = $sub.hasClass('open');
+        $sub.toggleClass('open', !isOpen);
+        if (btn) {
+            $(btn).find('.dl-chev').html(isOpen ? '&#9662;' : '&#9652;');
+        }
+    }
+
+    function toggleAllDlItems(expand) {
+        $('.dl-sub-row').toggleClass('open', !!expand);
+        $('.dl-item-toggle .dl-chev').html(expand ? '&#9652;' : '&#9662;');
+    }
+
+    function filterDlRowsQuick(val) {
+        var q = $.trim(val || '').toLowerCase();
+        $('#printed_table tbody tr.dl-main-row').each(function() {
+            var did = $(this).attr('data-did');
+            var $sub = $('#dl_sub_' + did);
+            var txt = ($(this).text() + ' ' + $sub.text()).toLowerCase();
+            var match = (!q || txt.indexOf(q) !== -1);
+            $(this).toggle(match);
+            if (!match) $sub.removeClass('open');
+        });
+    }
+
+    function fun_cancel_dispatch_bill(dispatch_id) {
+        if (!confirm('Are you sure you want to cancel this dispatch bill? This will revert FG Stock, Customer Order Sent Qty & Accounting Voucher.')) {
+            return;
+        }
+        jQuery.post("<?php echo base_url() . 'index.php/Ajex/dispatch_delete1'; ?>", {
+            dispatch_id: dispatch_id,
+            action_type: 'Cancel'
+        }, function(data) {
+            if ($.trim(data) === 'Save') {
+                if (typeof fun_message === 'function') {
+                    fun_message('success', 'Cancelled', 'Dispatch Bill Cancelled & Stock Reverted', 'toast-bottom-right');
+                }
+                runDispatchSearch();
+            } else {
+                alert('Error: ' + data);
+            }
+        });
+    }
+
+    function exportDispatchXls() {
+        var $tbl = $('#printed_table');
+        if (!$tbl.length) return;
+        var html = '<table border="1">' + $tbl.html() + '</table>';
+        var blob = new Blob(['\ufeff' + html], { type: 'application/vnd.ms-excel' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'Dispatch_Register_' + new Date().toISOString().slice(0, 10) + '.xls';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    $(document).ready(function() {
+        if (typeof $.fn.datepicker !== 'undefined') {
+            $('#dl_date1, #dl_date2').datepicker({ dateFormat: 'dd-mm-yy' });
+        }
+    });
+</script>

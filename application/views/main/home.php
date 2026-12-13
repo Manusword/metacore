@@ -282,7 +282,13 @@
 		
 		$(source_id2).autocomplete({
 		source: '<?php echo base_url().'index.php';?>/Product/product_autocomplate_search/',
+		minLength: 1,
 		autoFocus:true,
+		open: function(){
+			setTimeout(function () {
+				$('.ui-autocomplete').css('z-index', 99999999);
+			}, 0);
+		},
 		select: function(event, ui) {
 				event.preventDefault();
 				$(source_id2).val(ui.item.label);
@@ -370,6 +376,12 @@
 				{
 					if(typeof production_product_callback === "function") {
 						production_product_callback(id, ui.item.value);
+					}
+				}
+				else if(msg == 'direct_invoice_product_callback')
+				{
+					if(typeof direct_invoice_product_callback === "function") {
+						direct_invoice_product_callback(id_no, ui.item.value);
 					}
 				}
 				

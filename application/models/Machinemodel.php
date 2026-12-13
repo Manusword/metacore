@@ -13,7 +13,7 @@ class Machinemodel extends CI_Model
     //all machine lift form dept id
     public function fun_get_machine_form_dept_id($department_id)
     {
-        $sql=" SELECT mc_id,name FROM machine_list WHERE dept= '$department_id' and status='Working' and hide_status='0' ";
+        $sql=" SELECT mc_id,name FROM machine_list WHERE dept= '$department_id' and status IN ('Working','Under Maintenance') and hide_status='0' ";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
@@ -31,6 +31,9 @@ class Machinemodel extends CI_Model
     //machine production tool life target
     public function fun_get_machine_pro_tool_target($id)
     {
+        if (!$this->db->table_exists('machine_pro_tool_target')) {
+            return array();
+        }
         $sql=" SELECT * FROM machine_pro_tool_target WHERE mc_id='$id' ";
         $query = $this->db->query($sql);
         return $query->result_array();

@@ -1,203 +1,752 @@
 <?php
-$plan_id = isset($res2[0]['plan_id']) ? $res2[0]['plan_id'] : '';
-$mc_id = isset($res2[0]['mc_id']) ? $res2[0]['mc_id'] : '';
-$in_product_id = isset($res2[0]['in_product_id']) ? $res2[0]['in_product_id'] : '';
-$out_product_id = isset($res2[0]['out_product_id']) ? $res2[0]['out_product_id'] : '';
-$size = isset($res2[0]['size']) ? $res2[0]['size'] : '';
-$tolerance = isset($res2[0]['tolerance']) ? $res2[0]['tolerance'] : '';
-$min_size = isset($res2[0]['min_size']) ? $res2[0]['min_size'] : '';
-$max_size = isset($res2[0]['max_size']) ? $res2[0]['max_size'] : '';
-$grade_id = isset($res2[0]['grade_id']) ? $res2[0]['grade_id'] : '';
-$target_qty = isset($res2[0]['target_qty']) ? $res2[0]['target_qty'] : '';
-$target_speed = isset($res2[0]['target_speed']) ? $res2[0]['target_speed'] : '';
-$customer_name = isset($res2[0]['customer_name']) ? $res2[0]['customer_name'] : '';
-$uts_req = isset($res2[0]['uts_req']) ? $res2[0]['uts_req'] : '';
-$breaking_load_req = isset($res2[0]['breaking_load_req']) ? $res2[0]['breaking_load_req'] : '';
-$other_demand = isset($res2[0]['other_demand']) ? $res2[0]['other_demand'] : '';
-$start_date_time = isset($res2[0]['start_date_time']) ? date('Y-m-d\TH:i', strtotime($res2[0]['start_date_time'])) : date('Y-m-d\TH:i');
-$status = isset($res2[0]['status']) ? $res2[0]['status'] : 'Planned';
+$is_edit = !empty($res2[0]['plan_id']);
+$r = $is_edit ? $res2[0] : array();
 
-$in_product_name = '';
-if (!empty($in_product_id)) {
-    $p = $this->db->get_where('product', array('product_id' => $in_product_id))->row_array();
-    if (!empty($p)) $in_product_name = $p['name'];
-}
+$v = function($k, $def = '') use ($r) {
+    return (isset($r[$k]) && $r[$k] !== null) ? $r[$k] : $def;
+};
 
-$out_product_name = '';
-if (!empty($out_product_id)) {
-    $p = $this->db->get_where('product', array('product_id' => $out_product_id))->row_array();
-    if (!empty($p)) $out_product_name = $p['name'];
+$plan_id = $v('plan_id', '');
+$order_ref = $v('order_ref', '');
+$mc_id_csv = $v('mc_id', '');
+$selected_mcs = array_filter(explode(',', $mc_id_csv));
+$in_product_id = $v('in_product_id', '');
+$out_product_id = $v('out_product_id', '');
+$size = $v('size', '');
+$tolerance = $v('tolerance', '0.05');
+$min_size = $v('min_size', '');
+$max_size = $v('max_size', '');
+$grade_id = $v('grade_id', '');
+$target_qty = $v('target_qty', '');
+$target_mtrs = $v('target_mtrs', '');
+$target_speed = $v('target_speed', '');
+$customer_id = $v('customer_id', '');
+$customer_name = $v('customer_name', '');
+$due_date = !empty($r['due_date']) ? date('Y-m-d', strtotime($r['due_date'])) : date('Y-m-d', strtotime('+7 days'));
+$plan_shift = $v('plan_shift', 'Both');
+$priority = $v('priority', 'Normal');
+$item_category = $v('item_category', 'Strand');
+$operation = $v('operation', 'Finish');
+$material_grade = $v('material_grade', 'SS');
+$construction = $v('construction', '');
+$spec_label = $v('spec_label', '');
+$input_wire_dia = $v('input_wire_dia', '0.40');
+$wire_count = $v('wire_count', '');
+$wt_mt = $v('wt_mt', '');
+$mc_speed = $v('mc_speed', '');
+$pitch = $v('pitch', '');
+$line_speed = $v('line_speed', '');
+$mc_capacity = $v('mc_capacity', '');
+$shift_hours = $v('shift_hours', '11.5');
+$shift_target_100 = $v('shift_target_100', '');
+$lay_length = $v('lay_length', '');
+$lay_direction = $v('lay_direction', 'RH (Z)');
+$uts_req = $v('uts_req', '');
+$breaking_load_req = $v('breaking_load_req', '');
+$spool_coil = $v('spool_coil', 'Wooden Reel');
+$spool_length = $v('spool_length', '');
+$process_stage = $v('process_stage', 'Stranding');
+$other_demand = $v('other_demand', '');
+$start_date_time = !empty($r['start_date_time']) ? date('Y-m-d\TH:i', strtotime($r['start_date_time'])) : date('Y-m-d\TH:i');
+$status = $v('status', 'Planned');
+
+$stage_spooling = $v('stage_spooling', 'Pending');
+$stage_stranding = $v('stage_stranding', 'Pending');
+$stage_closing = $v('stage_closing', ($item_category === 'Rope' ? 'Pending' : 'N/A'));
+$stage_rewinding = $v('stage_rewinding', 'Pending');
+$stage_qc = $v('stage_qc', 'Pending');
+
+// Build dynamic 1-click presets directly from product table (product_type = 'FG')
+$fg_list = (isset($fg_products) && is_array($fg_products)) ? $fg_products : array();
+$rm_list = (isset($rm_products) && is_array($rm_products)) ? $rm_products : array();
+$pend_ord_list = (isset($pending_orders) && is_array($pending_orders)) ? $pending_orders : array();
+$linked_dids = (isset($linked_detail_ids) && is_array($linked_detail_ids)) ? $linked_detail_ids : array();
+$pf_data = (isset($prefill) && is_array($prefill)) ? $prefill : array();
+$plan_source = $v('plan_source', !empty($linked_dids) ? 'Customer Order' : 'Customer Order');
+if (!$is_edit && !empty($pf_data)) {
+    if (!empty($pf_data['product_id'])) $out_product_id = $pf_data['product_id'];
+    if (!empty($pf_data['grade_id'])) $grade_id = $pf_data['grade_id'];
+    if (!empty($pf_data['qty'])) $target_qty = $pf_data['qty'];
+    if (!empty($pf_data['priority'])) $priority = $pf_data['priority'];
+    if (!empty($pf_data['due_date'])) $due_date = date('Y-m-d', strtotime($pf_data['due_date']));
+    if (!empty($pf_data['customer_id'])) $customer_id = $pf_data['customer_id'];
+    if (!empty($pf_data['po_ref'])) $order_ref = $pf_data['po_ref'];
+    if (!empty($pf_data['packing'])) $spool_coil = $pf_data['packing'];
+    $plan_source = 'Customer Order';
 }
 ?>
 
 <style>
-    #ajax_plan_form {
-        font-size: 11px !important;
+    #ajax_plan_form { font-size: 12px !important; color: var(--erp-text); }
+    .pf-sec {
+        background: var(--erp-surface-alt); border: 1px solid var(--erp-border); border-radius: 8px;
+        padding: 12px 14px; margin-bottom: 12px;
+    }
+    .pf-sec-title {
+        font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+        color: var(--erp-accent-text); margin-bottom: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--erp-border-soft);
+        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
     }
     #ajax_plan_form label {
-        color: #cbd5e1 !important;
-        font-weight: 600 !important;
-        margin-bottom: 2px !important;
+        color: var(--erp-text-label) !important; font-weight: 600 !important;
+        font-size: 11px !important; margin-bottom: 3px !important; display: block;
     }
     #ajax_plan_form .form-control {
-        background-color: #2c2c2c !important;
-        color: #ffffff !important;
-        border: 1px solid #555555 !important;
-        font-size: 11px !important;
-        height: calc(1.5em + 0.5rem + 2px) !important;
-        padding: 0.25rem 0.5rem !important;
+        background-color: var(--erp-input-bg) !important; color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important; font-size: 12px !important;
+        height: 33px !important; padding: 4px 8px !important; border-radius: 5px !important;
     }
-    #ajax_plan_form textarea.form-control {
-        height: auto !important;
+    #ajax_plan_form .form-control[readonly] {
+        background-color: var(--erp-row-odd) !important; color: var(--erp-cyan) !important; font-weight: 700;
     }
+    #ajax_plan_form textarea.form-control { height: auto !important; }
     #ajax_plan_form .form-control:focus {
-        background-color: #2c2c2c !important;
-        color: #ffffff !important;
-        border-color: #3b82f6 !important;
-        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
+        border-color: #e37209 !important; box-shadow: 0 0 0 2px rgba(227,114,9,0.22) !important;
+    }
+    .pf-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pf-preset-btn {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border-strong); color: var(--erp-text);
+        padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .pf-preset-btn:hover, .pf-preset-btn.active {
+        background: rgba(227,114,9,0.22); border-color: #e37209; color: var(--erp-accent-text);
+    }
+    .pf-mc-grid {
+        display: grid; grid-template-columns: repeat(3, minmax(140px, 1fr));
+        gap: 6px; max-height: 155px; overflow-y: auto; padding: 4px 2px;
+    }
+    @media (max-width: 768px) { .pf-mc-grid { grid-template-columns: repeat(2, 1fr); } }
+    .pf-mc-chip {
+        display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+        background: var(--erp-surface-3); border: 1px solid var(--erp-border); border-radius: 6px; cursor: pointer;
+        font-size: 11px; transition: all 0.12s ease;
+    }
+    .pf-mc-chip:hover { border-color: #e37209; }
+    .pf-mc-chip.mc-match { border-color: rgba(56,189,248,0.55); background: rgba(56,189,248,0.08); }
+    .pf-mc-chip input { margin: 0; cursor: pointer; }
+    .pf-calc-strip {
+        display: flex; flex-wrap: wrap; gap: 16px; padding: 8px 12px;
+        background: rgba(56,189,248,0.09); border: 1px solid rgba(56,189,248,0.3);
+        border-radius: 6px; margin-top: 8px; font-size: 11.5px;
     }
 </style>
 
-<div class="modal-body text-left text-white" style="background-color: #1e1e1e !important; color: #cbd5e1 !important; font-size: 11px !important;">
+<div class="modal-body text-left" style="background-color: var(--erp-input-bg) !important; max-height: 78vh; overflow-y: auto; padding: 14px 16px;">
     <form id="ajax_plan_form">
-        <input type="hidden" id="form_plan_id" value="<?php echo $plan_id; ?>">
-        
-        <div class="form-row">
-            <!-- Grade -->
-            <div class="col-md-12 mb-3">
-                <label class="font-weight-bold">Grade <span class="text-danger">*</span></label>
-                <select class="form-control" id="form_grade_id" required style="width: 100% !important;">
-                    <option value="">Select Grade</option>
-                    <?php foreach($grade as $g) { ?>
-                        <option <?php if($grade_id == $g['id']) echo 'selected'; ?> value="<?php echo $g['id']; ?>"><?php echo $g['name']; ?></option>
+        <input type="hidden" id="form_plan_id" value="<?php echo htmlspecialchars($plan_id); ?>">
+        <input type="hidden" id="form_stage_spooling" value="<?php echo htmlspecialchars($stage_spooling); ?>">
+        <input type="hidden" id="form_stage_stranding" value="<?php echo htmlspecialchars($stage_stranding); ?>">
+        <input type="hidden" id="form_stage_closing" value="<?php echo htmlspecialchars($stage_closing); ?>">
+        <input type="hidden" id="form_stage_rewinding" value="<?php echo htmlspecialchars($stage_rewinding); ?>">
+        <input type="hidden" id="form_stage_qc" value="<?php echo htmlspecialchars($stage_qc); ?>">
+
+        <!-- Quick FG Product Presets (Loaded dynamically from product table where product_type = 'FG') -->
+        <div class="pf-sec" style="padding: 10px 14px;">
+            <div class="pf-sec-title" style="margin-bottom:8px;">
+                <span>Quick FG Rope / Strand Presets (From Product Master — FG)</span>
+                <div style="display:flex; align-items:center; gap:6px; text-transform:none;">
+                    <button type="button" class="pf-preset-btn active" style="padding:2px 8px; font-size:10px;" onclick="filterFgPresets('ALL', this)">All (<?php echo count($fg_list); ?>)</button>
+                    <button type="button" class="pf-preset-btn" style="padding:2px 8px; font-size:10px;" onclick="filterFgPresets('SS', this)">SS</button>
+                    <button type="button" class="pf-preset-btn" style="padding:2px 8px; font-size:10px;" onclick="filterFgPresets('GI', this)">GI</button>
+                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Product/add'; ?>" target="_blank" style="font-size:10.5px; color: var(--erp-cyan-bright) !important; font-weight:600; text-decoration:none; margin-left:4px;">+ Add FG</a>
+                </div>
+            </div>
+            <div class="pf-presets" id="pf_fg_presets_wrap">
+                <?php if (empty($fg_list)) { ?>
+                    <span style="font-size:11px; color: var(--erp-text-muted);">No Finished Goods (FG) products found in Product Master. Click <b>+ Add FG</b> to create one.</span>
+                <?php } else {
+                    foreach ($fg_list as $fp) {
+                        $fname = $fp['name'];
+                        $fmat = (stripos($fname, 'GI') !== false) ? 'GI' : 'SS';
+                        $is_sel_fg = ((int)$out_product_id === (int)$fp['product_id']) ? 'active' : '';
+                ?>
+                    <button type="button" class="pf-preset-btn pf-fg-item <?php echo $is_sel_fg; ?>"
+                        data-fg-mat="<?php echo $fmat; ?>"
+                        onclick='applyFgProductPreset(<?php echo json_encode($fp); ?>, this)'>
+                        <?php echo htmlspecialchars($fname); ?>
+                    </button>
+                <?php } } ?>
+            </div>
+        </div>
+
+        <!-- 1. Client Order, Date & Shift -->
+        <div class="pf-sec">
+            <div class="pf-sec-title">
+                <span>1. Plan Source, Linked Customer Orders, Date &amp; Priority</span>
+                <select id="form_plan_source" class="form-control" style="width:185px; height:26px !important; font-size:11px !important; padding:2px 6px !important;" onchange="toggleLinkedOrdersBox();">
+                    <option value="Customer Order" <?php if ($plan_source !== 'Make-to-Stock') echo 'selected'; ?>>Customer Order Linked</option>
+                    <option value="Make-to-Stock" <?php if ($plan_source === 'Make-to-Stock') echo 'selected'; ?>>Make-to-Stock (No Order)</option>
+                </select>
+            </div>
+            <?php if (!empty($pend_ord_list)) { ?>
+            <div id="pf_linked_orders_box" style="margin-bottom:10px; padding:8px 10px; background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:6px; <?php if ($plan_source === 'Make-to-Stock') echo 'display:none;'; ?>">
+                <div style="font-size:10.5px; font-weight:700; color:var(--erp-cyan); margin-bottom:5px;">
+                    Tick Customer Orders Fulfilled By This Production Batch (Optional — Multiple Customers Supported):
+                </div>
+                <div style="max-height:95px; overflow-y:auto; display:grid; grid-template-columns:repeat(2, minmax(220px, 1fr)); gap:5px;">
+                    <?php foreach ($pend_ord_list as $po_line) {
+                        $did_i = intval($po_line['details_id']);
+                        $chk_o = in_array($did_i, $linked_dids) ? 'checked' : '';
+                    ?>
+                        <label style="display:flex; align-items:center; gap:6px; margin:0 !important; padding:4px 7px; background:var(--erp-surface); border:1px solid var(--erp-border); border-radius:5px; cursor:pointer; font-size:11px !important;">
+                            <input type="checkbox" class="pf-ord-cb" value="<?php echo $did_i; ?>" <?php echo $chk_o; ?> style="margin:0;">
+                            <span>
+                                <b style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($po_line['customer_po']); ?></b>
+                                <?php echo htmlspecialchars(' — ' . $po_line['customer_name'] . ' | ' . $po_line['product_name'] . ($po_line['grade_name'] ? ' (' . $po_line['grade_name'] . ')' : '') . ' • ' . number_format($po_line['pending_qty'], 0) . ' Kg'); ?>
+                            </span>
+                        </label>
                     <?php } ?>
-                </select>
+                </div>
+            </div>
+            <?php } ?>
+            <div class="form-row">
+                <div class="col-md-3 mb-2">
+                    <label style="display:flex; justify-content:space-between; align-items:center;">
+                        <span>Client / Customer</span>
+                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Customer/add'; ?>" target="_blank" style="font-size:10px; color: var(--erp-cyan-bright) !important; font-weight:600; text-decoration:none;">+ Add New</a>
+                    </label>
+                    <select class="form-control" id="form_customer_id">
+                        <option value="0" data-name="">-- Select Customer (Stock / General) --</option>
+                        <?php if (!empty($customer)) { foreach ($customer as $c) {
+                            $sel = ((int)$customer_id === (int)$c['id'] || ($customer_id == '' && $customer_name !== '' && $customer_name === $c['name'])) ? 'selected' : '';
+                            $disp = $c['name'] . (!empty($c['city']) ? ' (' . $c['city'] . ')' : '');
+                        ?>
+                            <option value="<?php echo (int)$c['id']; ?>" data-name="<?php echo htmlspecialchars($c['name']); ?>" <?php echo $sel; ?>>
+                                <?php echo htmlspecialchars($disp); ?>
+                            </option>
+                        <?php } } ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Client PO / Ref</label>
+                    <input type="text" class="form-control" id="form_order_ref" placeholder="SO-2026-01" value="<?php echo htmlspecialchars($order_ref); ?>">
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label>Start Date &amp; Time *</label>
+                    <input type="datetime-local" class="form-control" id="form_start_date_time" value="<?php echo htmlspecialchars($start_date_time); ?>">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Delivery Due Date</label>
+                    <input type="date" class="form-control" id="form_due_date" value="<?php echo htmlspecialchars($due_date); ?>">
+                </div>
+                <div class="col-md-1 mb-2">
+                    <label>Shift</label>
+                    <select class="form-control" id="form_plan_shift">
+                        <option value="Both" <?php if ($plan_shift === 'Both') echo 'selected'; ?>>A+B</option>
+                        <option value="A" <?php if ($plan_shift === 'A') echo 'selected'; ?>>A</option>
+                        <option value="B" <?php if ($plan_shift === 'B') echo 'selected'; ?>>B</option>
+                    </select>
+                </div>
+                <div class="col-md-1 mb-2">
+                    <label>Priority</label>
+                    <select class="form-control" id="form_priority">
+                        <option value="Urgent" <?php if ($priority === 'Urgent') echo 'selected'; ?>>Urgent</option>
+                        <option value="High" <?php if ($priority === 'High') echo 'selected'; ?>>High</option>
+                        <option value="Normal" <?php if ($priority === 'Normal') echo 'selected'; ?>>Normal</option>
+                        <option value="Low" <?php if ($priority === 'Low') echo 'selected'; ?>>Low</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. Finished Rope / Strand Specification -->
+        <div class="pf-sec">
+            <div class="pf-sec-title"><span>2. Strand / Rope Specification (Operation, Size, Construction &amp; Grade)</span></div>
+            <div class="form-row">
+                <div class="col-md-2 mb-2">
+                    <label>Type *</label>
+                    <select class="form-control" id="form_item_category" onchange="onCategoryOrSpecChange();">
+                        <option value="Strand" <?php if ($item_category === 'Strand') echo 'selected'; ?>>Strand</option>
+                        <option value="Rope" <?php if ($item_category === 'Rope') echo 'selected'; ?>>Rope</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Operation *</label>
+                    <select class="form-control" id="form_operation" onchange="buildSpecLabel();">
+                        <option value="Finish" <?php if ($operation === 'Finish') echo 'selected'; ?>>Finish</option>
+                        <option value="Outer Core" <?php if ($operation === 'Outer Core') echo 'selected'; ?>>Outer Core</option>
+                        <option value="Center Core" <?php if ($operation === 'Center Core') echo 'selected'; ?>>Center Core</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Size (mm) *</label>
+                    <input type="number" step="0.01" class="form-control" id="form_out_size" placeholder="1.50" value="<?php echo htmlspecialchars($size); ?>" oninput="calculateMinMaxSizes(); buildSpecLabel();">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Construction *</label>
+                    <input type="text" class="form-control" id="form_construction" list="pf_const_list" placeholder="1x19 / 3x9 / 7x7" value="<?php echo htmlspecialchars($construction); ?>" oninput="autoCalcWireCount(); buildSpecLabel();">
+                    <datalist id="pf_const_list">
+                        <option value="1+6"></option>
+                        <option value="3x9"></option>
+                        <option value="1x19"></option>
+                        <option value="7x7"></option>
+                        <option value="7x19"></option>
+                        <option value="6x7"></option>
+                    </datalist>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Material / Grade *</label>
+                    <?php
+                    $pf_ss_grades = array();
+                    $pf_gi_grades = array();
+                    if (!empty($grade) && is_array($grade)) {
+                        foreach ($grade as $gr) {
+                            $gn = trim((string)$gr['name']);
+                            if ($gn === '') continue;
+                            $up = strtoupper($gn);
+                            if (strpos($up, 'G3') === 0 || strpos($up, 'SS') !== false) {
+                                $pf_ss_grades[] = $gr;
+                            } else {
+                                $pf_gi_grades[] = $gr;
+                            }
+                        }
+                    }
+                    ?>
+                    <select class="form-control" id="form_material_grade" onchange="onMatGradeChange();">
+                        <?php if (!empty($pf_ss_grades)) { ?>
+                        <optgroup label="Stainless Steel (SS)">
+                            <?php foreach ($pf_ss_grades as $sg) {
+                                $val_s = 'SS ' . trim($sg['name']);
+                                $is_s = ($material_grade === $val_s || (intval($grade_id) > 0 && intval($grade_id) === intval($sg['id'])) || ($material_grade === 'SS' && strtoupper(trim($sg['name'])) === 'G304'));
+                            ?>
+                                <option value="<?php echo htmlspecialchars($val_s); ?>" data-grade-id="<?php echo intval($sg['id']); ?>" <?php if ($is_s) echo 'selected'; ?>>
+                                    <?php echo htmlspecialchars($val_s); ?>
+                                </option>
+                            <?php } ?>
+                        </optgroup>
+                        <?php } ?>
+                        <?php if (!empty($pf_gi_grades)) { ?>
+                        <optgroup label="Galvanized Iron (GI)">
+                            <?php foreach ($pf_gi_grades as $gg) {
+                                $val_g = 'GI ' . trim($gg['name']);
+                                $is_g = ($material_grade === $val_g || (intval($grade_id) > 0 && intval($grade_id) === intval($gg['id'])));
+                            ?>
+                                <option value="<?php echo htmlspecialchars($val_g); ?>" data-grade-id="<?php echo intval($gg['id']); ?>" <?php if ($is_g) echo 'selected'; ?>>
+                                    <?php echo htmlspecialchars($val_g); ?>
+                                </option>
+                            <?php } ?>
+                        </optgroup>
+                        <?php } ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label style="display:flex; justify-content:space-between; align-items:center;">
+                        <span>Input Wire (RM) *</span>
+                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Product/add'; ?>" target="_blank" style="font-size:9.5px; color: var(--erp-cyan-bright) !important; text-decoration:none;">+ RM</a>
+                    </label>
+                    <select class="form-control" id="ingoods_" onchange="onRmWireSelect();">
+                        <option value="0" data-name="" data-size="">-- Select Graded RM Wire --</option>
+                        <?php foreach ($rm_list as $rp) {
+                            $rm_sel = ((int)$in_product_id === (int)$rp['product_id'] || ($in_product_id == '' && $input_wire_dia !== '' && $input_wire_dia === $rp['name'])) ? 'selected' : '';
+                            $st_kg = isset($rp['store_stock_kg']) ? floatval($rp['store_stock_kg']) : 0;
+                            $wip_kg = isset($rp['wip_stock_kg']) ? floatval($rp['wip_stock_kg']) : 0;
+                            $stk_hint = ($st_kg > 0 || $wip_kg > 0)
+                                ? ' [Store: ' . number_format($st_kg, 0) . ' | WIP: ' . number_format($wip_kg, 0) . ' Kg]'
+                                : '';
+                        ?>
+                            <option value="<?php echo (int)$rp['product_id']; ?>"
+                                    data-name="<?php echo htmlspecialchars($rp['name']); ?>"
+                                    data-size="<?php echo htmlspecialchars($rp['size']); ?>"
+                                    <?php echo $rm_sel; ?>>
+                                <?php echo htmlspecialchars($rp['name'] . $stk_hint); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                    <input type="hidden" id="form_input_wire_dia" value="<?php echo htmlspecialchars($input_wire_dia); ?>">
+                </div>
+
+                <div class="col-md-4 mb-2">
+                    <label>Job Spec Title (FG Product) *</label>
+                    <input type="text" class="form-control" id="form_spec_label" placeholder="e.g. 1.50 mm Strand (1x19) SS" value="<?php echo htmlspecialchars($spec_label); ?>">
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label>FG Product (From Product Master)</label>
+                    <select class="form-control" id="outgoods_" onchange="onFgDropdownChange();">
+                        <option value="0">-- Select FG Product --</option>
+                        <?php foreach ($fg_list as $fp) { ?>
+                            <option value="<?php echo (int)$fp['product_id']; ?>"
+                                    data-name="<?php echo htmlspecialchars($fp['name']); ?>"
+                                    data-size="<?php echo htmlspecialchars($fp['size']); ?>"
+                                    <?php if ((int)$out_product_id === (int)$fp['product_id']) echo 'selected'; ?>>
+                                <?php echo htmlspecialchars($fp['name']); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Tol. (&plusmn; mm)</label>
+                    <input type="number" step="0.01" class="form-control" id="form_tolerance" placeholder="0.05" value="<?php echo htmlspecialchars($tolerance); ?>" oninput="calculateMinMaxSizes();">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Min – Max Dia</label>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
+                        <input type="text" class="form-control" id="form_min_size" readonly value="<?php echo htmlspecialchars($min_size); ?>">
+                        <input type="text" class="form-control" id="form_max_size" readonly value="<?php echo htmlspecialchars($max_size); ?>">
+                    </div>
+                </div>
+                <div class="col-md-1 mb-2">
+                    <label>Wires</label>
+                    <input type="number" class="form-control" id="form_wire_count" placeholder="19" value="<?php echo htmlspecialchars($wire_count); ?>">
+                </div>
+                <input type="hidden" id="form_grade_id" value="<?php echo htmlspecialchars($grade_id ?: 0); ?>">
+            </div>
+        </div>
+
+        <!-- 3. Machine Speed, Pitch, Capacity & Quantity Calculator -->
+        <div class="pf-sec">
+            <div class="pf-sec-title">
+                <span>3. Speed, Pitch, Capacity &amp; Order Quantity Calculator</span>
+                <span style="font-size:10px; color: var(--erp-cyan); text-transform:none;">Line Speed = (RPM &times; Pitch)/1000 &bull; Capacity = Line Speed &times; 60 &bull; Kgs = (WT/Mtr &times; Mtrs)/1000</span>
+            </div>
+            <div class="form-row">
+                <div class="col-md-2 mb-2">
+                    <label>WT / Mtr (g/m)</label>
+                    <input type="number" step="0.01" class="form-control" id="form_wt_mt" placeholder="e.g. 11.2" value="<?php echo htmlspecialchars($wt_mt); ?>" oninput="recalcRopePhysics('wt');">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>M/C Speed (RPM)</label>
+                    <input type="number" step="any" class="form-control" id="form_mc_speed" placeholder="e.g. 1200" value="<?php echo htmlspecialchars($mc_speed); ?>" oninput="recalcRopePhysics('rpm');">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Pitch / Lay (mm)</label>
+                    <input type="number" step="0.1" class="form-control" id="form_pitch" placeholder="e.g. 16" value="<?php echo htmlspecialchars($pitch); ?>" oninput="recalcRopePhysics('pitch');">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Line Speed (m/min)</label>
+                    <input type="number" step="0.01" class="form-control" id="form_line_speed" readonly placeholder="Auto" value="<?php echo htmlspecialchars($line_speed); ?>">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>M/C Capacity (m/hr)</label>
+                    <input type="number" step="0.1" class="form-control" id="form_mc_capacity" readonly placeholder="Auto" value="<?php echo htmlspecialchars($mc_capacity); ?>">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Target 100% (m/shift)</label>
+                    <input type="number" step="1" class="form-control" id="form_shift_target_100" readonly placeholder="Auto (11.5h)" value="<?php echo htmlspecialchars($shift_target_100); ?>">
+                </div>
+
+                <div class="col-md-2 mb-2">
+                    <label>Shift Hours</label>
+                    <input type="number" step="0.5" class="form-control" id="form_shift_hours" value="<?php echo htmlspecialchars($shift_hours ?: '11.5'); ?>" oninput="recalcRopePhysics('shift');">
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label>Qty in Meter (Mtrs)</label>
+                    <input type="number" step="any" class="form-control" id="form_target_mtrs" placeholder="Enter Mtrs -> Auto Kgs" value="<?php echo htmlspecialchars($target_mtrs); ?>" oninput="recalcRopePhysics('mtrs');">
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label>Qty in Kgs (Kg) *</label>
+                    <input type="number" step="any" class="form-control" id="form_target_qty" placeholder="Enter Kgs -> Auto Mtrs" value="<?php echo htmlspecialchars($target_qty); ?>" oninput="recalcRopePhysics('kgs');">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Output Speed (Kg/Hr)</label>
+                    <input type="number" step="0.01" class="form-control" id="form_target_speed" placeholder="Auto / Manual" value="<?php echo htmlspecialchars($target_speed); ?>" oninput="recalcPlanSummary();">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Status</label>
+                    <select class="form-control" id="form_status">
+                        <option value="Planned" <?php if ($status === 'Planned') echo 'selected'; ?>>Planned</option>
+                        <option value="Running" <?php if ($status === 'Running') echo 'selected'; ?>>Running</option>
+                        <option value="QC Pending" <?php if ($status === 'QC Pending') echo 'selected'; ?>>QC Pending</option>
+                        <option value="On Hold" <?php if ($status === 'On Hold') echo 'selected'; ?>>On Hold</option>
+                        <option value="Completed" <?php if ($status === 'Completed') echo 'selected'; ?>>Completed</option>
+                        <option value="Cancelled" <?php if ($status === 'Cancelled') echo 'selected'; ?>>Cancelled</option>
+                    </select>
+                </div>
             </div>
 
-            <!-- Inlet Size / Input Product Autocomplete -->
-            <div class="col-md-12 mb-3">
-                <label class="font-weight-bold">Input Product (Type & Click to Select) <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="ingoods2_" required value="<?php echo $in_product_name; ?>" onKeyUp="fun_get_product(this.id,'ingoods2_','ingoods_','direct_stock_product_callback')">
-                <input type="hidden" id="ingoods_" value="<?php echo $in_product_id; ?>">
+            <div class="pf-calc-strip">
+                <div><span style="color: var(--erp-text-muted);">Est. Raw Wire (+3% scrap):</span> <strong style="color: var(--erp-amber);" id="pf_est_rm">0.00 Kg</strong></div>
+                <div><span style="color: var(--erp-text-muted);">Est. Shifts (100%):</span> <strong style="color: var(--erp-purple);" id="pf_est_shifts">-</strong></div>
+                <div><span style="color: var(--erp-text-muted);">Est. Machine Run Time:</span> <strong style="color: var(--erp-cyan-bright);" id="pf_est_hrs">0.0 Hrs</strong></div>
             </div>
+        </div>
 
-            <!-- Outlet Size / Output Product Autocomplete -->
-            <div class="col-md-12 mb-3">
-                <label class="font-weight-bold">Output Product (Type & Click to Select) <span class="text-danger">*</span></label>
-                <input type="text" class="form-control" id="outgoods2_" required value="<?php echo $out_product_name; ?>" onKeyUp="fun_get_product(this.id,'outgoods2_','outgoods_','direct_stock_product_callback')">
-                <input type="hidden" id="outgoods_" value="<?php echo $out_product_id; ?>">
+        <!-- 4. Assign Stranding / Closing Machines -->
+        <div class="pf-sec">
+            <div class="pf-sec-title">
+                <span>4. Assign Tubular Stranding / Closing Machine(s)</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span style="font-size:10px; color: var(--erp-text-muted); text-transform:none;">Machine Stage:</span>
+                    <select class="form-control" id="form_process_stage" style="width:140px; height:26px !important; font-size:11px !important;" onchange="highlightMatchingMachines();">
+                        <option value="Stranding" <?php if ($process_stage === 'Stranding') echo 'selected'; ?>>Stranding (165/6, 165/12)</option>
+                        <option value="Rope Closing" <?php if ($process_stage === 'Rope Closing') echo 'selected'; ?>>Rope Closing (250/6)</option>
+                    </select>
+                </div>
             </div>
+            <div class="pf-mc-grid" id="pf_mc_grid">
+                <?php foreach ($machines as $mac) {
+                    $chk = in_array($mac['mc_id'], $selected_mcs) ? 'checked' : '';
+                ?>
+                    <label class="pf-mc-chip" data-stage="<?php echo htmlspecialchars($mac['process_stage']); ?>">
+                        <input type="checkbox" class="pf-mc-cb" value="<?php echo $mac['mc_id']; ?>" <?php echo $chk; ?> onchange="recalcPlanSummary();">
+                        <div>
+                            <div style="font-weight:700; color: var(--erp-text-strong);"><?php echo htmlspecialchars($mac['mname']); ?></div>
+                            <div style="font-size:9.5px; color: var(--erp-text-muted);">
+                                <?php echo htmlspecialchars($mac['process_stage']); ?>
+                                <?php if (!empty($mac['no_of_bobbins'])) echo ' &bull; ' . (int)$mac['no_of_bobbins'] . 'B (' . htmlspecialchars($mac['payoff_bobbin_size']) . ')'; ?>
+                            </div>
+                        </div>
+                    </label>
+                <?php } ?>
+            </div>
+        </div>
 
-            <!-- Size, Tolerance, Min Size, Max Size Row -->
-            <div class="col-md-4 mb-3">
-                <label class="font-weight-bold">Size (MM)</label>
-                <input type="text" class="form-control" id="form_out_size" value="<?php echo $size; ?>" onkeyup="calculateMinMaxSizes()">
-            </div>
-            <div class="col-md-4 mb-3">
-                <label class="font-weight-bold">Tolerance</label>
-                <input type="text" class="form-control" id="form_tolerance" value="<?php echo $tolerance; ?>" onkeyup="calculateMinMaxSizes()" onchange="calculateMinMaxSizes()">
-            </div>
-            <div class="col-md-2 mb-3">
-                <label class="font-weight-bold">Min Size</label>
-                <input type="text" class="form-control" id="form_min_size" readonly value="<?php echo $min_size; ?>">
-            </div>
-            <div class="col-md-2 mb-3">
-                <label class="font-weight-bold">Max Size</label>
-                <input type="text" class="form-control" id="form_max_size" readonly value="<?php echo $max_size; ?>">
-            </div>
-
-            <!-- Target Qty -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Target Qty (Kgs) <span class="text-danger">*</span></label>
-                <input type="number" step="any" class="form-control" id="form_target_qty" required value="<?php echo $target_qty; ?>">
-            </div>
-
-            <!-- Target Speed -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Target Speed (Kgs/Hour) <span class="text-danger">*</span></label>
-                <input type="number" step="any" class="form-control" id="form_target_speed" required value="<?php echo $target_speed; ?>">
-            </div>
-
-            <!-- Customer -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Customer Name</label>
-                <select class="form-control" id="form_customer_name">
-                    <option value="">Select Customer (Optional)</option>
-                    <?php foreach($customer as $c) { ?>
-                        <option <?php if($customer_name == $c['name']) echo 'selected'; ?> value="<?php echo $c['name']; ?>"><?php echo $c['name']; ?></option>
-                    <?php } ?>
-                </select>
-            </div>
-
-            <!-- Start Date/Time -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Planned Start Time <span class="text-danger">*</span></label>
-                <input type="datetime-local" class="form-control" id="form_start_date_time" required value="<?php echo $start_date_time; ?>">
-            </div>
-
-            <!-- UTS Request -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">UTS Requirement</label>
-                <input type="text" class="form-control" id="form_uts_req" value="<?php echo $uts_req; ?>">
-            </div>
-
-            <!-- Breaking Load Request -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Breaking Load Requirement</label>
-                <input type="text" class="form-control" id="form_breaking_load_req" value="<?php echo $breaking_load_req; ?>">
-            </div>
-
-            <!-- Dia & Spool/Coil -->
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Dia (Diameter)</label>
-                <input type="text" class="form-control" id="form_dia" value="<?php echo isset($res2[0]['dia']) ? $res2[0]['dia'] : ''; ?>">
-            </div>
-
-            <div class="col-md-6 mb-3">
-                <label class="font-weight-bold">Spool / Coil</label>
-                <select class="form-control" id="form_spool_coil">
-                    <option value="">Select Spool/Coil</option>
-                    <option <?php if(isset($res2[0]['spool_coil']) && $res2[0]['spool_coil'] == 'Spool') echo 'selected'; ?> value="Spool">Spool</option>
-                    <option <?php if(isset($res2[0]['spool_coil']) && $res2[0]['spool_coil'] == 'Coil') echo 'selected'; ?> value="Coil">Coil</option>
-                </select>
-            </div>
-
-            <!-- Status -->
-            <div class="col-md-12 mb-3">
-                <label class="font-weight-bold">Status</label>
-                <select class="form-control" id="form_status" style="width: 100% !important;">
-                    <option <?php if($status == 'Planned') echo 'selected'; ?> value="Planned">Planned</option>
-                    <option <?php if($status == 'Running') echo 'selected'; ?> value="Running">Running</option>
-                    <option <?php if($status == 'Completed') echo 'selected'; ?> value="Completed">Completed</option>
-                    <option <?php if($status == 'Cancelled') echo 'selected'; ?> value="Cancelled">Cancelled</option>
-                </select>
-            </div>
-
-            <!-- Other Demand / Operator Notes -->
-            <div class="col-md-12 mb-3">
-                <label class="font-weight-bold">Other Demands / Operator Instructions</label>
-                <textarea class="form-control" id="form_other_demand" rows="3"><?php echo $other_demand; ?></textarea>
+        <!-- 5. QC & Packing -->
+        <div class="pf-sec" style="margin-bottom:0;">
+            <div class="pf-sec-title"><span>5. QC Specifications (TTM) &amp; Packing</span></div>
+            <div class="form-row">
+                <div class="col-md-2 mb-2">
+                    <label>Lay Direction</label>
+                    <select class="form-control" id="form_lay_direction">
+                        <option value="RH (Z)" <?php if ($lay_direction === 'RH (Z)') echo 'selected'; ?>>RH (Z - Regular)</option>
+                        <option value="LH (S)" <?php if ($lay_direction === 'LH (S)') echo 'selected'; ?>>LH (S - Left)</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>Min Breaking Load</label>
+                    <input type="text" class="form-control" id="form_breaking_load_req" placeholder="e.g. 1.80 kN" value="<?php echo htmlspecialchars($breaking_load_req); ?>">
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label>UTS / Tensile</label>
+                    <input type="text" class="form-control" id="form_uts_req" placeholder="e.g. 1570 N/mm2" value="<?php echo htmlspecialchars($uts_req); ?>">
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label>Packing Type</label>
+                    <select class="form-control" id="form_spool_coil">
+                        <option value="Wooden Reel" <?php if ($spool_coil === 'Wooden Reel') echo 'selected'; ?>>Wooden Reel</option>
+                        <option value="Plastic Spool" <?php if ($spool_coil === 'Plastic Spool') echo 'selected'; ?>>Plastic Spool</option>
+                        <option value="Coil" <?php if ($spool_coil === 'Coil') echo 'selected'; ?>>Coil</option>
+                        <option value="Master Drum" <?php if ($spool_coil === 'Master Drum') echo 'selected'; ?>>Master Drum</option>
+                    </select>
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label>Packing Length / Weight</label>
+                    <input type="text" class="form-control" id="form_spool_length" placeholder="e.g. 1000 Mtr / Reel" value="<?php echo htmlspecialchars($spool_length); ?>">
+                </div>
+                <div class="col-md-12 mb-1">
+                    <label>Operator / QC Instructions</label>
+                    <textarea class="form-control" id="form_other_demand" rows="2" placeholder="Pre-forming, lubrication, spool tag marking notes..."><?php echo htmlspecialchars($other_demand); ?></textarea>
+                </div>
             </div>
         </div>
     </form>
 </div>
-<div class="modal-footer" style="background-color: #121212 !important; border-top: 1px solid #444444 !important;">
+
+<div class="modal-footer" style="background-color: var(--erp-surface-3) !important; border-top: 1px solid var(--erp-border) !important; padding: 10px 16px;">
     <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Close</button>
-    <button type="button" class="btn btn-success btn-sm px-4" id="btn_save_plan">Save Plan</button>
+    <button type="button" class="btn btn-sm px-4 font-weight-bold" id="btn_save_plan" style="background:#e37209; color:#ffffff; border:none;">
+        <?php echo $is_edit ? 'Update Job Plan' : 'Save Job Plan'; ?>
+    </button>
 </div>
 
 <script>
+    function filterFgPresets(mat, btn) {
+        $(btn).siblings('button').removeClass('active');
+        $(btn).addClass('active');
+        $('#pf_fg_presets_wrap .pf-fg-item').each(function() {
+            if (mat === 'ALL' || $(this).attr('data-fg-mat') === mat) $(this).show();
+            else $(this).hide();
+        });
+    }
+
+    function autoSelectMatchingRmWire(matGrade, targetDia) {
+        var mg = (matGrade || $('#form_material_grade').val() || 'SS G304').toUpperCase().trim();
+        var prefix = (mg.indexOf('GI') === 0) ? 'GI' : 'SS';
+        var parts = mg.split(/\s+/);
+        var gradeCode = parts.length > 1 ? parts[1] : (prefix === 'SS' ? 'G304' : '38B');
+
+        var exactMatch = '0';
+        var fallbackMatch = '0';
+        $('#ingoods_ option').each(function() {
+            var nm = ($(this).attr('data-name') || '').toUpperCase().trim();
+            var sz = ($(this).attr('data-size') || '').trim();
+            if (!nm) return;
+            var diaOk = (!targetDia || sz === targetDia || nm.indexOf(targetDia) !== -1);
+            if (nm.indexOf(prefix) === 0 && diaOk) {
+                if (fallbackMatch === '0') fallbackMatch = $(this).val();
+                if (gradeCode && nm.indexOf(gradeCode) !== -1) {
+                    exactMatch = $(this).val();
+                    return false;
+                }
+            }
+        });
+        var pick = (exactMatch !== '0') ? exactMatch : fallbackMatch;
+        if (pick !== '0') {
+            $('#ingoods_').val(pick);
+            var opt = $('#ingoods_ option:selected');
+            $('#form_input_wire_dia').val(opt.attr('data-name') || '');
+        }
+    }
+
+    var pfGradeIdMap = <?php
+        $gmap = array();
+        if (!empty($grade)) {
+            foreach ($grade as $gr) {
+                $gmap[strtoupper(trim($gr['name']))] = (int)$gr['id'];
+            }
+        }
+        echo json_encode($gmap);
+    ?>;
+
+    function syncGradeIdFromMat(matVal) {
+        var m = (matVal || '').toUpperCase().trim();
+        var parts = m.split(/\s+/);
+        var code = parts.length > 1 ? parts[1] : m;
+        if (pfGradeIdMap[code]) {
+            $('#form_grade_id').val(pfGradeIdMap[code]);
+        } else {
+            $('#form_grade_id').val(0);
+        }
+    }
+
+    function onMatGradeChange() {
+        var mg = $('#form_material_grade').val() || 'SS G304';
+        syncGradeIdFromMat(mg);
+        var curOpt = $('#ingoods_ option:selected');
+        var curDia = curOpt.attr('data-size') || '';
+        if (curDia) {
+            autoSelectMatchingRmWire(mg, curDia);
+        }
+        buildSpecLabel();
+    }
+
+    function onRmWireSelect() {
+        var opt = $('#ingoods_ option:selected');
+        var rmName = (opt.attr('data-name') || '').trim();
+        $('#form_input_wire_dia').val(rmName);
+        if (rmName) {
+            var up = rmName.toUpperCase();
+            var matchedMat = '';
+            var gKeys = Object.keys(pfGradeIdMap);
+            for (var i = 0; i < gKeys.length; i++) {
+                var code = gKeys[i];
+                if (code && up.indexOf(code) !== -1) {
+                    var pref = (up.indexOf('GI') === 0) ? 'GI ' : 'SS ';
+                    if ($('#form_material_grade option[value="' + pref + code + '"]').length) {
+                        matchedMat = pref + code;
+                        break;
+                    }
+                }
+            }
+            if (!matchedMat) {
+                matchedMat = (up.indexOf('GI') === 0)
+                    ? ($('#form_material_grade optgroup[label*="GI"] option:first').val() || '')
+                    : ($('#form_material_grade optgroup[label*="SS"] option:first').val() || '');
+            }
+            if (matchedMat) {
+                $('#form_material_grade').val(matchedMat);
+                syncGradeIdFromMat(matchedMat);
+                buildSpecLabel();
+            }
+        }
+    }
+
+    function onFgDropdownChange() {
+        var opt = $('#outgoods_ option:selected');
+        var pid = opt.val();
+        if (!pid || pid === '0') return;
+        applyFgProductPreset({
+            product_id: pid,
+            name: opt.attr('data-name') || opt.text(),
+            size: opt.attr('data-size') || ''
+        }, null);
+    }
+
+    function applyFgProductPreset(fp, btn) {
+        if (btn) {
+            $('#pf_fg_presets_wrap .pf-fg-item').removeClass('active');
+            $(btn).addClass('active');
+        }
+        var name = (fp.name || '').trim();
+        $('#outgoods_').val(fp.product_id || 0);
+        $('#form_spec_label').val(name);
+
+        // Parse Category (Rope vs Strand)
+        var isRope = /rope/i.test(name);
+        $('#form_item_category').val(isRope ? 'Rope' : 'Strand');
+        $('#form_operation').val('Finish');
+        $('#form_process_stage').val(isRope ? 'Rope Closing' : 'Stranding');
+
+        // Parse Material (GI vs SS)
+        var isGi = /\bGI\b/i.test(name);
+        var mat = isGi ? 'GI' : 'SS';
+        if (isGi) {
+            var curM = $('#form_material_grade').val() || '';
+            if (curM.indexOf('GI') !== 0) $('#form_material_grade').val('GI 38B');
+        } else {
+            $('#form_material_grade').val('SS G304');
+        }
+        syncGradeIdFromMat($('#form_material_grade').val());
+
+        // Parse Dia (mm)
+        var dia = (fp.size || '').trim();
+        if (!dia) {
+            var dm = name.match(/(\d+(?:\.\d+)?)\s*mm/i);
+            if (dm) dia = dm[1];
+        }
+        $('#form_out_size').val(dia);
+
+        // Parse Construction e.g. (3x9), (1x19), (7x7)
+        var conMatch = name.match(/\(([^)]+)\)/);
+        var con = conMatch ? conMatch[1].replace(/\*/g, 'x').trim() : '';
+        $('#form_construction').val(con);
+        autoCalcWireCount();
+
+        // Standard factory defaults for WT/Mtr, Pitch & recommended RM input wire
+        var defaultsByDia = {
+            '1.20': { wt: '7.5',  pitch: '14', rm: '0.30' },
+            '1.50': { wt: '11.2', pitch: '16', rm: '0.30' },
+            '2.00': { wt: '19.8', pitch: '20', rm: '0.40' },
+            '2.50': { wt: '31.0', pitch: '24', rm: '0.50' },
+            '3.00': { wt: '36.5', pitch: '22', rm: '0.35' },
+            '3.10': { wt: '39.0', pitch: '23', rm: '0.35' }
+        };
+        var dKey = dia ? parseFloat(dia).toFixed(2) : '';
+        var def = defaultsByDia[dKey];
+        if (def) {
+            $('#form_wt_mt').val(def.wt);
+            $('#form_pitch').val(def.pitch);
+            autoSelectMatchingRmWire($('#form_material_grade').val(), def.rm);
+        }
+
+        onCategoryOrSpecChange();
+        calculateMinMaxSizes();
+        $('#form_spec_label').val(name);
+        recalcRopePhysics('preset');
+    }
+
+    function autoCalcWireCount() {
+        var c = ($('#form_construction').val() || '').toLowerCase().replace(/\s+/g, '');
+        var m = c.match(/^(\d+)[x\*](\d+)$/);
+        if (m) $('#form_wire_count').val(parseInt(m[1], 10) * parseInt(m[2], 10));
+        else if (c === '1+6') $('#form_wire_count').val(7);
+    }
+
+    function onCategoryOrSpecChange() {
+        var cat = $('#form_item_category').val();
+        if (cat === 'Rope') {
+            if ($('#form_stage_closing').val() === 'N/A') $('#form_stage_closing').val('Pending');
+        } else {
+            $('#form_stage_closing').val('N/A');
+        }
+        highlightMatchingMachines();
+        buildSpecLabel();
+    }
+
+    function highlightMatchingMachines() {
+        var stage = $('#form_process_stage').val();
+        $('#pf_mc_grid .pf-mc-chip').each(function() {
+            if ($(this).attr('data-stage') === stage) $(this).addClass('mc-match');
+            else $(this).removeClass('mc-match');
+        });
+    }
+
     function calculateMinMaxSizes() {
         var size = parseFloat($('#form_out_size').val());
         var tol = parseFloat($('#form_tolerance').val());
-        
         if (!isNaN(size)) {
             if (!isNaN(tol)) {
-                var min = size - tol;
-                var max = size + tol;
-                // Format to 3 decimal places and remove trailing zeros
-                $('#form_min_size').val(min.toFixed(3).replace(/\.?0+$/, ""));
-                $('#form_max_size').val(max.toFixed(3).replace(/\.?0+$/, ""));
+                $('#form_min_size').val((size - tol).toFixed(3).replace(/\.?0+$/, ""));
+                $('#form_max_size').val((size + tol).toFixed(3).replace(/\.?0+$/, ""));
             } else {
                 $('#form_min_size').val(size);
                 $('#form_max_size').val(size);
@@ -208,81 +757,209 @@ if (!empty($out_product_id)) {
         }
     }
 
-    $(document).ready(function() {
-        // Local autocomplete override for Output Product to extract size
-        $("#outgoods2_").autocomplete({
-            source: '<?php echo base_url()."index.php/Product/product_autocomplate_search/"; ?>',
-            autoFocus: true,
-            select: function(event, ui) {
-                event.preventDefault();
-                $("#outgoods2_").val(ui.item.label);
-                $("#outgoods_").val(ui.item.value);
-                
-                var sizeVal = parseFloat(ui.item.size);
-                if (!isNaN(sizeVal)) {
-                    $("#form_out_size").val(sizeVal);
-                    calculateMinMaxSizes();
+    function buildSpecLabel() {
+        var dia = $.trim($('#form_out_size').val() || '');
+        var cat = $('#form_item_category').val() || 'Strand';
+        var op = $('#form_operation').val() || 'Finish';
+        var con = $.trim($('#form_construction').val() || '');
+        var mat = $('#form_material_grade').val() || 'SS';
+        var parts = [];
+        if (dia) parts.push(dia + ' mm');
+        parts.push(cat);
+        if (con) parts.push('(' + con + ')');
+        if (mat) parts.push(mat);
+        if (op && op !== 'Finish') parts.push('[' + op + ']');
+        $('#form_spec_label').val(parts.join(' '));
+    }
+
+    function recalcRopePhysics(source) {
+        var rpm = parseFloat($('#form_mc_speed').val()) || 0;
+        var pitch = parseFloat($('#form_pitch').val()) || 0;
+        var wt_mt = parseFloat($('#form_wt_mt').val()) || 0;
+        var shift_hrs = parseFloat($('#form_shift_hours').val()) || 11.5;
+
+        // 1. Line Speed (m/min) = (RPM * Pitch) / 1000
+        var line_speed = (rpm > 0 && pitch > 0) ? ((rpm * pitch) / 1000) : 0;
+        $('#form_line_speed').val(line_speed > 0 ? line_speed.toFixed(2) : '');
+
+        // 2. Machine Capacity (m/hr) = Line Speed * 60
+        var mc_cap = (line_speed > 0) ? (line_speed * 60) : 0;
+        $('#form_mc_capacity').val(mc_cap > 0 ? mc_cap.toFixed(1) : '');
+
+        // 3. Target 100% (m/shift) = Machine Capacity * Shift Hours
+        var shift_target = (mc_cap > 0) ? (mc_cap * shift_hrs) : 0;
+        $('#form_shift_target_100').val(shift_target > 0 ? Math.round(shift_target) : '');
+
+        // 4. Auto Kg/Hr speed = (Machine Capacity * WT/Mtr) / 1000
+        if (mc_cap > 0 && wt_mt > 0) {
+            var kg_per_hr = (mc_cap * wt_mt) / 1000;
+            $('#form_target_speed').val(kg_per_hr.toFixed(2));
+        }
+
+        // 5. Two-way Meter <-> Kg conversion via WT/Mtr
+        if (wt_mt > 0) {
+            if (source === 'mtrs') {
+                var mtrs = parseFloat($('#form_target_mtrs').val()) || 0;
+                $('#form_target_qty').val(mtrs > 0 ? ((wt_mt * mtrs) / 1000).toFixed(2) : '');
+            } else if (source === 'kgs') {
+                var kgs = parseFloat($('#form_target_qty').val()) || 0;
+                $('#form_target_mtrs').val(kgs > 0 ? ((kgs * 1000) / wt_mt).toFixed(0) : '');
+            } else if (source === 'wt' || source === 'preset') {
+                var m_cur = parseFloat($('#form_target_mtrs').val()) || 0;
+                var k_cur = parseFloat($('#form_target_qty').val()) || 0;
+                if (m_cur > 0) {
+                    $('#form_target_qty').val(((wt_mt * m_cur) / 1000).toFixed(2));
+                } else if (k_cur > 0) {
+                    $('#form_target_mtrs').val(((k_cur * 1000) / wt_mt).toFixed(0));
                 }
             }
-        });
+        }
 
-        $('#btn_save_plan').click(function() {
-            var plan_id = $('#form_plan_id').val();
-            var mc_id = '';
-            var in_product_id = $('#ingoods_').val();
-            var out_product_id = $('#outgoods_').val();
-            var size = $('#form_out_size').val();
-            var tolerance = $('#form_tolerance').val();
-            var min_size = $('#form_min_size').val();
-            var max_size = $('#form_max_size').val();
-            var grade_id = $('#form_grade_id').val();
-            var target_qty = $('#form_target_qty').val();
-            var target_speed = $('#form_target_speed').val();
-            var customer_name = $('#form_customer_name').val();
-            var uts_req = $('#form_uts_req').val();
-            var breaking_load_req = $('#form_breaking_load_req').val();
-            var dia = $('#form_dia').val();
-            var spool_coil = $('#form_spool_coil').val();
-            var other_demand = $('#form_other_demand').val();
-            var start_date_time = $('#form_start_date_time').val();
-            var status = $('#form_status').val();
+        recalcPlanSummary();
+    }
 
-            if (!in_product_id || !out_product_id || !grade_id || !target_qty || !target_speed) {
-                alert("Please fill all required fields marked with *");
+    function recalcPlanSummary() {
+        var qty = parseFloat($('#form_target_qty').val()) || 0;
+        var mtrs = parseFloat($('#form_target_mtrs').val()) || 0;
+        var spd = parseFloat($('#form_target_speed').val()) || 0;
+        var shift_target = parseFloat($('#form_shift_target_100').val()) || 0;
+        var mcCount = $('.pf-mc-cb:checked').length || 1;
+
+        $('#pf_est_rm').text((qty * 1.03).toFixed(2) + ' Kg');
+
+        if (mtrs > 0 && shift_target > 0) {
+            var shifts = mtrs / (shift_target * mcCount);
+            $('#pf_est_shifts').text(shifts.toFixed(1) + ' Shifts (' + mcCount + ' M/C)');
+        } else {
+            $('#pf_est_shifts').text('-');
+        }
+
+        if (qty > 0 && spd > 0) {
+            var hrs = qty / (spd * mcCount);
+            $('#pf_est_hrs').text(hrs.toFixed(1) + ' Hrs (~' + (hrs / 24).toFixed(1) + ' days on ' + mcCount + ' M/C)');
+        } else {
+            $('#pf_est_hrs').text('0.0 Hrs');
+        }
+    }
+
+    function toggleLinkedOrdersBox() {
+        var src = $('#form_plan_source').val();
+        if (src === 'Make-to-Stock') $('#pf_linked_orders_box').slideUp(120);
+        else $('#pf_linked_orders_box').slideDown(120);
+    }
+
+    $(document).ready(function() {
+        <?php if (!$is_edit && !empty($pf_data['product_id'])) { ?>
+        // Auto-apply 1-click FG preset & exact Grade from Customer Order Command Center
+        (function() {
+            var pfPid = "<?php echo intval($pf_data['product_id']); ?>";
+            var pfGrade = "<?php echo htmlspecialchars(strtoupper(trim($pf_data['grade_name']))); ?>";
+            if (pfPid && $('#outgoods_ option[value="' + pfPid + '"]').length) {
+                $('#outgoods_').val(pfPid);
+                onFgDropdownChange();
+                if (pfGrade) {
+                    var matPref = (pfGrade.indexOf('G3') === 0) ? ('SS ' + pfGrade) : ('GI ' + pfGrade);
+                    if ($('#form_material_grade option[value="' + matPref + '"]').length) {
+                        $('#form_material_grade').val(matPref);
+                        onMatGradeChange();
+                    }
+                }
+                $('#form_target_qty').val("<?php echo floatval($pf_data['qty']); ?>");
+                recalcRopePhysics('kgs');
+            }
+        })();
+        <?php } ?>
+
+        onCategoryOrSpecChange();
+        calculateMinMaxSizes();
+        recalcRopePhysics('init');
+
+        $('#btn_save_plan').off('click.savePlan').on('click.savePlan', function() {
+            var selectedMcs = [];
+            $('.pf-mc-cb:checked').each(function() { selectedMcs.push($(this).val()); });
+            var linkedOrds = [];
+            $('.pf-ord-cb:checked').each(function() { linkedOrds.push($(this).val()); });
+
+            var spec_label = $.trim($('#form_spec_label').val() || '');
+            var target_qty = parseFloat($('#form_target_qty').val()) || 0;
+            var target_mtrs = parseFloat($('#form_target_mtrs').val()) || 0;
+
+            if (!spec_label) {
+                alert("Please enter or select a Rope / Strand specification.");
+                $('#form_spec_label').focus();
+                return false;
+            }
+            if (target_qty <= 0 && target_mtrs <= 0) {
+                alert("Please enter Qty in Kgs or Qty in Meter.");
+                $('#form_target_qty').focus();
                 return false;
             }
 
-            $('#btn_save_plan').prop('disabled', true);
+            $('#btn_save_plan').prop('disabled', true).text('Saving...');
 
-            jQuery.post("<?php echo base_url().'index.php/Production/plan_save';?>", 
+            var pitchVal = $.trim($('#form_pitch').val() || '');
+            jQuery.post("<?php echo base_url() . 'index.php/Production/plan_save'; ?>",
             {
-                plan_id: plan_id,
-                mc_id: mc_id,
-                in_product_id: in_product_id,
-                out_product_id: out_product_id,
-                size: size,
-                tolerance: tolerance,
-                min_size: min_size,
-                max_size: max_size,
-                grade_id: grade_id,
+                plan_id: $('#form_plan_id').val(),
+                plan_source: $('#form_plan_source').val() || 'Customer Order',
+                schedule_detail_ids: linkedOrds.join(','),
+                order_ref: $('#form_order_ref').val(),
+                mc_id: selectedMcs.join(','),
+                in_product_id: $('#ingoods_').val() || 0,
+                out_product_id: $('#outgoods_').val() || 0,
+                size: $('#form_out_size').val(),
+                tolerance: $('#form_tolerance').val(),
+                min_size: $('#form_min_size').val(),
+                max_size: $('#form_max_size').val(),
+                grade_id: $('#form_grade_id').val() || 0,
                 target_qty: target_qty,
-                target_speed: target_speed,
-                customer_name: customer_name,
-                uts_req: uts_req,
-                breaking_load_req: breaking_load_req,
-                dia: dia,
-                spool_coil: spool_coil,
-                other_demand: other_demand,
-                start_date_time: start_date_time,
-                status: status
-            }, 
+                qty_unit: 'Kg',
+                target_mtrs: target_mtrs,
+                target_speed: $('#form_target_speed').val() || 0,
+                customer_id: $('#form_customer_id').val() || 0,
+                customer_name: $('#form_customer_id option:selected').attr('data-name') || '',
+                due_date: $('#form_due_date').val(),
+                plan_shift: $('#form_plan_shift').val(),
+                priority: $('#form_priority').val(),
+                item_category: $('#form_item_category').val(),
+                operation: $('#form_operation').val(),
+                material_grade: $('#form_material_grade').val(),
+                construction: $('#form_construction').val(),
+                spec_label: spec_label,
+                input_wire_dia: $('#form_input_wire_dia').val(),
+                wire_count: $('#form_wire_count').val() || 0,
+                wt_mt: $('#form_wt_mt').val() || 0,
+                mc_speed: $('#form_mc_speed').val() || 0,
+                pitch: pitchVal || 0,
+                line_speed: $('#form_line_speed').val() || 0,
+                mc_capacity: $('#form_mc_capacity').val() || 0,
+                shift_hours: $('#form_shift_hours').val() || 11.5,
+                shift_target_100: $('#form_shift_target_100').val() || 0,
+                lay_length: pitchVal ? (pitchVal + ' mm') : '',
+                lay_direction: $('#form_lay_direction').val(),
+                uts_req: $('#form_uts_req').val(),
+                breaking_load_req: $('#form_breaking_load_req').val(),
+                dia: $('#form_out_size').val() ? ($('#form_out_size').val() + ' mm') : '',
+                spool_coil: $('#form_spool_coil').val(),
+                spool_length: $('#form_spool_length').val(),
+                process_stage: $('#form_process_stage').val(),
+                stage_spooling: $('#form_stage_spooling').val(),
+                stage_stranding: $('#form_stage_stranding').val(),
+                stage_closing: $('#form_stage_closing').val(),
+                stage_rewinding: $('#form_stage_rewinding').val(),
+                stage_qc: $('#form_stage_qc').val(),
+                other_demand: $('#form_other_demand').val(),
+                start_date_time: $('#form_start_date_time').val(),
+                status: $('#form_status').val()
+            },
             function(data) {
-                if (data === "Save" || data === "Update") {
+                var resp = $.trim(data);
+                if (resp === "Save" || resp === "Update") {
                     $('.plan-modal-lg').modal('hide');
                     location.reload();
                 } else {
-                    alert("Error: " + data);
-                    $('#btn_save_plan').prop('disabled', false);
+                    alert("Error: " + resp);
+                    $('#btn_save_plan').prop('disabled', false).text('Save Job Plan');
                 }
             });
         });

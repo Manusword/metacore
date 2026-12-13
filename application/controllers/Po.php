@@ -26,22 +26,12 @@ class Po extends CI_Controller {
 			$product_id = $_REQUEST['product_id'];
 			$supplier_id = $_REQUEST['supplier_id'];
 			
-			// 1. Fetch supplier state and GST number to check for Rajasthan (code '08')
-			$sup_query = $this->db->query("SELECT state, gst_no FROM supplier WHERE id = ?", array($supplier_id));
-			$sup_data = $sup_query->result_array();
+			// 1. Determine intra-state (CGST+SGST) vs inter-state (IGST) dynamically against active company
+			$gst_type_label = $this->Suppliermodel->get_supplier_gst_type($supplier_id);
+			$is_same_state = ($gst_type_label === 'SGST & CGST');
 			
-			$is_rajasthan = false;
-			if (!empty($sup_data)) {
-				$state = strtolower(trim($sup_data[0]['state']));
-				$gst_no = trim($sup_data[0]['gst_no']);
-				$state_code = substr($gst_no, 0, 2);
-				if ($state === 'rajasthan' || $state_code === '08') {
-					$is_rajasthan = true;
-				}
-			}
-			
-			// 2. Fetch product HSN, base GST percentages, purchase rate, and unit from product table
-			$prod_query = $this->db->query("SELECT hsn_code, sgst, cgst, igst, purchase_rate, unit_id FROM product WHERE product_id = ?", array($product_id));
+			// 2. Fetch product HSN, base GST percentages, purchase rate, unit, and save_date from product table
+			$prod_query = $this->db->query("SELECT hsn_code, sgst, cgst, igst, purchase_rate, unit_id, save_date FROM product WHERE product_id = ?", array($product_id));
 			$prod_data = $prod_query->result_array();
 			
 			$hsn = '';
@@ -50,6 +40,7 @@ class Po extends CI_Controller {
 			$prod_igst = 0.00;
 			$base_purchase_rate = 0.00;
 			$base_unit = '';
+			$prod_save_date = '';
 			
 			if (!empty($prod_data)) {
 				$hsn = $prod_data[0]['hsn_code'];
@@ -58,10 +49,11 @@ class Po extends CI_Controller {
 				$prod_igst = (float)$prod_data[0]['igst'];
 				$base_purchase_rate = (float)$prod_data[0]['purchase_rate'];
 				$base_unit = $prod_data[0]['unit_id'];
+				$prod_save_date = isset($prod_data[0]['save_date']) ? trim($prod_data[0]['save_date']) : '';
 			}
 			
-			// Determine tax rates based on state
-			if ($is_rajasthan) {
+			// Determine tax rates based on active company vs supplier state
+			if ($is_same_state) {
 				$itemsgst = $prod_sgst;
 				$itemcgst = $prod_cgst;
 				$itemigst = 0.00;
@@ -71,22 +63,34 @@ class Po extends CI_Controller {
 				$itemigst = $prod_igst;
 			}
 			
+			// Only consider active parent invoices saved on/after this product was created (prevents stale/orphan IDs)
+			$date_filter_sql = '';
+			$this_sup_params = array($supplier_id, $product_id);
+			$other_sup_params = array($supplier_id, $product_id);
+			if ($prod_save_date !== '' && $prod_save_date !== '0000-00-00 00:00:00') {
+				$date_filter_sql = " AND pie.save_date >= ? ";
+				$this_sup_params[] = $prod_save_date;
+				$other_sup_params[] = $prod_save_date;
+			}
+			
 			// 3. Last purchase from this supplier in product_invoice_entry_details
 			$this_sup_query = $this->db->query("
-				SELECT price as rate, discount as disc, net as qty, unitname_id, invoice_date as po_date, invoice_no as po_no, poid 
-				FROM product_invoice_entry_details 
-				WHERE supplier_id = ? AND product_id = ? 
-				ORDER BY details_id DESC LIMIT 1
-			", array($supplier_id, $product_id));
+				SELECT d.price as rate, d.discount as disc, d.net as qty, d.unitname_id, d.invoice_date as po_date, d.invoice_no as po_no, d.poid 
+				FROM product_invoice_entry_details AS d
+				INNER JOIN product_invoice_entry AS pie ON pie.product_invoice_entry_id = d.product_invoice_entry_id
+				WHERE d.supplier_id = ? AND d.product_id = ? AND pie.status = 'Active' $date_filter_sql
+				ORDER BY d.details_id DESC LIMIT 1
+			", $this_sup_params);
 			$this_sup_data = $this_sup_query->result_array();
 			
 			// Last purchase from other suppliers in product_invoice_entry_details
 			$other_sup_query = $this->db->query("
-				SELECT price as rate, discount as disc, net as qty, unitname_id, invoice_date as po_date, invoice_no as po_no, poid, supplier_id 
-				FROM product_invoice_entry_details 
-				WHERE supplier_id != ? AND product_id = ? 
-				ORDER BY details_id DESC LIMIT 1
-			", array($supplier_id, $product_id));
+				SELECT d.price as rate, d.discount as disc, d.net as qty, d.unitname_id, d.invoice_date as po_date, d.invoice_no as po_no, d.poid, d.supplier_id 
+				FROM product_invoice_entry_details AS d
+				INNER JOIN product_invoice_entry AS pie ON pie.product_invoice_entry_id = d.product_invoice_entry_id
+				WHERE d.supplier_id != ? AND d.product_id = ? AND pie.status = 'Active' $date_filter_sql
+				ORDER BY d.details_id DESC LIMIT 1
+			", $other_sup_params);
 			$other_sup_data = $other_sup_query->result_array();
 			
 			// Determine rate, discount, net, unit, and PCC status
@@ -99,7 +103,7 @@ class Po extends CI_Controller {
 			if (!empty($this_sup_data)) {
 				$rate = $this_sup_data[0]['rate'];
 				$rate_disc = $this_sup_data[0]['disc'];
-				$product_unit = $this_sup_data[0]['unitname_id'];
+				$product_unit = !empty($this_sup_data[0]['unitname_id']) ? $this_sup_data[0]['unitname_id'] : $base_unit;
 				$rate_net = (float)$rate - ((float)$rate * (float)$rate_disc / 100);
 				
 				$poid = $this_sup_data[0]['poid'];
@@ -107,15 +111,15 @@ class Po extends CI_Controller {
 			} elseif (!empty($other_sup_data)) {
 				$rate = $other_sup_data[0]['rate'];
 				$rate_disc = $other_sup_data[0]['disc'];
-				$product_unit = $other_sup_data[0]['unitname_id'];
+				$product_unit = !empty($other_sup_data[0]['unitname_id']) ? $other_sup_data[0]['unitname_id'] : $base_unit;
 				$rate_net = (float)$rate - ((float)$rate * (float)$rate_disc / 100);
 				
 				$poid = $other_sup_data[0]['poid'];
 				$pcc_img_status = ($poid > 0) ? $this->Pomodel->get_pcc_image_details_with_id($poid) : 'NO';
 			} else {
-				$rate = $base_purchase_rate;
-				$rate_disc = 0.00;
-				$rate_net = $rate;
+				$rate = ($base_purchase_rate > 0) ? $base_purchase_rate : '';
+				$rate_disc = 0;
+				$rate_net = ($base_purchase_rate > 0) ? $base_purchase_rate : '';
 				$product_unit = $base_unit;
 			}
 			
@@ -198,10 +202,16 @@ class Po extends CI_Controller {
 			{
 				$poid_details_id = $_REQUEST['poid_details_id'];
 				$product = $this->Pomodel->get_po_product_details_with_podetails_id($poid_details_id);
-				$qty = (int)$product[0]['qunt'];
-				$rec = (int)$product[0]['rev_qunt'];
-				$rem = $qty-$rec;
-				echo  $product[0]['qunt'].'~'.$product[0]['rev_qunt'].'~'.$rem.'~'.$product[0]['unitname_id'].'~'.$product[0]['hsn'].'~'.$product[0]['net'].'~'.$product[0]['itemsgst'].'~'.$product[0]['itemcgst'].'~'.$product[0]['itemigst'];
+				if (!empty($product)) {
+					$row = $product[0];
+					$qty = floatval($row['qunt']);
+					$rec = ($row['rev_qunt'] !== '' && $row['rev_qunt'] !== NULL) ? floatval($row['rev_qunt']) : 0;
+					$rem = max(0, $qty - $rec);
+					$sgst = ($row['itemsgst'] !== '' && $row['itemsgst'] !== NULL) ? $row['itemsgst'] : '0';
+					$cgst = ($row['itemcgst'] !== '' && $row['itemcgst'] !== NULL) ? $row['itemcgst'] : '0';
+					$igst = ($row['itemigst'] !== '' && $row['itemigst'] !== NULL) ? $row['itemigst'] : '0';
+					echo $qty.'~'.$rec.'~'.$rem.'~'.$row['unitname_id'].'~'.$row['hsn'].'~'.$row['net'].'~'.$sgst.'~'.$cgst.'~'.$igst;
+				}
 			}
 		}
 	}//function close
@@ -253,11 +263,31 @@ class Po extends CI_Controller {
 	{
 		$result['supplier'] = $this->Suppliermodel->get_all_active_supplier();
 		$result['unit'] = $this->Base->get_all_unit();
+		$result['selected_supplier'] = array();
+
+		// Active company settings from company table
+		$company_id = $this->session->userdata('company_id');
+		$comp = $this->db->select('po_print_term_condition_status, po_print_term_condition, po_expire_after_days')
+			->from('company')
+			->where('company_id', $company_id)
+			->get()
+			->row_array();
+		$result['default_terms'] = (!empty($comp) && isset($comp['po_print_term_condition_status']) && $comp['po_print_term_condition_status'] === 'Yes' && !empty($comp['po_print_term_condition']))
+			? $comp['po_print_term_condition']
+			: '';
+
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
 			$result['res2'] = $this->Pomodel->get_po_details_with_id($id);
 			$result['res3'] = $this->Pomodel->get_po_product_details_with_id($id);
+			if (!empty($result['res2']) && !empty($result['res2'][0]['supplier_id'])) {
+				$sup_res = $this->Suppliermodel->get_supplier_with_id($result['res2'][0]['supplier_id']);
+				if (!empty($sup_res)) {
+					$result['selected_supplier'] = $sup_res[0];
+					$result['selected_supplier']['computed_gst_type'] = $this->Suppliermodel->get_supplier_gst_type($result['res2'][0]['supplier_id']);
+				}
+			}
 		}
 		$this->load->view('po/new_po',$result);
 	}//function close
@@ -277,9 +307,22 @@ class Po extends CI_Controller {
 			$po_save_no = $this->Pomodel->get_next_po_no($po_date1);
 		}
 		if(isset($_REQUEST['po_valid'])){ $po_valid = $this->Base->change_date_ymd($_REQUEST['po_valid']);}
-		if(isset($_REQUEST['com_qut_ref'])){$com_qut_ref=$_REQUEST['com_qut_ref'];}else{$com_qut_ref='';}
-		if(isset($_REQUEST['com_indent_ref'])){$com_indent_ref=$_REQUEST['com_indent_ref'];}else{$com_indent_ref='';}
+		$po_type = isset($_REQUEST['po_type']) ? trim($_REQUEST['po_type']) : '';
+		$com_qut_ref = isset($_REQUEST['com_qut_ref']) ? trim($_REQUEST['com_qut_ref']) : '';
+		$quotation_date = (!empty($_REQUEST['quotation_date'])) ? $this->Base->change_date_ymd($_REQUEST['quotation_date']) : NULL;
+		$com_indent_ref = isset($_REQUEST['com_indent_ref']) ? trim($_REQUEST['com_indent_ref']) : '';
+		$expected_delivery_date = (!empty($_REQUEST['expected_delivery_date'])) ? $this->Base->change_date_ymd($_REQUEST['expected_delivery_date']) : NULL;
 		if(!empty($_REQUEST['current_stage'])){$current_stage=$_REQUEST['current_stage'];}else{$current_stage='1';}
+
+		// Snapshot supplier details & contact person
+		$sup_row = $this->Suppliermodel->get_supplier_with_id($supplier_id);
+		$s_name = !empty($sup_row[0]['name']) ? $sup_row[0]['name'] : '';
+		$s_address = !empty($sup_row[0]['address']) ? $sup_row[0]['address'] : '';
+		$s_city = !empty($sup_row[0]['city']) ? $sup_row[0]['city'] : '';
+		$s_person_name = isset($_REQUEST['s_person_name']) ? trim($_REQUEST['s_person_name']) : (!empty($sup_row[0]['con_name1']) ? $sup_row[0]['con_name1'] : '');
+		$s_person_mob = isset($_REQUEST['s_person_mob']) ? trim($_REQUEST['s_person_mob']) : (!empty($sup_row[0]['con_mob1']) ? $sup_row[0]['con_mob1'] : '');
+		$s_email = isset($_REQUEST['s_email']) ? trim($_REQUEST['s_email']) : (!empty($sup_row[0]['email']) ? $sup_row[0]['email'] : (!empty($sup_row[0]['con_email1']) ? $sup_row[0]['con_email1'] : ''));
+
 		//--------------------------------------row
 		if(isset($_REQUEST['po_details_id'])){$po_details_id=explode('~',$_REQUEST['po_details_id']);}else{$po_details_id='';}
 		if(isset($_REQUEST['goods'])){$goods=explode('~',$_REQUEST['goods']);}else{$goods='';}
@@ -311,6 +354,9 @@ class Po extends CI_Controller {
 		if(isset($_REQUEST['gstcharge2'])){$gstcharge2=$_REQUEST['gstcharge2'];}else{$gstcharge2='';}
 		if(isset($_REQUEST['gstval3'])){$gstval3=$_REQUEST['gstval3'];}else{$gstval3='';}
 		if(isset($_REQUEST['gstcharge3'])){$gstcharge3=$_REQUEST['gstcharge3'];}else{$gstcharge3='';}
+		$sgst_total = (isset($_REQUEST['sgst_total']) && $_REQUEST['sgst_total'] !== '') ? floatval($_REQUEST['sgst_total']) : 0.00;
+		$cgst_total = (isset($_REQUEST['cgst_total']) && $_REQUEST['cgst_total'] !== '') ? floatval($_REQUEST['cgst_total']) : 0.00;
+		$igst_total = (isset($_REQUEST['igst_total']) && $_REQUEST['igst_total'] !== '') ? floatval($_REQUEST['igst_total']) : 0.00;
 		if(isset($_REQUEST['roundoff'])){$roundoff=$_REQUEST['roundoff'];}else{$roundoff='';}
 		if(isset($_REQUEST['rs_word'])){$rs_word=$_REQUEST['rs_word'];}else{$rs_word='';}
 		if(isset($_REQUEST['grandtotal'])){$grandtotal=$_REQUEST['grandtotal'];}else{$grandtotal='';}
@@ -319,7 +365,9 @@ class Po extends CI_Controller {
 		if(isset($_REQUEST['del_place'])){$del_place=$_REQUEST['del_place'];}else{$del_place='';}
 		if(isset($_REQUEST['mod_of_dis'])){$mod_of_dis=$_REQUEST['mod_of_dis'];}else{$mod_of_dis='';}
 		if(isset($_REQUEST['loading_charge'])){$loading_charge=$_REQUEST['loading_charge'];}else{$loading_charge='';}
+		$mtc_required = (isset($_REQUEST['mtc_required']) && $_REQUEST['mtc_required'] === 'Yes') ? 'Yes' : 'No';
 		if(isset($_REQUEST['remarks'])){$remarks=$_REQUEST['remarks'];}else{$remarks='';}
+		$terms_conditions = isset($_REQUEST['terms_conditions']) ? trim($_REQUEST['terms_conditions']) : '';
 		if(isset($_REQUEST['order_by'])){$order_by=$_REQUEST['order_by'];}else{$order_by='';}
 		if(isset($_REQUEST['department'])){$department=$_REQUEST['department'];}else{$department='';}
 		if(isset($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];}else{$mc_no='';}
@@ -331,11 +379,19 @@ class Po extends CI_Controller {
 		{
 				$data=array(
 							 	'po_no'=>"$po_save_no",
+								'po_type'=>"$po_type",
 								'po_date'=>"$po_date1",
 								'po_validity'=>"$po_valid",
 								'quotation_ref'=>"$com_qut_ref",
+								'quotation_date'=>$quotation_date,
 								'indent_ref'=>"$com_indent_ref",
 								'supplier_id'=>"$supplier_id",
+								's_name'=>"$s_name",
+								's_address'=>"$s_address",
+								's_city'=>"$s_city",
+								's_person_name'=>"$s_person_name",
+								's_person_mob'=>"$s_person_mob",
+								's_email'=>"$s_email",
 								'total_old'=>"$total_old",
 								'dis_per'=>"$dis_per",
 								'dis_amt'=>"$dis_amt",
@@ -345,16 +401,22 @@ class Po extends CI_Controller {
 								'ffc_gst_amt'=>"$ffc_gst_amt",
 								'ffc_amt'=>"$ffc_amt",
 								'gstcharge'=>"$gstcharge",
+								'sgst_total'=>$sgst_total,
+								'cgst_total'=>$cgst_total,
+								'igst_total'=>$igst_total,
 								'gst_type'=>"$gst_type",
 								'roundoff'=>"$roundoff",
 								'amount_word'=>"$rs_word",
 								'grandtotal'=>"$grandtotal",
 								'del_schedule'=>"$del_schedule",
+								'expected_delivery_date'=>$expected_delivery_date,
 								'payment_terms'=>"$payment_terms",
 								'del_place'=>"$del_place",
 								'mod_of_dis'=>"$mod_of_dis",
 								'loading_charge'=>"$loading_charge",
+								'mtc_required'=>"$mtc_required",
 								'remarks'=>"$remarks",
+								'terms_conditions'=>"$terms_conditions",
 								'stage'=>"$current_stage",
 								'created_by'=>"$user_email",
 								'created_date'=>"$today",
@@ -439,11 +501,19 @@ class Po extends CI_Controller {
 				
 				
 				$data=array(
+								'po_type'=>"$po_type",
 								'po_date'=>"$po_date1",
 								'po_validity'=>"$po_valid",
 								'quotation_ref'=>"$com_qut_ref",
+								'quotation_date'=>$quotation_date,
 								'indent_ref'=>"$com_indent_ref",
 								'supplier_id'=>"$supplier_id",
+								's_name'=>"$s_name",
+								's_address'=>"$s_address",
+								's_city'=>"$s_city",
+								's_person_name'=>"$s_person_name",
+								's_person_mob'=>"$s_person_mob",
+								's_email'=>"$s_email",
 								'total_old'=>"$total_old",
 								'dis_per'=>"$dis_per",
 								'dis_amt'=>"$dis_amt",
@@ -454,6 +524,9 @@ class Po extends CI_Controller {
 								'ffc_amt'=>"$ffc_amt",
 								'gstval'=>"$gstval",
 								'gstcharge'=>"$gstcharge",
+								'sgst_total'=>$sgst_total,
+								'cgst_total'=>$cgst_total,
+								'igst_total'=>$igst_total,
 								'gstval2'=>"$gstval2",
 								'gstcharge2'=>"$gstcharge2",
 								'gstval3'=>"$gstval3",
@@ -463,11 +536,14 @@ class Po extends CI_Controller {
 								'amount_word'=>"$rs_word",
 								'grandtotal'=>"$grandtotal",
 								'del_schedule'=>"$del_schedule",
+								'expected_delivery_date'=>$expected_delivery_date,
 								'payment_terms'=>"$payment_terms",
 								'del_place'=>"$del_place",
 								'mod_of_dis'=>"$mod_of_dis",
 								'loading_charge'=>"$loading_charge",
+								'mtc_required'=>"$mtc_required",
 								'remarks'=>"$remarks",
+								'terms_conditions'=>"$terms_conditions",
 								'update_by'=>"$user_email",
 								'update_date'=>"$today",
 								'status'=>"Active",
@@ -638,9 +714,10 @@ class Po extends CI_Controller {
 		if(isset($_REQUEST['search1']))
 		{
 			$where = " and A.status='Active' "; 
-			if(!empty($_REQUEST['po_search_stage'])){$po_search_stage=$_REQUEST['po_search_stage'];$result['po_search_stage'] = $po_search_stage;$where.=" and  A.stage='$po_search_stage'  ";}
-			if(!empty($_REQUEST['pono'])){$pono=$_REQUEST['pono'];$where.=" and  A.po_no ='$pono'   ";}
-			if(!empty($_REQUEST['name'])){$name=$_REQUEST['name'];$where.=" and  A.supplier_id ='$name'   ";}
+			if(!empty($_REQUEST['po_search_stage'])){$po_search_stage=$this->db->escape_str($_REQUEST['po_search_stage']);$result['po_search_stage'] = $po_search_stage;$where.=" and  A.stage='$po_search_stage'  ";}
+			if(!empty($_REQUEST['po_type'])){$po_type=$this->db->escape_str(trim($_REQUEST['po_type']));$where.=" and A.po_type='$po_type' ";}
+			if(!empty($_REQUEST['pono'])){$pono=$this->db->escape_like_str(trim($_REQUEST['pono']));$where.=" and  A.po_no LIKE '%$pono%'   ";}
+			if(!empty($_REQUEST['name'])){$name=$this->db->escape_str($_REQUEST['name']);$where.=" and  A.supplier_id ='$name'   ";}
 			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
@@ -664,31 +741,73 @@ class Po extends CI_Controller {
 
 	public function po_product_status()
 	{
-		$today=date("Y-m-d");
-		$result['supplier']=$this->Suppliermodel->get_all_active_supplier();
+		$result['supplier'] = $this->Suppliermodel->get_all_active_supplier();
+		$result['products'] = $this->db->select('product_id, name')->from('product')->where('status', 'Active')->order_by('name', 'ASC')->get()->result_array();
+		$result['filter_product_id'] = '';
+		$result['filter_product_text'] = '';
+
 		if(isset($_REQUEST['search1']))
 		{
-			$where = " and  B.stage='5'  "; 
-			if(!empty($_REQUEST['supplier'])){$supplier=$_REQUEST['supplier'];$where.=" and  B.supplier_id='$supplier'   ";}
-			if(!empty($_REQUEST['product'])){$product=$_REQUEST['product'];$where.=" and  A.product_id ='$product'   ";}
+			$where = "";
+			$po_stage = isset($_REQUEST['po_stage']) ? trim($_REQUEST['po_stage']) : 'all';
+			if ($po_stage === '5') {
+				$where .= " and B.stage = '5' ";
+			} elseif ($po_stage === 'pending_approval') {
+				$where .= " and B.stage IN ('1','2','11') ";
+			} elseif ($po_stage === '4') {
+				$where .= " and B.stage = '4' ";
+			} elseif ($po_stage === '3') {
+				$where .= " and B.stage = '3' ";
+			}
+			if(!empty($_REQUEST['supplier'])){
+				$supplier = $this->db->escape_str(trim($_REQUEST['supplier']));
+				$where .= " and B.supplier_id = '$supplier' ";
+			}
+			if(!empty($_REQUEST['po_type'])){
+				$pt = $this->db->escape_str(trim($_REQUEST['po_type']));
+				$where .= " and B.po_type = '$pt' ";
+			}
+			if(!empty($_REQUEST['po_no'])){
+				$pno = $this->db->escape_like_str(trim($_REQUEST['po_no']));
+				$where .= " and B.po_no LIKE '%$pno%' ";
+			}
+			if(!empty($_REQUEST['product'])){
+				$product = (int)$_REQUEST['product'];
+				$result['filter_product_id'] = $product;
+				$where .= " and A.product_id = $product ";
+			} elseif(!empty($_REQUEST['product_text'])){
+				$ptxt = $this->db->escape_like_str(trim($_REQUEST['product_text']));
+				$result['filter_product_text'] = trim($_REQUEST['product_text']);
+				$where .= " and (P.name LIKE '%$ptxt%' OR A.hsn LIKE '%$ptxt%') ";
+			}
+			$del_status = isset($_REQUEST['delivery_status']) ? trim($_REQUEST['delivery_status']) : '';
+			if ($del_status === 'pending') {
+				$where .= " and CAST(A.qunt AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(12,2)) ";
+			} elseif ($del_status === 'partial') {
+				$where .= " and CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(12,2)) > 0 and CAST(A.qunt AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(12,2)) ";
+			} elseif ($del_status === 'completed') {
+				$where .= " and CAST(A.qunt AS DECIMAL(12,2)) <= CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(12,2)) ";
+			}
 			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.po_date between '$search_date1' and '$search_date2'  ";
+				$where .= " and B.po_date between '$search_date1' and '$search_date2' ";
 			}
-			$where.="  ORDER by A.po_date DESC ";
+			$where .= " ORDER by B.po_date DESC, B.po_id DESC, A.po_entry_details_id ASC ";
 			$result['res2'] = $this->Pomodel->po_product_serach_query($where);
-			$result['report_type'] = isset($_REQUEST['report_type']) ? $_REQUEST['report_type'] : 'po_wise';
+			$result['report_type'] = isset($_REQUEST['report_type']) ? $_REQUEST['report_type'] : 'table_expand';
 			$this->load->view('po/show_table_product',$result);
 		}
 		else
 		{
-			$search_date1= date('Y-m-d');
-			$search_date2= date('Y-m-d');
-			$where = " and B.stage='5' and A.po_date between '$search_date1' and '$search_date2'  ORDER by A.po_date DESC ";
+			$search_date1 = date('Y-m-01');
+			$search_date2 = date('Y-m-d');
+			$result['search_date1'] = date('01-m-Y');
+			$result['search_date2'] = date('d-m-Y');
+			$where = " and B.po_date between '$search_date1' and '$search_date2' ORDER by B.po_date DESC, B.po_id DESC, A.po_entry_details_id ASC ";
 			$result['res2'] = $this->Pomodel->po_product_serach_query($where);
-			$result['report_type'] = 'po_wise';
+			$result['report_type'] = 'table_expand';
 			$this->load->view('po/display_product_wise',$result);
 		}
 	}//function close
@@ -933,11 +1052,19 @@ class Po extends CI_Controller {
 	{
 		$result['supplier'] = $this->Suppliermodel->get_all_active_supplier();
 		$result['unit'] = $this->Base->get_all_unit();
+		$result['selected_supplier'] = array();
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
 			$result['res2'] = $this->Pomodel->get_po_invoice_details_with_id($id);
 			$result['res3'] = $this->Pomodel->get_po_invoice_product_details_with_id($id);
+			if (!empty($result['res2']) && !empty($result['res2'][0]['supplier_id'])) {
+				$sup_res = $this->Suppliermodel->get_supplier_with_id($result['res2'][0]['supplier_id']);
+				if (!empty($sup_res)) {
+					$result['selected_supplier'] = $sup_res[0];
+					$result['selected_supplier']['computed_gst_type'] = $this->Suppliermodel->get_supplier_gst_type($result['res2'][0]['supplier_id']);
+				}
+			}
 		}
 		$this->load->view('po/invoice/entry2',$result);
 	}//function close
@@ -947,11 +1074,19 @@ class Po extends CI_Controller {
 	{
 		$result['supplier'] = $this->Suppliermodel->get_all_active_supplier();
 		$result['unit'] = $this->Base->get_all_unit();
+		$result['selected_supplier'] = array();
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
 			$result['res2'] = $this->Pomodel->get_po_invoice_details_with_id($id);
 			$result['res3'] = $this->Pomodel->get_po_invoice_product_details_with_id($id);
+			if (!empty($result['res2']) && !empty($result['res2'][0]['supplier_id'])) {
+				$sup_res = $this->Suppliermodel->get_supplier_with_id($result['res2'][0]['supplier_id']);
+				if (!empty($sup_res)) {
+					$result['selected_supplier'] = $sup_res[0];
+					$result['selected_supplier']['computed_gst_type'] = $this->Suppliermodel->get_supplier_gst_type($result['res2'][0]['supplier_id']);
+				}
+			}
 		}
 		$this->load->view('po/invoice/entry',$result);
 	}//function close
@@ -979,9 +1114,13 @@ class Po extends CI_Controller {
 		if(isset($_REQUEST['invoice_date'])){
 			$invoice_date1 = $this->Base->change_date_ymd($_REQUEST['invoice_date']);
 		}else{$invoice_date1='';}
+		$due_date1 = (!empty($_REQUEST['due_date'])) ? $this->Base->change_date_ymd($_REQUEST['due_date']) : NULL;
 		if(isset($_REQUEST['transport_mode'])){$transport_mode=$_REQUEST['transport_mode'];}else{$transport_mode='';}
 		if(isset($_REQUEST['vehicle_no'])){$vehicle_no=$_REQUEST['vehicle_no'];}else{$vehicle_no='';}
 		if(isset($_REQUEST['gate_pass_no'])){$gate_pass_no=$_REQUEST['gate_pass_no'];}else{$gate_pass_no='';}
+		$eway_bill_no = isset($_REQUEST['eway_bill_no']) ? trim($_REQUEST['eway_bill_no']) : '';
+		$lr_no = isset($_REQUEST['lr_no']) ? trim($_REQUEST['lr_no']) : '';
+		$po_ref_no = isset($_REQUEST['po_ref_no']) ? trim($_REQUEST['po_ref_no']) : '';
 		if(isset($_REQUEST['same_company'])){$same_company=$_REQUEST['same_company'];}else{$same_company='';}
 		if(isset($_REQUEST['total_old'])){$total_old=$_REQUEST['total_old'];}else{$total_old='';}
 		if(isset($_REQUEST['dis_per'])){$dis_per=$_REQUEST['dis_per'];}else{$dis_per='';}
@@ -993,6 +1132,9 @@ class Po extends CI_Controller {
 		if(isset($_REQUEST['ffc_amt'])){$ffc_amt=$_REQUEST['ffc_amt'];}else{$ffc_amt='';}
 		if(isset($_REQUEST['gstval'])){$gstval=$_REQUEST['gstval'];}else{$gstval='';}
 		if(isset($_REQUEST['gstcharge'])){$gstcharge=$_REQUEST['gstcharge'];}else{$gstcharge='';}
+		$sgst_total = (isset($_REQUEST['sgst_total']) && $_REQUEST['sgst_total'] !== '') ? floatval($_REQUEST['sgst_total']) : 0.00;
+		$cgst_total = (isset($_REQUEST['cgst_total']) && $_REQUEST['cgst_total'] !== '') ? floatval($_REQUEST['cgst_total']) : 0.00;
+		$igst_total = (isset($_REQUEST['igst_total']) && $_REQUEST['igst_total'] !== '') ? floatval($_REQUEST['igst_total']) : 0.00;
 		if(isset($_REQUEST['gst_type'])){$gst_type=$_REQUEST['gst_type'];}else{$gst_type='';}
 		if(isset($_REQUEST['gstval2'])){$gstval2=$_REQUEST['gstval2'];}else{$gstval2='';}
 		if(isset($_REQUEST['gstcharge2'])){$gstcharge2=$_REQUEST['gstcharge2'];}else{$gstcharge2='';}
@@ -1057,10 +1199,14 @@ class Po extends CI_Controller {
 							'supplier_id'=>"$supplier_id",
 							'invoice_no'=>"$invoice_no",
 							'invoice_date'=>"$invoice_date1",
+							'due_date'=>$due_date1,
 							'transport_mode'=>"$transport_mode",
 							'vehicle_no'=>"$vehicle_no", 
 							'raw_material_from'=>"$raw_material_from",
 							'gate_pass_no'=>"$gate_pass_no",
+							'eway_bill_no'=>"$eway_bill_no",
+							'lr_no'=>"$lr_no",
+							'po_ref_no'=>"$po_ref_no",
 							'purchase_dept'=>"",
 							'product_invoice_save_date'=>"$product_invoice_save_date1",
 							'product_invoice_save_no'=>"$product_invoice_save_no",
@@ -1074,6 +1220,9 @@ class Po extends CI_Controller {
 							'ffc_amt'=>"$ffc_amt",
 							'gst_type'=>"$gst_type",
 							'gstcharge'=>"$gstcharge",
+							'sgst_total'=>$sgst_total,
+							'cgst_total'=>$cgst_total,
+							'igst_total'=>$igst_total,
 							'roundoff'=>"$roundoff",
 							'amount_weight_sum'=>"$amount_weight_sum",
 							'grandtotal'=>"$grandtotal",
@@ -1217,7 +1366,7 @@ class Po extends CI_Controller {
 			$out=$this->Mymodel->select_where('product_invoice_entry',$where3);
 			if(!empty($out) and $out[0]['product_invoice_entry_id'] != $_REQUEST['id'])
 			{
-				echo "Not Save. Invoice No: $invoice_no and Invoice date $invoice_date is Already Exits.";
+				echo "Not Save. Invoice No: $invoice_no and Invoice date $invoice_date1 is Already Exits.";
 				exit;
 			}
 			
@@ -1226,9 +1375,13 @@ class Po extends CI_Controller {
 							'supplier_id'=>"$supplier_id",
 							'invoice_no'=>"$invoice_no",
 							'invoice_date'=>"$invoice_date1",
+							'due_date'=>$due_date1,
 							'transport_mode'=>"$transport_mode",
 							'vehicle_no'=>"$vehicle_no",
 							'gate_pass_no'=>"$gate_pass_no",
+							'eway_bill_no'=>"$eway_bill_no",
+							'lr_no'=>"$lr_no",
+							'po_ref_no'=>"$po_ref_no",
 							'raw_material_from'=>"$raw_material_from",
 							'purchase_dept'=>"",
 							'total_old'=>"$total_old",
@@ -1241,6 +1394,9 @@ class Po extends CI_Controller {
 							'ffc_amt'=>"$ffc_amt",
 							'gst_type'=>"$gst_type",
 							'gstcharge'=>"$gstcharge",
+							'sgst_total'=>$sgst_total,
+							'cgst_total'=>$cgst_total,
+							'igst_total'=>$igst_total,
 							'roundoff'=>"$roundoff",
 							'amount_weight_sum'=>"$amount_weight_sum",
 							'grandtotal'=>"$grandtotal",
@@ -1424,30 +1580,68 @@ class Po extends CI_Controller {
 
 	public function invoice_list()
 	{
-		$today=date("Y-m-d");
 		$result['supplier'] = $this->Suppliermodel->get_all_active_supplier();
+		$result['products'] = $this->db->select('product_id, name')->from('product')->where('status', 'Active')->order_by('name', 'ASC')->get()->result_array();
+		$result['filter_product_id'] = '';
+		$result['filter_product_text'] = '';
+
 		if(isset($_REQUEST['search1']))
 		{
-			$where = " and A.status='Active' "; 
-			if(!empty($_REQUEST['supplier'])){$supplier=$_REQUEST['supplier'];$where.=" and  A.supplier_id ='$supplier'   ";}
-			if(!empty($_REQUEST['invoice_no'])){$invoice_no=$_REQUEST['invoice_no'];$where.=" and  A.invoice_no ='$invoice_no'   ";}
-			if(!empty($_REQUEST['gate_pass'])){$gate_pass=$_REQUEST['gate_pass'];$where.=" and  A.gate_pass_no ='$gate_pass'   ";}
+			$where = "";
+			$status_filter = isset($_REQUEST['status']) ? trim($_REQUEST['status']) : 'Active';
+			if ($status_filter !== '' && $status_filter !== 'All') {
+				$st = $this->db->escape_str($status_filter);
+				$where .= " and A.status = '$st' ";
+			}
+			if(!empty($_REQUEST['supplier'])){
+				$supplier = $this->db->escape_str(trim($_REQUEST['supplier']));
+				$where .= " and A.supplier_id = '$supplier' ";
+			}
+			if(!empty($_REQUEST['bill_type'])){
+				$bt = $this->db->escape_str(trim($_REQUEST['bill_type']));
+				$where .= " and A.type = '$bt' ";
+			}
+			if(!empty($_REQUEST['invoice_no'])){
+				$invoice_no = $this->db->escape_like_str(trim($_REQUEST['invoice_no']));
+				$where .= " and A.invoice_no LIKE '%$invoice_no%' ";
+			}
+			if(!empty($_REQUEST['gate_pass'])){
+				$gate_pass = $this->db->escape_like_str(trim($_REQUEST['gate_pass']));
+				$where .= " and A.gate_pass_no LIKE '%$gate_pass%' ";
+			}
+			if(!empty($_REQUEST['product_id'])){
+				$pid = (int)$_REQUEST['product_id'];
+				$result['filter_product_id'] = $pid;
+				$where .= " and EXISTS (SELECT 1 FROM product_invoice_entry_details D WHERE D.product_invoice_entry_id = A.product_invoice_entry_id AND D.product_id = $pid) ";
+			} elseif(!empty($_REQUEST['product_text'])){
+				$ptxt = $this->db->escape_like_str(trim($_REQUEST['product_text']));
+				$result['filter_product_text'] = trim($_REQUEST['product_text']);
+				$where .= " and EXISTS (SELECT 1 FROM product_invoice_entry_details D LEFT JOIN product P ON P.product_id = D.product_id WHERE D.product_invoice_entry_id = A.product_invoice_entry_id AND (P.name LIKE '%$ptxt%' OR D.hsn LIKE '%$ptxt%')) ";
+			}
 			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.product_invoice_save_date between '$search_date1' and '$search_date2'  ";
+				$where .= " and A.product_invoice_save_date between '$search_date1' and '$search_date2' ";
 			}
-			$where.=" ORDER by product_invoice_save_date DESC ";
+			$where .= " ORDER by A.product_invoice_save_date DESC, A.product_invoice_entry_id DESC ";
 			$result['res2'] = $this->Pomodel->po_invoice_serach_query($where);
+			$inv_ids = array();
+			foreach ($result['res2'] as $row) { $inv_ids[] = $row['product_invoice_entry_id']; }
+			$result['items_map'] = $this->Pomodel->get_invoice_items_map($inv_ids);
 			$this->load->view('po/invoice/show_table',$result);
 		}
 		else
 		{
-			$search_date1= date('Y-m-d');
-			$search_date2= date('Y-m-d');
-			$where = " and  A.status='Active' and A.product_invoice_save_date between '$search_date1' and '$search_date2'  ORDER by product_invoice_save_date DESC ";
+			$search_date1 = date('Y-m-01');
+			$search_date2 = date('Y-m-d');
+			$result['search_date1'] = date('01-m-Y');
+			$result['search_date2'] = date('d-m-Y');
+			$where = " and A.status='Active' and A.product_invoice_save_date between '$search_date1' and '$search_date2' ORDER by A.product_invoice_save_date DESC, A.product_invoice_entry_id DESC ";
 			$result['res2'] = $this->Pomodel->po_invoice_serach_query($where);
+			$inv_ids = array();
+			foreach ($result['res2'] as $row) { $inv_ids[] = $row['product_invoice_entry_id']; }
+			$result['items_map'] = $this->Pomodel->get_invoice_items_map($inv_ids);
 			$this->load->view('po/invoice/show',$result);
 		}
 	}//function close

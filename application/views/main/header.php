@@ -430,6 +430,116 @@
     background-color: #2ea63b !important;
     color: white !important;
 }
+
+/* Theme Switcher Pill Button in Header */
+.hdr-theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    margin-right: 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff !important;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    line-height: 1;
+    height: 32px;
+}
+.hdr-theme-btn:hover {
+    border-color: #e37209;
+    background: rgba(227, 114, 9, 0.25);
+    color: #ffffff !important;
+}
+.hdr-theme-btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+/* Light Mode Header & Topnav Overrides — Full Specificity for All Menu Levels */
+html[data-theme="light"] .layout-horizontal-bar .main-header {
+    background-color: #ffffff !important;
+    border-bottom: 2px solid #e37209 !important;
+    color: #0f172a !important;
+    box-shadow: 0 2px 12px rgba(15, 23, 42, 0.08) !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header h3 {
+    color: #0f172a !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header .user {
+    color: #0f172a !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header .menu-toggle div {
+    background: #1e293b !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header .header-part-right i {
+    color: #334155 !important;
+    background-color: #f1f5f9 !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header .header-part-right i:hover {
+    background-color: #e2e8f0 !important;
+    color: #e37209 !important;
+}
+html[data-theme="light"] .hdr-theme-btn {
+    border-color: #cbd5e1 !important;
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+html[data-theme="light"] .hdr-theme-btn:hover {
+    border-color: #e37209 !important;
+    background: #fff7ed !important;
+    color: #c2410c !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav {
+    background-color: #ffffff !important;
+    border-top: 2px solid #e37209 !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.07) !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav label,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav .item-name,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li > div > div > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li > div > a {
+    color: #1e293b !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav .nav-icon,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav a i {
+    color: #475569 !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li:hover > div > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li:hover > div > div > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li:hover > div > a i,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li:hover > div > div > a i {
+    color: #e37209 !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul ul {
+    background-color: #ffffff !important;
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li a .item-name {
+    color: #1e293b !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a .item-name {
+    color: #e37209 !important;
+    background-color: #fff7ed !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .menu-icon-grid a {
+    color: #1e293b !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .menu-icon-grid a:hover {
+    background-color: #fff7ed !important;
+    color: #e37209 !important;
+}
 </style>
 
 <body class="text-left">
@@ -454,6 +564,49 @@
                 </div> -->
             </div>
             <div class="header-part-right">
+                <?php $hdr_cur_theme = (isset($user_theme) && $user_theme === 'light') ? 'light' : 'dark'; ?>
+                <!-- Permanent Per-User Dark / Light Theme Toggle -->
+                <button type="button" id="hdr_theme_toggle_btn" class="hdr-theme-btn" onclick="toggleUserThemeMode();" title="Switch Dark / Light Theme (Saved to your account)">
+                    <span id="hdr_theme_icon">
+                        <?php if ($hdr_cur_theme === 'light') { ?>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                        <?php } else { ?>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                        <?php } ?>
+                    </span>
+                    <span id="hdr_theme_label"><?php echo ($hdr_cur_theme === 'light') ? 'Dark' : 'Light'; ?></span>
+                </button>
+                <script>
+                    function toggleUserThemeMode() {
+                        var htmlEl = document.documentElement;
+                        var cur = htmlEl.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+                        var next = (cur === 'dark') ? 'light' : 'dark';
+
+                        htmlEl.setAttribute('data-theme', next);
+                        var cssLink = document.getElementById('gull_theme_css');
+                        if (cssLink) {
+                            cssLink.href = "<?php echo base_url(); ?>dist-assets/css/themes/" + (next === 'light' ? 'lite-purple.min.css' : 'dark-purple.min.css');
+                        }
+
+                        var iconEl = document.getElementById('hdr_theme_icon');
+                        var lblEl = document.getElementById('hdr_theme_label');
+                        if (next === 'light') {
+                            if (iconEl) iconEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+                            if (lblEl) lblEl.textContent = 'Dark';
+                        } else {
+                            if (iconEl) iconEl.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+                            if (lblEl) lblEl.textContent = 'Light';
+                        }
+
+                        if (typeof jQuery !== 'undefined') {
+                            jQuery.post("<?php echo base_url() . 'index.php/Welcome/save_user_theme'; ?>", { theme: next }, function(res) {
+                                if (typeof fun_message === 'function') {
+                                    fun_message('success', 'Theme Saved', (next === 'light' ? 'Light Mode' : 'Dark Mode') + ' saved for your account', 'toast-bottom-right');
+                                }
+                            });
+                        }
+                    }
+                </script>
                 <!-- Grid menu Dropdown-->
                 <div class="dropdown"><i  class="i-File-Clipboard-File--Text text-muted header-icon" id="dropdownMenuButton" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="background-color:white"></i>
                     <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
@@ -526,7 +679,7 @@
                                                 $sub_menu_list = $this->Company->get_all_sub_menu_from_main_id($m['id']);
                                                 
                                                 foreach ($sub_menu_list as $n):
-                                                    $child_menu_list = ($m['id'] == 12) ? $this->Company->get_all_sub_menu_from_main_id($n['id']) : [];
+                                                    $child_menu_list = ($m['id'] == 12) ? $this->Company->get_all_sub_menu2_from_sub_id($m['id'], $n['id']) : [];
                                                     $has_children = !empty($child_menu_list);
                                                     
                                                     if ($has_children):

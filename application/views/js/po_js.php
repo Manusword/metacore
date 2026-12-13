@@ -215,20 +215,33 @@ function fun_net_total()
 	//-------------------------dis add
 	new_dis();
 	//-------------------------dis add
-	var i=1
 	var amount_sum21=0;
-	$(".itemgstrs").each(function(){
-		
-		if(this.value>0)
-		{
-			var val=this.value;
-			amount_sum21=(+amount_sum21)+(+val);
-			//alert(this.value);
+	var sgst_sum=0;
+	var cgst_sum=0;
+	var igst_sum=0;
+	$(".po-item-row").each(function(){
+		if ($(this).attr('id') === 'readrootjr' || $(this).css('display') === 'none') return;
+		var rowAmt = parseFloat($(this).find('.total_amount').val()) || 0;
+		var rowSgst = parseFloat($(this).find('.itemsgst').val()) || 0;
+		var rowCgst = parseFloat($(this).find('.itemcgst').val()) || 0;
+		var rowIgst = parseFloat($(this).find('.itemigst').val()) || 0;
+		var rowGstRs = parseFloat($(this).find('.itemgstrs').val()) || 0;
+		if (rowGstRs > 0) {
+			amount_sum21 += rowGstRs;
 		}
-		i++;
+		if (rowAmt > 0) {
+			if (rowIgst > 0) {
+				igst_sum += (rowAmt * rowIgst) / 100;
+			} else {
+				sgst_sum += (rowAmt * rowSgst) / 100;
+				cgst_sum += (rowAmt * rowCgst) / 100;
+			}
+		}
 	});
-	//alert(amount_sum);
-	var amount_sum22=amount_sum21.toFixed(2)
+	$("#sgst_total").val(sgst_sum.toFixed(2));
+	$("#cgst_total").val(cgst_sum.toFixed(2));
+	$("#igst_total").val(igst_sum.toFixed(2));
+	var amount_sum22=amount_sum21.toFixed(2);
 	$("#gstcharge").val(amount_sum22);
 	fun_grand_total();
 }//function close
@@ -282,6 +295,14 @@ function fun_grand_total()
 
 function get_supplier_basic_details(str)
 {
+	if (!str) {
+		$('#supplier_info_bar').hide();
+		$('#gst_type').val('');
+		$('#s_person_name').val('');
+		$('#s_person_mob').val('');
+		$('#s_email').val('');
+		return;
+	}
 	//-------------------------------getting supplier_details
 	$('.loader').show();
 	setTimeout(function() {
@@ -291,12 +312,32 @@ function get_supplier_basic_details(str)
 		}, 
 		function(data, textStatus)
 		{	
-			//alert(data);
 			var out = data.split("~");
-			$('#gst_type').val(out[0]);
-			$('#payment_terms').val(out[1]);
-			$('#del_place').val(out[2]);
-			$('#mod_of_dis').val(out[3]);
+			$('#gst_type').val(out[0] || '');
+			if (out[1]) $('#payment_terms').val(out[1]);
+			if (out[2]) $('#del_place').val(out[2]);
+			if (out[3]) $('#mod_of_dis').val(out[3]);
+
+			// Populate Supplier Info Bar & Contact Snapshot
+			if ($('#supplier_info_bar').length) {
+				$('#sup_info_gst').text(out[4] ? out[4] : 'N/A');
+				$('#sup_info_gst_reg').text(out[5] ? out[5] : 'Regular');
+				$('#sup_info_tax_type').text(out[0] ? out[0] : '-');
+				var locParts = [];
+				if (out[12]) locParts.push(out[12]);
+				if (out[6]) locParts.push(out[6]);
+				$('#sup_info_state').text(locParts.length ? locParts.join(', ') : '-');
+				$('#sup_info_credit_days').text((out[10] && parseInt(out[10], 10) > 0) ? (out[10] + ' Days') : '0 Days');
+				$('#supplier_info_bar').show();
+			}
+
+			$('#s_person_name').val(out[7] || '');
+			$('#s_person_mob').val(out[8] || '');
+			$('#s_email').val(out[9] || '');
+			if (out[11] && !$('#po_type').val()) {
+				$('#po_type').val(out[11]);
+			}
+
 			$('.loader').hide();
 		});
 	});//loader
@@ -343,14 +384,38 @@ $(document).ready(function(e) {
     });
 	$( "#po_valid" ).datepicker({
        dateFormat: 'dd-mm-yy',
-	   //minDate: ,
-	   maxDate: 31,
+    });
+
+	$( "#quotation_date" ).datepicker({
+       dateFormat: 'dd-mm-yy',
+       maxDate: 0,
+    });
+
+	$( "#expected_delivery_date" ).datepicker({
+       dateFormat: 'dd-mm-yy',
     });
 
 	$( "#invoice_date" ).datepicker({
        dateFormat: 'dd-mm-yy',
 	   maxDate: 0,
+	   onSelect: function() {
+		   if (typeof updateInvoiceDueDate === 'function') updateInvoiceDueDate();
+	   }
     });
+
+	$( "#due_date" ).datepicker({
+       dateFormat: 'dd-mm-yy',
+    });
+
+	$('#ext_weight_bridge, #int_weight_bridge').off('input.wbDiff').on('input.wbDiff', function() {
+		var extVal = parseFloat($('#ext_weight_bridge').val());
+		var intVal = parseFloat($('#int_weight_bridge').val());
+		if (!isNaN(extVal) && !isNaN(intVal)) {
+			$('#diff_weight_bridge').val((extVal - intVal).toFixed(2));
+		} else {
+			$('#diff_weight_bridge').val('');
+		}
+	});
 	
 	$( "#product_invoice_save_date" ).datepicker({
        dateFormat: 'dd-mm-yy',
@@ -448,8 +513,14 @@ $(document).ready(function(e) {
 			
 			
 			
+			var po_type=$('#po_type').val() || '';
 			var com_qut_ref=$('#com_qut_ref').val();
+			var quotation_date=$('#quotation_date').val() || '';
 			var com_indent_ref=$('#com_indent_ref').val();
+			var expected_delivery_date=$('#expected_delivery_date').val() || '';
+			var s_person_name=$('#s_person_name').val() || '';
+			var s_person_mob=$('#s_person_mob').val() || '';
+			var s_email=$('#s_email').val() || '';
 		
 			
 			<!---------------------------------------------------row-------------------------------->
@@ -495,15 +566,20 @@ $(document).ready(function(e) {
 			var ffc_amt=$('#ffc_amt').val();
 			var gst_type=$('#gst_type').val();
 			var gstcharge=$('#gstcharge').val();
+			var sgst_total=$('#sgst_total').val() || '0.00';
+			var cgst_total=$('#cgst_total').val() || '0.00';
+			var igst_total=$('#igst_total').val() || '0.00';
 			var roundoff=$('#roundoff').val();
 			var rs_word=$('#rs_word').val();
 			var grandtotal=$('#grandtotal').val();
 			var remarks=$('#remarks').val();
+			var terms_conditions=$('#terms_conditions').val() || '';
 			var del_schedule=$('#del_schedule').val();
 			var payment_terms=$('#payment_terms').val();
 			var del_place=$('#del_place').val();
 			var mod_of_dis=$('#mod_of_dis').val();
 			var loading_charge=$('#loading_charge').val();
+			var mtc_required=$('#mtc_required').val() || 'No';
 			var order_by=$('#order_by').val();if(order_by==''){$('#order_by').focus();fun_message('warning','Warning','Enter Order By name','toast-bottom-right');return false;}
 			var department=$('#department').val();if(department==''){$('#department').focus();fun_message('warning','Warning','Enter department name','toast-bottom-right');return false;}
 			var mc_no=$('#mc_no').val();
@@ -523,10 +599,16 @@ $(document).ready(function(e) {
 								po_no2:po_no2,
 								current_stage:current_stage,
 								supplier_id:supplier_id,
+								po_type:po_type,
 								po_date:po_date,
 								po_valid:po_valid,
 								com_qut_ref:com_qut_ref,
+								quotation_date:quotation_date,
 								com_indent_ref:com_indent_ref,
+								expected_delivery_date:expected_delivery_date,
+								s_person_name:s_person_name,
+								s_person_mob:s_person_mob,
+								s_email:s_email,
 								
 								total_old:total_old,
 								dis_per:dis_per,
@@ -538,15 +620,20 @@ $(document).ready(function(e) {
 								ffc_amt:ffc_amt,
 								gst_type:gst_type,
 								gstcharge:gstcharge,
+								sgst_total:sgst_total,
+								cgst_total:cgst_total,
+								igst_total:igst_total,
 								roundoff:roundoff,
 								rs_word:rs_word,
 								grandtotal:grandtotal,
 								remarks:remarks,
+								terms_conditions:terms_conditions,
 								del_schedule:del_schedule,
 								payment_terms:payment_terms,
 								del_place:del_place,
 								mod_of_dis:mod_of_dis,
 								loading_charge:loading_charge,
+								mtc_required:mtc_required,
 								order_by:order_by,
 								department:department,
 								mc_no:mc_no,
@@ -610,14 +697,14 @@ $(document).ready(function(e) {
 
 
 	//-----------------------------------------------search
- 	$('#po_list_search').click(function(){
+ 	function runPoListSearch() {
 		var po_search_stage=$('#po_search_stage').val();
 		var search_date1=$('#search_date1').val();
 		var search_date2=$('#search_date2').val();
+		var po_type=$('#po_filter_type').val() || '';
 		var name=$('#name').val();
 		var pono=$('#pono').val();
 		var search1=1;
-		//-------------------------------getting gst type
 		$('.loader').show();
 		setTimeout(function() {
 			jQuery.post("<?php echo base_url().'index.php/Po/po_search';?>", 
@@ -625,30 +712,54 @@ $(document).ready(function(e) {
 				po_search_stage:po_search_stage,
 				search_date1:search_date1,
 				search_date2:search_date2,
+				po_type:po_type,
 				name:name,
 				pono:pono,
 				search1:search1,
 			}, 
 			function(data, textStatus)
 			{	
-				//alert(data);
 				$('#table_show').html(data);
 				$('.loader').hide();
 			});
 		});
+	}
+
+ 	$('#po_list_search').off('click').on('click', function(){
+		runPoListSearch();
+	});
+
+	$('#pono').off('keydown.poSearch').on('keydown.poSearch', function(e) {
+		if (e.key === 'Enter' || e.which === 13) {
+			e.preventDefault();
+			runPoListSearch();
+		}
+	});
+
+	$('#po_list_reset').off('click').on('click', function(){
+		$('#search_date1').val('');
+		$('#search_date2').val('');
+		$('#po_filter_type').val('');
+		$('#name').val('');
+		$('#pono').val('');
+		runPoListSearch();
 	});//search close
 
 
 
 	//-----------------------------------------------search
- 	$('#po_product_search').click(function(){
-		var search_date1=$('#search_date1').val();
-		var search_date2=$('#search_date2').val();
-		var supplier=$('#supplier').val();
-		var product=$('#name_').val();
-		var report_type=$('#report_type').val() || 'po_wise';
+ 	function runPoProductStatusSearch() {
+		var search_date1=$('#search_date1').val() || '';
+		var search_date2=$('#search_date2').val() || '';
+		var supplier=$('#supplier').val() || '';
+		var product=$('#pst_product').length ? ($('#pst_product').val() || '') : ($('#name_').val() || '');
+		var product_text=$.trim($('#pst_product_text').val() || '');
+		var po_no=$.trim($('#pst_po_no').val() || '');
+		var po_stage=$('#pst_stage').val() || 'all';
+		var delivery_status=$('#pst_delivery_status').val() || '';
+		var po_type=$('#pst_po_type').val() || '';
+		var report_type=$('#report_type').val() || 'table_expand';
 		var search1=1;
-		//-------------------------------getting gst type
 		$('.loader').show();
 		setTimeout(function() {
 			jQuery.post("<?php echo base_url().'index.php/Po/po_product_status';?>", 
@@ -657,16 +768,65 @@ $(document).ready(function(e) {
 				search_date2:search_date2,
 				supplier:supplier,
 				product:product,
+				product_text:product_text,
+				po_no:po_no,
+				po_stage:po_stage,
+				delivery_status:delivery_status,
+				po_type:po_type,
 				report_type:report_type,
 				search1:search1,
 			}, 
 			function(data, textStatus)
 			{	
-				//alert(data);
 				$('#table_show').html(data);
 				$('.loader').hide();
 			});
 		});
+	}
+
+ 	$('#po_product_search').off('click').on('click', function(){
+		runPoProductStatusSearch();
+	});
+
+	$('#po_product_reset').off('click').on('click', function(){
+		$('#search_date1').val('');
+		$('#search_date2').val('');
+		$('#supplier').val('');
+		$('#pst_product').val('');
+		$('#pst_product_text').val('');
+		$('#pst_po_no').val('');
+		$('#pst_stage').val('all');
+		$('#pst_delivery_status').val('');
+		$('#pst_po_type').val('');
+		$('#report_type').val('table_expand');
+		runPoProductStatusSearch();
+	});
+
+	$('#pst_po_no, #pst_product_text').off('keydown.pstSearch').on('keydown.pstSearch', function(e) {
+		if (e.key === 'Enter' || e.which === 13) {
+			e.preventDefault();
+			runPoProductStatusSearch();
+		}
+	});
+
+	$('#report_type').off('change.pstMode').on('change.pstMode', function() {
+		if ($('#po_product_search').length) {
+			runPoProductStatusSearch();
+		}
+	});
+
+	$(document).off('click.pstExpandAll', '#pst_toggle_all_items').on('click.pstExpandAll', '#pst_toggle_all_items', function() {
+		var $btn = $(this);
+		var isExpanded = $btn.attr('data-expanded') === '1';
+		if (isExpanded) {
+			$('.pst-detail-row').hide();
+			$('.pst-items-btn').removeClass('active').find('.toggle-arrow').text('▾');
+			$btn.attr('data-expanded', '0').text('Expand All Items');
+		} else {
+			$('.pst-detail-row').show();
+			$('.pst-items-btn').addClass('active').find('.toggle-arrow').text('▴');
+			$btn.attr('data-expanded', '1').text('Collapse All Items');
+		}
 	});//search close
 
 
@@ -797,12 +957,16 @@ $(document).ready(function(e) {
 			var type=$('#type').val();if(type==''){$('#type').focus();fun_message('warning','Warning','Enter type','toast-bottom-right');return false;}
 			var invoice_no=$('#invoice_no').val();if(invoice_no==''){$('#invoice_no').focus();fun_message('warning','Warning','Enter Invoice / Challan No.','toast-bottom-right');return false;}
 			var invoice_date=$('#invoice_date').val();if(invoice_date==''){$('#invoice_date').focus();fun_message('warning','Warning','Date Of Invoice / Challan','toast-bottom-right');return false;}
+			var due_date=$('#due_date').val() || '';
 			var transport_mode=$('#transport_mode').val();
 			var vehicle_no=$('#vehicle_no').val();
 			var gate_pass_no=$('#gate_pass_no').val();
+			var eway_bill_no=$('#eway_bill_no').val() || '';
+			var lr_no=$('#lr_no').val() || '';
+			var po_ref_no=$('#po_ref_no').val() || '';
 			var same_company=$('#same_company').val();if(same_company==''){$('#same_company').focus();fun_message('warning','Warning','Select same_company','toast-bottom-right');return false;}
 			
-			var raw_material_from=$('#raw_material_from').val();
+			var raw_material_from=$('#raw_material_from').val() || '';
 			
 			
 			//------------------------------------------------------------------Row Validation
@@ -908,6 +1072,9 @@ $(document).ready(function(e) {
 			var ffc_amt=$('#ffc_amt').val();
 			var gst_type=$('#gst_type').val();
 			var gstcharge=$('#gstcharge').val();
+			var sgst_total=$('#sgst_total').val() || '0.00';
+			var cgst_total=$('#cgst_total').val() || '0.00';
+			var igst_total=$('#igst_total').val() || '0.00';
 			var roundoff=$('#roundoff').val();
 			var amount_weight_sum=$('#amount_weight_sum').val();
 			var grandtotal=$('#grandtotal').val();
@@ -945,9 +1112,13 @@ $(document).ready(function(e) {
 									raw_material_from:raw_material_from,
 									invoice_no:invoice_no,
 									invoice_date:invoice_date,
+									due_date:due_date,
 									transport_mode:transport_mode,
 									vehicle_no:vehicle_no,
 									gate_pass_no:gate_pass_no,
+									eway_bill_no:eway_bill_no,
+									lr_no:lr_no,
+									po_ref_no:po_ref_no,
 									same_company:same_company,
 									details_id:details_id,
 									oldqty:oldqty,
@@ -986,6 +1157,9 @@ $(document).ready(function(e) {
 									ffc_amt:ffc_amt,
 									gst_type:gst_type,
 									gstcharge:gstcharge,
+									sgst_total:sgst_total,
+									cgst_total:cgst_total,
+									igst_total:igst_total,
 									roundoff:roundoff,
 									amount_weight_sum:amount_weight_sum,
 									grandtotal:grandtotal,
@@ -1029,14 +1203,17 @@ $(document).ready(function(e) {
 
 		
 	//-----------------------------------------------search
-	$('#po_invoice_search').click(function(){
-		var search_date1=$('#search_date1').val();
-		var search_date2=$('#search_date2').val();
-		var supplier=$('#supplier').val();
-		var invoice_no=$('#invoice_no').val();
-		var gate_pass=$('#gate_pass').val();
+	function runPoInvoiceSearch() {
+		var search_date1=$('#search_date1').val() || '';
+		var search_date2=$('#search_date2').val() || '';
+		var supplier=$('#supplier').val() || '';
+		var product_id=$('#inv_filter_product').val() || '';
+		var product_text=$.trim($('#inv_filter_product_text').val() || '');
+		var invoice_no=$.trim($('#invoice_no').val() || '');
+		var gate_pass=$.trim($('#gate_pass').val() || '');
+		var bill_type=$('#inv_filter_type').val() || '';
+		var status=$('#inv_filter_status').val() || 'Active';
 		var search1=1;
-		//-------------------------------getting gst type
 		$('.loader').show();
 		setTimeout(function() {
 			jQuery.post("<?php echo base_url().'index.php/Po/invoice_list';?>", 
@@ -1044,17 +1221,58 @@ $(document).ready(function(e) {
 				search_date1:search_date1,
 				search_date2:search_date2,
 				supplier:supplier,
+				product_id:product_id,
+				product_text:product_text,
 				invoice_no:invoice_no,
 				gate_pass:gate_pass,
+				bill_type:bill_type,
+				status:status,
 				search1:search1,
 			}, 
 			function(data, textStatus)
 			{	
-				//alert(data);
 				$('#table_show').html(data);
 				$('.loader').hide();
 			});
 		});
+	}
+
+	$('#po_invoice_search').off('click').on('click', function(){
+		runPoInvoiceSearch();
+	});
+
+	$('#po_invoice_reset').off('click').on('click', function(){
+		$('#search_date1').val('');
+		$('#search_date2').val('');
+		$('#supplier').val('');
+		$('#inv_filter_product').val('');
+		$('#inv_filter_product_text').val('');
+		$('#invoice_no').val('');
+		$('#gate_pass').val('');
+		$('#inv_filter_type').val('');
+		$('#inv_filter_status').val('Active');
+		runPoInvoiceSearch();
+	});
+
+	$('#invoice_no, #gate_pass, #inv_filter_product_text').off('keydown.invSearch').on('keydown.invSearch', function(e) {
+		if (e.key === 'Enter' || e.which === 13) {
+			e.preventDefault();
+			runPoInvoiceSearch();
+		}
+	});
+
+	$(document).off('click.invExpandAll', '#inv_toggle_all_items').on('click.invExpandAll', '#inv_toggle_all_items', function() {
+		var $btn = $(this);
+		var isExpanded = $btn.attr('data-expanded') === '1';
+		if (isExpanded) {
+			$('.inv-items-detail-row').hide();
+			$('.inv-items-toggle-btn').removeClass('active').find('.toggle-arrow').text('▾');
+			$btn.attr('data-expanded', '0').text('Expand All Items');
+		} else {
+			$('.inv-items-detail-row').show();
+			$('.inv-items-toggle-btn').addClass('active').find('.toggle-arrow').text('▴');
+			$btn.attr('data-expanded', '1').text('Collapse All Items');
+		}
 	});//search close
 
 
@@ -1167,9 +1385,64 @@ $(document).ready(function(e) {
 
 
 //---------------------------------------------------------INVOICE
+function updateInvoiceDueDate()
+{
+	var invDateStr = $.trim($('#invoice_date').val() || '');
+	var creditDays = parseInt($('#inv_supplier_info_bar').attr('data-credit-days'), 10) || 0;
+	if (!invDateStr || creditDays <= 0) return;
+	var parts = invDateStr.split('-');
+	if (parts.length !== 3) return;
+	var dt = new Date(parseInt(parts[2], 10), parseInt(parts[1], 10) - 1, parseInt(parts[0], 10));
+	if (isNaN(dt.getTime())) return;
+	dt.setDate(dt.getDate() + creditDays);
+	var dd = ('0' + dt.getDate()).slice(-2);
+	var mm = ('0' + (dt.getMonth() + 1)).slice(-2);
+	var yyyy = dt.getFullYear();
+	$('#due_date').val(dd + '-' + mm + '-' + yyyy);
+}
+
+function direct_invoice_product_callback(id_no, product_id)
+{
+	var supplier_id = $('#supplier_id').val() || 0;
+	jQuery.post("<?php echo base_url().'index.php/Po/get_product_last_purchase_details';?>",
+	{
+		product_id: product_id,
+		supplier_id: supplier_id
+	},
+	function(data) {
+		var parts = data.split("~");
+		if (parts.length > 2) {
+			if (parts[0]) $('#unitname_' + id_no).val(parts[0]);
+			if (parts[1] !== '') $('#prePrice_' + id_no).val(parts[1]);
+			if (parts[3] !== '') $('#hsn_' + id_no).val(parts[3]);
+			if (parts[5] !== '') $('#discount_' + id_no).val(parts[5]);
+			if (parts[6] !== '') $('#price_' + id_no).val(parts[6]);
+			$('#itemsgst_' + id_no).val(parts[7] || '0');
+			$('#itemcgst_' + id_no).val(parts[8] || '0');
+			$('#itemigst_' + id_no).val(parts[9] || '0');
+			fun_invoice_price('net_' + id_no);
+		}
+	});
+}
+
+function fun_invoice_ffc_gst()
+{
+	var ffc_charge = parseFloat($('#ffc_charge').val()) || 0;
+	var ffc_per = parseFloat($('#ffc_gst_per').val()) || 0;
+	var ffc_gst = (ffc_charge * ffc_per) / 100;
+	$('#ffc_gst_amt').val(ffc_gst.toFixed(2));
+	$('#ffc_amt').val((ffc_charge + ffc_gst).toFixed(2));
+	fun_invoice_grand_total();
+}
+
 function fun_gst_type_and_po_product_invoice_entry(supplier_id)
 {
-	//gst type
+	if (!supplier_id) {
+		$('#gst_type').val('');
+		$('#inv_supplier_info_bar').hide().attr('data-credit-days', 0);
+		return;
+	}
+	//gst type & supplier info bar
 	jQuery.post("<?php echo base_url().'index.php/Supplier/get_supplier_basic_details';?>", 
 	{
 		id:supplier_id,
@@ -1177,18 +1450,34 @@ function fun_gst_type_and_po_product_invoice_entry(supplier_id)
 	function(data, textStatus)
 	{	
 		var out = data.split("~");
-		$('#gst_type').val(out[0]);
+		$('#gst_type').val(out[0] || '');
+		if (out[3] && !$('#transport_mode').val()) {
+			$('#transport_mode').val(out[3]);
+		}
+		if ($('#inv_supplier_info_bar').length) {
+			$('#inv_sup_gst').text(out[4] ? out[4] : 'N/A');
+			$('#inv_sup_gst_reg').text(out[5] ? out[5] : 'Regular');
+			$('#inv_sup_tax_type').text(out[0] ? out[0] : '-');
+			var locParts = [];
+			if (out[12]) locParts.push(out[12]);
+			if (out[6]) locParts.push(out[6]);
+			$('#inv_sup_loc').text(locParts.length ? locParts.join(', ') : '-');
+			var cdays = (out[10] && parseInt(out[10], 10) > 0) ? parseInt(out[10], 10) : 0;
+			$('#inv_sup_credit').text(cdays + ' Days');
+			$('#inv_supplier_info_bar').attr('data-credit-days', cdays).show();
+			if (cdays > 0) updateInvoiceDueDate();
+		}
 	});
 	
 
-	//get product list form po
+	//get product list form po (for PO-based invoice entry)
 	jQuery.post("<?php echo base_url().'index.php/Po/get_product_form_po_details_with_supplier_id';?>", 
 	{
 		id:supplier_id,
 	}, 
 	function(data, textStatus)
 	{	
-		$('.goods').html(data);
+		$('select.goods').html(data);
 	});
 }//function close
 
@@ -1213,7 +1502,22 @@ function get_po_no_form_supplier_and_product_invoice_entry(id)
 	
 	//po no selectbox
 	var poid = "#poid_".concat(id_no);
-	
+	if (!goods_val) {
+		$(poid).html('<option value="">Select</option>');
+		$("#totalqty_" + id_no).val('');
+		$("#recqty_" + id_no).val('');
+		$("#remqty_" + id_no).val('');
+		$("#net_" + id_no).val('');
+		$("#price_" + id_no).val('');
+		$("#amount_" + id_no).val('');
+		$("#itemsgst_" + id_no).val('');
+		$("#itemcgst_" + id_no).val('');
+		$("#itemigst_" + id_no).val('');
+		$("#itemgstrs_" + id_no).val('');
+		fun_invoice_net_total();
+		fun_invoice_net_weight();
+		return;
+	}
 		
 	$('.loader').show();
 	setTimeout(function() {
@@ -1247,9 +1551,29 @@ function fun_po_details(id)
 	var totalqty = "#totalqty_".concat(id_no);  
 	var recqty = "#recqty_".concat(id_no);
 	var remqty = "#remqty_".concat(id_no);
+	var net_el = "#net_".concat(id_no);
 	var unitname = "#unitname_".concat(id_no);
 	var hsn = "#hsn_".concat(id_no);
 	var price = "#price_".concat(id_no);
+	var itemsgst = "#itemsgst_".concat(id_no);
+	var itemcgst = "#itemcgst_".concat(id_no);
+	var itemigst = "#itemigst_".concat(id_no);
+
+	if (!poid_details_id) {
+		$(totalqty).val('');
+		$(recqty).val('');
+		$(remqty).val('');
+		$(net_el).val('');
+		$(price).val('');
+		$("#amount_" + id_no).val('');
+		$(itemsgst).val('');
+		$(itemcgst).val('');
+		$(itemigst).val('');
+		$("#itemgstrs_" + id_no).val('');
+		fun_invoice_net_total();
+		fun_invoice_net_weight();
+		return;
+	}
 	
 	$('.loader').show();
 	setTimeout(function() {
@@ -1260,24 +1584,23 @@ function fun_po_details(id)
 		
 		function(data, textStatus)
 		{	
-			//alert(data);
-			var data2 = data.split("~");
-			$(totalqty).val(data2[0]);
-			$(recqty).val(data2[1]);
-			$(remqty).val(data2[2]);
-			
-			$(unitname).val(data2[3]);
-			$(hsn).val(data2[4]);
-			$(price).val(data2[5]);
-			
-			var itemsgst = "#itemsgst_".concat(id_no);
-			var itemcgst = "#itemcgst_".concat(id_no);
-			var itemigst = "#itemigst_".concat(id_no);
-			$(itemsgst).val(data2[6]);
-			$(itemcgst).val(data2[7]);
-			$(itemigst).val(data2[8]);
-			
-			fun_invoice_gst(id);
+			var data2 = $.trim(data).split("~");
+			if (data2.length >= 9) {
+				$(totalqty).val(data2[0]);
+				$(recqty).val(data2[1]);
+				$(remqty).val(data2[2]);
+				$(net_el).val(data2[2]);
+				
+				$(unitname).val(data2[3]);
+				$(hsn).val(data2[4]);
+				$(price).val(data2[5]);
+				
+				$(itemsgst).val(data2[6]);
+				$(itemcgst).val(data2[7]);
+				$(itemigst).val(data2[8]);
+				
+				fun_invoice_price('net_' + id_no);
+			}
 			
 			$('.loader').hide();
 		});
@@ -1419,20 +1742,41 @@ function fun_invoice_net_total()
 			//-------------------------dis add
 			
 				
-			var i=1
 			var amount_sum21=0;
-			$(".itemgstrs").each(function(){
-            	
-				if(this.value>0)
-				{
-					var val=this.value;
-					amount_sum21=(+amount_sum21)+(+val);
-					//alert(this.value);
-				}
-				i++;
-			});
-			//alert(amount_sum);
-			var amount_sum22=amount_sum21.toFixed(2)
+			var sgst_sum=0;
+			var cgst_sum=0;
+			var igst_sum=0;
+			if ($('.inv-item-row').length > 0) {
+				$('.inv-item-row').each(function() {
+					if ($(this).attr('id') === 'readrootjr' || $(this).css('display') === 'none') return;
+					var rowAmt = parseFloat($(this).find('.total_amount').val()) || 0;
+					var rowSgst = parseFloat($(this).find('.itemsgst').val()) || 0;
+					var rowCgst = parseFloat($(this).find('.itemcgst').val()) || 0;
+					var rowIgst = parseFloat($(this).find('.itemigst').val()) || 0;
+					var rowGstRs = parseFloat($(this).find('.itemgstrs').val()) || 0;
+					if (rowGstRs > 0) amount_sum21 += rowGstRs;
+					if (rowAmt > 0) {
+						if (rowIgst > 0) {
+							igst_sum += (rowAmt * rowIgst) / 100;
+						} else {
+							sgst_sum += (rowAmt * rowSgst) / 100;
+							cgst_sum += (rowAmt * rowCgst) / 100;
+						}
+					}
+				});
+				$("#sgst_total").val(sgst_sum.toFixed(2));
+				$("#cgst_total").val(cgst_sum.toFixed(2));
+				$("#igst_total").val(igst_sum.toFixed(2));
+			} else {
+				$(".itemgstrs").each(function(){
+					if(this.value>0)
+					{
+						var val=this.value;
+						amount_sum21=(+amount_sum21)+(+val);
+					}
+				});
+			}
+			var amount_sum22=amount_sum21.toFixed(2);
 			$("#gstcharge").val(amount_sum22);
 			
 			
@@ -1492,6 +1836,32 @@ function fun_invoice_product_not_delete_msg()
 {
 	fun_message('warning','Warning','Not Able to delete. contact admin.','toast-bottom-right');
 	return false;
+}
+
+function togglePoStatusItemsRow(btn) {
+    var $btn = $(btn);
+    var target = $btn.attr('data-target');
+    var $row = $(target);
+    if ($row.is(':visible')) {
+        $row.hide();
+        $btn.removeClass('active').find('.toggle-arrow').text('▾');
+    } else {
+        $row.show();
+        $btn.addClass('active').find('.toggle-arrow').text('▴');
+    }
+}
+
+function toggleInvoiceItemsRow(btn) {
+    var $btn = $(btn);
+    var target = $btn.attr('data-target');
+    var $row = $(target);
+    if ($row.is(':visible')) {
+        $row.hide();
+        $btn.removeClass('active').find('.toggle-arrow').text('▾');
+    } else {
+        $row.show();
+        $btn.addClass('active').find('.toggle-arrow').text('▴');
+    }
 }
 
 function fun_cancel_purchase_invoice(invoice_id) {

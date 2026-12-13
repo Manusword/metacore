@@ -122,11 +122,19 @@ class Customer extends CI_Controller {
 	public function add()
 	{
 		$result['state']=$this->Base->get_all_state();
+		$result['ledger'] = array('opening_balance' => '0.00', 'opening_type' => 'Dr');
 		if(strlen($this->uri->segment(3))>0)
 		{
-			$id = $this->uri->segment(3);
+			$id = (int)$this->uri->segment(3);
 			$result['res2'] = $this->Customermodel->get_customer_with_id($id);
 			$result['res3'] = $this->Customermodel->get_customer_rate_with_id($id);
+			$ledger_row = $this->db->get_where('acc_ledgers', array('customer_id' => $id))->row_array();
+			if (!empty($ledger_row)) {
+				$result['ledger'] = array(
+					'opening_balance' => $ledger_row['opening_balance'],
+					'opening_type' => $ledger_row['opening_type'] ? $ledger_row['opening_type'] : 'Dr',
+				);
+			}
 		}//strlen
 		$this->load->view('customer/entry',$result);
 	}//function close
@@ -141,352 +149,432 @@ class Customer extends CI_Controller {
 		$today=date("Y-m-d H:i:s");
 		$user_email=$this->session->userdata('login_emp_id');
 		
-		if(isset($_REQUEST['gst'])){$gst=$_REQUEST['gst'];}else{$gst='';}
-		if(isset($_REQUEST['gst2'])){$gst2=$_REQUEST['gst2'];}else{$gst2='';}
-		if(isset($_REQUEST['type'])){$type=$_REQUEST['type'];}else{$type='';}
-		if(isset($_REQUEST['name'])){$name=$_REQUEST['name'];}else{$name='';}
-		if(isset($_REQUEST['customer_code'])){$customer_code=$_REQUEST['customer_code'];}else{$customer_code='';}
-		if(isset($_REQUEST['telphone'])){$telphone=$_REQUEST['telphone'];}else{$telphone='';}
-		if(isset($_REQUEST['email'])){$email=$_REQUEST['email'];}else{$email='';}
-		if(isset($_REQUEST['state'])){$state=$_REQUEST['state'];}else{$state='';}
-		if(isset($_REQUEST['city'])){$city=$_REQUEST['city'];}else{$city='';}
-		if(isset($_REQUEST['address'])){$address=$_REQUEST['address'];}else{$address='';}
-		if(isset($_REQUEST['country'])){$country=$_REQUEST['country'];}else{$country='';}
-		if(isset($_REQUEST['zip'])){$zip=$_REQUEST['zip'];}else{$zip='';}
-		if(isset($_REQUEST['vender_code'])){$vender_code=$_REQUEST['vender_code'];}else{$vender_code='';}
-		if(isset($_REQUEST['con_name1'])){$con_name1=$_REQUEST['con_name1'];}else{$con_name1='';}
-		if(isset($_REQUEST['con_mob1'])){$con_mob1=$_REQUEST['con_mob1'];}else{$con_mob1='';}
-		if(isset($_REQUEST['con_email1'])){$con_email1=$_REQUEST['con_email1'];}else{$con_email1='';}
-		if(isset($_REQUEST['designation1'])){$designation1=$_REQUEST['designation1'];}else{$designation1='';}
-		if(isset($_REQUEST['con_name2'])){$con_name2=$_REQUEST['con_name2'];}else{$con_name2='';}
-		if(isset($_REQUEST['con_mob2'])){$con_mob2=$_REQUEST['con_mob2'];}else{$con_mob2='';}
-		if(isset($_REQUEST['con_email2'])){$con_email2=$_REQUEST['con_email2'];}else{$con_email2='';}
-		if(isset($_REQUEST['designation2'])){$designation2=$_REQUEST['designation2'];}else{$designation2='';}
-		if(isset($_REQUEST['bill_name'])){$bill_name=$_REQUEST['bill_name'];}else{$bill_name='';}
-		if(isset($_REQUEST['bill_address'])){$bill_address=$_REQUEST['bill_address'];}else{$bill_address='';}
-		if(isset($_REQUEST['bill_city'])){$bill_city=$_REQUEST['bill_city'];}else{$bill_city='';}
-		if(isset($_REQUEST['bill_state'])){$bill_state=$_REQUEST['bill_state'];}else{$bill_state='';}
-		if(isset($_REQUEST['bill_country'])){$bill_country=$_REQUEST['bill_country'];}else{$bill_country='';}
-		if(isset($_REQUEST['bill_zip'])){$bill_zip=$_REQUEST['bill_zip'];}else{$bill_zip='';}
-		if(isset($_REQUEST['limit_of_dis'])){$limit_of_dis=$_REQUEST['limit_of_dis'];}else{$limit_of_dis='';}
-		if(isset($_REQUEST['limit_of_days'])){$limit_of_days=$_REQUEST['limit_of_days'];}else{$limit_of_days='';}
-		if(isset($_REQUEST['scheme1'])){$scheme1=$_REQUEST['scheme1'];}else{$scheme1='';}
-		if(isset($_REQUEST['dis_val1'])){$dis_val1=$_REQUEST['dis_val1'];}else{$dis_val1='';}
-		if(isset($_REQUEST['dis_day1'])){$dis_day1=$_REQUEST['dis_day1'];}else{$dis_day1='';}
-		if(isset($_REQUEST['dis_val2'])){$dis_val2=$_REQUEST['dis_val2'];}else{$dis_val2='';}
-		if(isset($_REQUEST['dis_day2'])){$dis_day2=$_REQUEST['dis_day2'];}else{$dis_day2='';}
-		if(isset($_REQUEST['dis_val3'])){$dis_val3=$_REQUEST['dis_val3'];}else{$dis_val3='';}
-		if(isset($_REQUEST['dis_day3'])){$dis_day3=$_REQUEST['dis_day3'];}else{$dis_day3='';}
-		if(isset($_REQUEST['area_location'])){$area_location=$_REQUEST['area_location'];}else{$area_location='';}
-		if(isset($_REQUEST['sales_person'])){$sales_person=$_REQUEST['sales_person'];}else{$sales_person='';}
-		if(isset($_REQUEST['active'])){$active=$_REQUEST['active'];}else{$active='';}
-		if(isset($_REQUEST['is_tcs'])){$is_tcs=$_REQUEST['is_tcs'];}else{$is_tcs='';} 
-		if(isset($_REQUEST['show_in_follow_up'])){$show_in_follow_up=$_REQUEST['show_in_follow_up'];}else{$show_in_follow_up=0;}
-		if(isset($_REQUEST['disputed_issue'])){$disputed_issue=$_REQUEST['disputed_issue'];}else{$disputed_issue=0;}
+		$id = isset($_REQUEST['id']) ? intval($_REQUEST['id']) : 0;
+		$gst_type = isset($_REQUEST['gst_type']) && !empty($_REQUEST['gst_type']) ? trim($_REQUEST['gst_type']) : 'Regular';
+		$gst = isset($_REQUEST['gst']) ? strtoupper(trim($_REQUEST['gst'])) : '';
+		$gst2 = isset($_REQUEST['gst2']) ? strtoupper(trim($_REQUEST['gst2'])) : '';
+		$pan_no = isset($_REQUEST['pan_no']) ? strtoupper(trim($_REQUEST['pan_no'])) : '';
+		if ($pan_no === '' && strlen($gst) === 15) {
+			$pan_no = substr($gst, 2, 10);
+		}
+		$msme_no = isset($_REQUEST['msme_no']) ? strtoupper(trim($_REQUEST['msme_no'])) : '';
+
+		$type = isset($_REQUEST['type']) ? trim($_REQUEST['type']) : '';
+		$name = isset($_REQUEST['name']) ? trim($_REQUEST['name']) : '';
+		$customer_code = isset($_REQUEST['customer_code']) ? strtoupper(trim($_REQUEST['customer_code'])) : '';
+		$telphone = isset($_REQUEST['telphone']) ? trim($_REQUEST['telphone']) : '';
+		$whatsapp_no = isset($_REQUEST['whatsapp_no']) ? trim($_REQUEST['whatsapp_no']) : '';
+		$email = isset($_REQUEST['email']) ? trim($_REQUEST['email']) : '';
+		$website = isset($_REQUEST['website']) ? trim($_REQUEST['website']) : '';
+		$state = isset($_REQUEST['state']) ? trim($_REQUEST['state']) : '';
+		$city = isset($_REQUEST['city']) ? trim($_REQUEST['city']) : '';
+		$address = isset($_REQUEST['address']) ? trim($_REQUEST['address']) : '';
+		$country = isset($_REQUEST['country']) ? trim($_REQUEST['country']) : 'India';
+		$zip = isset($_REQUEST['zip']) ? trim($_REQUEST['zip']) : '';
+		$vender_code = isset($_REQUEST['vender_code']) ? trim($_REQUEST['vender_code']) : '';
+
+		$con_name1 = isset($_REQUEST['con_name1']) ? trim($_REQUEST['con_name1']) : '';
+		$con_mob1 = isset($_REQUEST['con_mob1']) ? trim($_REQUEST['con_mob1']) : '';
+		$con_email1 = isset($_REQUEST['con_email1']) ? trim($_REQUEST['con_email1']) : '';
+		$designation1 = isset($_REQUEST['designation1']) ? trim($_REQUEST['designation1']) : '';
+		$con_name2 = isset($_REQUEST['con_name2']) ? trim($_REQUEST['con_name2']) : '';
+		$con_mob2 = isset($_REQUEST['con_mob2']) ? trim($_REQUEST['con_mob2']) : '';
+		$con_email2 = isset($_REQUEST['con_email2']) ? trim($_REQUEST['con_email2']) : '';
+		$designation2 = isset($_REQUEST['designation2']) ? trim($_REQUEST['designation2']) : '';
+
+		$bill_name = isset($_REQUEST['bill_name']) ? trim($_REQUEST['bill_name']) : '';
+		$bill_address = isset($_REQUEST['bill_address']) ? trim($_REQUEST['bill_address']) : '';
+		$bill_city = isset($_REQUEST['bill_city']) ? trim($_REQUEST['bill_city']) : '';
+		$bill_state = isset($_REQUEST['bill_state']) ? trim($_REQUEST['bill_state']) : '';
+		$bill_country = isset($_REQUEST['bill_country']) ? trim($_REQUEST['bill_country']) : '';
+		$bill_zip = isset($_REQUEST['bill_zip']) ? trim($_REQUEST['bill_zip']) : '';
+
+		$limit_of_dis = isset($_REQUEST['limit_of_dis']) && $_REQUEST['limit_of_dis'] !== '' ? intval($_REQUEST['limit_of_dis']) : 0;
+		$limit_of_days = isset($_REQUEST['limit_of_days']) && $_REQUEST['limit_of_days'] !== '' ? intval($_REQUEST['limit_of_days']) : 0;
+		$payment_terms = isset($_REQUEST['payment_terms']) ? trim($_REQUEST['payment_terms']) : '';
+		$transporter_name = isset($_REQUEST['transporter_name']) ? trim($_REQUEST['transporter_name']) : '';
+
+		$bank_name = isset($_REQUEST['bank_name']) ? trim($_REQUEST['bank_name']) : '';
+		$bank_acc_no = isset($_REQUEST['bank_acc_no']) ? trim($_REQUEST['bank_acc_no']) : '';
+		$bank_ifsc = isset($_REQUEST['bank_ifsc']) ? strtoupper(trim($_REQUEST['bank_ifsc'])) : '';
+		$bank_branch = isset($_REQUEST['bank_branch']) ? trim($_REQUEST['bank_branch']) : '';
+
+		$opening_balance = isset($_REQUEST['opening_balance']) && $_REQUEST['opening_balance'] !== '' ? round(floatval($_REQUEST['opening_balance']), 2) : 0.00;
+		$opening_type = (isset($_REQUEST['opening_type']) && $_REQUEST['opening_type'] === 'Cr') ? 'Cr' : 'Dr';
+		$reg_form_remarks = isset($_REQUEST['reg_form_remarks']) ? trim($_REQUEST['reg_form_remarks']) : '';
+
+		$scheme1 = isset($_REQUEST['scheme1']) && $_REQUEST['scheme1'] !== '' ? intval($_REQUEST['scheme1']) : 0;
+		$dis_val1 = isset($_REQUEST['dis_val1']) && $_REQUEST['dis_val1'] !== '' ? intval($_REQUEST['dis_val1']) : 0;
+		$dis_day1 = isset($_REQUEST['dis_day1']) && $_REQUEST['dis_day1'] !== '' ? intval($_REQUEST['dis_day1']) : 0;
+		$dis_val2 = isset($_REQUEST['dis_val2']) && $_REQUEST['dis_val2'] !== '' ? intval($_REQUEST['dis_val2']) : 0;
+		$dis_day2 = isset($_REQUEST['dis_day2']) && $_REQUEST['dis_day2'] !== '' ? intval($_REQUEST['dis_day2']) : 0;
+		$dis_val3 = isset($_REQUEST['dis_val3']) && $_REQUEST['dis_val3'] !== '' ? intval($_REQUEST['dis_val3']) : 0;
+		$dis_day3 = isset($_REQUEST['dis_day3']) && $_REQUEST['dis_day3'] !== '' ? intval($_REQUEST['dis_day3']) : 0;
+		$area_location = isset($_REQUEST['area_location']) ? trim($_REQUEST['area_location']) : '';
+		$sales_person = isset($_REQUEST['sales_person']) ? trim($_REQUEST['sales_person']) : '';
+		$active = isset($_REQUEST['active']) && !empty($_REQUEST['active']) ? trim($_REQUEST['active']) : 'Active';
+		$is_tcs = isset($_REQUEST['is_tcs']) && $_REQUEST['is_tcs'] !== '' ? intval($_REQUEST['is_tcs']) : 0;
+		$show_in_follow_up = isset($_REQUEST['show_in_follow_up']) && $_REQUEST['show_in_follow_up'] !== '' ? intval($_REQUEST['show_in_follow_up']) : 0;
+		$disputed_issue = isset($_REQUEST['disputed_issue']) && $_REQUEST['disputed_issue'] !== '' ? intval($_REQUEST['disputed_issue']) : 0;
+
 		//--------------------------------------row
-		if(isset($_REQUEST['details_id'])){$details_id=explode('~',$_REQUEST['details_id']);}else{$details_id='';}
-		if(isset($_REQUEST['goods'])){$goods=explode('~',$_REQUEST['goods']);}else{$goods='';}
-		if(isset($_REQUEST['rate'])){$rate=explode('~',$_REQUEST['rate']);$no_of_row=count($rate);}else{$rate='';}
-		if(isset($_REQUEST['custname'])){$custname=explode('~',$_REQUEST['custname']);}else{$custname='';}
+		$details_id = isset($_REQUEST['details_id']) ? explode('~',$_REQUEST['details_id']) : array();
+		$goods = isset($_REQUEST['goods']) ? explode('~',$_REQUEST['goods']) : array();
+		$rate = isset($_REQUEST['rate']) ? explode('~',$_REQUEST['rate']) : array();
+		$no_of_row = count($rate);
+		$custname = isset($_REQUEST['custname']) ? explode('~',$_REQUEST['custname']) : array();
 
-		
-		
+		if ($name === '') {
+			echo "Not Save. Customer Name is required.";
+			return;
+		}
+		if (!in_array($gst_type, array('Unregistered', 'Export')) && $gst === '') {
+			echo "Not Save. GST Number is required for $gst_type customers.";
+			return;
+		}
+
 		//----------------------------------------------------------------------insert
-		if(empty($_REQUEST['id']) and !empty($_REQUEST['gst']))
+		if($id === 0)
 		{
-			
-			$gst=$_REQUEST['gst'];
-			$where=" gst_no='$gst' ";
-			$res_chk=$this->Mymodel->select_where('customer',$where);
-			if(isset($res_chk) and count($res_chk)>0){$id2=$res_chk[0]['id'];}
-			if(isset($id2))
-			{
-				echo "Not Save. $gst GST NO Already Available";
-			}
-			else 
-			{
-				$data=array(
-							  'type'=>"$type",
-							  'customer_code'=>"$customer_code",
-							  'name'=>"$name",
-							  'telphone'=>"$telphone",
-							  'email'=>"$email",
-							  'address'=>"$address",
-							  'city'=>"$city",
-							  'state'=>"$state",
-							  'country'=>"$country",
-							  'zip'=>"$zip",
-							  'vender_code'=>"$vender_code",
-							  'bill_name'=>"$bill_name",
-							  'bill_address'=>"$bill_address",
-							  'bill_city'=>"$bill_city",
-							  'bill_state'=>"$bill_state",
-							  'bill_country'=>"$bill_country",
-							  'bill_zip'=>"$bill_zip",
-							  'gst_no'=>"$gst",
-							  'gst_no2'=>"$gst2",
-							  'con_name1'=>"$con_name1",
-							  'con_mob1'=>"$con_mob1",
-							  'con_email1'=>"$con_email1",
-							  'designation1'=>"$designation1",
-							  'con_name2'=>"$con_name2",
-							  'con_mob2'=>"$con_mob2",
-							  'con_email2'=>"$con_email2",
-							  'designation2'=>"$designation2",
-							  'limit_of_dis'=>"$limit_of_dis",
-							  'limit_of_days'=>"$limit_of_days",
-							  'scheme1'=>"$scheme1",
-							  'dis_val1'=>"$dis_val1",
-							  'dis_day1'=>"$dis_day1",
-							  'dis_val2'=>"$dis_val2",
-							  'dis_day2'=>"$dis_day2",
-							  'dis_val3'=>"$dis_val3",
-							  'dis_day3'=>"$dis_day3",
-							  'save_by'=>"$user_email",
-							  'save_date'=>"$today",
-							  'status'=>"$active", 
-							  'is_tcs'=>"$is_tcs", 
-							  'show_in_follow_up'=>"$show_in_follow_up",
-							  'disputed_issue'=>"$disputed_issue",
-							  'sales_person'=>"$sales_person",
-							  'area_location'=>"$area_location",
-							);
-				$cat_id = $this->Mymodel->insertdata_withid('customer',$data);
-				
-				if ($cat_id > 0) {
-					// Create corresponding ledger in acc_ledgers under group 11 (Sundry Debtors)
-					$ledger_data = array(
-						'name' => NULL,
-						'group_id' => 11,
-						'opening_balance' => 0.00,
-						'opening_type' => 'Dr',
-						'customer_id' => $cat_id,
-						'description' => 'Auto-created customer account'
-					);
-					$this->db->insert('acc_ledgers', $ledger_data);
-				}
-				
-				//customer rate entry
-				if($this->Company->customer_rate_entry_via_customer_add() == 'TRUE')
+			if ($gst !== '') {
+				$gst_esc = $this->db->escape_str($gst);
+				$res_chk = $this->Mymodel->select_where('customer', " gst_no='$gst_esc' ");
+				if(isset($res_chk) && count($res_chk)>0)
 				{
-					if($cat_id>0)
-					{
-						for($i=0;$i<$no_of_row;$i++)
-						{
-							if($rate[$i]>0)
-							{
-								$data2=array(
-											  'customer_id'=>"$cat_id",
-											  'product_id'=>"$goods[$i]",
-											  'rate'=>"$rate[$i]",
-											  'custname'=>"$custname[$i]",
-											  'save_by'=>"$user_email",
-											  'save_date'=>"$today",
-											);
-								$this->Mymodel->insertdata('customer_rate',$data2);
-							}
-						}
-					}//if($cat_id>0)
-				}//customer_rate_entry_via_customer_add
-				
-				
-				echo "Save";
-			}//gst
-		}//insert
-		
-		
-		
-		
-		
-		//------------------------------------------------------------------update
-		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['gst']))
-		{
-			$id=$_REQUEST['id'];
-			$old_day_limit = 0;
-			$where=" gst_no='$gst' ";
-			$res_chk=$this->Mymodel->select_where('customer',$where);
-			if(isset($res_chk) and count($res_chk)>0){$id2=$res_chk[0]['id']; $old_day_limit = $res_chk[0]['limit_of_days'];}
-			if(isset($id2) and $id!=$id2)
-			{
-				echo "Not Save. $gst GST NO Already Available";
-			}
-			else
-			{
-				
-				$data=array(
-							  'type'=>"$type",
-							  'customer_code'=>"$customer_code",
-							  'name'=>"$name",
-							  'telphone'=>"$telphone",
-							  
-							  'email'=>"$email",
-							  'address'=>"$address",
-							  'city'=>"$city",
-							  
-							  'state'=>"$state",
-							  'country'=>"$country",
-							  'zip'=>"$zip",
-							  'vender_code'=>"$vender_code",
-							  'bill_name'=>"$bill_name",
-							  'bill_address'=>"$bill_address",
-							  'bill_city'=>"$bill_city",
-							  'bill_state'=>"$bill_state",
-							  'bill_country'=>"$bill_country",
-							  'bill_zip'=>"$bill_zip",
-							  
-							  'gst_no'=>"$gst",
-							  'gst_no2'=>"$gst2",
-							  
-							  'con_name1'=>"$con_name1",
-							  'con_mob1'=>"$con_mob1",
-							  'con_email1'=>"$con_email1",
-							  'designation1'=>"$designation1",
-							  
-							  'con_name2'=>"$con_name2",
-							  'con_mob2'=>"$con_mob2",
-							  'con_email2'=>"$con_email2",
-							  'designation2'=>"$designation2",
-							  
-							  'limit_of_dis'=>"$limit_of_dis",
-							  'limit_of_days'=>"$limit_of_days",
-							  'scheme1'=>"$scheme1",
-							  'dis_val1'=>"$dis_val1",
-							  'dis_day1'=>"$dis_day1",
-							  'dis_val2'=>"$dis_val2",
-							  'dis_day2'=>"$dis_day2",
-							  'dis_val3'=>"$dis_val3",
-							  'dis_day3'=>"$dis_day3",
-							  
-							  'update_by'=>"$user_email",
-							  'update_date'=>"$today",
-							  'status'=>"$active",
-							  'is_tcs'=>"$is_tcs",
-							  'show_in_follow_up'=>"$show_in_follow_up",
-							  'disputed_issue'=>"$disputed_issue",
-							  'sales_person'=>"$sales_person",
-							  'area_location'=>"$area_location",
-							);
-				$where=array('id'=>"$id");   
-				$this->Mymodel->update('customer',$data,$where);
-
-				// Update or create corresponding ledger in acc_ledgers to keep in sync
-				$ledger_exists = $this->db->get_where('acc_ledgers', array('customer_id' => $id))->num_rows();
-				if ($ledger_exists > 0) {
-					// No name update needed since customer name is only in customer table and ledger name is NULL
-				} else {
-					$ledger_data = array(
-						'name' => NULL,
-						'group_id' => 11,
-						'opening_balance' => 0.00,
-						'opening_type' => 'Dr',
-						'customer_id' => $id,
-						'description' => 'Auto-created customer account'
-					);
-					$this->db->insert('acc_ledgers', $ledger_data);
+					echo "Not Save. $gst GST NO Already Available";
+					return;
 				}
+			}
+			if ($customer_code !== '') {
+				$cc_esc = $this->db->escape_str($customer_code);
+				$cc_chk = $this->Mymodel->select_where('customer', " customer_code='$cc_esc' ");
+				if(isset($cc_chk) && count($cc_chk)>0)
+				{
+					echo "Not Save. $customer_code Customer Code Already Available";
+					return;
+				}
+			}
 
-
-				//update day limi in cr dr master
-				if($old_day_limit != $limit_of_days){
-					
-					$noti_days = $this->Base->get_debit_payment_notifi_days();
-					if($limit_of_days >$noti_days){$limit_of_days2 = $limit_of_days-$noti_days;}else{$limit_of_days2 =$limit_of_days;}
-					$sql2 = "SELECT cr_dr_id,day_limit,entry_date,last_date,notifi_date from cr_dr_master  where customer_id ='$id'  ";
-					$query2 = $this->db->query($sql2);
-					$res3 = $query2->result_array();
-					if(!empty($res3)){
-						//print_r($res3);
-						foreach($res3 as $m){
-							$cr_dr_id = $m['cr_dr_id'];
-							$entry_date = $m['entry_date'];
-							
-							$new_last_date = $this->Base->change_date_ymd($this->Base->add_no_of_days_in_date_ymd(date($entry_date),"+$limit_of_days"));
-							$new_follow_date = $this->Base->change_date_ymd($this->Base->add_no_of_days_in_date_ymd(date($entry_date),"+$limit_of_days2"));
-							
-							//update table
-							$data5=array(
-											'day_limit'=>"$limit_of_days",
-											'last_date'=>"$new_last_date",
-											'notifi_date'=>"$new_follow_date",
-											
+			$data=array(
+						  'type'=>$type,
+						  'customer_code'=>$customer_code,
+						  'name'=>$name,
+						  'telphone'=>$telphone,
+						  'whatsapp_no'=>$whatsapp_no,
+						  'email'=>$email,
+						  'website'=>$website,
+						  'address'=>$address,
+						  'city'=>$city,
+						  'state'=>$state,
+						  'country'=>$country,
+						  'zip'=>$zip,
+						  'vender_code'=>$vender_code,
+						  'bill_name'=>$bill_name,
+						  'bill_address'=>$bill_address,
+						  'bill_city'=>$bill_city,
+						  'bill_state'=>$bill_state,
+						  'bill_country'=>$bill_country,
+						  'bill_zip'=>$bill_zip,
+						  'gst_no'=>$gst,
+						  'gst_no2'=>$gst2,
+						  'gst_type'=>$gst_type,
+						  'pan_no'=>$pan_no,
+						  'msme_no'=>$msme_no,
+						  'con_name1'=>$con_name1,
+						  'con_mob1'=>$con_mob1,
+						  'con_email1'=>$con_email1,
+						  'designation1'=>$designation1,
+						  'con_name2'=>$con_name2,
+						  'con_mob2'=>$con_mob2,
+						  'con_email2'=>$con_email2,
+						  'designation2'=>$designation2,
+						  'limit_of_dis'=>$limit_of_dis,
+						  'limit_of_days'=>$limit_of_days,
+						  'payment_terms'=>$payment_terms,
+						  'transporter_name'=>$transporter_name,
+						  'bank_name'=>$bank_name,
+						  'bank_acc_no'=>$bank_acc_no,
+						  'bank_ifsc'=>$bank_ifsc,
+						  'bank_branch'=>$bank_branch,
+						  'scheme1'=>$scheme1,
+						  'dis_val1'=>$dis_val1,
+						  'dis_day1'=>$dis_day1,
+						  'dis_val2'=>$dis_val2,
+						  'dis_day2'=>$dis_day2,
+						  'dis_val3'=>$dis_val3,
+						  'dis_day3'=>$dis_day3,
+						  'reg_form_remarks'=>$reg_form_remarks,
+						  'save_by'=>$user_email,
+						  'save_date'=>$today,
+						  'status'=>$active, 
+						  'is_tcs'=>$is_tcs, 
+						  'show_in_follow_up'=>$show_in_follow_up,
+						  'disputed_issue'=>$disputed_issue,
+						  'sales_person'=>$sales_person,
+						  'area_location'=>$area_location,
+						);
+			$cat_id = $this->Mymodel->insertdata_withid('customer',$data);
+			
+			if ($cat_id > 0) {
+				// Create corresponding ledger in acc_ledgers under group 11 (Sundry Debtors)
+				$ledger_data = array(
+					'name' => NULL,
+					'group_id' => 11,
+					'opening_balance' => $opening_balance,
+					'opening_type' => $opening_type,
+					'customer_id' => $cat_id,
+					'description' => 'Auto-created customer account'
+				);
+				$this->db->insert('acc_ledgers', $ledger_data);
+			}
+			
+			//customer rate entry
+			if($this->Company->customer_rate_entry_via_customer_add() == 'TRUE')
+			{
+				if($cat_id>0)
+				{
+					for($i=0;$i<$no_of_row;$i++)
+					{
+						$cur_rate = isset($rate[$i]) ? floatval($rate[$i]) : 0;
+						$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+						$cur_cname = isset($custname[$i]) ? trim($custname[$i]) : '';
+						if($cur_rate > 0 && $cur_prod > 0)
+						{
+							$data2=array(
+										  'customer_id'=>$cat_id,
+										  'product_id'=>$cur_prod,
+										  'rate'=>$cur_rate,
+										  'custname'=>$cur_cname,
+										  'save_by'=>$user_email,
+										  'save_date'=>$today,
 										);
-							$where5=array('cr_dr_id'=>"$cr_dr_id");   
-							$this->Mymodel->update('cr_dr_master',$data5,$where5);
+							$this->Mymodel->insertdata('customer_rate',$data2);
 						}
 					}
-				}//days
-
-				
-				
-				if($this->Company->customer_rate_entry_via_customer_add() == 'TRUE')
-				{
-					//-------------------------delete
-					$this->Customermodel->customer_rate_delete($id);
-					//-------------------------delete
-					
-					if($id>0)
-					{
-						for($i=0;$i<$no_of_row;$i++)
-						{
-							if($rate[$i]>0)
-							{
-								$data2=array(
-											  'customer_id'=>"$id",
-											  'product_id'=>"$goods[$i]",
-											  'rate'=>"$rate[$i]",
-											  'custname'=>"$custname[$i]",
-											  'save_by'=>"$user_email",
-											  'save_date'=>"$today",
-											);
-								$this->Mymodel->insertdata('customer_rate',$data2);
-							}
-						}
-					}//if($id>0)
-				}//customer_rate_entry_via_customer_add
-				
-				echo "Update";
-			}//gst
-		}//update
+				}//if($cat_id>0)
+			}//customer_rate_entry_via_customer_add
+			
+			echo "Save";
+		}//insert
+		//------------------------------------------------------------------update
 		else
 		{
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		}//exit
+			$old_row = $this->db->get_where('customer', array('id' => $id))->row_array();
+			$old_day_limit = !empty($old_row) ? intval($old_row['limit_of_days']) : 0;
+
+			if ($gst !== '') {
+				$gst_esc = $this->db->escape_str($gst);
+				$res_chk = $this->Mymodel->select_where('customer', " gst_no='$gst_esc' AND id != '$id' ");
+				if(isset($res_chk) && count($res_chk)>0)
+				{
+					echo "Not Save. $gst GST NO Already Available";
+					return;
+				}
+			}
+			if ($customer_code !== '') {
+				$cc_esc = $this->db->escape_str($customer_code);
+				$cc_chk = $this->Mymodel->select_where('customer', " customer_code='$cc_esc' AND id != '$id' ");
+				if(isset($cc_chk) && count($cc_chk)>0)
+				{
+					echo "Not Save. $customer_code Customer Code Already Available";
+					return;
+				}
+			}
+
+			$data=array(
+						  'type'=>$type,
+						  'customer_code'=>$customer_code,
+						  'name'=>$name,
+						  'telphone'=>$telphone,
+						  'whatsapp_no'=>$whatsapp_no,
+						  'email'=>$email,
+						  'website'=>$website,
+						  'address'=>$address,
+						  'city'=>$city,
+						  'state'=>$state,
+						  'country'=>$country,
+						  'zip'=>$zip,
+						  'vender_code'=>$vender_code,
+						  'bill_name'=>$bill_name,
+						  'bill_address'=>$bill_address,
+						  'bill_city'=>$bill_city,
+						  'bill_state'=>$bill_state,
+						  'bill_country'=>$bill_country,
+						  'bill_zip'=>$bill_zip,
+						  'gst_no'=>$gst,
+						  'gst_no2'=>$gst2,
+						  'gst_type'=>$gst_type,
+						  'pan_no'=>$pan_no,
+						  'msme_no'=>$msme_no,
+						  'con_name1'=>$con_name1,
+						  'con_mob1'=>$con_mob1,
+						  'con_email1'=>$con_email1,
+						  'designation1'=>$designation1,
+						  'con_name2'=>$con_name2,
+						  'con_mob2'=>$con_mob2,
+						  'con_email2'=>$con_email2,
+						  'designation2'=>$designation2,
+						  'limit_of_dis'=>$limit_of_dis,
+						  'limit_of_days'=>$limit_of_days,
+						  'payment_terms'=>$payment_terms,
+						  'transporter_name'=>$transporter_name,
+						  'bank_name'=>$bank_name,
+						  'bank_acc_no'=>$bank_acc_no,
+						  'bank_ifsc'=>$bank_ifsc,
+						  'bank_branch'=>$bank_branch,
+						  'scheme1'=>$scheme1,
+						  'dis_val1'=>$dis_val1,
+						  'dis_day1'=>$dis_day1,
+						  'dis_val2'=>$dis_val2,
+						  'dis_day2'=>$dis_day2,
+						  'dis_val3'=>$dis_val3,
+						  'dis_day3'=>$dis_day3,
+						  'reg_form_remarks'=>$reg_form_remarks,
+						  'update_by'=>$user_email,
+						  'update_date'=>$today,
+						  'status'=>$active,
+						  'is_tcs'=>$is_tcs,
+						  'show_in_follow_up'=>$show_in_follow_up,
+						  'disputed_issue'=>$disputed_issue,
+						  'sales_person'=>$sales_person,
+						  'area_location'=>$area_location,
+						);
+			$where=array('id'=>$id);   
+			$this->Mymodel->update('customer',$data,$where);
+
+			// Update or create corresponding ledger in acc_ledgers to keep in sync
+			$ledger_exists = $this->db->get_where('acc_ledgers', array('customer_id' => $id))->num_rows();
+			if ($ledger_exists > 0) {
+				$this->db->where('customer_id', $id)->update('acc_ledgers', array(
+					'opening_balance' => $opening_balance,
+					'opening_type' => $opening_type,
+				));
+			} else {
+				$ledger_data = array(
+					'name' => NULL,
+					'group_id' => 11,
+					'opening_balance' => $opening_balance,
+					'opening_type' => $opening_type,
+					'customer_id' => $id,
+					'description' => 'Auto-created customer account'
+				);
+				$this->db->insert('acc_ledgers', $ledger_data);
+			}
+
+			//update day limit in cr dr master
+			if($old_day_limit != $limit_of_days){
+				$noti_days = $this->Base->get_debit_payment_notifi_days();
+				if($limit_of_days > $noti_days){$limit_of_days2 = $limit_of_days-$noti_days;}else{$limit_of_days2 =$limit_of_days;}
+				$sql2 = "SELECT cr_dr_id,day_limit,entry_date,last_date,notifi_date from cr_dr_master where customer_id ='$id' ";
+				$query2 = $this->db->query($sql2);
+				$res3 = $query2->result_array();
+				if(!empty($res3)){
+					foreach($res3 as $m){
+						$cr_dr_id = $m['cr_dr_id'];
+						$entry_date = $m['entry_date'];
+						$new_last_date = $this->Base->change_date_ymd($this->Base->add_no_of_days_in_date_ymd(date($entry_date),"+$limit_of_days"));
+						$new_follow_date = $this->Base->change_date_ymd($this->Base->add_no_of_days_in_date_ymd(date($entry_date),"+$limit_of_days2"));
+						$data5=array(
+										'day_limit'=>"$limit_of_days",
+										'last_date'=>"$new_last_date",
+										'notifi_date'=>"$new_follow_date",
+									);
+						$where5=array('cr_dr_id'=>"$cr_dr_id");   
+						$this->Mymodel->update('cr_dr_master',$data5,$where5);
+					}
+				}
+			}//days
+
+			if($this->Company->customer_rate_entry_via_customer_add() == 'TRUE')
+			{
+				$this->Customermodel->customer_rate_delete($id);
+				if($id>0)
+				{
+					for($i=0;$i<$no_of_row;$i++)
+					{
+						$cur_rate = isset($rate[$i]) ? floatval($rate[$i]) : 0;
+						$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+						$cur_cname = isset($custname[$i]) ? trim($custname[$i]) : '';
+						if($cur_rate > 0 && $cur_prod > 0)
+						{
+							$data2=array(
+										  'customer_id'=>$id,
+										  'product_id'=>$cur_prod,
+										  'rate'=>$cur_rate,
+										  'custname'=>$cur_cname,
+										  'save_by'=>$user_email,
+										  'save_date'=>$today,
+										);
+							$this->Mymodel->insertdata('customer_rate',$data2);
+						}
+					}
+				}
+			}
+			
+			echo "Update";
+		}//update
 	}//function close
-	
-	
-	
-	
 	
 	
 	//customer->list search
 	public function list()
 	{
+		$result['state'] = $this->Base->get_all_state();
 		if(isset($_REQUEST['search1']))
 		{
 			$where = "";
-			if(!empty($_REQUEST['type'])){$type=$_REQUEST['type'];$where.=" and  type='$type'   ";}
-			if(!empty($_REQUEST['name'])){$name=$_REQUEST['name'];$where.=" and  name like '%$name%'   ";}
-			if(!empty($_REQUEST['city'])){$city=$_REQUEST['city'];$where.=" and  city='$city'   ";}
-			if(!empty($_REQUEST['sales_person'])){$sales_person=$_REQUEST['sales_person'];$where.=" and  sales_person='$sales_person'   ";}
-			if(!empty($_REQUEST['area_location'])){$area_location=$_REQUEST['area_location'];$where.=" and  city='$area_location'   ";}
+			if(!empty($_REQUEST['type'])){
+				$type = $this->db->escape_str(trim($_REQUEST['type']));
+				$where .= " AND C.type = '$type' ";
+			}
+			if(!empty($_REQUEST['status'])){
+				$status = $this->db->escape_str(trim($_REQUEST['status']));
+				$where .= " AND C.status = '$status' ";
+			}
+			if(!empty($_REQUEST['gst_type'])){
+				$gst_type = $this->db->escape_str(trim($_REQUEST['gst_type']));
+				$where .= " AND C.gst_type = '$gst_type' ";
+			}
+			if(!empty($_REQUEST['state'])){
+				$state = $this->db->escape_str(trim($_REQUEST['state']));
+				$where .= " AND C.state = '$state' ";
+			}
+			if(!empty($_REQUEST['name'])){
+				$name = $this->db->escape_like_str(trim($_REQUEST['name']));
+				$where .= " AND (C.name LIKE '%$name%' OR C.customer_code LIKE '%$name%' OR C.vender_code LIKE '%$name%' OR C.gst_no LIKE '%$name%' OR C.pan_no LIKE '%$name%' OR C.telphone LIKE '%$name%' OR C.whatsapp_no LIKE '%$name%' OR C.email LIKE '%$name%') ";
+			}
+			if(!empty($_REQUEST['city'])){
+				$city = $this->db->escape_like_str(trim($_REQUEST['city']));
+				$where .= " AND C.city LIKE '%$city%' ";
+			}
+			if(!empty($_REQUEST['sales_person'])){
+				$sales_person = $this->db->escape_like_str(trim($_REQUEST['sales_person']));
+				$where .= " AND C.sales_person LIKE '%$sales_person%' ";
+			}
+			if(!empty($_REQUEST['area_location'])){
+				$area_location = $this->db->escape_like_str(trim($_REQUEST['area_location']));
+				$where .= " AND C.area_location LIKE '%$area_location%' ";
+			}
 			if(!empty($_REQUEST['show_in_follow_up'])){
-				$show_in_follow_up=$_REQUEST['show_in_follow_up'];
+				$show_in_follow_up = trim($_REQUEST['show_in_follow_up']);
 				if($show_in_follow_up == 'Yes'){
-					$where.=" and  show_in_follow_up = 1   ";
+					$where .= " AND C.show_in_follow_up = 1 ";
 				}else{
-					$where.=" and  show_in_follow_up != 1   ";
+					$where .= " AND C.show_in_follow_up != 1 ";
 				}
-				
+			}
+			if(isset($_REQUEST['disputed_issue']) && $_REQUEST['disputed_issue'] !== ''){
+				$disp = (int)$_REQUEST['disputed_issue'];
+				$where .= " AND C.disputed_issue = $disp ";
 			}
 			
-			$where.=" ORDER by name ASC ";
+			$where .= " ORDER BY C.name ASC ";
 			$result['res2'] = $this->Customermodel->get_all_customer_with_search($where);
 			$this->load->view('customer/show_table',$result);
 		}
 		else
 		{
-			$where = " and id!='' ORDER by name ASC ";
+			$where = " ORDER BY C.name ASC ";
 			$result['res2'] = $this->Customermodel->get_all_customer_with_search($where);
 			$this->load->view('customer/show',$result);
 		}

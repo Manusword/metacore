@@ -44,9 +44,12 @@ class Machine extends CI_Controller {
 	public function add()
 	{
 		$result['dept'] = $this->Base->get_all_production_dept();
+		if (empty($result['dept'])) {
+			$result['dept'] = $this->Base->get_all_dept();
+		}
 		if(strlen($this->uri->segment(3))>0)
 		{
-			$id = $this->uri->segment(3);
+			$id = (int)$this->uri->segment(3);
 			$result['res2']=$this->Machinemodel->get_machine_details_with_id($id);
 			$result['ropes_mc_tools']=$this->Machinemodel->fun_get_machine_pro_tool_target($id);
 			$result['res3']=$this->Machinemodel->fun_get_machine_pro_capicity_target($id);
@@ -57,26 +60,93 @@ class Machine extends CI_Controller {
 	//list search
 	public function list()
 	{
+		$this->load->model('Maintenancemodel');
 		$result['dept'] = $this->Base->get_all_production_dept();
+		if (empty($result['dept'])) {
+			$result['dept'] = $this->Base->get_all_dept();
+		}
+		$result['bd_map'] = $this->Maintenancemodel->get_live_machine_breakdown_map();
+
 		if(isset($_REQUEST['search1']))
 		{
 			$where = "";
-			if(!empty($_REQUEST['status'])){$status=$_REQUEST['status'];$where.=" and  A.status='$status'   ";}
-			if(!empty($_REQUEST['hide_status'])){$hide_status=$_REQUEST['hide_status'];$where.=" and  A.hide_status='$hide_status'   ";}
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  A.dept='$dept'   ";}
-			if(!empty($_REQUEST['name'])){$name=$_REQUEST['name'];$where.=" and  A.name like '%$name%'   ";}
+			if(!empty($_REQUEST['status'])){
+				$status = $this->db->escape_str(trim($_REQUEST['status']));
+				$where .= " AND A.status='$status' ";
+			}
+			if(isset($_REQUEST['hide_status']) && $_REQUEST['hide_status'] !== ''){
+				$hide_status = (int)$_REQUEST['hide_status'];
+				$where .= " AND A.hide_status=$hide_status ";
+			}
+			if(!empty($_REQUEST['dept'])){
+				$dept = (int)$_REQUEST['dept'];
+				$where .= " AND A.dept=$dept ";
+			}
+			if(!empty($_REQUEST['type'])){
+				$type = $this->db->escape_str(trim($_REQUEST['type']));
+				$where .= " AND A.type='$type' ";
+			}
+			if(!empty($_REQUEST['process_stage'])){
+				$ps = $this->db->escape_str(trim($_REQUEST['process_stage']));
+				$where .= " AND A.process_stage='$ps' ";
+			}
+			if(!empty($_REQUEST['material_supported'])){
+				$mat = $this->db->escape_str(trim($_REQUEST['material_supported']));
+				$where .= " AND A.material_supported='$mat' ";
+			}
+			if(!empty($_REQUEST['name'])){
+				$name = $this->db->escape_like_str(trim($_REQUEST['name']));
+				$where .= " AND (A.name LIKE '%$name%' OR A.machine_code LIKE '%$name%' OR A.supported_constructions LIKE '%$name%' OR A.type LIKE '%$name%') ";
+			}
 			
-			$where.=" ORDER by B.name,A.name ASC ";
+			$where .= " ORDER BY B.name ASC, A.process_stage ASC, A.name ASC ";
 			$result['res2'] = $this->Machinemodel->get_all_machine_with_search($where);
 			$this->load->view('machine/show_table',$result);
 		}
 		else
 		{
-			$where=" and A.status='Working' and A.hide_status=0  ORDER by B.name,A.name ASC ";
-			$result['res2']=$this->Machinemodel->get_all_machine_with_search($where);
+			$where = " AND A.status != 'Rejected' AND A.hide_status=0 ORDER BY B.name ASC, A.process_stage ASC, A.name ASC ";
+			$result['res2'] = $this->Machinemodel->get_all_machine_with_search($where);
 			$this->load->view('machine/show',$result);
 		}//search
 	}//function close
+
+	// Full Dedicated Page: Machine Lifecycle Timeline (Breakdowns + Parts + Production + QC)
+	public function history($mc_id = 0)
+	{
+		$this->load->model('Maintenancemodel');
+		$mc_id = intval($mc_id ?: $this->uri->segment(3));
+		$all_machines = $this->db->query("
+			SELECT mc_id, name, process_stage, status
+			FROM machine_list
+			WHERE status != 'Rejected'
+			ORDER BY FIELD(process_stage, 'Stranding', 'Rope Closing', 'Bobbin Winding', 'Rewinding / Packing', 'Testing / QC', 'Utility / Auxiliary'), name ASC
+		")->result_array();
+
+		if ($mc_id <= 0 && !empty($all_machines)) {
+			$mc_id = intval($all_machines[0]['mc_id']);
+		}
+		$data = $this->Maintenancemodel->get_machine_lifecycle_timeline($mc_id);
+		if (empty($data)) {
+			echo '<div class="main-content p-4 text-center" style="color:var(--erp-red);">Machine not found.</div>';
+			return;
+		}
+		$data['all_machines'] = $all_machines;
+		$this->load->view('machine/history_page', $data);
+	}
+
+	// AJAX: Machine Lifecycle Timeline Modal (Breakdowns + Parts + Post-Repair Production + QC Hook)
+	public function history_timeline($mc_id = 0)
+	{
+		$this->load->model('Maintenancemodel');
+		$mc_id = intval($mc_id ?: $this->input->post('mc_id') ?: $this->input->get('mc_id'));
+		$data = $this->Maintenancemodel->get_machine_lifecycle_timeline($mc_id);
+		if (empty($data)) {
+			echo '<div class="p-4 text-center" style="color:var(--erp-red);">Machine not found.</div>';
+			return;
+		}
+		$this->load->view('machine/history_timeline_modal', $data);
+	}
 
 
 	
@@ -84,200 +154,249 @@ class Machine extends CI_Controller {
 
 	public function save()
 	{
-		$today=date("Y-m-d H:i:s");
-		$user_email=$this->session->userdata('login_emp_id');
-		if(isset($_REQUEST['id'])){$id=$_REQUEST['id'];}
-		if(isset($_REQUEST['dept'])){$dept=$_REQUEST['dept'];}
-		if(isset($_REQUEST['name'])){$name=$_REQUEST['name'];}
-		if(isset($_REQUEST['capstan'])){$capstan=$_REQUEST['capstan'];}else{$capstan='';}
-		if(isset($_REQUEST['max_speed'])){$max_speed=$_REQUEST['max_speed'];}else{$max_speed='';}
-		if(isset($_REQUEST['min_base_size'])){$min_base_size=$_REQUEST['min_base_size'];}else{$min_base_size='';}
-		if(isset($_REQUEST['max_base_size'])){$max_base_size=$_REQUEST['max_base_size'];}else{$max_base_size='';}
-		if(isset($_REQUEST['min_finish_size'])){$min_finish_size=$_REQUEST['min_finish_size'];}else{$min_finish_size='';}
-		if(isset($_REQUEST['max_finish_size'])){$max_finish_size=$_REQUEST['max_finish_size'];}else{$max_finish_size='';}
-		if(isset($_REQUEST['status'])){$status=$_REQUEST['status'];}else{$status='';}
-		if(isset($_REQUEST['hide_status'])){$hide_status=$_REQUEST['hide_status'];}else{$hide_status='';}
+		$today = date("Y-m-d");
+		$user_email = $this->session->userdata('login_emp_id');
+		$company_id = $this->session->userdata('company_id') ? (int)$this->session->userdata('company_id') : 1;
+
+		$id = isset($_REQUEST['id']) ? intval($_REQUEST['id']) : 0;
+		$dept = isset($_REQUEST['dept']) ? intval($_REQUEST['dept']) : 0;
+		$name = isset($_REQUEST['name']) ? trim($_REQUEST['name']) : '';
+		$machine_code = isset($_REQUEST['machine_code']) ? strtoupper(trim($_REQUEST['machine_code'])) : '';
+		$type = isset($_REQUEST['type']) ? trim($_REQUEST['type']) : '';
+		$process_stage = isset($_REQUEST['process_stage']) ? trim($_REQUEST['process_stage']) : '';
+		$no_of_bobbins = isset($_REQUEST['no_of_bobbins']) && $_REQUEST['no_of_bobbins'] !== '' ? intval($_REQUEST['no_of_bobbins']) : 0;
+		$payoff_bobbin_size = isset($_REQUEST['payoff_bobbin_size']) ? trim($_REQUEST['payoff_bobbin_size']) : '';
+		$takeup_bobbin_size = isset($_REQUEST['takeup_bobbin_size']) ? trim($_REQUEST['takeup_bobbin_size']) : '';
+		$supported_constructions = isset($_REQUEST['supported_constructions']) ? trim($_REQUEST['supported_constructions']) : '';
+		$material_supported = isset($_REQUEST['material_supported']) && !empty($_REQUEST['material_supported']) ? trim($_REQUEST['material_supported']) : 'SS / GI';
+		$lay_length_min = isset($_REQUEST['lay_length_min']) ? trim($_REQUEST['lay_length_min']) : '';
+		$lay_length_max = isset($_REQUEST['lay_length_max']) ? trim($_REQUEST['lay_length_max']) : '';
+		$lay_direction = isset($_REQUEST['lay_direction']) && !empty($_REQUEST['lay_direction']) ? trim($_REQUEST['lay_direction']) : 'Both (RH/LH)';
+		$capstan = isset($_REQUEST['capstan']) ? trim($_REQUEST['capstan']) : '';
+		$max_speed = isset($_REQUEST['max_speed']) ? trim($_REQUEST['max_speed']) : '';
+		$line_speed_mpm = isset($_REQUEST['line_speed_mpm']) ? trim($_REQUEST['line_speed_mpm']) : '';
+		$motor_hp = isset($_REQUEST['motor_hp']) ? trim($_REQUEST['motor_hp']) : '';
+		$preforming_unit = isset($_REQUEST['preforming_unit']) && !empty($_REQUEST['preforming_unit']) ? trim($_REQUEST['preforming_unit']) : 'Yes';
+		$min_base_size = isset($_REQUEST['min_base_size']) ? trim($_REQUEST['min_base_size']) : '';
+		$max_base_size = isset($_REQUEST['max_base_size']) ? trim($_REQUEST['max_base_size']) : '';
+		$min_finish_size = isset($_REQUEST['min_finish_size']) ? trim($_REQUEST['min_finish_size']) : '';
+		$max_finish_size = isset($_REQUEST['max_finish_size']) ? trim($_REQUEST['max_finish_size']) : '';
+		$status = isset($_REQUEST['status']) && !empty($_REQUEST['status']) ? trim($_REQUEST['status']) : 'Working';
+		$hide_status = isset($_REQUEST['hide_status']) && $_REQUEST['hide_status'] !== '' ? intval($_REQUEST['hide_status']) : 0;
+		$remarks = isset($_REQUEST['remarks']) ? trim($_REQUEST['remarks']) : '';
+
 		//--------------------------------------row
-		if(isset($_REQUEST['machine_pro_tool_target_id'])){$machine_pro_tool_target_id=explode('~',$_REQUEST['machine_pro_tool_target_id']);$no_of_row=count($machine_pro_tool_target_id);}else{$machine_pro_tool_target_id='';}
-		if(isset($_REQUEST['tool_id'])){$tool_id=explode('~',$_REQUEST['tool_id']);$no_of_row=count($tool_id);}else{$tool_id='';$no_of_row=0;}
-		if(isset($_REQUEST['lenght'])){$lenght=explode('~',$_REQUEST['lenght']);}else{$lenght='';}
-		if(isset($_REQUEST['goods'])){$goods=explode('~',$_REQUEST['goods']);$no_of_row2=count($goods);}else{$goods='';$no_of_row2=0;}
-		if(isset($_REQUEST['details_id'])){$details_id=explode('~',$_REQUEST['details_id']);}else{$details_id='';}
-		if(isset($_REQUEST['hours'])){$hours=explode('~',$_REQUEST['hours']);}else{$hours='';}
-		if(isset($_REQUEST['qunt'])){$qunt=explode('~',$_REQUEST['qunt']);}else{$qunt='';}
-		if(isset($_REQUEST['eff'])){$eff=explode('~',$_REQUEST['eff']);}else{$eff='';}
-		//--------------------------------------row
+		$machine_pro_tool_target_id = isset($_REQUEST['machine_pro_tool_target_id']) ? explode('~',$_REQUEST['machine_pro_tool_target_id']) : array();
+		$tool_id = isset($_REQUEST['tool_id']) ? explode('~',$_REQUEST['tool_id']) : array();
+		$no_of_row = count($tool_id);
+		$lenght = isset($_REQUEST['lenght']) ? explode('~',$_REQUEST['lenght']) : array();
+
+		$goods = isset($_REQUEST['goods']) ? explode('~',$_REQUEST['goods']) : array();
+		$no_of_row2 = count($goods);
+		$details_id = isset($_REQUEST['details_id']) ? explode('~',$_REQUEST['details_id']) : array();
+		$hours = isset($_REQUEST['hours']) ? explode('~',$_REQUEST['hours']) : array();
+		$qunt = isset($_REQUEST['qunt']) ? explode('~',$_REQUEST['qunt']) : array();
+		$eff = isset($_REQUEST['eff']) ? explode('~',$_REQUEST['eff']) : array();
+
+		if ($name === '' || $dept <= 0) {
+			echo "Not Save. Department and Machine Name are required.";
+			return;
+		}
+
 		//----------------------------------------------------------------------insert
-		if(empty($_REQUEST['id']) and !empty($_REQUEST['name']))
+		if($id === 0)
 		{
-			$where=" dept='$dept' and name='$name' ";
-			$res_chk=$this->Mymodel->select_where('machine_list',$where);
-			if(!empty($res_chk)){$id2=$res_chk[0]['mc_id'];}
-			if(!empty($id2))
+			$name_esc = $this->db->escape_str($name);
+			$res_chk = $this->Mymodel->select_where('machine_list', " dept='$dept' AND name='$name_esc' ");
+			if(!empty($res_chk))
 			{
 				echo "Not Save. $name M/C NO Already Available";
+				return;
 			}
-			else
+
+			$data = array(
+				'company_id' => $company_id,
+				'dept' => $dept,
+				'type' => $type,
+				'process_stage' => $process_stage,
+				'no_of_bobbins' => $no_of_bobbins,
+				'payoff_bobbin_size' => $payoff_bobbin_size,
+				'takeup_bobbin_size' => $takeup_bobbin_size,
+				'supported_constructions' => $supported_constructions,
+				'material_supported' => $material_supported,
+				'lay_length_min' => $lay_length_min,
+				'lay_length_max' => $lay_length_max,
+				'lay_direction' => $lay_direction,
+				'name' => $name,
+				'machine_code' => $machine_code,
+				'capstan' => $capstan,
+				'max_speed' => $max_speed,
+				'line_speed_mpm' => $line_speed_mpm,
+				'motor_hp' => $motor_hp,
+				'preforming_unit' => $preforming_unit,
+				'min_base_size' => $min_base_size,
+				'max_base_size' => $max_base_size,
+				'min_finish_size' => $min_finish_size,
+				'max_finish_size' => $max_finish_size,
+				'remarks' => $remarks,
+				'status' => $status,
+				'hide_status' => $hide_status,
+				'save_by' => $user_email,
+				'save_date' => $today,
+			);
+			$save_id = $this->Mymodel->insertdata_withid('machine_list', $data);
+			if($save_id > 0 && $no_of_row > 0 && $this->db->table_exists('machine_pro_tool_target'))
 			{
-				$data=array(
-								'dept'=>"$dept",
-								'name'=>"$name",
-								'capstan'=>"$capstan",
-								'max_speed'=>"$max_speed",
-								'min_base_size'=>"$min_base_size",
-								'max_base_size'=>"$max_base_size",
-								'min_finish_size'=>"$min_finish_size",
-								'max_finish_size'=>"$max_finish_size",
-								'status'=>"$status",
-								'hide_status'=>"$hide_status",
-								'save_by'=>"$user_email",
-								'save_date'=>"$today",
-							);
-				$save_id=$this->Mymodel->insertdata_withid('machine_list',$data);
-				if($save_id>0 and $no_of_row>0)
+				for($i=0; $i<$no_of_row; $i++)
 				{
-					for($i=0;$i<$no_of_row;$i++)
+					$cur_len = isset($lenght[$i]) ? floatval($lenght[$i]) : 0;
+					$cur_tid = isset($tool_id[$i]) ? intval($tool_id[$i]) : 0;
+					if($cur_len > 0 && $cur_tid > 0)
 					{
-						if($lenght[$i]>0)
-						{
-							$data2=array();
-							$data2=array(
-											'mc_id'=>"$save_id",
-											'tool_id'=>"$tool_id[$i]",
-											'lenght'=>"$lenght[$i]",
-											'save_by'=>"$user_email",
-											'save_date'=>"$today",
-										);
-							$this->Mymodel->insertdata('machine_pro_tool_target',$data2);
-						}//if length
-					}//for
-				}//no of rows
-				
-				//---------------------------------------------------------max length
-				if($save_id>0)
+						$data2 = array(
+							'mc_id' => $save_id,
+							'tool_id' => $cur_tid,
+							'lenght' => $cur_len,
+							'save_by' => $user_email,
+							'save_date' => $today,
+						);
+						$this->Mymodel->insertdata('machine_pro_tool_target', $data2);
+					}
+				}
+			}
+			
+			//---------------------------------------------------------capacity targets
+			if($save_id > 0)
+			{
+				for($i=0; $i<$no_of_row2; $i++)
 				{
-					for($i=0;$i<$no_of_row2;$i++)
+					$cur_qty = isset($qunt[$i]) ? floatval($qunt[$i]) : 0;
+					$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+					$cur_hr = isset($hours[$i]) ? floatval($hours[$i]) : 24;
+					$cur_eff = isset($eff[$i]) ? floatval($eff[$i]) : round($cur_qty * 0.8);
+					if($cur_qty > 0 && $cur_prod > 0)
 					{
-						if($qunt[$i]>0)
-						{
-							//------------geting cat
-							$data2=array();
-							$data2=array(
-											'mc_id'=>"$save_id",
-											'product_id'=>"$goods[$i]",
-											'total_hour'=>"$hours[$i]",
-											'total_pro'=>"$qunt[$i]",
-											'pro_eff'=>"$eff[$i]",
-											'save_by'=>"$user_email",
-											'save_date'=>"$today",
-										);
-							$this->Mymodel->insertdata('machine_pro_eff_target',$data2);
-						}//qty
-					}//for loop
-				}//id
-				echo "Save";
-			}//not repeat
+						$data2 = array(
+							'mc_id' => $save_id,
+							'product_id' => $cur_prod,
+							'total_hour' => $cur_hr,
+							'total_pro' => $cur_qty,
+							'pro_eff' => $cur_eff,
+							'save_by' => $user_email,
+							'save_date' => $today,
+						);
+						$this->Mymodel->insertdata('machine_pro_eff_target', $data2);
+					}
+				}
+			}
+			echo "Save";
 		}//insert
 		//------------------------------------------------------------------update
-		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['name']))
-		{
-			$where=" dept='$dept' and name='$name' ";
-			$res_chk=$this->Mymodel->select_where('machine_list',$where);
-			if(!empty($res_chk)){$id2=$res_chk[0]['mc_id'];}
-			if(!empty($id2) and $id!=$id2)
-			{
-				echo "Not Save. $name M/C NO Already Available";
-			}
-			else
-			{
-				$data=array(
-								'dept'=>"$dept",
-								'name'=>"$name",
-							  	'capstan'=>"$capstan",
-								'max_speed'=>"$max_speed",
-								'min_base_size'=>"$min_base_size",
-								'max_base_size'=>"$max_base_size",
-								'min_finish_size'=>"$min_finish_size",
-								'max_finish_size'=>"$max_finish_size",
-								'status'=>"$status",
-								'hide_status'=>"$hide_status",
-								'update_by'=>"$user_email",
-								'update_date'=>"$today",
-							);
-				$where=array('mc_id'=>"$id");   
-				$this->Mymodel->update('machine_list',$data,$where);
-				//-------------------------------------------------update tool life
-				if($no_of_row>0)
-				{
-					for($i=0;$i<$no_of_row;$i++)
-						{
-							if($lenght[$i]>0)
-							{
-								if($machine_pro_tool_target_id[$i]>0)
-								{
-									$machine_pro_tool_target_id2=$machine_pro_tool_target_id[$i];
-									$data2=array();
-									$data2=array(
-													'mc_id'=>"$id",
-													'tool_id'=>"$tool_id[$i]",
-													'lenght'=>"$lenght[$i]",
-													'update_by'=>"$user_email",
-													'update_date'=>"$today",
-												);
-									$where2=array('mc_tool_id'=>"$machine_pro_tool_target_id2");   
-									$this->Mymodel->update('machine_pro_tool_target',$data2,$where2);
-								}//update
-								else
-								{
-									$data2=array();
-									$data2=array(
-													'mc_id'=>"$id",
-													'tool_id'=>"$tool_id[$i]",
-													'lenght'=>"$lenght[$i]",
-													'save_by'=>"$user_email",
-													'save_date'=>"$today",
-												);
-									$this->Mymodel->insertdata('machine_pro_tool_target',$data2);
-								}//new
-							}//if($lenght[$i]>0)
-						}//for
-				}//no of row
-				
-				
-				//-------------------------------------------------update wet_mc_wire_details
-				$where2=array('mc_id'=>"$id");   
-				$this->Mymodel->deletedata('machine_pro_eff_target',$where2);
-				//---------------------------------------------------------max length
-				if($id>0)
-				{
-					for($i=0;$i<$no_of_row2;$i++)
-					{
-						if($qunt[$i]>0)
-						{
-							$data2=array();
-							$data2=array(
-											'mc_id'=>"$id",
-											'product_id'=>"$goods[$i]",
-											'total_hour'=>"$hours[$i]",
-											'total_pro'=>"$qunt[$i]",
-											'pro_eff'=>"$eff[$i]",
-											'save_by'=>"$user_email",
-											'save_date'=>"$today",
-										);
-							$this->Mymodel->insertdata('machine_pro_eff_target',$data2);
-						}//amount
-					}//for loop
-				}//id
-				echo "Update";
-			}//not repeat
-		}
 		else
 		{
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		}//exit
-		
-		
+			$name_esc = $this->db->escape_str($name);
+			$res_chk = $this->Mymodel->select_where('machine_list', " dept='$dept' AND name='$name_esc' AND mc_id != '$id' ");
+			if(!empty($res_chk))
+			{
+				echo "Not Save. $name M/C NO Already Available";
+				return;
+			}
+
+			$data = array(
+				'dept' => $dept,
+				'type' => $type,
+				'process_stage' => $process_stage,
+				'no_of_bobbins' => $no_of_bobbins,
+				'payoff_bobbin_size' => $payoff_bobbin_size,
+				'takeup_bobbin_size' => $takeup_bobbin_size,
+				'supported_constructions' => $supported_constructions,
+				'material_supported' => $material_supported,
+				'lay_length_min' => $lay_length_min,
+				'lay_length_max' => $lay_length_max,
+				'lay_direction' => $lay_direction,
+				'name' => $name,
+				'machine_code' => $machine_code,
+				'capstan' => $capstan,
+				'max_speed' => $max_speed,
+				'line_speed_mpm' => $line_speed_mpm,
+				'motor_hp' => $motor_hp,
+				'preforming_unit' => $preforming_unit,
+				'min_base_size' => $min_base_size,
+				'max_base_size' => $max_base_size,
+				'min_finish_size' => $min_finish_size,
+				'max_finish_size' => $max_finish_size,
+				'remarks' => $remarks,
+				'status' => $status,
+				'hide_status' => $hide_status,
+				'update_by' => $user_email,
+				'update_date' => $today,
+			);
+			$where = array('mc_id' => $id);   
+			$this->Mymodel->update('machine_list', $data, $where);
+
+			//-------------------------------------------------update tool life
+			if($no_of_row > 0 && $this->db->table_exists('machine_pro_tool_target'))
+			{
+				for($i=0; $i<$no_of_row; $i++)
+				{
+					$cur_len = isset($lenght[$i]) ? floatval($lenght[$i]) : 0;
+					$cur_tid = isset($tool_id[$i]) ? intval($tool_id[$i]) : 0;
+					$cur_mtt_id = isset($machine_pro_tool_target_id[$i]) ? intval($machine_pro_tool_target_id[$i]) : 0;
+					if($cur_len > 0 && $cur_tid > 0)
+					{
+						if($cur_mtt_id > 0)
+						{
+							$data2 = array(
+								'mc_id' => $id,
+								'tool_id' => $cur_tid,
+								'lenght' => $cur_len,
+								'update_by' => $user_email,
+								'update_date' => $today,
+							);
+							$this->Mymodel->update('machine_pro_tool_target', $data2, array('mc_tool_id' => $cur_mtt_id));
+						}
+						else
+						{
+							$data2 = array(
+								'mc_id' => $id,
+								'tool_id' => $cur_tid,
+								'lenght' => $cur_len,
+								'save_by' => $user_email,
+								'save_date' => $today,
+							);
+							$this->Mymodel->insertdata('machine_pro_tool_target', $data2);
+						}
+					}
+				}
+			}
+			
+			//-------------------------------------------------update capacity targets
+			$this->Mymodel->deletedata('machine_pro_eff_target', array('mc_id' => $id));
+			if($id > 0)
+			{
+				for($i=0; $i<$no_of_row2; $i++)
+				{
+					$cur_qty = isset($qunt[$i]) ? floatval($qunt[$i]) : 0;
+					$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+					$cur_hr = isset($hours[$i]) ? floatval($hours[$i]) : 24;
+					$cur_eff = isset($eff[$i]) ? floatval($eff[$i]) : round($cur_qty * 0.8);
+					if($cur_qty > 0 && $cur_prod > 0)
+					{
+						$data2 = array(
+							'mc_id' => $id,
+							'product_id' => $cur_prod,
+							'total_hour' => $cur_hr,
+							'total_pro' => $cur_qty,
+							'pro_eff' => $cur_eff,
+							'save_by' => $user_email,
+							'save_date' => $today,
+						);
+						$this->Mymodel->insertdata('machine_pro_eff_target', $data2);
+					}
+				}
+			}
+			echo "Update";
+		}
 	}//function close
 	
 	

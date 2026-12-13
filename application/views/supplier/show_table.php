@@ -8,12 +8,14 @@
           <th>Type</th>
           <th>Product Type</th>
           <th>Telphone</th>
+          <th>Email</th>
           <th>Person 1</th>
           <th>Person 2</th>
           <th>City</th>
           <th>State</th>
-          <th>GST</th>
-          <th>Payment Terms</th>
+          <th>GST Type / No.</th>
+          <th>PAN / MSME</th>
+          <th>Payment / Credit</th>
           <th>Place Of Delivery</th>
           <th>Mode Of Dispatch</th>
           <th>ID</th>
@@ -39,7 +41,8 @@
                 <td><?php if(!empty($r['approved_no'])){echo $r['approved_no'];}?></td>
 								<td><?php if(isset($r['type']))echo $r['type'];?></td>
                 <td><?php if(isset($r['product_type']))echo $r['product_type'];?></td>
-                <td><a href="tel<?php if(isset($r['telphone']))echo $r['telphone'];?>:"><?php if(isset($r['telphone']))echo $r['telphone'];?></a></td>
+                <td><a href="tel:<?php if(isset($r['telphone']))echo $r['telphone'];?>"><?php if(isset($r['telphone']))echo $r['telphone'];?></a></td>
+                <td><?php if(isset($r['email']))echo $r['email'];?></td>
 								<td>
                   <?php if(isset($r['con_name1']))echo $r['con_name1'];?>,
                   <?php if(isset($r['con_mob1']))echo $r['con_mob1'];?>,
@@ -52,8 +55,18 @@
                 </td>
 								<td><?php if(isset($r['city']))echo $r['city'];?></td>
                 <td><?php if(isset($r['state']))echo $r['state'];?></td>
-                <td><?php if(isset($r['gst_no']))echo $r['gst_no'];?></td>
-                <td><?php if(isset($r['payment_terms']))echo $r['payment_terms'];?></td>
+                <td>
+                  <?php if(!empty($r['gst_type'])) echo '<small>'.$r['gst_type'].'</small><br>';?>
+                  <?php if(isset($r['gst_no']))echo $r['gst_no'];?>
+                </td>
+                <td>
+                  <?php if(!empty($r['pan_no'])) echo 'PAN: '.$r['pan_no'].'<br>';?>
+                  <?php if(!empty($r['msme_no'])) echo 'MSME: '.$r['msme_no'];?>
+                </td>
+                <td>
+                  <?php if(isset($r['payment_terms']))echo $r['payment_terms'];?>
+                  <?php if(!empty($r['credit_days'])) echo '<br><small>'.$r['credit_days'].' Days</small>';?>
+                </td>
                 <td><?php if(isset($r['del_place']))echo $r['del_place'];?></td>
                 <td><?php if(isset($r['mod_of_dis']))echo $r['mod_of_dis'];?></td>
                 <td><?php if(isset($r['id']))echo $r['id'];?></td>

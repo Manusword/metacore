@@ -6,12 +6,17 @@ class Qcmodel extends CI_Model
     //get get_sepc1_data_with_id
     public function get_sepc1_data_with_id($id)
     {
-        $sql = "SELECT A.*,G.name as grade_name 
-                FROM qc_spec1 as A 
-                LEFT JOIN product_grade G ON G.id=A.product_grade
-                where A.id = '$id'
+        $id = intval($id);
+        $sql = "SELECT A.*, G.name as grade_name,
+                       COALESCE(NULLIF(P.name,''), A.product_name) as fg_product_name,
+                       C.name as customer_name
+                FROM qc_spec1 as A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                LEFT JOIN customer C ON C.id = A.customer_id
+                WHERE A.id = ?
                 ";
-        $query = $this->db->query($sql);
+        $query = $this->db->query($sql, array($id));
         return $query->result_array();
     } //function close
 
@@ -20,40 +25,730 @@ class Qcmodel extends CI_Model
     //qc test1 check
     public function get_spec1_details_for_test1_check($grade, $size)
     {
-        //change type2 to grade in future
-        //$sql = "SELECT * FROM qc_spec1  where product_grade = '$grade' and size = '$size'   ";
-        $sql = "SELECT * FROM qc_spec1  where  size = '$size'   ";
-        $query = $this->db->query($sql);
+        $sql = "SELECT * FROM qc_spec1 WHERE size = ? AND status = 'Active'";
+        $query = $this->db->query($sql, array($size));
         return $query->result_array();
     } //function close
 
     //qc test1 check
     public function get_spec1_details_from_size_for_patt($size)
     {
-        $sql = "SELECT * FROM qc_spec1  where  size = '$size' and product_type=1  ";
-        $query = $this->db->query($sql);
+        $sql = "SELECT * FROM qc_spec1 WHERE size = ? AND product_type = '1'";
+        $query = $this->db->query($sql, array($size));
         return $query->result_array();
     } //function close
 
      public function get_spec1_details_from_size_for_non_patt($size)
     {
-        $sql = "SELECT * FROM qc_spec1  where  size = '$size' and product_type!=1  ";
-        $query = $this->db->query($sql);
+        $sql = "SELECT * FROM qc_spec1 WHERE size = ? AND product_type != '1'";
+        $query = $this->db->query($sql, array($size));
         return $query->result_array();
     } //function close
 
 
     //test1 search 
-    public function get_all_sepc1_with_search($search)
+    public function get_all_sepc1_with_search($search = '')
     {
-        $sql = "SELECT A.*,G.name as grade_name 
-                FROM qc_spec1 as A 
-                LEFT JOIN product_grade G ON G.id=A.product_grade
-                where 1=1 $search
+        $sql = "SELECT A.*, G.name as grade_name,
+                       COALESCE(NULLIF(P.name,''), A.product_name) as fg_product_name,
+                       C.name as customer_name
+                FROM qc_spec1 as A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                LEFT JOIN customer C ON C.id = A.customer_id
+                WHERE 1=1 $search
                 ";
         $query = $this->db->query($sql);
         return $query->result_array();
     } //function close
+
+    public function get_spec1_customer_rows($spec_id)
+    {
+        $spec_id = intval($spec_id);
+        return $this->db->query("
+            SELECT C.*, CUST.name AS customer_name, CUST.city AS customer_city
+            FROM qc_spec1_customer C
+            LEFT JOIN customer CUST ON CUST.id = C.customer_id
+            WHERE C.spec_id = ?
+            ORDER BY CUST.name ASC, C.id ASC
+        ", array($spec_id))->result_array();
+    }
+
+    public function find_spec1_by_product_grade($product_id, $product_grade, $construction = '', $exclude_id = 0)
+    {
+        return $this->db->query("
+            SELECT id, spec_code, product_name, construction
+            FROM qc_spec1
+            WHERE product_id = ? AND product_grade = ? AND LOWER(TRIM(construction)) = LOWER(TRIM(?)) AND id != ?
+            LIMIT 1
+        ", array(intval($product_id), intval($product_grade), (string)$construction, intval($exclude_id)))->row_array();
+    }
+
+    public function get_spec1_list($filters = array())
+    {
+        $where = array();
+        $params = array();
+
+        if (!empty($filters['standard_type'])) {
+            if ($filters['standard_type'] === 'External') {
+                $where[] = "EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id)";
+            } elseif ($filters['standard_type'] === 'InternalOnly') {
+                $where[] = "NOT EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id)";
+            }
+        }
+        if (!empty($filters['customer_id'])) {
+            $where[] = "EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id AND CX.customer_id = ?)";
+            $params[] = intval($filters['customer_id']);
+        }
+        if (!empty($filters['product_id'])) {
+            $where[] = "A.product_id = ?";
+            $params[] = intval($filters['product_id']);
+        }
+        if (!empty($filters['material_type'])) {
+            $where[] = "A.material_type = ?";
+            $params[] = $filters['material_type'];
+        }
+        if (!empty($filters['product_grade'])) {
+            $where[] = "A.product_grade = ?";
+            $params[] = intval($filters['product_grade']);
+        }
+        if (!empty($filters['status']) && $filters['status'] !== 'All') {
+            $where[] = "A.status = ?";
+            $params[] = $filters['status'];
+        }
+        if (!empty($filters['q'])) {
+            $like = '%' . trim($filters['q']) . '%';
+            $where[] = "(A.spec_code LIKE ? OR A.product_name LIKE ? OR P.name LIKE ? OR A.construction LIKE ? OR G.name LIKE ? OR A.ref_standard LIKE ? OR A.remarks LIKE ? OR EXISTS (SELECT 1 FROM qc_spec1_customer CX LEFT JOIN customer CUST ON CUST.id = CX.customer_id WHERE CX.spec_id = A.id AND (CUST.name LIKE ? OR CX.ref_standard LIKE ?)))";
+            for ($k = 0; $k < 9; $k++) $params[] = $like;
+        }
+
+        $wsql = empty($where) ? '1=1' : implode(' AND ', $where);
+        $sql = "SELECT A.*, G.name as grade_name,
+                       COALESCE(NULLIF(P.name,''), A.product_name) as fg_product_name
+                FROM qc_spec1 as A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                WHERE $wsql
+                ORDER BY A.size ASC, A.material_type ASC, G.name ASC, A.id DESC";
+        $rows = $this->db->query($sql, $params)->result_array();
+
+        if (!empty($rows)) {
+            $ids = array();
+            foreach ($rows as $rw) $ids[] = intval($rw['id']);
+            $id_list = implode(',', $ids);
+            $c_rows = $this->db->query("
+                SELECT C.*, CUST.name AS customer_name
+                FROM qc_spec1_customer C
+                LEFT JOIN customer CUST ON CUST.id = C.customer_id
+                WHERE C.spec_id IN ($id_list)
+                ORDER BY CUST.name ASC, C.id ASC
+            ")->result_array();
+            $by_spec = array();
+            foreach ($c_rows as $cr) {
+                $sid = intval($cr['spec_id']);
+                if (!isset($by_spec[$sid])) $by_spec[$sid] = array();
+                $by_spec[$sid][] = $cr;
+            }
+            foreach ($rows as &$rw) {
+                $sid = intval($rw['id']);
+                $rw['customers'] = isset($by_spec[$sid]) ? $by_spec[$sid] : array();
+            }
+            unset($rw);
+        }
+        return $rows;
+    }
+
+    public function get_spec1_summary()
+    {
+        $row = $this->db->query("
+            SELECT COUNT(*) AS total_cnt,
+                   SUM(CASE WHEN material_type = 'SS' THEN 1 ELSE 0 END) AS ss_cnt,
+                   SUM(CASE WHEN material_type = 'GI' THEN 1 ELSE 0 END) AS gi_cnt
+            FROM qc_spec1
+            WHERE status = 'Active'
+        ")->row_array();
+        $crow = $this->db->query("
+            SELECT COUNT(*) AS external_cnt,
+                   COUNT(DISTINCT customer_id) AS customer_cnt
+            FROM qc_spec1_customer
+            WHERE status = 'Active'
+        ")->row_array();
+        return array(
+            'total_cnt'    => intval(isset($row['total_cnt']) ? $row['total_cnt'] : 0),
+            'internal_cnt' => intval(isset($row['total_cnt']) ? $row['total_cnt'] : 0),
+            'external_cnt' => intval(isset($crow['external_cnt']) ? $crow['external_cnt'] : 0),
+            'customer_cnt' => intval(isset($crow['customer_cnt']) ? $crow['customer_cnt'] : 0),
+            'ss_cnt'       => intval(isset($row['ss_cnt']) ? $row['ss_cnt'] : 0),
+            'gi_cnt'       => intval(isset($row['gi_cnt']) ? $row['gi_cnt'] : 0),
+        );
+    }
+
+    public function generate_spec_code($standard_type = 'Internal', $material_type = 'GI')
+    {
+        $p2 = (strtoupper($material_type) === 'SS') ? 'SS' : 'GI';
+        $prefix = 'SPEC-' . $p2 . '-';
+        $row = $this->db->query("SELECT COUNT(*) AS cnt FROM qc_spec1 WHERE spec_code LIKE ?", array($prefix . '%'))->row_array();
+        $num = intval(isset($row['cnt']) ? $row['cnt'] : 0) + 1;
+        while ($this->db->query("SELECT id FROM qc_spec1 WHERE spec_code = ?", array($prefix . str_pad($num, 3, '0', STR_PAD_LEFT)))->num_rows() > 0) {
+            $num++;
+        }
+        return $prefix . str_pad($num, 3, '0', STR_PAD_LEFT);
+    }
+
+    public function delete_spec1($id)
+    {
+        $id = intval($id);
+        $this->db->where('spec_id', $id)->delete('qc_spec1_customer');
+        return $this->db->where('id', $id)->delete('qc_spec1');
+    }
+
+    // =========================================================================
+    // UNIFIED WIRE ROPE & STRAND SPOOL / COIL QC INSPECTION (LINKED TO PRODUCTION)
+    // =========================================================================
+
+    public function get_plan_customers($plan_id)
+    {
+        $plan_id = intval($plan_id);
+        if ($plan_id <= 0) return array();
+
+        $custs = array();
+        $seen = array();
+
+        // 1. Direct customer on production_plan
+        $prow = $this->db->query("
+            SELECT P.customer_id, COALESCE(NULLIF(C.name,''), P.customer_name) AS cname
+            FROM production_plan P
+            LEFT JOIN customer C ON C.id = P.customer_id
+            WHERE P.plan_id = ?
+        ", array($plan_id))->row_array();
+        if (!empty($prow) && intval($prow['customer_id']) > 0) {
+            $cid = intval($prow['customer_id']);
+            $seen[$cid] = true;
+            $custs[] = array('customer_id' => $cid, 'customer_name' => $prow['cname'] ?: ('Cust #' . $cid));
+        }
+
+        // 2. Consolidated customers via plan_order_map -> customer_schedule
+        $mrows = $this->db->query("
+            SELECT DISTINCT CS.customer_id, C.name AS cname
+            FROM plan_order_map M
+            INNER JOIN customer_schedule CS ON CS.schedule_id = M.schedule_id
+            LEFT JOIN customer C ON C.id = CS.customer_id
+            WHERE M.plan_id = ? AND CS.customer_id > 0
+            ORDER BY C.name ASC
+        ", array($plan_id))->result_array();
+        foreach ($mrows as $mr) {
+            $cid = intval($mr['customer_id']);
+            if ($cid > 0 && !isset($seen[$cid])) {
+                $seen[$cid] = true;
+                $custs[] = array('customer_id' => $cid, 'customer_name' => $mr['cname'] ?: ('Cust #' . $cid));
+            }
+        }
+        return $custs;
+    }
+
+    public function lookup_spec_for_qc($product_id = 0, $grade_id = 0, $construction = '', $size = 0)
+    {
+        $product_id = intval($product_id);
+        $grade_id   = intval($grade_id);
+        $construction = trim((string)$construction);
+        $size = floatval($size);
+
+        $spec = null;
+        // Priority 1: Exact Product + Grade + Construction
+        if ($product_id > 0 && $grade_id > 0 && $construction !== '') {
+            $spec = $this->db->query("
+                SELECT A.*, G.name AS grade_name, COALESCE(NULLIF(P.name,''), A.product_name) AS fg_product_name
+                FROM qc_spec1 A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                WHERE A.product_id = ? AND A.product_grade = ? AND LOWER(TRIM(A.construction)) = LOWER(TRIM(?)) AND A.status = 'Active'
+                LIMIT 1
+            ", array($product_id, $grade_id, $construction))->row_array();
+        }
+        // Priority 2: Product + Grade
+        if (empty($spec) && $product_id > 0 && $grade_id > 0) {
+            $spec = $this->db->query("
+                SELECT A.*, G.name AS grade_name, COALESCE(NULLIF(P.name,''), A.product_name) AS fg_product_name
+                FROM qc_spec1 A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                WHERE A.product_id = ? AND A.product_grade = ? AND A.status = 'Active'
+                LIMIT 1
+            ", array($product_id, $grade_id))->row_array();
+        }
+        // Priority 3: Product only
+        if (empty($spec) && $product_id > 0) {
+            $spec = $this->db->query("
+                SELECT A.*, G.name AS grade_name, COALESCE(NULLIF(P.name,''), A.product_name) AS fg_product_name
+                FROM qc_spec1 A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                WHERE A.product_id = ? AND A.status = 'Active'
+                LIMIT 1
+            ", array($product_id))->row_array();
+        }
+        // Priority 4: Nominal Size + Construction
+        if (empty($spec) && $size > 0 && $construction !== '') {
+            $spec = $this->db->query("
+                SELECT A.*, G.name AS grade_name, COALESCE(NULLIF(P.name,''), A.product_name) AS fg_product_name
+                FROM qc_spec1 A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                WHERE ABS(A.size - ?) < 0.01 AND LOWER(TRIM(A.construction)) = LOWER(TRIM(?)) AND A.status = 'Active'
+                LIMIT 1
+            ", array($size, $construction))->row_array();
+        }
+
+        $customers = array();
+        if (!empty($spec)) {
+            $customers = $this->get_spec1_customer_rows(intval($spec['id']));
+        }
+        return array('internal' => $spec, 'customers' => $customers);
+    }
+
+    public function get_production_entries_for_qc($limit = 60, $include_entry_id = 0)
+    {
+        $limit = max(10, intval($limit));
+        $inc = intval($include_entry_id);
+        $pending_cond = ($inc > 0) ? "(Q.id IS NULL OR E.entry_id = $inc)" : "Q.id IS NULL";
+        $rows = $this->db->query("
+            SELECT E.entry_id, E.entry_date, E.shift, E.mc_id, E.plan_id, E.size, E.construction,
+                   E.material_grade, E.spec_label, E.no_of_spools, E.total_qty, E.operator_id,
+                   M.name AS mc_name,
+                   P.plan_code, P.out_product_id, P.grade_id, P.customer_id, P.customer_name,
+                   COALESCE(PR.name, E.spec_label) AS product_name,
+                   COALESCE(G.name, '') AS grade_name,
+                   TRIM(CONCAT(COALESCE(EMP.first_name,''), ' ', COALESCE(EMP.last_name,''))) AS op_name,
+                   Q.id AS qc_log_id, Q.qc_batch_no, Q.total_coils AS qc_coils,
+                   Q.total_pass_coils AS qc_pass, Q.total_deviation_coils AS qc_dev, Q.total_fail_coils AS qc_fail
+            FROM production_entry E
+            INNER JOIN machine_list M ON M.mc_id = E.mc_id
+            LEFT JOIN production_plan P ON P.plan_id = E.plan_id
+            LEFT JOIN product PR ON PR.product_id = P.out_product_id
+            LEFT JOIN product_grade G ON G.id = P.grade_id
+            LEFT JOIN employee EMP ON EMP.emp_code = E.operator_id
+            LEFT JOIN qc_log_test Q ON Q.prod_entry_id = E.entry_id AND Q.status = 'Active'
+            WHERE E.mc_id > 0 AND $pending_cond
+            ORDER BY E.entry_date DESC, E.entry_id DESC
+            LIMIT $limit
+        ")->result_array();
+
+        foreach ($rows as &$r) {
+            $pc = $this->get_plan_customers(intval($r['plan_id']));
+            $cnames = array();
+            foreach ($pc as $c) $cnames[] = $c['customer_name'];
+            $r['plan_customers_label'] = !empty($cnames) ? implode(', ', $cnames) : (!empty($r['customer_name']) ? $r['customer_name'] : 'Stock / Internal');
+        }
+        unset($r);
+        return $rows;
+    }
+
+    public function get_production_context_for_qc($prod_entry_id)
+    {
+        $prod_entry_id = intval($prod_entry_id);
+        $e = $this->db->query("
+            SELECT E.*, COALESCE(M.name, CONCAT('M/C #', E.mc_id)) AS mc_name,
+                   P.plan_code, P.out_product_id, P.grade_id, P.customer_id, P.customer_name,
+                   P.construction AS plan_construction, P.size AS plan_size, P.material_grade AS plan_mat,
+                   COALESCE(PR.name, E.spec_label) AS product_name,
+                   COALESCE(G.name, '') AS grade_name,
+                   TRIM(CONCAT(COALESCE(EMP.first_name,''), ' ', COALESCE(EMP.last_name,''))) AS op_name
+            FROM production_entry E
+            LEFT JOIN machine_list M ON M.mc_id = E.mc_id
+            LEFT JOIN production_plan P ON P.plan_id = E.plan_id
+            LEFT JOIN product PR ON PR.product_id = P.out_product_id
+            LEFT JOIN product_grade G ON G.id = P.grade_id
+            LEFT JOIN employee EMP ON EMP.emp_code = E.operator_id
+            WHERE E.entry_id = ?
+            LIMIT 1
+        ", array($prod_entry_id))->row_array();
+        if (empty($e)) return null;
+
+        $prod_id = intval($e['out_product_id']);
+        $grade_id = intval($e['grade_id']);
+        $cons = trim($e['construction'] ?: $e['plan_construction']);
+        $size = floatval($e['size'] ?: $e['plan_size']);
+        $mat = (stripos((string)($e['material_grade'] . ' ' . $e['product_name'] . ' ' . $e['spec_label']), 'SS') !== false) ? 'SS' : 'GI';
+
+        // Fallback 1: Resolve product_id from product table when plan was deleted or direct production entry
+        if ($prod_id <= 0) {
+            $slabel = trim((string)$e['spec_label']);
+            if ($slabel !== '') {
+                $pr_exact = $this->db->query("
+                    SELECT product_id, name, size FROM product
+                    WHERE status = 'Active' AND product_type IN ('FG','Finished Goods')
+                      AND LOWER(TRIM(name)) = LOWER(?)
+                    LIMIT 1
+                ", array($slabel))->row_array();
+                if (!empty($pr_exact)) {
+                    $prod_id = intval($pr_exact['product_id']);
+                    $e['product_name'] = $pr_exact['name'];
+                }
+            }
+            if ($prod_id <= 0 && $size > 0) {
+                $pr_match = $this->db->query("
+                    SELECT product_id, name, size FROM product
+                    WHERE status = 'Active' AND product_type IN ('FG','Finished Goods')
+                      AND ABS(CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,3)) - ?) < 0.02
+                      AND name LIKE ?
+                      AND (? = '' OR name LIKE ?)
+                    ORDER BY product_id ASC
+                    LIMIT 1
+                ", array($size, '%' . $mat . '%', $cons, '%' . $cons . '%'))->row_array();
+                if (!empty($pr_match)) {
+                    $prod_id = intval($pr_match['product_id']);
+                    $e['product_name'] = $pr_match['name'];
+                }
+            }
+        }
+
+        // Fallback 2: Resolve grade_id from material_grade / spec_label / active qc_spec1
+        if ($grade_id <= 0) {
+            $haystack = strtoupper(trim((string)($e['material_grade'] . ' ' . $e['spec_label'] . ' ' . $e['product_name'])));
+            $all_grades = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY LENGTH(name) DESC")->result_array();
+            foreach ($all_grades as $gr) {
+                $gn = strtoupper(trim($gr['name']));
+                if ($gn !== '' && strpos($haystack, $gn) !== false) {
+                    $grade_id = intval($gr['id']);
+                    $e['grade_name'] = $gr['name'];
+                    break;
+                }
+            }
+            if ($grade_id <= 0 && $mat === 'SS') {
+                foreach ($all_grades as $gr) {
+                    if (strtoupper(trim($gr['name'])) === 'G304') {
+                        $grade_id = intval($gr['id']);
+                        $e['grade_name'] = $gr['name'];
+                        break;
+                    }
+                }
+            }
+        }
+
+        $plan_customers = $this->get_plan_customers(intval($e['plan_id']));
+        $spec_pack = $this->lookup_spec_for_qc($prod_id, $grade_id, $cons, $size);
+
+        // Fallback 3: If grade_id is still 0 (e.g. legacy GI entry without grade code), inherit default grade from matched qc_spec1
+        if ($grade_id <= 0 && !empty($spec_pack['internal']) && intval($spec_pack['internal']['product_grade']) > 0) {
+            $grade_id = intval($spec_pack['internal']['product_grade']);
+            $e['grade_name'] = isset($spec_pack['internal']['grade_name']) ? $spec_pack['internal']['grade_name'] : '';
+        }
+        if ($prod_id <= 0 && !empty($spec_pack['internal']) && intval($spec_pack['internal']['product_id']) > 0) {
+            $prod_id = intval($spec_pack['internal']['product_id']);
+            $e['product_name'] = isset($spec_pack['internal']['fg_product_name']) ? $spec_pack['internal']['fg_product_name'] : $e['product_name'];
+        }
+
+        // Existing QC batch if already tested
+        $existing = $this->db->query("SELECT * FROM qc_log_test WHERE prod_entry_id = ? AND status = 'Active' ORDER BY id DESC LIMIT 1", array($prod_entry_id))->row_array();
+        $existing_coils = array();
+        if (!empty($existing)) {
+            $existing_coils = $this->db->query("SELECT * FROM qc_test1 WHERE qc_log_test_id = ? ORDER BY id ASC", array(intval($existing['id'])))->result_array();
+        }
+
+        return array(
+            'entry' => array(
+                'entry_id'       => intval($e['entry_id']),
+                'entry_date'     => $e['entry_date'],
+                'shift'          => $e['shift'] ?: 'A',
+                'mc_id'          => intval($e['mc_id']),
+                'mc_name'        => $e['mc_name'],
+                'plan_id'        => intval($e['plan_id']),
+                'plan_code'      => $e['plan_code'] ?: '',
+                'product_id'     => $prod_id,
+                'product_name'   => $e['product_name'] ?: '',
+                'grade_id'       => $grade_id,
+                'grade_name'     => $e['grade_name'] ?: '',
+                'material_type'  => $mat,
+                'construction'   => $cons,
+                'size'           => $size,
+                'no_of_spools'   => max(1, intval($e['no_of_spools'])),
+                'total_qty'      => floatval($e['total_qty']),
+                'operator_name'  => trim($e['op_name']) ?: ($e['operator_id'] ?: ''),
+            ),
+            'plan_customers' => $plan_customers,
+            'spec'           => $spec_pack,
+            'existing_batch' => $existing,
+            'existing_coils' => $existing_coils,
+        );
+    }
+
+    public function get_qc_batch_full($log_id)
+    {
+        $log_id = intval($log_id);
+        $hdr = $this->db->query("
+            SELECT L.*, COALESCE(M.name, CONCAT('M/C #', L.mc_no)) AS mc_name,
+                   COALESCE(PR.name, '') AS product_name,
+                   COALESCE(G.name, '') AS grade_name,
+                   COALESCE(P.plan_code, '') AS plan_code,
+                   COALESCE(C.name, '') AS customer_name
+            FROM qc_log_test L
+            LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+            LEFT JOIN product PR ON PR.product_id = L.product_id
+            LEFT JOIN product_grade G ON G.id = L.product_grade
+            LEFT JOIN production_plan P ON P.plan_id = L.plan_id
+            LEFT JOIN customer C ON C.id = L.customer_id
+            WHERE L.id = ?
+            LIMIT 1
+        ", array($log_id))->row_array();
+        if (empty($hdr)) return null;
+
+        $coils = $this->db->query("SELECT * FROM qc_test1 WHERE qc_log_test_id = ? ORDER BY id ASC", array($log_id))->result_array();
+        $plan_customers = $this->get_plan_customers(intval($hdr['plan_id']));
+        $spec_pack = $this->lookup_spec_for_qc(intval($hdr['product_id']), intval($hdr['product_grade']), $hdr['construction'], floatval($hdr['finish_size']));
+
+        return array(
+            'header'         => $hdr,
+            'coils'          => $coils,
+            'plan_customers' => $plan_customers,
+            'spec'           => $spec_pack,
+        );
+    }
+
+    public function evaluate_coil_against_spec($coil, $spec_row)
+    {
+        if (empty($spec_row)) return array('status' => 'N/A', 'reasons' => array());
+        $reasons = array();
+        $dia = floatval(isset($coil['finish_size']) ? $coil['finish_size'] : 0);
+        $bl_kn = floatval(isset($coil['breaking_load_kn']) ? $coil['breaking_load_kn'] : 0);
+        $uts = floatval(isset($coil['uts']) ? $coil['uts'] : 0);
+        $lay = floatval(isset($coil['lay_length']) ? $coil['lay_length'] : 0);
+        $zn = floatval(isset($coil['zinc_coating']) ? $coil['zinc_coating'] : 0);
+        $surf = trim((string)(isset($coil['surface_check']) ? $coil['surface_check'] : 'OK'));
+
+        $min_d = floatval(isset($spec_row['min_size']) ? $spec_row['min_size'] : 0);
+        $max_d = floatval(isset($spec_row['max_size']) ? $spec_row['max_size'] : 0);
+        if ($dia > 0) {
+            if ($min_d > 0 && $dia < $min_d) $reasons[] = 'Dia<' . number_format($min_d, 3);
+            if ($max_d > 0 && $dia > $max_d) $reasons[] = 'Dia>' . number_format($max_d, 3);
+        }
+
+        $min_bl = floatval(isset($spec_row['bl_min_kn']) ? $spec_row['bl_min_kn'] : 0);
+        $min_uts = floatval(isset($spec_row['uts_min']) ? $spec_row['uts_min'] : 0);
+        if ($bl_kn > 0 && $min_bl > 0 && $bl_kn < $min_bl) {
+            $reasons[] = 'BL<' . number_format($min_bl, 3) . 'kN';
+        } elseif ($uts > 0 && $min_uts > 0 && $uts < $min_uts) {
+            $reasons[] = 'UTS<' . number_format($min_uts, 0);
+        }
+
+        $lay_min = floatval(isset($spec_row['lay_length_min']) ? $spec_row['lay_length_min'] : 0);
+        $lay_max = floatval(isset($spec_row['lay_length_max']) ? $spec_row['lay_length_max'] : 0);
+        if ($lay > 0) {
+            if ($lay_min > 0 && $lay < $lay_min) $reasons[] = 'Lay<' . number_format($lay_min, 1);
+            if ($lay_max > 0 && $lay > $lay_max) $reasons[] = 'Lay>' . number_format($lay_max, 1);
+        }
+
+        $zn_min = floatval(isset($spec_row['zinc_coating_min']) ? $spec_row['zinc_coating_min'] : 0);
+        if ($zn > 0 && $zn_min > 0 && $zn < $zn_min) {
+            $reasons[] = 'Zn<' . number_format($zn_min, 0);
+        }
+        if ($surf !== '' && strtoupper($surf) !== 'OK') {
+            $reasons[] = 'Surf:' . $surf;
+        }
+
+        return array('status' => empty($reasons) ? 'Pass' : 'Fail', 'reasons' => $reasons);
+    }
+
+    public function generate_qc_batch_no()
+    {
+        $prefix = 'QC-' . date('Ym') . '-';
+        $row = $this->db->query("SELECT COUNT(*) AS cnt FROM qc_log_test WHERE qc_batch_no LIKE ?", array($prefix . '%'))->row_array();
+        $num = intval(isset($row['cnt']) ? $row['cnt'] : 0) + 1;
+        while ($this->db->query("SELECT id FROM qc_log_test WHERE qc_batch_no = ?", array($prefix . str_pad($num, 3, '0', STR_PAD_LEFT)))->num_rows() > 0) {
+            $num++;
+        }
+        return $prefix . str_pad($num, 3, '0', STR_PAD_LEFT);
+    }
+
+    public function get_qc_coil_report($filters = array())
+    {
+        $where = array("L.status = 'Active'");
+        $params = array();
+
+        if (!empty($filters['from_date']) && !empty($filters['to_date'])) {
+            $where[] = "L.entry_date BETWEEN ? AND ?";
+            $params[] = $filters['from_date'];
+            $params[] = $filters['to_date'];
+        }
+        if (!empty($filters['mc_no'])) {
+            $where[] = "L.mc_no = ?";
+            $params[] = intval($filters['mc_no']);
+        }
+        if (!empty($filters['product_id'])) {
+            $where[] = "L.product_id = ?";
+            $params[] = intval($filters['product_id']);
+        }
+        if (!empty($filters['product_grade'])) {
+            $where[] = "L.product_grade = ?";
+            $params[] = intval($filters['product_grade']);
+        }
+        if (!empty($filters['customer_id'])) {
+            $cid = intval($filters['customer_id']);
+            $where[] = "(L.customer_id = ? OR EXISTS (SELECT 1 FROM plan_order_map PM INNER JOIN customer_schedule CS ON CS.schedule_id = PM.schedule_id WHERE PM.plan_id = L.plan_id AND CS.customer_id = ?))";
+            $params[] = $cid;
+            $params[] = $cid;
+        }
+        if (!empty($filters['qc_decision'])) {
+            $where[] = "T.qc_decision = ?";
+            $params[] = $filters['qc_decision'];
+        }
+        if (!empty($filters['q'])) {
+            $like = '%' . trim($filters['q']) . '%';
+            $where[] = "(L.qc_batch_no LIKE ? OR T.coil_no LIKE ? OR PR.name LIKE ? OR P.plan_code LIKE ? OR M.name LIKE ? OR T.nc_reason LIKE ? OR T.remarks LIKE ?)";
+            for ($k = 0; $k < 7; $k++) $params[] = $like;
+        }
+
+        $wsql = implode(' AND ', $where);
+        $coils = $this->db->query("
+            SELECT T.*, L.qc_batch_no, L.entry_date, L.shift, L.mc_no, L.plan_id, L.spec_id,
+                   L.customer_id AS batch_customer_id, L.product_id, L.product_grade, L.material_type,
+                   L.construction, L.finish_size AS nom_size, L.metallic_area, L.operator1, L.inspector_name,
+                   COALESCE(M.name, CONCAT('M/C #', L.mc_no)) AS mc_name,
+                   COALESCE(PR.name, CONCAT(L.finish_size, ' mm ', L.construction)) AS product_name,
+                   COALESCE(G.name, '') AS grade_name,
+                   COALESCE(P.plan_code, '') AS plan_code,
+                   COALESCE(C.name, '') AS batch_customer_name,
+                   COALESCE(DC.name, '') AS dev_customer_name
+            FROM qc_test1 T
+            INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+            LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+            LEFT JOIN product PR ON PR.product_id = L.product_id
+            LEFT JOIN product_grade G ON G.id = L.product_grade
+            LEFT JOIN production_plan P ON P.plan_id = L.plan_id
+            LEFT JOIN customer C ON C.id = L.customer_id
+            LEFT JOIN customer DC ON DC.id = T.deviation_customer_id
+            WHERE $wsql
+            ORDER BY L.entry_date DESC, L.id DESC, T.id ASC
+        ", $params)->result_array();
+
+        // Cache specs + plan customers for fast live comparison
+        $spec_cache = array();
+        $plan_cust_cache = array();
+
+        $summary = array('batches' => array(), 'total_coils' => 0, 'pass' => 0, 'deviation' => 0, 'fail' => 0, 'int_fail' => 0, 'ext_fail' => 0, 'total_wt' => 0.0);
+        $batches_map = array();
+
+        foreach ($coils as &$c) {
+            $lid = intval($c['qc_log_test_id']);
+            $summary['batches'][$lid] = true;
+            $summary['total_coils']++;
+            $summary['total_wt'] += floatval($c['coil_weight']);
+            if ($c['qc_decision'] === 'Pass') $summary['pass']++;
+            elseif ($c['qc_decision'] === 'Deviation') $summary['deviation']++;
+            else $summary['fail']++;
+
+            // Resolve Plan Customers
+            $plid = intval($c['plan_id']);
+            if (!isset($plan_cust_cache[$plid])) {
+                $plan_cust_cache[$plid] = $this->get_plan_customers($plid);
+            }
+            $pl_custs = $plan_cust_cache[$plid];
+            if (empty($pl_custs) && intval($c['batch_customer_id']) > 0) {
+                $pl_custs = array(array('customer_id' => intval($c['batch_customer_id']), 'customer_name' => $c['batch_customer_name']));
+            }
+
+            // Resolve Spec (Internal + All Customer Overrides)
+            $skey = intval($c['product_id']) . '_' . intval($c['product_grade']) . '_' . trim((string)$c['construction']);
+            if (!isset($spec_cache[$skey])) {
+                $spec_cache[$skey] = $this->lookup_spec_for_qc(intval($c['product_id']), intval($c['product_grade']), $c['construction'], floatval($c['nom_size']));
+            }
+            $sp = $spec_cache[$skey];
+            $int_spec = $sp['internal'];
+            $cust_specs_by_id = array();
+            foreach ($sp['customers'] as $cs) {
+                $cust_specs_by_id[intval($cs['customer_id'])] = $cs;
+            }
+
+            // Live Internal Comparison
+            $int_eval = $this->evaluate_coil_against_spec($c, $int_spec);
+            $c['int_spec'] = $int_spec;
+            $c['int_eval'] = $int_eval;
+            if ($int_eval['status'] === 'Fail') $summary['int_fail']++;
+
+            // Live External Comparison against ALL Customers linked to the Production Plan (or batch customer)
+            $ext_comparisons = array();
+            $any_ext_fail = false;
+            foreach ($pl_custs as $pc) {
+                $cid = intval($pc['customer_id']);
+                $cspec = isset($cust_specs_by_id[$cid]) ? $cust_specs_by_id[$cid] : null;
+                $ceval = $this->evaluate_coil_against_spec($c, $cspec);
+                if ($ceval['status'] === 'Fail') $any_ext_fail = true;
+                $ext_comparisons[] = array(
+                    'customer_id'   => $cid,
+                    'customer_name' => $pc['customer_name'],
+                    'spec'          => $cspec,
+                    'eval'          => $ceval
+                );
+            }
+            if ($any_ext_fail) $summary['ext_fail']++;
+            $c['ext_comparisons'] = $ext_comparisons;
+            $c['plan_customers'] = $pl_custs;
+
+            // Aggregate batch summary
+            if (!isset($batches_map[$lid])) {
+                $batches_map[$lid] = array(
+                    'id' => $lid, 'qc_batch_no' => $c['qc_batch_no'], 'entry_date' => $c['entry_date'],
+                    'shift' => $c['shift'], 'mc_name' => $c['mc_name'], 'plan_code' => $c['plan_code'],
+                    'prod_entry_id' => intval($c['prod_entry_id']), 'product_name' => $c['product_name'],
+                    'grade_name' => $c['grade_name'], 'construction' => $c['construction'], 'material_type' => $c['material_type'],
+                    'plan_customers' => $pl_custs, 'total' => 0, 'pass' => 0, 'dev' => 0, 'fail' => 0, 'wt' => 0.0,
+                    'avg_bl_kn' => 0.0, 'bl_sum' => 0.0, 'bl_cnt' => 0
+                );
+            }
+            $batches_map[$lid]['total']++;
+            $batches_map[$lid]['wt'] += floatval($c['coil_weight']);
+            if ($c['qc_decision'] === 'Pass') $batches_map[$lid]['pass']++;
+            elseif ($c['qc_decision'] === 'Deviation') $batches_map[$lid]['dev']++;
+            else $batches_map[$lid]['fail']++;
+            if (floatval($c['breaking_load_kn']) > 0) {
+                $batches_map[$lid]['bl_sum'] += floatval($c['breaking_load_kn']);
+                $batches_map[$lid]['bl_cnt']++;
+            }
+        }
+        unset($c);
+
+        foreach ($batches_map as &$bm) {
+            $bm['avg_bl_kn'] = ($bm['bl_cnt'] > 0) ? round($bm['bl_sum'] / $bm['bl_cnt'], 3) : 0;
+        }
+        unset($bm);
+
+        $summary['batch_count'] = count($summary['batches']);
+        unset($summary['batches']);
+        $summary['pass_pct'] = ($summary['total_coils'] > 0) ? round(($summary['pass'] / $summary['total_coils']) * 100, 1) : 0;
+
+        return array('coils' => $coils, 'batches' => array_values($batches_map), 'summary' => $summary);
+    }
+
+    public function delete_qc_batch($log_id)
+    {
+        $log_id = intval($log_id);
+        $this->db->where('qc_log_test_id', $log_id)->delete('qc_test1');
+        return $this->db->where('id', $log_id)->delete('qc_log_test');
+    }
+
+    public function delete_qc_coil($coil_id)
+    {
+        $coil_id = intval($coil_id);
+        $row = $this->db->get_where('qc_test1', array('id' => $coil_id))->row_array();
+        if (empty($row)) return false;
+        $lid = intval($row['qc_log_test_id']);
+        $this->db->where('id', $coil_id)->delete('qc_test1');
+        $cnts = $this->db->query("
+            SELECT COUNT(*) AS tot,
+                   SUM(CASE WHEN qc_decision='Pass' THEN 1 ELSE 0 END) AS p,
+                   SUM(CASE WHEN qc_decision='Deviation' THEN 1 ELSE 0 END) AS d,
+                   SUM(CASE WHEN qc_decision='Fail' THEN 1 ELSE 0 END) AS f,
+                   COALESCE(SUM(coil_weight),0) AS wt
+            FROM qc_test1 WHERE qc_log_test_id = ?
+        ", array($lid))->row_array();
+        $this->db->where('id', $lid)->update('qc_log_test', array(
+            'total_coils' => intval($cnts['tot']),
+            'total_pass_coils' => intval($cnts['p']),
+            'total_deviation_coils' => intval($cnts['d']),
+            'total_fail_coils' => intval($cnts['f']),
+            'total_weight_kg' => floatval($cnts['wt']),
+        ));
+        return true;
+    }
 
 
 

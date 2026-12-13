@@ -1,205 +1,157 @@
-         
+<style>
+    .sch-wrap { color: var(--erp-text); }
+    .sch-head {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--erp-border);
+    }
+    .sch-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--erp-text-strong); display: flex; align-items: center; gap: 10px; }
+    .sch-pill {
+        display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+        background: var(--erp-accent-soft); color: var(--erp-accent-text); border: 1px solid rgba(227,114,9,0.4);
+    }
+    .sch-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .sch-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 6px;
+        font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none !important;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-raised); color: var(--erp-text-strong) !important;
+    }
+    .sch-btn:hover { background: var(--erp-row-hover); border-color: #e37209; }
+    .sch-btn.primary { background: #e37209; border-color: #e37209; color: #ffffff !important; }
+    .sch-btn.primary:hover { background: #cf6506; }
 
-        <!-- ============ Body content start ============= -->
-        <div class="main-content">
-                <style>
-                    .main-content {
-                        color: #cbd5e1 !important;
-                    }
-                    .main-content label {
-                        color: #cbd5e1 !important;
-                        font-weight: 600 !important;
-                        margin-bottom: 2px !important;
-                        font-size: 11px !important;
-                    }
-                    .main-content .form-control,
-                    .main-content select {
-                        background-color: #222222 !important;
-                        color: #ffffff !important;
-                        border: 1px solid #555555 !important;
-                        border-radius: 4px !important;
-                        height: 33px !important;
-                        font-size: 12px !important;
-                    }
-                    .main-content .form-control:focus,
-                    .main-content select:focus {
-                        border-color: #3b82f6 !important;
-                        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
-                    }
-                    .card {
-                        background-color: #333333 !important;
-                        border: 1px solid #444444 !important;
-                        border-radius: 8px !important;
-                        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
-                    }
-                    .card-title {
-                        color: #ffffff !important;
-                        font-weight: bold !important;
-                    }
-                    .btn-primary, #schedule_search {
-                        background-color: #059669 !important;
-                        border-color: #059669 !important;
-                        color: #ffffff !important;
-                        font-weight: 600 !important;
-                        transition: all 0.2s ease !important;
-                    }
-                    .btn-primary:hover, #schedule_search:hover {
-                        background-color: #047857 !important;
-                        border-color: #047857 !important;
-                    }
-                    /* Styling sub-tables within schedule list */
-                    .table {
-                        color: #cbd5e1 !important;
-                        border-color: #444444 !important;
-                    }
-                    .table th {
-                        background-color: #1e293b !important;
-                        color: #ffffff !important;
-                        border-color: #444444 !important;
-                        font-size: 12px !important;
-                    }
-                    .table td {
-                        background-color: #222222 !important;
-                        border-color: #444444 !important;
-                        font-size: 12px !important;
-                    }
-                    .table-responsive {
-                        background-color: #1e1e1e !important;
-                        border-radius: 8px !important;
-                        border: 1px solid #444444 !important;
-                    }
-                </style>
-                <div class="breadcrumb">
-                
-                    <div class="col-md-1">
-                        <label>Form Date</label>
-                        <input type="text" class="form-control" id="search_date1" name="search_date1" value="<?php echo date('01-m-Y')?>" required  >
-                    </div>
-                    
-                    <div class="col-md-1">
-                        <label>To Date</label>
-                        <input type="text" class="form-control" id="search_date2" name="search_date2" value="<?php echo date('d-m-Y');?>" required>
-                    </div>
+    .sch-card {
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 10px;
+        padding: 14px 16px; margin-bottom: 14px; box-shadow: var(--erp-shadow);
+    }
+    .sch-card label { display: block; font-size: 11px; font-weight: 600; color: var(--erp-text-label); margin-bottom: 3px; }
+    .sch-wrap .form-control {
+        background-color: var(--erp-input-bg) !important; border: 1px solid var(--erp-border-strong) !important;
+        color: var(--erp-text-strong) !important; border-radius: 6px !important; height: 34px; font-size: 12px;
+    }
+</style>
 
-                    <div class="col-md-1">
-                        <label>Actual Month</label>
-                        <input type="text" class="form-control" id="actual_month2" name="actual_month2" >
-                    </div>
-
-                    <div class="col-md-2" >
-                        <label >Select Customer</label>
-                            <select  class="form-control"  style=" width: 100%"  id="customer"   >
-                                <option value="">Select</option>
-                                    <?Php 
-                                    foreach($customer as $c)
-                                    {
-                                        ?>
-                                            <option  value="<?php echo $c['id'];?>">
-                                            <?php echo $c['name'];?>
-                                            </option>
-                                        <?php
-                                    }//foreach
-                                    ?>		
-                            </select>
-                    </div>
-
-
-                    <div class="col-md-1" >
-                        <label >Grade</label>
-                            <select  class="form-control"  style=" width: 100%"  id="grade"   >
-                                <option value="">Select</option>
-                                    <?Php 
-                                    foreach($grade as $c)
-                                    {
-                                        ?>
-                                            <option  value="<?php echo $c['id'];?>">
-                                            <?php echo $c['name'];?>
-                                            </option>
-                                        <?php
-                                    }//foreach
-                                    ?>		
-                            </select>
-                    </div>
-
-                    <div class="col-md-1" >
-                        <label >Oil / W.Oil</label>
-                            <select  class="form-control"  style=" width: 100%"  id="oil"   >
-                                <option value="">Select</option>
-                                <option value="Oil">Oil</option>
-                                <option value="Without Oil">Without Oil</option>
-                            </select>
-                    </div>
-
-                   
-
-                    <div class="col-md-2" >
-                        <label >Product (Select via Click)</label>
-                        <input type="text"  class="form-control"   id="name2_" placeholder="Type to Select" onKeyUp="fun_get_product(this.id,'name2_','name_','diff_id_one_search')">
-                        <input type="hidden"  class="form-control"   id="name_">
-                    </div>
-
-                    <div class="col-md-1" >
-                        <label >Po No.</label>
-                        <input type="text"  class="form-control"   id="po_no">
-                    </div>
-
-                    <div class="col-md-1" >
-                        <label >Type Of Bill</label>
-                            <select class="form-control" id="type_of_bill"  >
-                            <option>Tax Invoice</option>
-                            <option>Rejection Invoice</option>
-                        </select>
-                    </div>
-                    
-                    
-                    
-                     <div class="col-md-1">
-                        <input type="button" id="schedule_search" class="btn" style=" margin-top:25px; background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;"  name="search" value="Search" >
-                    </div>
-
-                </div>
-                <div class="separator-breadcrumb border-top" ></div>
-                <div class="row">
-                    <div class="col-md-12">
-                      <div class="card mb-4">
-                            <div class="card-body">
-                              <div class="card-title" >Schedule List</div>
-                                <button  onClick="fun_export_xls()" class="btn btn-default">Export to Exls</button>
-                                <div id="table_show"><?php $this->load->view('dispatch/schedule/show_table',$res2);?></div>  
-                                 
-                               
-                            </div>
-                        </div>
-                    </div>
-                    
-                </div><!-- end of main-content -->   
-
-                 
-               
-
-
-                <!-- Button trigger modal -->
-
-
-<!-- Modal -->
-<div class="modal fade popup_product_his"  tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
-  <div class="modal-dialog" role="document">
-    <div class="modal-content">
-      
-      <div class="modal-body" id="popup_product_his_dis">
-        ...
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-dismiss="modal">Close</button>
-      </div>
+<div class="main-content sch-wrap">
+    <div class="sch-head">
+        <div>
+            <h1 class="sch-title">
+                <span>Customer Order Book &amp; Planning Status</span>
+                <span class="sch-pill">URGENT &rarr; DUE DATE &rarr; FIFO</span>
+            </h1>
+            <div style="font-size:12px; color:var(--erp-text-muted); margin-top:2px;">
+                Live status of every Customer Order: Unplanned vs Planned on Machines vs Ready FG Stock vs Dispatched
+            </div>
+        </div>
+        <div class="sch-btns">
+            <a class="sch-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>"><i class="i-Add"></i> + New Customer Order</a>
+            <a class="sch-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan Board</a>
+            <a class="sch-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"><i class="i-Truck"></i> Dispatch Entry</a>
+            <button type="button" onclick="exportActiveSchTable()" class="sch-btn"><i class="i-File-Excel"></i> Export Excel</button>
+        </div>
     </div>
-  </div>
+
+    <!-- Filter Bar -->
+    <div class="sch-card">
+        <div class="form-row align-items-end">
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label>Customer</label>
+                <select class="form-control" id="sch_customer" onchange="runScheduleFilter();">
+                    <option value="">All Customers</option>
+                    <?php foreach ($customer as $c) { ?>
+                        <option value="<?php echo intval($c['id']); ?>"><?php echo htmlspecialchars($c['name']); ?></option>
+                    <?php } ?>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label>FG Rope / Strand</label>
+                <select class="form-control" id="sch_product" onchange="runScheduleFilter();">
+                    <option value="">All Products</option>
+                    <?php if (!empty($fg_products)) { foreach ($fg_products as $fp) { ?>
+                        <option value="<?php echo intval($fp['product_id']); ?>"><?php echo htmlspecialchars($fp['name']); ?></option>
+                    <?php } } ?>
+                </select>
+            </div>
+            <div class="col-md-1 col-sm-6 mb-2">
+                <label>Grade</label>
+                <select class="form-control" id="sch_grade" onchange="runScheduleFilter();">
+                    <option value="">All</option>
+                    <?php foreach ($grade as $g) { ?>
+                        <option value="<?php echo intval($g['id']); ?>"><?php echo htmlspecialchars($g['name']); ?></option>
+                    <?php } ?>
+                </select>
+            </div>
+            <div class="col-md-1 col-sm-6 mb-2">
+                <label>Priority</label>
+                <select class="form-control" id="sch_priority" onchange="runScheduleFilter();">
+                    <option value="">All</option>
+                    <option value="Urgent">Urgent</option>
+                    <option value="High">High</option>
+                    <option value="Normal">Normal</option>
+                    <option value="Low">Low</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label>Order Status</label>
+                <select class="form-control" id="sch_state" onchange="runScheduleFilter();">
+                    <option value="">All Orders</option>
+                    <option value="pending">Pending Only</option>
+                    <option value="dispatched">Completed / Dispatched</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label>PO No.</label>
+                <input type="text" class="form-control" id="sch_po_no" placeholder="Search PO..." oninput="debouncedSchFilter();">
+            </div>
+            <div class="col-md-2 col-sm-12 mb-2 d-flex" style="gap:6px;">
+                <button type="button" onclick="runScheduleFilter();" class="btn btn-sm btn-warning flex-fill" style="background:#e37209; border-color:#e37209; color:#fff; font-weight:700; height:34px;">Search</button>
+                <button type="button" onclick="resetScheduleFilter();" class="btn btn-sm btn-secondary" style="height:34px; font-weight:600;">Reset</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Orders Table Container -->
+    <div class="sch-card">
+        <div id="table_show">
+            <?php $this->load->view('dispatch/schedule/show_table', array('res2' => $res2, 'demand_data' => isset($demand_data) ? $demand_data : array())); ?>
+        </div>
+    </div>
 </div>
 
-
-
-
-<?php $this->load->view('js/dispatch_js');?>
-
-
- 
+<script>
+    var schTimer = null;
+    function debouncedSchFilter() { clearTimeout(schTimer); schTimer = setTimeout(runScheduleFilter, 260); }
+    function resetScheduleFilter() {
+        $('#sch_customer, #sch_product, #sch_grade, #sch_priority, #sch_state, #sch_po_no').val('');
+        runScheduleFilter();
+    }
+    function runScheduleFilter() {
+        jQuery.post("<?php echo base_url() . 'index.php/Dispatch/schedule_list'; ?>", {
+            customer: $('#sch_customer').val(),
+            product: $('#sch_product').val(),
+            grade: $('#sch_grade').val(),
+            priority: $('#sch_priority').val(),
+            order_state: $('#sch_state').val(),
+            po_no: $('#sch_po_no').val(),
+            search1: '1'
+        }, function(html) {
+            $('#table_show').html(html);
+        });
+    }
+    function exportActiveSchTable() {
+        var tab = window.activeSchReportTab || 'prodgrade';
+        var tblId = 'printed_table_' + tab;
+        if (typeof fun_export_xls3 === 'function' && $('#' + tblId).length) {
+            fun_export_xls3(tblId);
+        } else if (typeof fun_export_xls === 'function') {
+            fun_export_xls();
+        }
+    }
+    function quickChangeOrderPriority(detailsId, newPrio) {
+        jQuery.post("<?php echo base_url() . 'index.php/Dispatch/update_order_priority'; ?>", {
+            details_id: detailsId,
+            priority: newPrio
+        }, function() {
+            if (typeof fun_message === 'function') fun_message('success', 'Updated', 'Order priority set to ' + newPrio, 'toast-bottom-right');
+            runScheduleFilter();
+        });
+    }
+</script>

@@ -198,105 +198,108 @@ $(function () {
 
 
 $(document).ready(function(e) {
-    $('#customer_save').click(function(){
+    $('#customer_save').off('click.custSave').on('click.custSave', function(){
 	 	
 			var url=$('#url').val();
 			var id=$('#id').val();
 			
-			var type=$('#type').val();if(type==''){$('#type').focus();fun_message('warning','Warning','Select Type','toast-bottom-right');return false;}
-			var name=$('#name').val();if(name==''){$('#name').focus();fun_message('warning','Warning','Enter Name','toast-bottom-right');return false;}
-			var telphone=$('#telphone').val();if(telphone==''){$('#telphone').focus();fun_message('warning','Warning','Enter Telephone No','toast-bottom-right');return false;}
-			var email=$('#email').val();
-			var customer_code=$('#customer_code').val();
-			var address=$('#address').val();if(address==''){$('#address').focus();fun_message('warning','Warning','Enter Address','toast-bottom-right');return false;}
-			var city=$('#city').val();if(city==''){$('#city').focus();fun_message('warning','Warning','Enter City','toast-bottom-right');return false;}
+			var type=$('#type').val();if(type==''){$('#type').focus();fun_message('warning','Warning','Select Customer Type','toast-bottom-right');return false;}
+			var name=$('#name').val();if($.trim(name)==''){$('#name').focus();fun_message('warning','Warning','Enter Customer Name','toast-bottom-right');return false;}
+			var telphone=$('#telphone').val();if($.trim(telphone)==''){$('#telphone').focus();fun_message('warning','Warning','Enter Phone Number','toast-bottom-right');return false;}
+			var whatsapp_no=$('#whatsapp_no').val() || '';
+			var email=$('#email').val() || '';
+			var website=$('#website').val() || '';
+			var customer_code=$('#customer_code').val() || '';
+			var address=$('#address').val();if($.trim(address)==''){$('#address').focus();fun_message('warning','Warning','Enter Address','toast-bottom-right');return false;}
+			var city=$('#city').val();if($.trim(city)==''){$('#city').focus();fun_message('warning','Warning','Enter City','toast-bottom-right');return false;}
 			var state=$('#state').val();if(state==''){$('#state').focus();fun_message('warning','Warning','Select State','toast-bottom-right');return false;}
-			var country=$('#country').val();if(country==''){$('#country').focus();fun_message('warning','Warning','Enter Country','toast-bottom-right');return false;}
-			var zip=$('#zip').val();
-			var vender_code=$('#vender_code').val();
+			var country=$('#country').val();if($.trim(country)==''){$('#country').focus();fun_message('warning','Warning','Enter Country','toast-bottom-right');return false;}
+			var zip=$('#zip').val() || '';
+			var vender_code=$('#vender_code').val() || '';
 			//bill
-			var bill_name=$('#bill_name').val();
-			var bill_address=$('#bill_address').val();
-			var bill_city=$('#bill_city').val();
-			var bill_state=$('#bill_state').val();
-			var bill_country=$('#bill_country').val();
-			var bill_zip=$('#bill_zip').val();
-			var con_name1=$('#con_name1').val();
-			var con_mob1=$('#con_mob1').val();
-			var con_email1=$('#con_email1').val();
-			var designation1=$('#designation1').val();
-			var con_name2=$('#con_name2').val();
-			var con_mob2=$('#con_mob2').val();
-			var con_email2=$('#con_email2').val();
-			var designation2=$('#designation2').val();
-			var limit_of_dis=$('#limit_of_dis').val();
-			var limit_of_days=$('#limit_of_days').val();
-			var gst=$('#gst').val();if(gst==''){$('#gst').focus();fun_message('warning','Warning','Enter GST','toast-bottom-right');return false;}
-			var gst2=$('#gst2').val();
-			var is_tcs=$('#is_tcs').val();
-			var show_in_follow_up=$('#show_in_follow_up').val();
-			let disputed_issue=$('#disputed_issue').val();
-			
-			
+			var bill_name=$('#bill_name').val() || '';
+			var bill_address=$('#bill_address').val() || '';
+			var bill_city=$('#bill_city').val() || '';
+			var bill_state=$('#bill_state').val() || '';
+			var bill_country=$('#bill_country').val() || '';
+			var bill_zip=$('#bill_zip').val() || '';
+			var con_name1=$('#con_name1').val() || '';
+			var con_mob1=$('#con_mob1').val() || '';
+			var con_email1=$('#con_email1').val() || '';
+			var designation1=$('#designation1').val() || '';
+			var con_name2=$('#con_name2').val() || '';
+			var con_mob2=$('#con_mob2').val() || '';
+			var con_email2=$('#con_email2').val() || '';
+			var designation2=$('#designation2').val() || '';
+			var limit_of_dis=$('#limit_of_dis').val() || '';
+			var limit_of_days=$('#limit_of_days').val() || '';
+			var payment_terms=$('#payment_terms').val() || '';
+			var transporter_name=$('#transporter_name').val() || '';
+			var bank_name=$('#bank_name').val() || '';
+			var bank_acc_no=$('#bank_acc_no').val() || '';
+			var bank_ifsc=$('#bank_ifsc').val() || '';
+			var bank_branch=$('#bank_branch').val() || '';
+			var opening_balance=$('#opening_balance').val() || '0';
+			var opening_type=$('#opening_type').val() || 'Dr';
+			var reg_form_remarks=$('#reg_form_remarks').val() || '';
+
+			var gst_type=$('#gst_type').val() || 'Regular';
+			var gst=$.trim($('#gst').val() || '');
+			if (gst_type !== 'Unregistered' && gst_type !== 'Export' && gst === '') {
+				$('#gst').focus();
+				fun_message('warning','Warning','Enter GST Number (or select Unregistered)','toast-bottom-right');
+				return false;
+			}
+			var gst2=$('#gst2').val() || '';
+			var pan_no=$('#pan_no').val() || '';
+			var msme_no=$('#msme_no').val() || '';
+			var is_tcs=$('#is_tcs').val() || '0';
+			var show_in_follow_up=$('#show_in_follow_up').val() || '0';
+			var disputed_issue=$('#disputed_issue').val() || '0';
 			
 			//------------------------------------------------------------------product validation
-			var taxamountid;
-			var b;
-			$(".goods2").each(function(){<!--geting each value-->
-				var goods2_val=$(this).val();
-				if(goods2_val.length>0)
+			var bad_prod = null;
+			$(".goods2").each(function(){
+				if ($(this).closest('#readrootjr').length) return;
+				var goods2_val = $.trim($(this).val() || '');
+				if(goods2_val.length > 0)
 				{
-					var goods2_id=$(this).attr('id');<!--geting each id-->
-					var inamount_str = goods2_id.split("_");<!--splid id-->
-					var good2_id="#goods2_".concat(inamount_str[1]);<!--concatenent id-->
-					var itemid="#goods_".concat(inamount_str[1]);<!--concatenent id-->
-					var itemval=$(itemid).val();<!--geting value-->
-					if(itemval=='' && itemval==0)
+					var goods2_id = $(this).attr('id') || '';
+					var idx = goods2_id.substring('goods2_'.length);
+					var itemval = $.trim($('#goods_' + idx).val() || '');
+					if(itemval === '' || itemval === '0')
 					{
-						b=good2_id;
+						bad_prod = '#goods2_' + idx;
 						return false;
 					}
-				}//if
-			});//foreach
+				}
+			});
 		
-			if(b!=null)
+			if(bad_prod !== null)
 			{
-				form_validation('Product Not Found. please Type To select ');
-				$(b).focus();
-				return false
+				fun_message('warning','Warning','Product Not Found. Please type and select from dropdown.','toast-bottom-right');
+				$(bad_prod).focus();
+				return false;
 			}
 			//--------------------------------------------------------------------product
 
+			var scheme1=$('#scheme1').val() || '';
+			var dis_val1=$('#dis_val1').val() || '';
+			var dis_day1=$('#dis_day1').val() || '';
+			var dis_val2=$('#dis_val2').val() || '';
+			var dis_day2=$('#dis_day2').val() || '';
+			var dis_val3=$('#dis_val3').val() || '';
+			var dis_day3=$('#dis_day3').val() || '';
 			
-			var scheme1=$('#scheme1').val();
+			var sales_person=$('#sales_person').val() || '';
+			var area_location=$('#area_location').val() || '';
+			var active=$('#active').val() || 'Active';
 			
-			var dis_val1=$('#dis_val1').val();
-			var dis_day1=$('#dis_day1').val();
-			
-			var dis_val2=$('#dis_val2').val();
-			var dis_day2=$('#dis_day2').val();
-			
-			var dis_val3=$('#dis_val3').val();
-			var dis_day3=$('#dis_day3').val();
-			
-			var sales_person=$('#sales_person').val();
-			var area_location=$('#area_location').val();
-			var active=$('#active').val();
-			
-			
-			<!---------------------------------------------------row-------------------------------->
-			var details_id="";
-			var goods="";
-			var rate="";
-			var custname="";
-			
-			
-			
-			$(".details_id").each(function(){		details_id=details_id.concat('~').concat($(this).val());		});
-			$(".goods").each(function(){			goods=goods.concat('~').concat($(this).val());						});
-			$(".rate").each(function(){				rate=rate.concat('~').concat($(this).val());						});
-			$(".custname").each(function(){			custname=custname.concat('~').concat($(this).val());						});
-			
+			var details_id_arr = [], goods_arr = [], rate_arr = [], custname_arr = [];
+			$(".details_id").each(function(){ if (!$(this).closest('#readrootjr').length) details_id_arr.push($(this).val() || '0'); });
+			$(".goods").each(function(){ if (!$(this).closest('#readrootjr').length) goods_arr.push($(this).val() || ''); });
+			$(".rate").each(function(){ if (!$(this).closest('#readrootjr').length) rate_arr.push($(this).val() || ''); });
+			$(".custname").each(function(){ if (!$(this).closest('#readrootjr').length) custname_arr.push(($(this).val() || '').replace(/~/g, ' ')); });
 			
 			//-------------------------------save
 			  $('#wait').show();
@@ -309,7 +312,9 @@ $(document).ready(function(e) {
 								  name:name,
 								  customer_code:customer_code,
 								  telphone:telphone,
+								  whatsapp_no:whatsapp_no,
 								  email:email,
+								  website:website,
 								  address:address,
 								  city:city,
 								  state:state,
@@ -335,6 +340,15 @@ $(document).ready(function(e) {
 								  
 								  limit_of_dis:limit_of_dis,
 								  limit_of_days:limit_of_days,
+								  payment_terms:payment_terms,
+								  transporter_name:transporter_name,
+								  bank_name:bank_name,
+								  bank_acc_no:bank_acc_no,
+								  bank_ifsc:bank_ifsc,
+								  bank_branch:bank_branch,
+								  opening_balance:opening_balance,
+								  opening_type:opening_type,
+								  reg_form_remarks:reg_form_remarks,
 
 								  scheme1:scheme1,
 								  dis_val1:dis_val1,
@@ -344,8 +358,11 @@ $(document).ready(function(e) {
 								  dis_val3:dis_val3,
 								  dis_day3:dis_day3,
 								  
+								  gst_type:gst_type,
 								  gst:gst,
 								  gst2:gst2,
+								  pan_no:pan_no,
+								  msme_no:msme_no,
 								  active:active,
 								  sales_person:sales_person,
 								  area_location:area_location,
@@ -353,28 +370,28 @@ $(document).ready(function(e) {
 								  show_in_follow_up:show_in_follow_up,
 								  disputed_issue:disputed_issue,
 								  
-								  details_id:details_id,
-								  goods:goods,
-								  rate:rate,
-								  custname:custname,
+								  details_id:details_id_arr.join('~'),
+								  goods:goods_arr.join('~'),
+								  rate:rate_arr.join('~'),
+								  custname:custname_arr.join('~'),
 								  
 							  }, 
 							  function(data, textStatus)
 							  {	
-								  //alert(data);
-								  if(data=='Save')
+								  var resp = $.trim(data);
+								  if(resp=='Save')
 								  {
-										fun_message('success',data,'Save Successfully','toast-bottom-right');
+										fun_message('success',resp,'Customer Saved Successfully','toast-bottom-right');
 										showPage(url);
 								  }
-								  else if(data=='Update')
+								  else if(resp=='Update')
 								  {
-										fun_message('success',data,'Updated Successfully','toast-bottom-right');
+										fun_message('success',resp,'Customer Updated Successfully','toast-bottom-right');
 										showPage(url);
 								  }
 								  else
 								  {
-									  	fun_message('error','Error',data,'toast-bottom-right');
+									  	fun_message('error','Error',resp,'toast-bottom-right');
 								  }
 								  $('#wait').hide();
 								  $('#customer_save').show();
@@ -685,33 +702,52 @@ $(document).ready(function(e) {
 
 	
 	//-----------------------------------------------search
-	$('#customer_search').click(function(){
+	$('#customer_search').off('click.custSearch').on('click.custSearch', function(){
 	 	var type=$('#type').val();
+		var status=$('#status').val();
+		var gst_type=$('#gst_type').val();
+		var state=$('#state').val();
 		var name=$('#name').val();
 		var city=$('#city').val();
 		var sales_person=$('#sales_person').val();
 		var area_location=$('#area_location').val();
 		var show_in_follow_up=$('#show_in_follow_up').val();
+		var disputed_issue=$('#disputed_issue').val();
 		$('.loader').show();
 		setTimeout(function() {
 			jQuery.post("<?php echo base_url().'index.php/Customer/list';?>", 
 			{
 				search1:1,
 				type:type,
+				status:status,
+				gst_type:gst_type,
+				state:state,
 				name:name,
 				city:city,
 				sales_person:sales_person,
 				area_location:area_location,
 				show_in_follow_up:show_in_follow_up,
+				disputed_issue:disputed_issue,
 			}, 
 			function(data, textStatus)
 			{	
-				//alert(data);
 				$('#table_show').html(data);
 				$('.loader').hide();
 			});
 		});//loader
 	});//search close
+
+	$('#customer_reset').off('click.custReset').on('click.custReset', function(){
+		$('#type, #status, #gst_type, #state, #name, #city, #sales_person, #area_location, #show_in_follow_up, #disputed_issue').val('');
+		$('#customer_search').trigger('click');
+	});
+
+	$(document).off('keypress.custEnter').on('keypress.custEnter', '.cust-enter-search', function(e){
+		if (e.which === 13) {
+			e.preventDefault();
+			$('#customer_search').trigger('click');
+		}
+	});
 
 
 

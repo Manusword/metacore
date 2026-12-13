@@ -2,6 +2,62 @@
 class Storemodel extends CI_Model
 {
     
+    // Resolve product_grade.id from explicit grade_id OR product name / text hint (SS G304, GI 38B/51A/52B/62A/62B)
+    public function resolve_grade_id_from_product($product_id = 0, $grade_id = '', $text_hint = '')
+    {
+        $grade_raw = trim((string)$grade_id);
+        if (is_numeric($grade_raw) && (int)$grade_raw > 0) {
+            return (int)$grade_raw;
+        }
+
+        // Load active grade lookup map once per request
+        static $grade_map = null;
+        if ($grade_map === null) {
+            $grade_map = array();
+            $rows = $this->db->query("SELECT id, name FROM product_grade ORDER BY FIELD(status,'Active','Deactive'), id ASC")->result_array();
+            foreach ($rows as $gr) {
+                $k = strtoupper(trim((string)$gr['name']));
+                if ($k !== '' && !isset($grade_map[$k])) {
+                    $grade_map[$k] = (int)$gr['id'];
+                }
+            }
+        }
+
+        $haystacks = array();
+        if ($grade_raw !== '' && strtoupper($grade_raw) !== 'NONE') {
+            $haystacks[] = strtoupper($grade_raw);
+        }
+        if (trim((string)$text_hint) !== '') {
+            $haystacks[] = strtoupper(trim((string)$text_hint));
+        }
+        $pid = (int)$product_id;
+        if ($pid > 0) {
+            $prow = $this->db->select('name, details')->get_where('product', array('product_id' => $pid))->row_array();
+            if (!empty($prow['name'])) $haystacks[] = strtoupper(trim((string)$prow['name']));
+            if (!empty($prow['details'])) $haystacks[] = strtoupper(trim((string)$prow['details']));
+        }
+
+        $known_codes = array_keys($grade_map);
+        usort($known_codes, function($a, $b) { return strlen($b) - strlen($a); });
+        foreach ($haystacks as $h) {
+            if (isset($grade_map[$h])) {
+                return $grade_map[$h];
+            }
+            foreach ($known_codes as $code) {
+                if (strlen($code) < 2) continue;
+                if (preg_match('/\b' . preg_quote($code, '/') . '\b/', $h)) {
+                    return $grade_map[$code];
+                }
+            }
+            // SS without explicit grade defaults to G304
+            if (preg_match('/\bSS\b/', $h) && isset($grade_map['G304'])) {
+                return $grade_map['G304'];
+            }
+        }
+
+        return 0;
+    }
+
     //update_stock
     public function update_stock($task,$comment,$value)
 	{
@@ -9,15 +65,21 @@ class Storemodel extends CI_Model
         $user_email=$this->session->userdata('login_emp_id');
         
         if(!empty($value[0])){$product_id = (int)$value[0];}else{$product_id = '';}
-        if(!empty($value[1])){$lotno = $value[1];}else{$lotno = '';}
-        if(!empty($value[2])){$grade = $value[2];}else{$grade = '';}
-        if(!empty($value[3])){$qty = (int)$value[3];}else{$qty = '';}
-        if(!empty($value[4])){$cost = (int)$value[4];}else{$cost = '';}
-        if(!empty($value[5])){$pkg = (int)$value[5];}else{$pkg = '';}
-        if(!empty($value[6])){$status = (int)$value[6];}else{$status = '';}
+        if(!empty($value[1])){$lotno = trim((string)$value[1]);}else{$lotno = '';}
+        if(!empty($value[2])){$grade = trim((string)$value[2]);}else{$grade = '';}
+        if(!empty($value[3])){$qty = round(floatval($value[3]));}else{$qty = 0;}
+        if(!empty($value[4])){$cost = round(floatval($value[4]));}else{$cost = 0;}
+        if(!empty($value[5])){$pkg = round(floatval($value[5]));}else{$pkg = 0;}
+        if(!empty($value[6])){$status = (int)$value[6];}else{$status = 0;}
         
         if(!empty($product_id) and $product_id>0)
         {
+            // Auto-resolve grade from product name (e.g. SS 0.30 G304 -> G304, GI 0.30 38B -> 38B)
+            $resolved_grade = $this->resolve_grade_id_from_product($product_id, $grade);
+            if ($grade === '' && $resolved_grade > 0) {
+                $grade = (string)$resolved_grade;
+            }
+
             if (empty($lotno) && empty($grade)) {
                 $existing_stock = $this->db->order_by('recive_stock_level', 'DESC')
                                            ->get_where('product_stock', array('product_id' => $product_id))
@@ -28,6 +90,15 @@ class Storemodel extends CI_Model
                 }
             } elseif (empty($lotno)) {
                 $existing_stock = $this->db->get_where('product_stock', array('product_id' => $product_id, 'product_grade_id' => $grade))->row_array();
+                if (empty($existing_stock) && $task === "SUB") {
+                    // Fallback to legacy empty-grade row when deducting stock
+                    $existing_stock = $this->db->order_by('recive_stock_level', 'DESC')
+                                               ->get_where('product_stock', array('product_id' => $product_id))
+                                               ->row_array();
+                    if (!empty($existing_stock)) {
+                        $grade = $existing_stock['product_grade_id'];
+                    }
+                }
                 if (!empty($existing_stock)) {
                     $lotno = $existing_stock['lotno'];
                 }
@@ -357,26 +428,100 @@ class Storemodel extends CI_Model
 	{
         $sql="
 					SELECT 
-					
-                    A.product_stock_id,A.product_id,A.product_grade_id,A.lotno,sum(recive_stock_level) as total_qty, sum(recive_stock_level_cost) as total_cost,
-                    sum(pkg) as total_pkg,
-					P.name as pname,P.economic,P.reorder,P.max_level,P.details,P.size,P.no_of_days,
-					C.name as cname,C.category_id,
+					A.product_stock_id, A.product_id, A.product_grade_id, A.lotno,
+					SUM(A.recive_stock_level) as total_qty,
+					SUM(A.recive_stock_level_cost) as total_cost,
+					SUM(A.pkg) as total_pkg,
+					MAX(A.update_date) as last_updated,
+					P.name as pname, P.economic, P.reorder, P.max_level, P.details, P.size, P.no_of_days,
+					P.product_type, P.hsn_code, P.brand, P.purchase_rate, P.sales_rate, P.status as prod_status,
+					C.name as cname, C.category_id,
 					U.name as uname,
-                    G.name as gname
-					
+					G.name as gname,
+					COALESCE((
+						SELECT SUM(GREATEST(0, CAST(PED.qunt AS DECIMAL(12,2)) - CAST(COALESCE(NULLIF(PED.rev_qunt, ''), '0') AS DECIMAL(12,2))))
+						FROM po_entry_details PED
+						INNER JOIN po_entry PE ON PE.po_id = PED.po_entry_id
+						WHERE PED.product_id = A.product_id AND PED.stage = '0' AND PE.status = 'Active' AND PE.stage = '5' AND PE.invoice_entry_disable != 1
+					), 0) AS pending_po_qty,
+					COALESCE((
+						SELECT SUM(CAST(PID.net AS DECIMAL(12,2)))
+						FROM product_invoice_entry_details PID
+						INNER JOIN product_invoice_entry PIE ON PIE.product_invoice_entry_id = PID.product_invoice_entry_id
+						WHERE PID.product_id = A.product_id AND PIE.status = 'Active'
+						  AND (P.save_date IS NULL OR P.save_date = '0000-00-00 00:00:00' OR PIE.save_date >= P.save_date)
+					), 0) AS total_in_qty,
+					COALESCE((
+						SELECT SUM(CAST(IRD.issuequnt AS DECIMAL(12,2)))
+						FROM indent_store_req_details IRD
+						INNER JOIN indent_store_req IR ON IR.indent_store_req_id = IRD.indent_store_req_id
+						WHERE IRD.product_id = A.product_id
+						  AND (P.save_date IS NULL OR P.save_date = '0000-00-00 00:00:00' OR IR.entry_date >= DATE(P.save_date))
+					), 0) AS total_out_qty
 					FROM product_stock as A 
-					
-					LEFT JOIN product as P ON P.product_id = A.product_id
-					LEFT JOIN category C ON C.category_id=P.category_id
-					LEFT JOIN unit U ON U.unit_id=P.unit_id
-                    LEFT JOIN product_grade G ON G.id=A.product_grade_id
-					
-					   
-					WHERE A.status='0'  $search 
+					INNER JOIN product as P ON P.product_id = A.product_id
+					LEFT JOIN category C ON C.category_id = P.category_id
+					LEFT JOIN unit U ON U.unit_id = P.unit_id
+					LEFT JOIN product_grade G ON G.id = A.product_grade_id
+					WHERE A.status = '0' $search 
 				";
         $query = $this->db->query($sql);
         return $query->result_array();
+    }//function close
+
+    //batch fetch recent stock movement history keyed by product_id
+    public function get_store_stock_history_map($product_ids)
+    {
+        $map = array();
+        if (empty($product_ids) || !is_array($product_ids)) return $map;
+        $clean = array();
+        foreach ($product_ids as $pid) {
+            $pid = (int)$pid;
+            if ($pid > 0) $clean[] = $pid;
+        }
+        if (empty($clean)) return $map;
+        $id_list = implode(',', array_unique($clean));
+        $sql = "SELECT H.product_stock_his, H.product_id, H.task_status, H.comment_status, H.lotno,
+                       H.recive_stock_level, H.recive_stock_level_cost, H.pkg, H.save_date
+                FROM product_stock_his AS H
+                INNER JOIN product AS P ON P.product_id = H.product_id
+                WHERE H.product_id IN ($id_list)
+                  AND (P.save_date IS NULL OR P.save_date = '0000-00-00 00:00:00' OR H.save_date >= DATE(P.save_date))
+                ORDER BY H.product_stock_his DESC";
+        $rows = $this->db->query($sql)->result_array();
+        foreach ($rows as $row) {
+            $pid = $row['product_id'];
+            if (!isset($map[$pid])) $map[$pid] = array();
+            if (count($map[$pid]) < 10) {
+                $map[$pid][] = $row;
+            }
+        }
+        return $map;
+    }//function close
+
+    //batch fetch lot/grade breakdown rows from product_stock keyed by product_id
+    public function get_store_lot_breakdown_map($product_ids)
+    {
+        $map = array();
+        if (empty($product_ids) || !is_array($product_ids)) return $map;
+        $clean = array();
+        foreach ($product_ids as $pid) {
+            $pid = (int)$pid;
+            if ($pid > 0) $clean[] = $pid;
+        }
+        if (empty($clean)) return $map;
+        $id_list = implode(',', array_unique($clean));
+        $sql = "SELECT S.product_stock_id, S.product_id, S.lotno, S.product_grade_id, G.name as grade_name,
+                       S.recive_stock_level, S.recive_stock_level_cost, S.pkg, S.update_date
+                FROM product_stock AS S
+                LEFT JOIN product_grade AS G ON G.id = S.product_grade_id
+                WHERE S.status = '0' AND S.product_id IN ($id_list)
+                ORDER BY S.recive_stock_level DESC, S.product_stock_id DESC";
+        $rows = $this->db->query($sql)->result_array();
+        foreach ($rows as $row) {
+            $map[$row['product_id']][] = $row;
+        }
+        return $map;
     }//function close
 
 
@@ -501,10 +646,35 @@ class Storemodel extends CI_Model
      {
          $sql="
                     SELECT 
-                    A.indent_store_req_id,A.lotno,A.issuequnt,A.amt,A.pkg,A.receivedby,
-                    B.entry_date,B.indent_no,B.indentor,B.request_by,
+                    A.details_id,
+                    A.indent_store_req_id,
+                    A.product_id,
+                    A.lotno,
+                    A.grade,
+                    A.qunt as req_qty,
+                    A.issuequnt,
+                    A.amt,
+                    A.pkg,
+                    A.receivedby,
+                    A.rowremrks,
+                    B.entry_date,
+                    B.indent_no,
+                    B.indentor,
+                    B.request_by,
+                    B.stage,
+                    B.issue_type,
+                    B.purpose,
+                    B.shift,
+                    B.work_order_no,
+                    B.comment,
+                    B.dept,
+                    B.mc_no,
+                    B.save_date,
                     P.name as pname,
-                    C.name as cname,C.category_id,
+                    P.hsn_code,
+                    P.product_type,
+                    C.name as cname,
+                    C.category_id,
                     U.name as unit_name,
                     D.name as dept_name,
                     M.name as mc_name,
@@ -513,10 +683,9 @@ class Storemodel extends CI_Model
                     H.first_name as receivedby_name,
                     G.name as grade_name
 
-
                     FROM indent_store_req_details as A 
                     
-                    LEFT JOIN indent_store_req as B ON B.indent_store_req_id = A.indent_store_req_id
+                    INNER JOIN indent_store_req as B ON B.indent_store_req_id = A.indent_store_req_id
                     LEFT JOIN product as P ON P.product_id = A.product_id
                     LEFT JOIN category C ON C.category_id=P.category_id
                     LEFT JOIN unit U ON U.unit_id=P.unit_id
@@ -528,7 +697,6 @@ class Storemodel extends CI_Model
                     LEFT JOIN employee H ON H.emp_code = A.receivedby
                     
                     LEFT JOIN product_grade G ON G.id = A.grade
-                    
                     
                     WHERE 1=1 $search 
                  ";
@@ -769,8 +937,9 @@ class Storemodel extends CI_Model
     {
         $sql="
                     SELECT 
-                    A.stock_id,A.stock_dept,A.size,A.dia,A.oil,A.spool_coil,A.grade_id,A.no_of_coils,A.weight,A.unit,
-                    P.product_id,P.name as pname,P.size as psize,
+                    A.stock_id,A.stock_dept,A.spec_label,A.size,A.dia,A.oil,A.spool_coil,A.grade_id,A.no_of_coils,A.weight,A.unit,
+                    A.save_date,A.update_date,
+                    P.product_id,P.name as pname,P.size as psize,P.product_type,P.hsn_code,
                     G.name as gname,
                     U.name as uname
                     FROM stock as A 
@@ -830,68 +999,92 @@ class Storemodel extends CI_Model
         return $query->result_array();
     }//function close
 
-    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil) {
+    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil = 'Coil') {
         $today = date("Y-m-d H:i:s");
         $user_email = $this->session->userdata('login_emp_id');
-        
+        $product_id = (int)$product_id;
+        if ($product_id <= 0 || floatval($qty) <= 0) return;
+
+        // Normalize dept — RM issue from Store always lands in WIP
+        $dept = strtoupper(trim((string)$dept));
+        if ($dept !== 'FG' && $dept !== 'WIP') {
+            $dept = 'WIP';
+        }
+        if (empty($spool_coil)) {
+            $spool_coil = 'Coil';
+        }
+
         // Fetch product details
-        $this->db->select('size, outer_dia_1, category_id, unit_id');
+        $this->db->select('name, size, outer_dia_1, category_id, unit_id');
         $prod = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
         
-        $size = !empty($prod['size']) ? $prod['size'] : 0;
-        $dia = !empty($prod['outer_dia_1']) ? $prod['outer_dia_1'] : '';
-        $category_id = !empty($prod['category_id']) ? $prod['category_id'] : 0;
-        $unit = !empty($prod['unit_id']) ? $prod['unit_id'] : 0;
+        $spec_label = !empty($prod['name']) ? trim((string)$prod['name']) : '';
+        $size = !empty($prod['size']) ? trim((string)$prod['size']) : '0';
+        $dia = !empty($prod['outer_dia_1']) ? trim((string)$prod['outer_dia_1']) : $size;
+        $category_id = !empty($prod['category_id']) ? (int)$prod['category_id'] : 0;
+        $unit = !empty($prod['unit_id']) ? (int)$prod['unit_id'] : 1;
+
+        // Auto-resolve exact product_grade.id from product name if not passed
+        $grade_id = $this->resolve_grade_id_from_product($product_id, $grade_id, $spec_label);
        
-        // 1. Update stock
+        // 1. Match stock cleanly by (stock_dept, product_id, grade_id) — same key used by Production::adjust_rope_stock()
         $wip_where = array(
             'stock_dept' => $dept,
             'product_id' => $product_id,
-            'dia' => $dia,
-            'grade_id' => $grade_id,
-            'spool_coil' => $spool_coil,
-            'product_type_id' => $category_id
+            'grade_id' => $grade_id
         );
         
         $existing = $this->db->get_where('stock', $wip_where)->row_array();
+        if (empty($existing) && $grade_id > 0) {
+            // Fallback to a grade_id=0 row for same product so we merge instead of duplicating
+            $existing = $this->db->get_where('stock', array('stock_dept' => $dept, 'product_id' => $product_id, 'grade_id' => 0))->row_array();
+        }
         
         if (!empty($existing)) {
             $old_weight = floatval($existing['weight']);
             $old_coils = intval($existing['no_of_coils']);
             
             if ($task === "ADD") {
-                $new_weight = $old_weight + floatval($qty);
+                $new_weight = round($old_weight + floatval($qty), 2);
                 $new_coils = $old_coils + intval($pkg);
             } else { // SUB
-                $new_weight = $old_weight - floatval($qty);
+                $new_weight = round($old_weight - floatval($qty), 2);
                 $new_coils = $old_coils - intval($pkg);
             }
             
             if ($new_weight < 0) { $new_weight = 0; }
             if ($new_coils < 0) { $new_coils = 0; }
             
-            $this->db->where('stock_id', $existing['stock_id']);
-            $this->db->update('stock', array(
+            $upd = array(
                 'weight' => $new_weight,
                 'no_of_coils' => $new_coils,
                 'update_by' => $user_email,
                 'update_date' => $today
-            ));
+            );
+            if ($spec_label !== '') $upd['spec_label'] = $spec_label;
+            if ($grade_id > 0) $upd['grade_id'] = $grade_id;
+
+            $this->db->where('stock_id', $existing['stock_id']);
+            $this->db->update('stock', $upd);
         } else {
             if ($task === "ADD") {
                 $this->db->insert('stock', array(
                     'stock_dept' => $dept,
                     'product_id' => $product_id,
+                    'spec_label' => $spec_label,
                     'size' => $size,
                     'dia' => $dia,
+                    'oil' => '',
                     'grade_id' => $grade_id,
                     'spool_coil' => $spool_coil,
                     'product_type_id' => $category_id,
-                    'weight' => floatval($qty),
+                    'weight' => round(floatval($qty), 2),
                     'no_of_coils' => intval($pkg),
                     'unit' => $unit,
                     'save_by' => $user_email,
-                    'save_date' => $today
+                    'save_date' => $today,
+                    'update_by' => 0,
+                    'update_date' => '0000-00-00 00:00:00'
                 ));
             }
         }
@@ -903,17 +1096,22 @@ class Storemodel extends CI_Model
             'out_to' => ($task === "ADD") ? $dept : 'Store',
             'entry_date' => date('Y-m-d'),
             'product_id' => $product_id,
+            'spec_label' => $spec_label,
             'stock_dept' => $dept,
             'size' => $size,
             'dia' => $dia,
+            'oil' => '',
+            'spool_coil' => $spool_coil,
             'grade_id' => $grade_id,
             'product_type_id' => $category_id,
-            'weight' => floatval($qty),
+            'weight' => round(floatval($qty), 2),
             'no_of_coils' => intval($pkg),
             'unit' => $unit,
-            'remarks' => ($task === "ADD") ? 'Issued from Store' : 'Reversed issue to Store',
+            'remarks' => ($task === "ADD") ? 'Issued from Store to WIP' : 'Reversed Store Issue from WIP',
             'save_by' => $user_email,
-            'save_date' => $today
+            'save_date' => $today,
+            'update_by' => 0,
+            'update_date' => '0000-00-00 00:00:00'
         );
         $this->db->insert('stock_inout', $inout_data);
        

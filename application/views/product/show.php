@@ -1,58 +1,110 @@
-         
+<style>
+    .pl-filter-card {
+        background-color: var(--erp-surface-raised);
+        border: 1px solid var(--erp-border-strong);
+        border-radius: 8px;
+        padding: 16px 18px 10px;
+        margin-bottom: 18px;
+    }
+    .pl-filter-card label {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--erp-text-label);
+        font-weight: 600;
+        margin-bottom: 5px;
+    }
+    .pl-header-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .pl-header-bar h1 {
+        margin: 0;
+        font-size: 1.5rem;
+        color: var(--erp-text-strong);
+    }
+</style>
 
-        <!-- ============ Body content start ============= -->
-        <div class="main-content">
-                <div class="breadcrumb">
-                
-                    <div class="col-md-2" >
-                        <label >Category</label>
-                        <select class="form-control" name="cat" id="cat"  >
-                            <option value="">All</option>
-                            <?php 
-                            foreach($cat2 as $d){
-                            ?>
-                                <option <?php //if($this->Productmodel->get_default_category_product_search()==$d['category_id']){echo "selected";}?> value="<?php echo $d['category_id'];?>">
-                                    <?php echo $d['name'];?>
-                                </option>
-                            <?php }
-                            ?>
-                        </select>
-                    </div>
+<!-- ============ Body content start ============= -->
+<div class="main-content">
+    <div class="pl-header-bar">
+        <h1>Product List</h1>
+        <div class="d-flex align-items-center" style="gap: 8px;">
+            <button type="button" onClick="fun_export_xls()" class="btn btn-outline-light btn-sm">
+                <i class="nav-icon i-File-Excel mr-1"></i> Export Excel
+            </button>
+            <a href="<?php echo base_url();?>index.php/Welcome/home?Product/add" class="btn btn-primary btn-sm" style="background-color: #e37209; border-color: #e37209; color: #ffffff !important;">
+                + Add New Product
+            </a>
+        </div>
+    </div>
 
-                    <div class="col-md-2" >
-                        <label >Product (Select via Click)</label>
-                        <input type="text"  class="form-control"   id="name2_" placeholder="Type to Select" onKeyUp="fun_get_product(this.id,'name2_','name_','diff_id_one_search')">
-                        <input type="hidden"  class="form-control"   id="name_">
-                    </div>
-                    
-                    
-                    
-                     <div class="col-md-1">
-                        <input type="button" id="product_search" class="btn" style=" margin-top:25px; background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;"  name="search" value="Search" >
-                    </div>
+    <div class="pl-filter-card">
+        <div class="form-row align-items-end">
+            <div class="col-md-2 form-group">
+                <label for="filter_product_type">Product Type</label>
+                <select class="form-control" id="filter_product_type">
+                    <option value="">All Types</option>
+                    <option value="RM">Raw Material (RM)</option>
+                    <option value="Consumable">Consumable</option>
+                    <option value="FG">FG</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
 
+            <div class="col-md-2 form-group">
+                <label for="cat">Category</label>
+                <select class="form-control" name="cat" id="cat">
+                    <option value="">All Categories</option>
+                    <?php foreach($cat2 as $d): ?>
+                        <option value="<?php echo $d['category_id'];?>" data-product-type="<?php echo isset($d['product_type']) ? htmlspecialchars($d['product_type'], ENT_QUOTES, 'UTF-8') : '';?>">
+                            <?php echo htmlspecialchars($d['name'], ENT_QUOTES, 'UTF-8');?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="col-md-3 form-group">
+                <label for="name2_">Search Product / HSN / Brand</label>
+                <input type="text" class="form-control" id="name2_" placeholder="Type name, HSN, or brand..." autocomplete="off" onKeyUp="fun_get_product(this.id,'name2_','name_','diff_id_one_search')">
+                <input type="hidden" id="name_">
+            </div>
+
+            <div class="col-md-2 form-group">
+                <label for="filter_status">Status</label>
+                <select class="form-control" id="filter_status">
+                    <option value="">All Status</option>
+                    <option value="Active">Active</option>
+                    <option value="Deactive">Deactive</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Banned">Banned</option>
+                </select>
+            </div>
+
+            <div class="col-md-3 form-group d-flex" style="gap: 8px;">
+                <button type="button" id="product_search" class="btn btn-primary flex-fill" style="background-color: #e37209; border-color: #e37209; color: #ffffff;">
+                    Search
+                </button>
+                <button type="button" id="product_search_reset" class="btn btn-secondary">
+                    Reset
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-12">
+            <div class="card mb-4" style="background-color: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);">
+                <div class="card-body">
+                    <div id="table_show"><?php $this->load->view('product/show_table', array('res2' => $res2));?></div>
                 </div>
-                <div class="separator-breadcrumb border-top" ></div>
-                <div class="row">
-                    <div class="col-md-12">
-                      <div class="card mb-4">
-                            <div class="card-body">
-                              <div class="card-title" >Product List</div>
-                                <button  onClick="fun_export_xls()" class="btn btn-default">Export to Exls</button>
-                                <div id="table_show"><?php $this->load->view('product/show_table',$res2);?></div>  
-                                 
-                               
-                            </div>
-                        </div>
-                    </div>
-                    
-                </div><!-- end of main-content -->   
-
-
-
-
+            </div>
+        </div>
+    </div>
+</div><!-- end of main-content -->
 
 <?php $this->load->view('js/product_js');?>
-
-
- 

@@ -23,653 +23,745 @@ class Qc extends CI_Controller
 
 
 
-	//add /edit new spec
-	public function spec1_add()
+	//add /edit spec (1 Master Record per Product & Grade: Internal Standard + Multiple Customer Standards together)
+	public function spec1_add($id = '')
 	{
-		if (strlen($this->uri->segment(3)) > 0) {
-			$id = $this->uri->segment(3);
-			$result['res2'] = $this->Qcmodel->get_sepc1_data_with_id($id);
-		} //strlen
-		$result['grade'] = $this->Base->get_all_grade();
-		$result['product_type'] = $this->Base->get_all_product_type();
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['standalone'])) {
+			$seg = ($id !== '') ? ('/' . intval($id)) : '';
+			redirect('Welcome/home?Qc/spec1_add' . $seg);
+			return;
+		}
+		$this->load->model('Qcmodel');
+		$result = array();
+		$edit_id = intval($id !== '' ? $id : $this->uri->segment(3));
+
+		if ($edit_id > 0) {
+			$result['res2'] = $this->Qcmodel->get_sepc1_data_with_id($edit_id);
+			$result['customer_specs'] = $this->Qcmodel->get_spec1_customer_rows($edit_id);
+		} else {
+			$result['res2'] = array();
+			$result['customer_specs'] = array();
+		}
+
+		$result['grade'] = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY name ASC")->result_array();
+		$result['fg_products'] = $this->db->query("SELECT product_id, name, size, product_type, hsn_code FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods') ORDER BY CAST(size AS DECIMAL(10,3)) ASC, name ASC")->result_array();
+		$result['rm_products'] = $this->db->query("SELECT product_id, name, size, product_type, hsn_code FROM product WHERE status = 'Active' AND product_type IN ('RM','Raw Material') ORDER BY name ASC")->result_array();
+		$result['customers'] = $this->db->query("SELECT id, name, city FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
 		$this->load->view('qc/entry', $result);
 	} //function close
 
+	public function check_spec1_exists()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$pid = intval($this->input->get_post('product_id'));
+		$gid = intval($this->input->get_post('product_grade'));
+		$con = trim((string)$this->input->get_post('construction'));
+		$eid = intval($this->input->get_post('exclude_id'));
+		if ($pid <= 0 || $gid <= 0 || $con === '') {
+			echo json_encode(array('exists' => false));
+			return;
+		}
+		$row = $this->Qcmodel->find_spec1_by_product_grade($pid, $gid, $con, $eid);
+		if (!empty($row)) {
+			echo json_encode(array('exists' => true, 'id' => intval($row['id']), 'spec_code' => $row['spec_code'], 'product_name' => $row['product_name'], 'construction' => $row['construction']));
+		} else {
+			echo json_encode(array('exists' => false));
+		}
+	}
 
 
-	//list search
+
+	//list search (View, Filter, Edit & Delete Spec Standards)
 	public function list_spec1()
 	{
-		$result['dept'] = $this->Base->get_maintenance_dept();
-		$result['grade'] = $this->Base->get_all_grade();
-		if (isset($_REQUEST['search1'])) {
-			$where = "";
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Qc/list_spec1');
+			return;
+		}
+		$this->load->model('Qcmodel');
+		$filters = array(
+			'standard_type' => trim((string)$this->input->get_post('standard_type')),
+			'customer_id'   => intval($this->input->get_post('customer_id')),
+			'product_id'    => intval($this->input->get_post('product_id')),
+			'material_type' => trim((string)$this->input->get_post('material_type')),
+			'product_grade' => intval($this->input->get_post('product_grade')),
+			'status'        => trim((string)$this->input->get_post('status')) ?: 'Active',
+			'q'             => trim((string)$this->input->get_post('q')),
+		);
+		$result['res2'] = $this->Qcmodel->get_spec1_list($filters);
+		$result['filters'] = $filters;
 
-			if (!empty($_REQUEST['type1'])) {
-				$type1 = $_REQUEST['type1'];
-				$where .= " and  A.type1='$type1'   ";
-			}
-			if (!empty($_REQUEST['type2'])) {
-				$type2 = $_REQUEST['type2'];
-				$where .= " and  A.type2='$type2'   ";
-			}
-			if (!empty($_REQUEST['product_grade'])) {
-				$product_grade = $_REQUEST['product_grade'];
-				$where .= " and  A.product_grade='$product_grade'   ";
-			}
-			if (!empty($_REQUEST['size'])) {
-				$size = $_REQUEST['size'];
-				$where .= " and  A.size='$size'   ";
-			}
-			$result['res2'] = $this->Qcmodel->get_all_sepc1_with_search($where);
+		if (isset($_REQUEST['search1'])) {
 			$this->load->view('qc/show_table', $result);
 		} else {
-			$where = " and A.status='Active' ORDER by A.size ASC ";
-			$result['res2'] = $this->Qcmodel->get_all_sepc1_with_search($where);
+			$result['summary'] = $this->Qcmodel->get_spec1_summary();
+			$result['grade'] = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY name ASC")->result_array();
+			$result['fg_products'] = $this->db->query("SELECT product_id, name, size FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods','RM','Raw Material') ORDER BY product_type ASC, name ASC")->result_array();
+			$result['customers'] = $this->db->query("SELECT id, name FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
 			$this->load->view('qc/show', $result);
-		} //search
+		}
 	} //function close
 
 
 
-	//save new product
+	//save / update 1 Master Record per Product & Grade (Internal + Multiple Customer Standards)
 	public function spec1_save()
 	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
 		$today = date("Y-m-d H:i:s");
-		$login_username = $this->session->userdata('login_emp_id');
+		$login_username = (string)$this->session->userdata('login_emp_id');
 
-		if (isset($_REQUEST['id'])) {
-			$id = $_REQUEST['id'];
-		} else {
-			$id = '';
-		}
-		if (isset($_REQUEST['type1'])) {
-			$type1 = $_REQUEST['type1'];
-		} else {
-			$type1 = '';
-		}
-		if (isset($_REQUEST['type2'])) {
-			$type2 = $_REQUEST['type2'];
-		} else {
-			$type2 = '';
-		}
-		if (isset($_REQUEST['product_grade'])) {
-			$product_grade = $_REQUEST['product_grade'];
-		} else {
-			$product_grade = '';
-		}
+		$id             = intval($this->input->post('id'));
+		$product_id     = intval($this->input->post('product_id'));
+		$product_name   = trim((string)$this->input->post('product_name'));
+		$material_type  = (strtoupper(trim((string)$this->input->post('material_type'))) === 'SS') ? 'SS' : 'GI';
+		$product_grade  = intval($this->input->post('product_grade'));
+		$item_category  = trim((string)$this->input->post('item_category')) ?: 'Strand';
+		$construction   = trim((string)$this->input->post('construction'));
+		$wire_count     = max(1, intval($this->input->post('wire_count')));
+		$input_wire_dia = round(floatval($this->input->post('input_wire_dia')), 3);
+		$fill_factor    = round(floatval($this->input->post('fill_factor')), 4);
+		if ($fill_factor <= 0) $fill_factor = 0.76;
+		$metallic_area  = round(floatval($this->input->post('metallic_area')), 4);
+		$ref_standard   = trim((string)$this->input->post('ref_standard'));
 
-		if (isset($_REQUEST['size'])) {
-			$size = number_format((float) $_REQUEST['size'], 3);
-		} else {
-			$size = '';
-		}
-		if (isset($_REQUEST['min_tole'])) {
-			$min_tole = number_format((float) $_REQUEST['min_tole'], 3);
-		} else {
-			$min_tole = '';
-		}
+		$size           = round(floatval($this->input->post('size')), 3);
+		$min_tole       = round(floatval($this->input->post('min_tole')), 3);
+		$min_size       = round(floatval($this->input->post('min_size')), 3);
+		$max_tole       = round(floatval($this->input->post('max_tole')), 3);
+		$max_size       = round(floatval($this->input->post('max_size')), 3);
+		$ovality_max    = round(floatval($this->input->post('ovality_max')), 3);
+		$ovality_size_max = round(floatval($this->input->post('ovality_size_max')), 3);
 
-		if (isset($_REQUEST['min_size'])) {
-			$min_size = number_format((float) $_REQUEST['min_size'], 3);
-		} else {
-			$min_size = '';
-		}
-		if (isset($_REQUEST['max_tole'])) {
-			$max_tole = number_format((float) $_REQUEST['max_tole'], 3);
-		} else {
-			$max_tole = '';
-		}
-		if (isset($_REQUEST['max_size'])) {
-			$max_size = number_format((float) $_REQUEST['max_size'], 3);
-		} else {
-			$max_size = '';
-		}
-		if (isset($_REQUEST['ovality_max'])) {
-			$ovality_max = number_format((float) $_REQUEST['ovality_max'], 3);
-		} else {
-			$ovality_max = '';
-		}
-		if (isset($_REQUEST['ovality_size_max'])) {
-			$ovality_size_max = number_format((float) $_REQUEST['ovality_size_max'], 3);
-		} else {$ovality_size_max = '';}
+		$lay_length_min = round(floatval($this->input->post('lay_length_min')), 2);
+		$lay_length_max = round(floatval($this->input->post('lay_length_max')), 2);
+		$lay_direction  = trim((string)$this->input->post('lay_direction')) ?: 'RH (Z)';
+		$wt_per_mtr     = round(floatval($this->input->post('wt_per_mtr')), 3);
+		$wt_tol_pct     = round(floatval($this->input->post('wt_tol_pct')), 2);
 
-		if (isset($_REQUEST['ts_min_ss1'])) {$ts_min_ss1 = $_REQUEST['ts_min_ss1'];} else {$ts_min_ss1 = '';}
-		if (isset($_REQUEST['ts_max_ss1'])) {$ts_max_ss1 = $_REQUEST['ts_max_ss1'];} else {$ts_max_ss1 = '';}
-		if (isset($_REQUEST['ts_min_ss2'])) {$ts_min_ss2 = $_REQUEST['ts_min_ss2'];} else {$ts_min_ss2 = '';}
-		if (isset($_REQUEST['ts_max_ss2'])) {$ts_max_ss2 = $_REQUEST['ts_max_ss2'];} else {$ts_max_ss2 = '';}
-		if (isset($_REQUEST['ts_min_ss3'])) {$ts_min_ss3 = $_REQUEST['ts_min_ss3'];} else {$ts_min_ss3 = '';}
-		if (isset($_REQUEST['ts_max_ss3'])) {$ts_max_ss3 = $_REQUEST['ts_max_ss3'];} else {$ts_max_ss3 = '';}
-		if (isset($_REQUEST['remarks'])) {$remarks = $_REQUEST['remarks'];} else {$remarks = '';}
-		if (isset($_REQUEST['status'])) {$status = $_REQUEST['status'];} else {$status = 'Active';}
-		if (isset($_REQUEST['product_type'])) {$product_type = $_REQUEST['product_type'];} else {$product_type = '';}
+		$uts_min        = round(floatval($this->input->post('uts_min')), 2);
+		$uts_max        = round(floatval($this->input->post('uts_max')), 2);
+		$bl_min_kn      = round(floatval($this->input->post('bl_min_kn')), 3);
+		$bl_max_kn      = round(floatval($this->input->post('bl_max_kn')), 3);
+		$bl_min_kgf     = round(floatval($this->input->post('bl_min_kgf')), 2);
+		$bl_max_kgf     = round(floatval($this->input->post('bl_max_kgf')), 2);
 
+		$elongation_min   = round(floatval($this->input->post('elongation_min')), 2);
+		$elongation_max   = round(floatval($this->input->post('elongation_max')), 2);
+		$torsion_min      = intval($this->input->post('torsion_min'));
+		$bend_min         = intval($this->input->post('bend_min'));
+		$zinc_coating_min = round(floatval($this->input->post('zinc_coating_min')), 2);
+		$surface_finish   = trim((string)$this->input->post('surface_finish')) ?: 'Bright / Clean';
+		$lubrication      = trim((string)$this->input->post('lubrication')) ?: 'Dry / Light Oil';
+		$remarks          = trim((string)$this->input->post('remarks'));
+		$status           = ($this->input->post('status') === 'Inactive') ? 'Inactive' : 'Active';
 
-
-		//----------------------------------------------------------------------insert
-		if (empty($_REQUEST['id']) and !empty($_REQUEST['size']) and !empty($_REQUEST['type1']) and !empty($_REQUEST['type2']) and !empty($_REQUEST['product_type'])) {
-			$where = " size='$size' and type1='$type1' and type2='$type2' and product_grade='$product_grade' and  product_type='$product_type'  ";
-			$res_chk = $this->Mymodel->select_where('qc_spec1', $where);
-			if (isset($res_chk) and count($res_chk) > 0) {
-				$id2 = $res_chk[0]['id'];
+		$prod_type_str = 'FG';
+		if ($product_id > 0) {
+			$prow = $this->db->select('name, product_type')->get_where('product', array('product_id' => $product_id))->row_array();
+			if (!empty($prow)) {
+				if ($product_name === '') $product_name = $prow['name'];
+				$prod_type_str = $prow['product_type'] ?: 'FG';
 			}
-			if (isset($id2)) {
-				echo "$size in $type1, $type2, $product_type and this grade is Already Available";
+		}
+
+		// Validations (1 entry per Product + Grade)
+		if ($product_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select a Wire Rope / Strand product.'));
+			return;
+		}
+		if ($product_grade <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select Material Grade.'));
+			return;
+		}
+		if ($construction === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select Construction.'));
+			return;
+		}
+		if ($size <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter valid Nominal Diameter (mm).'));
+			return;
+		}
+		if ($uts_min <= 0 && $bl_min_kn <= 0 && $bl_min_kgf <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter Internal Required UTS or Breaking Load (BL).'));
+			return;
+		}
+
+		// Strict 1-record-per-(Product + Grade + Construction) enforcement
+		$dup = $this->Qcmodel->find_spec1_by_product_grade($product_id, $product_grade, $construction, $id);
+		if (!empty($dup)) {
+			echo json_encode(array(
+				'status' => 'error',
+				'existing_id' => intval($dup['id']),
+				'message' => 'Specification Standard (' . $dup['spec_code'] . ') already exists for this Product + Grade + Construction (' . $construction . ')! Please edit it to add or update customers.'
+			));
+			return;
+		}
+
+		// Ensure metallic area & synced UTS <-> BL for Internal
+		if ($metallic_area <= 0) {
+			if ($input_wire_dia > 0 && $wire_count > 0) {
+				$metallic_area = round($wire_count * (M_PI / 4) * $input_wire_dia * $input_wire_dia, 4);
 			} else {
-				$data = array(
-					'type1' => "$type1",
-					'type2' => "$type2",
-					'product_grade' => "$product_grade",
-					'product_type' => "$product_type",
-					'size' => "$size",
-					'min_tole' => "$min_tole",
-					'min_size' => "$min_size",
-					'max_tole' => "$max_tole",
-					'max_size' => "$max_size",
-					'ovality_max' => "$ovality_max",
-					'ovality_size_max' => "$ovality_size_max",
-					'ts_min_ss1' => "$ts_min_ss1",
-					'ts_max_ss1' => "$ts_max_ss1",
-					'ts_min_ss2' => "$ts_min_ss2",
-					'ts_max_ss2' => "$ts_max_ss2",
-					'ts_min_ss3' => "$ts_min_ss3",
-					'ts_max_ss3' => "$ts_max_ss3",
-					'remarks' => "$remarks",
-					'status' => "$status",
-
-					'save_by' => "$login_username",
-					'save_date' => "$today",
-
-				);
-				$qc_spec1_id = $this->Mymodel->insertdata_withid('qc_spec1', $data);
-				echo "Save";
+				$metallic_area = round($fill_factor * (M_PI / 4) * $size * $size, 4);
 			}
+		}
+		if ($metallic_area > 0) {
+			if ($uts_min > 0 && $bl_min_kn <= 0) $bl_min_kn = round(($uts_min * $metallic_area) / 1000, 3);
+			elseif ($bl_min_kn > 0 && $uts_min <= 0) $uts_min = round(($bl_min_kn * 1000) / $metallic_area, 2);
+			if ($bl_min_kn > 0 && $bl_min_kgf <= 0) $bl_min_kgf = round($bl_min_kn * 101.97162, 2);
 
-		} //insert
+			if ($uts_max > 0 && $bl_max_kn <= 0) $bl_max_kn = round(($uts_max * $metallic_area) / 1000, 3);
+			elseif ($bl_max_kn > 0 && $uts_max <= 0) $uts_max = round(($bl_max_kn * 1000) / $metallic_area, 2);
+			if ($bl_max_kn > 0 && $bl_max_kgf <= 0) $bl_max_kgf = round($bl_max_kn * 101.97162, 2);
+		}
 
+		// Parse & validate External Customer Standard rows
+		$cust_ids       = $this->input->post('cust_customer_id');
+		$cust_refs      = $this->input->post('cust_ref_standard');
+		$cust_min_sz    = $this->input->post('cust_min_size');
+		$cust_max_sz    = $this->input->post('cust_max_size');
+		$cust_oval      = $this->input->post('cust_ovality_max');
+		$cust_lay_min   = $this->input->post('cust_lay_min');
+		$cust_lay_max   = $this->input->post('cust_lay_max');
+		$cust_lay_dir   = $this->input->post('cust_lay_direction');
+		$cust_uts_min   = $this->input->post('cust_uts_min');
+		$cust_uts_max   = $this->input->post('cust_uts_max');
+		$cust_bl_min_kn = $this->input->post('cust_bl_min_kn');
+		$cust_bl_max_kn = $this->input->post('cust_bl_max_kn');
+		$cust_bl_min_kg = $this->input->post('cust_bl_min_kgf');
+		$cust_bl_max_kg = $this->input->post('cust_bl_max_kgf');
+		$cust_zinc      = $this->input->post('cust_zinc_min');
+		$cust_remarks   = $this->input->post('cust_remarks');
 
+		$clean_cust_rows = array();
+		$seen_cust = array();
+		if (is_array($cust_ids)) {
+			foreach ($cust_ids as $idx => $cid_raw) {
+				$cid = intval($cid_raw);
+				if ($cid <= 0) continue;
+				if (isset($seen_cust[$cid])) {
+					echo json_encode(array('status' => 'error', 'message' => 'Same customer cannot be added twice for the same Product & Grade.'));
+					return;
+				}
+				$seen_cust[$cid] = true;
 
+				$c_umin = round(floatval(isset($cust_uts_min[$idx]) ? $cust_uts_min[$idx] : 0), 2);
+				$c_umax = round(floatval(isset($cust_uts_max[$idx]) ? $cust_uts_max[$idx] : 0), 2);
+				$c_kmin = round(floatval(isset($cust_bl_min_kn[$idx]) ? $cust_bl_min_kn[$idx] : 0), 3);
+				$c_kmax = round(floatval(isset($cust_bl_max_kn[$idx]) ? $cust_bl_max_kn[$idx] : 0), 3);
+				$c_gmin = round(floatval(isset($cust_bl_min_kg[$idx]) ? $cust_bl_min_kg[$idx] : 0), 2);
+				$c_gmax = round(floatval(isset($cust_bl_max_kg[$idx]) ? $cust_bl_max_kg[$idx] : 0), 2);
 
-		//------------------------------------------------------------------update
-		elseif (!empty($_REQUEST['id']) and !empty($_REQUEST['size']) and !empty($_REQUEST['type1']) and !empty($_REQUEST['type2']) and !empty($_REQUEST['product_type'])) {
-			$where = " size='$size' and type1='$type1' and type2='$type2' and product_grade='$product_grade' and  product_type='$product_type' ";
-			$res_chk = $this->Mymodel->select_where('qc_spec1', $where);
-			if (isset($res_chk) and count($res_chk) > 0) {
-				$id2 = $res_chk[0]['id'];
-			}
-			if (isset($id2) and $id != $id2) {
-				echo "$size in $type1, $type2 and this grade is Already Available";
-			} else {
-				$data = array(
-					'type1' => "$type1",
-					'type2' => "$type2",
-					'product_grade' => "$product_grade",
-					'product_type' => "$product_type",
-					'size' => "$size",
-					'min_tole' => "$min_tole",
-					'min_size' => "$min_size",
-					'max_tole' => "$max_tole",
-					'max_size' => "$max_size",
-					'ovality_max' => "$ovality_max",
-					'ovality_size_max' => "$ovality_size_max",
-					'ts_min_ss1' => "$ts_min_ss1",
-					'ts_max_ss1' => "$ts_max_ss1",
-					'ts_min_ss2' => "$ts_min_ss2",
-					'ts_max_ss2' => "$ts_max_ss2",
-					'ts_min_ss3' => "$ts_min_ss3",
-					'ts_max_ss3' => "$ts_max_ss3",
-					'remarks' => "$remarks",
-					'status' => "$status",
+				if ($metallic_area > 0) {
+					if ($c_umin > 0 && $c_kmin <= 0) $c_kmin = round(($c_umin * $metallic_area) / 1000, 3);
+					elseif ($c_kmin > 0 && $c_umin <= 0) $c_umin = round(($c_kmin * 1000) / $metallic_area, 2);
+					if ($c_kmin > 0 && $c_gmin <= 0) $c_gmin = round($c_kmin * 101.97162, 2);
 
-					'update_by' => "$login_username",
-					'update_date' => "$today",
+					if ($c_umax > 0 && $c_kmax <= 0) $c_kmax = round(($c_umax * $metallic_area) / 1000, 3);
+					elseif ($c_kmax > 0 && $c_umax <= 0) $c_umax = round(($c_kmax * 1000) / $metallic_area, 2);
+					if ($c_kmax > 0 && $c_gmax <= 0) $c_gmax = round($c_kmax * 101.97162, 2);
+				}
 
+				$c_msz = round(floatval(isset($cust_min_sz[$idx]) ? $cust_min_sz[$idx] : $min_size), 3);
+				$c_xsz = round(floatval(isset($cust_max_sz[$idx]) ? $cust_max_sz[$idx] : $max_size), 3);
+
+				$clean_cust_rows[] = array(
+					'customer_id'      => $cid,
+					'ref_standard'     => trim((string)(isset($cust_refs[$idx]) ? $cust_refs[$idx] : '')),
+					'min_tole'         => max(0, round($size - $c_msz, 3)),
+					'min_size'         => $c_msz,
+					'max_tole'         => max(0, round($c_xsz - $size, 3)),
+					'max_size'         => $c_xsz,
+					'ovality_max'      => round(floatval(isset($cust_oval[$idx]) ? $cust_oval[$idx] : $ovality_max), 3),
+					'lay_length_min'   => round(floatval(isset($cust_lay_min[$idx]) ? $cust_lay_min[$idx] : $lay_length_min), 2),
+					'lay_length_max'   => round(floatval(isset($cust_lay_max[$idx]) ? $cust_lay_max[$idx] : $lay_length_max), 2),
+					'lay_direction'    => trim((string)(isset($cust_lay_dir[$idx]) ? $cust_lay_dir[$idx] : $lay_direction)) ?: $lay_direction,
+					'uts_min'          => $c_umin,
+					'uts_max'          => $c_umax,
+					'bl_min_kn'        => $c_kmin,
+					'bl_max_kn'        => $c_kmax,
+					'bl_min_kgf'       => $c_gmin,
+					'bl_max_kgf'       => $c_gmax,
+					'elongation_min'   => $elongation_min,
+					'elongation_max'   => $elongation_max,
+					'torsion_min'      => $torsion_min,
+					'bend_min'         => $bend_min,
+					'zinc_coating_min' => round(floatval(isset($cust_zinc[$idx]) ? $cust_zinc[$idx] : $zinc_coating_min), 2),
+					'surface_finish'   => $surface_finish,
+					'lubrication'      => $lubrication,
+					'remarks'          => trim((string)(isset($cust_remarks[$idx]) ? $cust_remarks[$idx] : '')),
+					'status'           => 'Active'
 				);
-				$where = array('id' => "$id");
-				$this->Mymodel->update('qc_spec1', $data, $where);
-				echo "Update";
-			} //not repeat
+			}
+		}
+
+		$spec_code = trim((string)$this->input->post('spec_code'));
+		if ($spec_code === '') {
+			$spec_code = $this->Qcmodel->generate_spec_code('Internal', $material_type);
+		}
+
+		$data = array(
+			'spec_code'        => $spec_code,
+			'standard_type'    => 'Internal',
+			'customer_id'      => 0,
+			'product_id'       => $product_id,
+			'product_name'     => $product_name,
+			'material_type'    => $material_type,
+			'product_grade'    => $product_grade,
+			'item_category'    => $item_category,
+			'construction'     => $construction,
+			'wire_count'       => $wire_count,
+			'input_wire_dia'   => $input_wire_dia,
+			'fill_factor'      => $fill_factor,
+			'metallic_area'    => $metallic_area,
+			'ref_standard'     => $ref_standard,
+			'size'             => $size,
+			'min_tole'         => $min_tole,
+			'min_size'         => $min_size,
+			'max_tole'         => $max_tole,
+			'max_size'         => $max_size,
+			'ovality_max'      => $ovality_max,
+			'ovality_size_max' => $ovality_size_max,
+			'lay_length_min'   => $lay_length_min,
+			'lay_length_max'   => $lay_length_max,
+			'lay_direction'    => $lay_direction,
+			'wt_per_mtr'       => $wt_per_mtr,
+			'wt_tol_pct'       => $wt_tol_pct,
+			'uts_min'          => $uts_min,
+			'uts_max'          => $uts_max,
+			'bl_min_kn'        => $bl_min_kn,
+			'bl_max_kn'        => $bl_max_kn,
+			'bl_min_kgf'       => $bl_min_kgf,
+			'bl_max_kgf'       => $bl_max_kgf,
+			'elongation_min'   => $elongation_min,
+			'elongation_max'   => $elongation_max,
+			'torsion_min'      => $torsion_min,
+			'bend_min'         => $bend_min,
+			'zinc_coating_min' => $zinc_coating_min,
+			'surface_finish'   => $surface_finish,
+			'lubrication'      => $lubrication,
+			'type1'            => 'Internal',
+			'type2'            => $material_type,
+			'product_type'     => $prod_type_str,
+			'ts_min_ss1'       => (string)$uts_min,
+			'ts_max_ss1'       => (string)$uts_max,
+			'remarks'          => $remarks,
+			'status'           => $status,
+		);
+
+		$this->db->trans_start();
+		if ($id > 0) {
+			$data['update_by'] = $login_username;
+			$data['update_date'] = $today;
+			$this->db->where('id', $id)->update('qc_spec1', $data);
+			$master_id = $id;
+			$action = 'Update';
 		} else {
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		} //exit
+			$data['save_by'] = $login_username;
+			$data['save_date'] = $today;
+			$this->db->insert('qc_spec1', $data);
+			$master_id = $this->db->insert_id();
+			$action = 'Save';
+		}
 
+		// Sync child customer specs
+		$this->db->where('spec_id', $master_id)->delete('qc_spec1_customer');
+		foreach ($clean_cust_rows as $cr) {
+			$cr['spec_id'] = $master_id;
+			$this->db->insert('qc_spec1_customer', $cr);
+		}
+		$this->db->trans_complete();
+
+		$ccnt = count($clean_cust_rows);
+		echo json_encode(array(
+			'status'    => 'success',
+			'action'    => $action,
+			'id'        => $master_id,
+			'spec_code' => $spec_code,
+			'message'   => 'Specification ' . $spec_code . ' ' . ($action === 'Update' ? 'updated' : 'saved') . ' (Internal + ' . $ccnt . ' Customer standard' . ($ccnt === 1 ? '' : 's') . ').'
+		));
 	} //function close
 
-
-
-
-
-
-
-
-
-
-
-
-
-	//add /edit new test
-	public function long_test_add()
+	public function spec1_delete()
 	{
-		if (strlen($this->uri->segment(3)) > 0) {
-			$id = $this->uri->segment(3);
-			$result['res2'] = $this->Qcmodel->get_log_test_data_with_id($id);
-		} //strlen
-		$result['grade'] = $this->Base->get_all_grade();
-		$result['dept'] = $this->Base->get_maintenance_dept();
-		$result['product_type'] = $this->Base->get_all_product_type();
-		$result['customer'] = $this->Customermodel->get_all_active_customer();
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$id = intval($this->input->post('id'));
+		if ($id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid Specification ID.'));
+			return;
+		}
+		$this->Qcmodel->delete_spec1($id);
+		echo json_encode(array('status' => 'success', 'message' => 'Specification & its customer standards deleted successfully.'));
+	}
+
+	public function spec1_view_json($id = 0)
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$id = intval($id);
+		$rows = $this->Qcmodel->get_sepc1_data_with_id($id);
+		if (empty($rows)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Specification not found.'));
+			return;
+		}
+		$custs = $this->Qcmodel->get_spec1_customer_rows($id);
+		echo json_encode(array('status' => 'success', 'data' => $rows[0], 'customers' => $custs));
+	}
+
+
+
+
+
+
+
+
+
+
+
+
+
+	// =========================================================================
+	// UNIFIED PRODUCTION-LINKED SPOOL / COIL QC INSPECTION (COMBINED FORM)
+	// =========================================================================
+
+	// Unified Spool / Coil QC Entry (replaces separate long_test_add + test1_add)
+	public function long_test_add($id = '', $prod_id = '')
+	{
+		$edit_id = intval($id !== '' ? $id : $this->uri->segment(3));
+		$prod_entry_id = intval($prod_id !== '' ? $prod_id : ($this->uri->segment(4) ?: $this->input->get('prod_entry_id')));
+
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['standalone'])) {
+			$seg = ($edit_id > 0 || $prod_entry_id > 0) ? ('/' . $edit_id . ($prod_entry_id > 0 ? '/' . $prod_entry_id : '')) : '';
+			redirect('Welcome/home?Qc/long_test_add' . $seg);
+			return;
+		}
+		$this->load->model('Qcmodel');
+
+		// If prod_entry_id already has a saved QC batch, open it directly for editing
+		if ($edit_id <= 0 && $prod_entry_id > 0) {
+			$ex = $this->db->select('id')->get_where('qc_log_test', array('prod_entry_id' => $prod_entry_id, 'status' => 'Active'))->row_array();
+			if (!empty($ex)) $edit_id = intval($ex['id']);
+		}
+
+		$result = array();
+		$result['edit_id'] = $edit_id;
+		$result['prefill_prod_id'] = $prod_entry_id;
+		$result['batch'] = ($edit_id > 0) ? $this->Qcmodel->get_qc_batch_full($edit_id) : null;
+		$inc_prod_id = !empty($result['batch']['header']['prod_entry_id']) ? intval($result['batch']['header']['prod_entry_id']) : $prod_entry_id;
+		$result['prod_entries'] = $this->Qcmodel->get_production_entries_for_qc(60, $inc_prod_id);
+		$result['machines'] = $this->db->query("SELECT mc_id, name, process_stage FROM machine_list WHERE status != 'Rejected' ORDER BY name ASC")->result_array();
+		$result['fg_products'] = $this->db->query("SELECT product_id, name, size FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods') ORDER BY CAST(size AS DECIMAL(10,3)) ASC, name ASC")->result_array();
+		$result['grade'] = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY name ASC")->result_array();
+		$result['customers'] = $this->db->query("SELECT id, name FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
 		$this->load->view('qc/long/entry', $result);
 	} //function close
 
-
-
-
-
-	//list search
-	public function list_log_test()
+	// Redirect legacy test1_add directly into unified long_test_add
+	public function test1_add($id = '')
 	{
-		$result['dept'] = $this->Base->get_maintenance_dept();
-		$result['grade'] = $this->Base->get_all_grade();
-		if (isset($_REQUEST['search1'])) {
-			$where = " ";
-			if (!empty($_REQUEST['shift'])) {
-				$shift = $_REQUEST['shift'];
-				$where .= " and  A.shift='$shift'   ";
-			}
-			if (!empty($_REQUEST['finish_size'])) {
-				$finish_size = $_REQUEST['finish_size'];
-				$where .= " and  A.finish_size='$finish_size'   ";
-			}
-			if (!empty($_REQUEST['product_grade'])) {
-				$product_grade = $_REQUEST['product_grade'];
-				$where .= " and  A.product_grade='$product_grade'   ";
-			}
-			if (!empty($_REQUEST['dept'])) {
-				$dept = $_REQUEST['dept'];
-				$where .= " and  A.dept='$dept'   ";
-			}
-			if (!empty($_REQUEST['mc_no'])) {
-				$mc_no = $_REQUEST['mc_no'];
-				$where .= " and  A.mc_no='$mc_no'   ";
-			}
-			if (!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2'])) {
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where .= "  and A.entry_date between '$search_date1' and '$search_date2'  ";
-			}
-			$where .= "  ORDER by M.order_list ";
-
-			$result['res2'] = $this->Qcmodel->get_all_log_test_with_search($where);
-			//print_r($result['res2']);
-			$this->load->view('qc/long/show_table', $result);
-		} else {
-			$search_date1 = date('Y-m-d');
-			$search_date2 = date('Y-m-d');
-			$where = " and A.entry_date between '$search_date1' and '$search_date2'   ORDER by M.order_list  ";
-			$result['res2'] = $this->Qcmodel->get_all_log_test_with_search($where);
-			$this->load->view('qc/long/show', $result);
-		} //search
+		$this->long_test_add($id);
 	} //function close
 
-	//save new log_test_save
+	public function get_prod_qc_context()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$pid = intval($this->input->get_post('prod_entry_id'));
+		$ctx = $this->Qcmodel->get_production_context_for_qc($pid);
+		if (empty($ctx)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Production entry not found.'));
+			return;
+		}
+		echo json_encode(array('status' => 'success', 'data' => $ctx));
+	}
+
+	public function get_spec_for_qc()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$pid  = intval($this->input->get_post('product_id'));
+		$gid  = intval($this->input->get_post('product_grade'));
+		$cons = trim((string)$this->input->get_post('construction'));
+		$size = floatval($this->input->get_post('size'));
+		$pack = $this->Qcmodel->lookup_spec_for_qc($pid, $gid, $cons, $size);
+		echo json_encode(array('status' => 'success', 'spec' => $pack));
+	}
+
+	// Unified Save: Inspection Batch Header + All Spool/Coil Test Rows (Pass / Deviation / Fail)
 	public function log_test_save()
 	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
 		$today = date("Y-m-d H:i:s");
-		$login_username = $this->session->userdata('login_emp_id');
+		$login_username = (string)$this->session->userdata('login_emp_id');
 
-		if (isset($_REQUEST['id'])) {
-			$id = $_REQUEST['id'];
-		} else {
-			$id = '';
-		}
-		if (isset($_REQUEST['entry_date'])) {
-			$entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);
-		} else {
-			$entry_date = date('Y-m-d');
-		}
-		if (isset($_REQUEST['shift'])) {
-			$shift = $_REQUEST['shift'];
-		} else {
-			$shift = '';
-		}
-		if (isset($_REQUEST['base_size'])) {
-			$base_size1 = round($_REQUEST['base_size'], 3);
-		} else {
-			$base_size1 = '';
-		}
-		if (isset($_REQUEST['dept'])) {
-			$dept = $_REQUEST['dept'];
-		} else {
-			$dept = '';
-		}
-		if (isset($_REQUEST['mc_no'])) {
-			$mc_no = $_REQUEST['mc_no'];
-		} else {
-			$mc_no = '';
-		}
-		if (isset($_REQUEST['product_grade'])) {
-			$product_grade = $_REQUEST['product_grade'];
-		} else {
-			$product_grade = '';
-		}
-		if (isset($_REQUEST['batch_no'])) {
-			$batch_no = $_REQUEST['batch_no'];
-		} else {
-			$batch_no = '';
-		}
-		if (isset($_REQUEST['product_type'])) {
-			$product_type = $_REQUEST['product_type'];
-		} else {
-			$product_type = '';
-		}
-		if (isset($_REQUEST['finish_size'])) {
-			$finish_size1 = round($_REQUEST['finish_size'], 3);
-		} else {
-			$finish_size1 = '';
-		}
-		if (isset($_REQUEST['coil_dia'])) {
-			$coil_dia = $_REQUEST['coil_dia'];
-		} else {
-			$coil_dia = '';
-		}
-		if (isset($_REQUEST['coil_dia_from'])) {
-			$coil_dia_from = $_REQUEST['coil_dia_from'];
-		} else {
-			$coil_dia_from = '';
-		}
-		if (isset($_REQUEST['coil_dia_to'])) {
-			$coil_dia_to = $_REQUEST['coil_dia_to'];
-		} else {
-			$coil_dia_to = '';
-		}
-		if (isset($_REQUEST['total_coils'])) {
-			$total_coils = $_REQUEST['total_coils'];
-		} else {
-			$total_coils = '';
-		}
-		if (isset($_REQUEST['total_pass_coils'])) {
-			$total_pass_coils = $_REQUEST['total_pass_coils'];
-		} else {
-			$total_pass_coils = '';
-		}
-		if (isset($_REQUEST['total_nc_coils'])) {
-			$total_nc_coils = $_REQUEST['total_nc_coils'];
-		} else {
-			$total_nc_coils = '';
-		}
-		if (isset($_REQUEST['operator1'])) {
-			$operator1 = $_REQUEST['operator1'];
-		} else {
-			$operator1 = '';
-		}
-		if (isset($_REQUEST['nc_reason'])) {
-			$nc_reason = $_REQUEST['nc_reason'];
-		} else {
-			$nc_reason = '';
-		}
-		if (isset($_REQUEST['customer_id'])) {
-			$customer_id = $_REQUEST['customer_id'];
-		} else {
-			$status = 'customer_id';
-		}
-		if (isset($_REQUEST['diversion'])) {
-			$diversion = $_REQUEST['diversion'];
-		} else {
-			$diversion = '';
+		$id            = intval($this->input->post('id'));
+		$prod_entry_id = intval($this->input->post('prod_entry_id'));
+		$plan_id       = intval($this->input->post('plan_id'));
+		$spec_id       = intval($this->input->post('spec_id'));
+		$customer_id   = intval($this->input->post('customer_id'));
+		$entry_date    = trim((string)$this->input->post('entry_date')) ?: date('Y-m-d');
+		$shift         = trim((string)$this->input->post('shift')) ?: 'A';
+		$mc_no         = intval($this->input->post('mc_no'));
+		$product_id    = intval($this->input->post('product_id'));
+		$product_grade = intval($this->input->post('product_grade'));
+		$material_type = (strtoupper(trim((string)$this->input->post('material_type'))) === 'SS') ? 'SS' : 'GI';
+		$construction  = trim((string)$this->input->post('construction'));
+		$finish_size   = round(floatval($this->input->post('finish_size')), 3);
+		$metallic_area = round(floatval($this->input->post('metallic_area')), 4);
+		$operator1     = trim((string)$this->input->post('operator1'));
+		$inspector     = trim((string)$this->input->post('inspector_name'));
+		$remarks       = trim((string)$this->input->post('remarks'));
+
+		if ($mc_no <= 0 && $product_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select a Production Entry or Machine & Product.'));
+			return;
 		}
 
-		$base_size = number_format((float) $base_size1, 3, '.', '');
-		$finish_size = number_format((float) $finish_size1, 3, '.', '');
+		// Resolve spec for server-side Internal & External compliance snapshot
+		$spec_pack = $this->Qcmodel->lookup_spec_for_qc($product_id, $product_grade, $construction, $finish_size);
+		$int_spec  = $spec_pack['internal'];
+		if ($spec_id <= 0 && !empty($int_spec)) $spec_id = intval($int_spec['id']);
+		if ($metallic_area <= 0 && !empty($int_spec)) $metallic_area = floatval($int_spec['metallic_area']);
 
-		//----------------------------------------------------------------------insert
-		if (empty($_REQUEST['id']) and !empty($_REQUEST['entry_date']) and !empty($_REQUEST['shift']) and !empty($_REQUEST['product_grade'])) {
+		$ext_spec = null;
+		if ($customer_id > 0 && !empty($spec_pack['customers'])) {
+			foreach ($spec_pack['customers'] as $cs) {
+				if (intval($cs['customer_id']) === $customer_id) { $ext_spec = $cs; break; }
+			}
+		}
 
-			$data = array(
-				'entry_date' => "$entry_date",
-				'shift' => "$shift",
-				'base_size' => "$base_size",
-				'dept' => "$dept",
-				'mc_no' => "$mc_no",
-				'product_grade' => "$product_grade",
-				'batch_no' => "$batch_no",
-				'product_type' => "$product_type",
-				'finish_size' => "$finish_size",
-				'coil_dia' => "$coil_dia",
-				'coil_dia_from' => "$coil_dia_from",
-				'coil_dia_to' => "$coil_dia_to",
-				'total_coils' => "$total_coils",
-				'total_pass_coils' => "$total_pass_coils",
-				'total_nc_coils' => "$total_nc_coils",
-				'operator1' => "$operator1",
-				'nc_reason' => "$nc_reason",
-				'customer_id' => "$customer_id",
-				'diversion' => "$diversion",
+		// Parse coil rows
+		$coil_nos   = $this->input->post('coil_no');
+		$coil_wts   = $this->input->post('coil_weight');
+		$coil_lens  = $this->input->post('coil_length');
+		$coil_jnts  = $this->input->post('coil_joints');
+		$coil_dias  = $this->input->post('coil_dia');
+		$coil_lays  = $this->input->post('coil_lay');
+		$coil_blkn  = $this->input->post('coil_bl_kn');
+		$coil_blkg  = $this->input->post('coil_bl_kgf');
+		$coil_uts   = $this->input->post('coil_uts');
+		$coil_elong = $this->input->post('coil_elong');
+		$coil_tors  = $this->input->post('coil_torsion');
+		$coil_bend  = $this->input->post('coil_bend');
+		$coil_zinc  = $this->input->post('coil_zinc');
+		$coil_surf  = $this->input->post('coil_surface');
+		$coil_dec   = $this->input->post('coil_decision');
+		$coil_devc  = $this->input->post('coil_dev_customer_id');
+		$coil_ncr   = $this->input->post('coil_nc_reason');
+		$coil_rem   = $this->input->post('coil_remarks');
 
-				'save_by' => "$login_username",
-				'save_date' => "$today",
+		$rows_to_save = array();
+		$tot_pass = 0; $tot_dev = 0; $tot_fail = 0; $tot_wt = 0.0;
+		$first_sp = ''; $last_sp = '';
 
-			);
-			$qc_spec1_id = $this->Mymodel->insertdata_withid('qc_log_test', $data);
-			echo "Save";
-		} //insert
+		if (is_array($coil_nos)) {
+			foreach ($coil_nos as $i => $cno_raw) {
+				$cno = trim((string)$cno_raw);
+				$cdia = round(floatval(isset($coil_dias[$i]) ? $coil_dias[$i] : 0), 3);
+				$cblkn = round(floatval(isset($coil_blkn[$i]) ? $coil_blkn[$i] : 0), 3);
+				$cblkg = round(floatval(isset($coil_blkg[$i]) ? $coil_blkg[$i] : 0), 2);
+				$cuts = round(floatval(isset($coil_uts[$i]) ? $coil_uts[$i] : 0), 2);
+				$cwt = round(floatval(isset($coil_wts[$i]) ? $coil_wts[$i] : 0), 2);
 
+				if ($cno === '' && $cdia <= 0 && $cblkn <= 0 && $cblkg <= 0 && $cuts <= 0) continue;
+				if ($cno === '') $cno = 'SP-' . str_pad($i + 1, 2, '0', STR_PAD_LEFT);
 
+				// Sync BL (kgf <-> kN <-> UTS MPa) if any entered
+				if ($cblkg > 0 && $cblkn <= 0) $cblkn = round($cblkg / 101.97162, 3);
+				elseif ($cblkn > 0 && $cblkg <= 0) $cblkg = round($cblkn * 101.97162, 2);
+				if ($metallic_area > 0) {
+					if ($cblkn > 0 && $cuts <= 0) $cuts = round(($cblkn * 1000) / $metallic_area, 2);
+					elseif ($cuts > 0 && $cblkn <= 0) {
+						$cblkn = round(($cuts * $metallic_area) / 1000, 3);
+						$cblkg = round($cblkn * 101.97162, 2);
+					}
+				}
 
+				$dec = trim((string)(isset($coil_dec[$i]) ? $coil_dec[$i] : 'Pass'));
+				if (!in_array($dec, array('Pass', 'Deviation', 'Fail'), true)) $dec = 'Pass';
 
-		//------------------------------------------------------------------update
-		elseif (!empty($_REQUEST['id']) and !empty($_REQUEST['entry_date']) and !empty($_REQUEST['shift']) and !empty($_REQUEST['product_grade'])) {
+				$row_data = array(
+					'prod_entry_id'         => $prod_entry_id,
+					'coil_no'               => $cno,
+					'coil_weight'           => $cwt,
+					'length_mtr'            => round(floatval(isset($coil_lens[$i]) ? $coil_lens[$i] : 0), 2),
+					'no_of_joints'          => max(0, intval(isset($coil_jnts[$i]) ? $coil_jnts[$i] : 0)),
+					'finish_size'           => $cdia,
+					'lay_length'            => round(floatval(isset($coil_lays[$i]) ? $coil_lays[$i] : 0), 2),
+					'breaking_load_kn'      => $cblkn,
+					'breaking_load'         => $cblkg,
+					'uts'                   => $cuts,
+					'elongation_pct'        => round(floatval(isset($coil_elong[$i]) ? $coil_elong[$i] : 0), 2),
+					'torsion_test'          => intval(isset($coil_tors[$i]) ? $coil_tors[$i] : 0),
+					'bend_test'             => intval(isset($coil_bend[$i]) ? $coil_bend[$i] : 0),
+					'zinc_coating'          => round(floatval(isset($coil_zinc[$i]) ? $coil_zinc[$i] : 0), 2),
+					'surface_check'         => trim((string)(isset($coil_surf[$i]) ? $coil_surf[$i] : 'OK')) ?: 'OK',
+					'qc_decision'           => $dec,
+					'deviation_customer_id' => intval(isset($coil_devc[$i]) ? $coil_devc[$i] : 0),
+					'nc_reason'             => trim((string)(isset($coil_ncr[$i]) ? $coil_ncr[$i] : '')),
+					'remarks'               => trim((string)(isset($coil_rem[$i]) ? $coil_rem[$i] : '')),
+					'save_by'               => $login_username,
+					'save_date'             => $today,
+				);
 
-			$data = array(
-				'entry_date' => "$entry_date",
-				'shift' => "$shift",
-				'base_size' => "$base_size",
-				'dept' => "$dept",
-				'mc_no' => "$mc_no",
-				'product_grade' => "$product_grade",
-				'batch_no' => "$batch_no",
-				'product_type' => "$product_type",
-				'finish_size' => "$finish_size",
-				'coil_dia' => "$coil_dia",
-				'coil_dia_from' => "$coil_dia_from",
-				'coil_dia_to' => "$coil_dia_to",
-				'total_coils' => "$total_coils",
-				'total_pass_coils' => "$total_pass_coils",
-				'total_nc_coils' => "$total_nc_coils",
-				'operator1' => "$operator1",
-				'nc_reason' => "$nc_reason",
-				'customer_id' => "$customer_id",
-				'diversion' => "$diversion",
+				$int_eval = $this->Qcmodel->evaluate_coil_against_spec($row_data, $int_spec);
+				$ext_eval = $this->Qcmodel->evaluate_coil_against_spec($row_data, $ext_spec);
+				$row_data['internal_status'] = $int_eval['status'];
+				$row_data['external_status'] = $ext_eval['status'];
 
-				'update_by' => "$login_username",
-				'update_date' => "$today",
+				if ($first_sp === '') $first_sp = $cno;
+				$last_sp = $cno;
+				if ($dec === 'Pass') $tot_pass++;
+				elseif ($dec === 'Deviation') $tot_dev++;
+				else $tot_fail++;
+				$tot_wt += $cwt;
 
-			);
-			$where = array('id' => "$id");
-			$this->Mymodel->update('qc_log_test', $data, $where);
-			echo "Update";
+				$rows_to_save[] = $row_data;
+			}
+		}
 
+		if (empty($rows_to_save)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter at least one Spool / Coil test reading.'));
+			return;
+		}
+
+		$qc_batch_no = trim((string)$this->input->post('qc_batch_no'));
+		if ($qc_batch_no === '') $qc_batch_no = $this->Qcmodel->generate_qc_batch_no();
+
+		$hdr = array(
+			'qc_batch_no'           => $qc_batch_no,
+			'prod_entry_id'         => $prod_entry_id,
+			'plan_id'               => $plan_id,
+			'spec_id'               => $spec_id,
+			'customer_id'           => $customer_id,
+			'entry_date'            => $entry_date,
+			'shift'                 => $shift,
+			'mc_no'                 => $mc_no,
+			'product_id'            => $product_id,
+			'product_grade'         => $product_grade,
+			'material_type'         => $material_type,
+			'construction'          => $construction,
+			'finish_size'           => $finish_size,
+			'metallic_area'         => $metallic_area,
+			'operator1'             => $operator1,
+			'inspector_name'        => $inspector,
+			'spool_from'            => $first_sp,
+			'spool_to'              => $last_sp,
+			'total_coils'           => count($rows_to_save),
+			'total_pass_coils'      => $tot_pass,
+			'total_deviation_coils' => $tot_dev,
+			'total_fail_coils'      => $tot_fail,
+			'total_weight_kg'       => round($tot_wt, 2),
+			'remarks'               => $remarks,
+			'status'                => 'Active',
+		);
+
+		$this->db->trans_start();
+		if ($id > 0) {
+			$hdr['update_by'] = $login_username;
+			$hdr['update_date'] = $today;
+			$this->db->where('id', $id)->update('qc_log_test', $hdr);
+			$log_id = $id;
+			$action = 'Update';
 		} else {
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		} //exit
+			$hdr['save_by'] = $login_username;
+			$hdr['save_date'] = $today;
+			$this->db->insert('qc_log_test', $hdr);
+			$log_id = $this->db->insert_id();
+			$action = 'Save';
+		}
 
+		$this->db->where('qc_log_test_id', $log_id)->delete('qc_test1');
+		foreach ($rows_to_save as $rw) {
+			$rw['qc_log_test_id'] = $log_id;
+			$this->db->insert('qc_test1', $rw);
+		}
+		$this->db->trans_complete();
+
+		echo json_encode(array(
+			'status'      => 'success',
+			'action'      => $action,
+			'id'          => $log_id,
+			'qc_batch_no' => $qc_batch_no,
+			'message'     => 'QC Batch ' . $qc_batch_no . ' saved: ' . count($rows_to_save) . ' spools (' . $tot_pass . ' Pass, ' . $tot_dev . ' Deviation, ' . $tot_fail . ' Fail).'
+		));
 	} //function close
 
-
-
-
-
-
-
-	//add /edit new test
-	public function test1_add()
-	{
-		if (strlen($this->uri->segment(3)) > 0) {
-			$id = $this->uri->segment(3);
-			//$result['res2']=$this->Qcmodel->get_test1_data_with_id($id); 
-			$result['res2'] = $this->Qcmodel->get_log_test_data_with_id($id);
-			$result['res3'] = $this->Qcmodel->get_test1_data_with_logid($id);
-
-			$result['grade'] = $this->Base->get_all_grade();
-			$result['dept'] = $this->Base->get_maintenance_dept();
-			$result['product_type'] = $this->Base->get_all_product_type();
-			$result['customer'] = $this->Customermodel->get_all_active_customer();
-			$this->load->view('qc/test/entry', $result);
-		} //strlen
-
-	} //function close
-
-	//list search
-	public function list_test1()
-	{
-		$result['dept'] = $this->Base->get_maintenance_dept();
-		$result['grade'] = $this->Base->get_all_grade();
-		if (isset($_REQUEST['search1'])) {
-			$where = " ";
-			if (!empty($_REQUEST['shift'])) {
-				$shift = $_REQUEST['shift'];
-				$where .= " and  B.shift='$shift'   ";
-			}
-			if (!empty($_REQUEST['size'])) {
-				$size = $_REQUEST['size'];
-				$where .= " and  B.finish_size='$size'   ";
-			}
-			if (!empty($_REQUEST['product_grade'])) {
-				$product_grade = $_REQUEST['product_grade'];
-				$where .= " and  B.product_grade='$product_grade'   ";
-			}
-			if (!empty($_REQUEST['dept'])) {
-				$dept = $_REQUEST['dept'];
-				$where .= " and  B.dept='$dept'   ";
-			}
-			if (!empty($_REQUEST['mc_no'])) {
-				$mc_no = $_REQUEST['mc_no'];
-				$where .= " and  B.mc_no='$mc_no'   ";
-			}
-			if (!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2'])) {
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where .= "  and B.entry_date between '$search_date1' and '$search_date2'  ";
-			}
-			$where .= " ORDER by B.entry_date,B.dept,B.mc_no,A.coil_no ";
-
-			$result['res2'] = $this->Qcmodel->get_all_test1_with_search($where);
-			$this->load->view('qc/test/show_table', $result);
-		} else {
-			$search_date1 = date('Y-m-d');
-			$search_date2 = date('Y-m-d');
-			$where = " and B.entry_date between '$search_date1' and '$search_date2'  ORDER by B.entry_date,B.dept,B.mc_no,A.coil_no   ";
-			$result['res2'] = $this->Qcmodel->get_all_test1_with_search($where);
-			$this->load->view('qc/test/show', $result);
-		} //search
-	} //function close
-
-
-
-	//save new test1_save
 	public function test1_save()
 	{
-		$today = date("Y-m-d H:i:s");
-		$user_email = $this->session->userdata('login_emp_id');
+		$this->log_test_save();
+	}
 
-		if (isset($_REQUEST['id'])) {
-			$qc_log_test_id = $_REQUEST['id'];
-		} else {
-			$qc_log_test_id = '';
-			echo "Log Test id Found";
-			exit;
+	// Unified QC Inspection Report (Spool-wise Internal vs External Spec Comparison + Batch View)
+	public function list_test1()
+	{
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Qc/list_test1');
+			return;
 		}
-		if (isset($_REQUEST['for_patt'])) {$for_patt = (Int)$_REQUEST['for_patt'];} else {$for_patt = 0;}
-		//if (isset($_REQUEST['lotno'])) {$lotno = $_REQUEST['lotno'];} else {$lotno = '';}
-		//update qc_log_test
-		$data = array('for_patt' => $for_patt);
-		$where = array('id' => $qc_log_test_id);
-		$this->Mymodel->update('qc_log_test', $data, $where);
+		$this->load->model('Qcmodel');
+		$from_date = trim((string)$this->input->get_post('from_date'));
+		$to_date   = trim((string)$this->input->get_post('to_date'));
+		if ($from_date === '' && !isset($_REQUEST['search1'])) $from_date = date('Y-m-01');
+		if ($to_date === '' && !isset($_REQUEST['search1'])) $to_date = date('Y-m-d');
 
-		
+		$filters = array(
+			'from_date'     => $from_date,
+			'to_date'       => $to_date,
+			'mc_no'         => intval($this->input->get_post('mc_no')),
+			'product_id'    => intval($this->input->get_post('product_id')),
+			'product_grade' => intval($this->input->get_post('product_grade')),
+			'customer_id'   => intval($this->input->get_post('customer_id')),
+			'qc_decision'   => trim((string)$this->input->get_post('qc_decision')),
+			'q'             => trim((string)$this->input->get_post('q')),
+		);
+		$rep = $this->Qcmodel->get_qc_coil_report($filters);
+		$result['coils']   = $rep['coils'];
+		$result['batches'] = $rep['batches'];
+		$result['summary'] = $rep['summary'];
+		$result['filters'] = $filters;
 
-		//------------------row
-		if (isset($_REQUEST['coilno'])) {
-			$coilno = explode('~', $_REQUEST['coilno']);
-			$no_of_row = count($coilno);
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('qc/test/show_table', $result);
 		} else {
-			$coilno = '';
-			$no_of_row = 0;
+			$result['machines'] = $this->db->query("SELECT mc_id, name FROM machine_list WHERE status != 'Rejected' ORDER BY name ASC")->result_array();
+			$result['fg_products'] = $this->db->query("SELECT product_id, name FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods') ORDER BY name ASC")->result_array();
+			$result['grade'] = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY name ASC")->result_array();
+			$result['customers'] = $this->db->query("SELECT id, name FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
+			$this->load->view('qc/test/show', $result);
 		}
-		if (isset($_REQUEST['qcLogDetailsid'])) {$qcLogDetailsid = explode('~', $_REQUEST['qcLogDetailsid']);} else {$qcLogDetailsid = '';}
-		if (isset($_REQUEST['baseCoilId'])) {$baseCoilId = explode('~', $_REQUEST['baseCoilId']);} else {$baseCoilId = '';}
-		if (isset($_REQUEST['coilweight'])) {$coilweight = explode('~', $_REQUEST['coilweight']);} else {$coilweight = '';}
-		if (isset($_REQUEST['finishsize'])) {$finishsize = explode('~', $_REQUEST['finishsize']);} else {$finishsize = '';}
-		if (isset($_REQUEST['breakingload'])) {$breakingload = explode('~', $_REQUEST['breakingload']);} else {$breakingload = '';}
-		if (isset($_REQUEST['uts'])) {$uts = explode('~', $_REQUEST['uts']);} else {$uts = '';}
-		if (isset($_REQUEST['torsiontest'])) {$torsiontest = explode('~', $_REQUEST['torsiontest']);} else {$torsiontest = '';}
-		if (isset($_REQUEST['bendtest'])) {$bendtest = explode('~', $_REQUEST['bendtest']);} else {$bendtest = '';}
-		if (isset($_REQUEST['raper'])) {$raper = explode('~', $_REQUEST['raper']);} else {$raper = '';}
-		if (isset($_REQUEST['scratchbrigitness'])) {$scratchbrigitness = explode('~', $_REQUEST['scratchbrigitness']);} else {$scratchbrigitness = '';}
-		if (isset($_REQUEST['remarks'])) {$remarks = explode('~', $_REQUEST['remarks']);} else {$remarks = '';}
-
-		//print_r($coilno);
-
-		//delete
-		//$where2 = array('qc_log_test_id' => $qc_log_test_id);
-		//$this->Mymodel->deletedata('qc_test1', $where2);
-
-		
-		//insert
-		$i = 0;
-		foreach ($coilno as $c) {
-			if ($c > 0) {
-				//$current_finishsize = round($finishsize[$i], 3); 
-				$current_finishsize = number_format((float) $finishsize[$i], 3);
-				$uts2 = $this->Base->get_uts_from_breakingload_size($breakingload[$i], $current_finishsize);
-
-				if($for_patt == 1){
-					$baseId1 = 0;
-					$lotno = $baseCoilId[$i];
-				}else{
-					$baseId1 = $baseCoilId[$i];
-					$lotno = 0;
-				}
-
-				$data2 = array(
-					'qc_log_test_id' => "$qc_log_test_id",
-					'coil_no' => "$c",
-					'finish_size' => "$current_finishsize",
-					'breaking_load' => "$breakingload[$i]",
-					'uts' => "$uts2",
-					'torsion_test' => "$torsiontest[$i]",
-					'bend_test' => "$bendtest[$i]",
-					'ra_per' => "$raper[$i]",
-					'scratch_brigitness' => "$scratchbrigitness[$i]",
-					'remarks' => "$remarks[$i]",
-					'baseCoilId' => "$baseId1",
-					'lotno' => "$lotno",
-					'coil_weight' => "$coilweight[$i]",
-					
-					'save_by' => "$user_email",
-					'save_date' => "$today",
-				);
-				
-
-				if($qcLogDetailsid[$i] > 0) {
-					//update
-					$where2 = array('id' => "$qcLogDetailsid[$i]");
-					$this->Mymodel->update('qc_test1', $data2, $where2);
-				}else{
-					//new
-					$this->Mymodel->insertdata('qc_test1', $data2);
-				}
-			}
-			$i++;
-		} //foeach
-
-
-	
-
-		echo "Save";
-
 	} //function close
+
+	// Route list_log_test directly to the same unified QC report so old menu links work seamlessly
+	public function list_log_test()
+	{
+		$this->list_test1();
+	}
+
+	public function qc_batch_delete()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$id = intval($this->input->post('id'));
+		if ($id <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid Batch ID')); return; }
+		$this->Qcmodel->delete_qc_batch($id);
+		echo json_encode(array('status' => 'success', 'message' => 'QC Batch & all its spool tests deleted.'));
+	}
+
+	public function qc_coil_delete()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$id = intval($this->input->post('id'));
+		if ($id <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid Spool Test ID')); return; }
+		$this->Qcmodel->delete_qc_coil($id);
+		echo json_encode(array('status' => 'success', 'message' => 'Spool test record deleted.'));
+	}
 
 
 

@@ -61,14 +61,181 @@ class Product extends CI_Controller {
 	//add /edit new product
 	public function add()
 	{
+		$curr_type = '';
+		$selected_cat_id = '';
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
 			$result['res2']=$this->Productmodel->get_product_data_with_id($id);
+			if (!empty($result['res2'])) {
+				$row = $result['res2'][0];
+				$selected_cat_id = isset($row['category_id']) ? $row['category_id'] : '';
+				if (isset($row['product_type']) && $row['product_type'] != '') {
+					$curr_type = $row['product_type'];
+				} elseif (isset($row['row_mat_puc']) && $row['row_mat_puc'] == 1) {
+					$curr_type = 'RM';
+				} elseif (isset($row['con_mat_puc']) && $row['con_mat_puc'] == 1) {
+					$curr_type = 'Consumable';
+				} else {
+					$curr_type = 'Other';
+				}
+			}
 		}//strlen
-		$result['category']=$this->Base->get_all_category();
+
+		$result['curr_product_type'] = $curr_type;
+		if ($curr_type !== '') {
+			$result['category'] = $this->_fetch_categories_by_type($curr_type, $selected_cat_id);
+		} else {
+			$result['category'] = array();
+		}
 		$result['unit']=$this->Base->get_all_unit();
+		$result['grade']=$this->Base->get_all_grade();
 		$this->load->view('product/entry',$result);
+	}//function close
+
+	//helper to fetch active categories by product_type (optionally keeping a selected legacy category)
+	private function _fetch_categories_by_type($product_type, $selected_cat_id = '')
+	{
+		$this->db->select('category_id, name, product_type');
+		$this->db->from('category');
+		$this->db->where('status', 'Active');
+		$this->db->where('product_type', $product_type);
+		$this->db->order_by('name', 'ASC');
+		$categories = $this->db->get()->result_array();
+
+		if (!empty($selected_cat_id)) {
+			$found = false;
+			foreach ($categories as $cat) {
+				if ((string)$cat['category_id'] === (string)$selected_cat_id) {
+					$found = true;
+					break;
+				}
+			}
+			if (!$found) {
+				$sel = $this->db->select('category_id, name, product_type')
+					->from('category')
+					->where('category_id', $selected_cat_id)
+					->get()
+					->row_array();
+				if (!empty($sel)) {
+					$categories[] = $sel;
+				}
+			}
+		}
+
+		return $categories;
+	}
+
+	//AJAX: get categories filtered by product_type
+	public function get_categories_by_type()
+	{
+		header('Content-Type: application/json');
+		$product_type = isset($_REQUEST['product_type']) ? trim($_REQUEST['product_type']) : '';
+		$selected_cat_id = isset($_REQUEST['selected_cat_id']) ? trim($_REQUEST['selected_cat_id']) : '';
+
+		if ($product_type === '') {
+			echo json_encode(array('status' => 'success', 'categories' => array()));
+			return;
+		}
+
+		$categories = $this->_fetch_categories_by_type($product_type, $selected_cat_id);
+		echo json_encode(array(
+			'status' => 'success',
+			'categories' => $categories
+		));
+	}//function close
+
+	//quick add new category from Product/add
+	public function save_category()
+	{
+		header('Content-Type: application/json');
+
+		$product_type = isset($_REQUEST['product_type']) ? trim($_REQUEST['product_type']) : '';
+		$name = isset($_REQUEST['name']) ? trim($_REQUEST['name']) : '';
+		$short_name = isset($_REQUEST['short_name']) ? trim($_REQUEST['short_name']) : '';
+
+		$allowed_types = array('RM', 'Consumable', 'FG', 'Other');
+		if ($product_type === '' || !in_array($product_type, $allowed_types, true)) {
+			echo json_encode(array(
+				'status' => 'error',
+				'message' => 'Please select a valid product type.'
+			));
+			return;
+		}
+
+		if ($name === '') {
+			echo json_encode(array(
+				'status' => 'error',
+				'message' => 'Please enter category name.'
+			));
+			return;
+		}
+
+		if (strlen($short_name) > 30) {
+			$short_name = substr($short_name, 0, 30);
+		}
+
+		$existing = $this->db
+			->where('LOWER(name)', strtolower($name))
+			->where('product_type', $product_type)
+			->get('category')
+			->row_array();
+
+		if (!empty($existing)) {
+			if (isset($existing['status']) && $existing['status'] === 'Active') {
+				echo json_encode(array(
+					'status' => 'exists',
+					'category_id' => $existing['category_id'],
+					'name' => $existing['name'],
+					'product_type' => $existing['product_type'],
+					'message' => $existing['name'] . ' category already exists for ' . $product_type . '.'
+				));
+				return;
+			}
+			echo json_encode(array(
+				'status' => 'error',
+				'message' => $existing['name'] . ' category already exists (Status: ' . $existing['status'] . ').'
+			));
+			return;
+		}
+
+		$today = date("Y-m-d H:i:s");
+		$login_user = $this->session->userdata('login_emp_id');
+		if (empty($login_user)) {
+			$login_user = $this->session->userdata('login_username');
+		}
+
+		$data = array(
+			'name' => $name,
+			'product_type' => $product_type,
+			'short_name' => $short_name,
+			'component_enrty_columns' => '',
+			'main_category' => 0,
+			'status' => 'Active',
+			'sales_target' => 0,
+			'show_in_dashbord' => 0,
+			'save_by' => (string)$login_user,
+			'save_date' => $today,
+			'update_by' => (string)$login_user,
+			'update_date' => $today,
+		);
+
+		$category_id = $this->Mymodel->insertdata_withid('category', $data);
+
+		if ($category_id > 0) {
+			echo json_encode(array(
+				'status' => 'success',
+				'category_id' => $category_id,
+				'name' => $name,
+				'product_type' => $product_type,
+				'message' => 'Category added successfully.'
+			));
+		} else {
+			echo json_encode(array(
+				'status' => 'error',
+				'message' => 'Unable to save category. Please try again.'
+			));
+		}
 	}//function close
 
 	
@@ -80,18 +247,22 @@ class Product extends CI_Controller {
 		if(isset($_REQUEST['search1']))
 		{
 			$where = "";
-			if(!empty($_REQUEST['cat'])){$cat=$_REQUEST['cat'];$where.=" and  A.category_id='$cat'   ";}
-			if(!empty($_REQUEST['product_id'])){$product_id=$_REQUEST['product_id']; $where.="and A.product_id='$product_id'  ";}
+			if(!empty($_REQUEST['product_type'])){$pt = $this->db->escape_str(trim($_REQUEST['product_type'])); $where.=" and A.product_type='$pt' ";}
+			if(!empty($_REQUEST['cat'])){$cat = $this->db->escape_str(trim($_REQUEST['cat'])); $where.=" and A.category_id='$cat' ";}
+			if(!empty($_REQUEST['status'])){$st = $this->db->escape_str(trim($_REQUEST['status'])); $where.=" and A.status='$st' ";}
+			if(!empty($_REQUEST['product_id'])){$product_id = $this->db->escape_str(trim($_REQUEST['product_id'])); $where.=" and A.product_id='$product_id' ";}
+			if(!empty($_REQUEST['search_text'])){
+				$txt = $this->db->escape_like_str(trim($_REQUEST['search_text']));
+				$where.=" and (A.name LIKE '%$txt%' OR A.details LIKE '%$txt%' OR A.hsn_code LIKE '%$txt%' OR A.brand LIKE '%$txt%') ";
+			}
 			$where.=" ORDER by B.name, A.name ASC ";
 			$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
 			$this->load->view('product/show_table',$result);
 		}
 		else
 		{
-			$default_category =  $this->Productmodel->get_default_category_product_search();
-			$where = " and A.category_id='$default_category' ORDER by B.name, A.name ASC ";
-			//$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
-			$result['res2'] = array();
+			$where = " ORDER by B.name, A.name ASC LIMIT 200 ";
+			$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
 			$this->load->view('product/show',$result);
 		}
 	}//function close

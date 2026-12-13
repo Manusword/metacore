@@ -15,7 +15,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 4px;
-    border-bottom: 1px dashed #ddd;
+    border-bottom: 1px dashed var(--erp-border, #ddd);
     width: 220px; float:left;
 }
 
@@ -27,7 +27,8 @@
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: #eee;
+    background: var(--erp-surface-2, #eee);
+    color: var(--erp-text-strong, #212529);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -50,6 +51,7 @@
 .name {
     font-size: 14px;
     font-weight: 600;
+    color: var(--erp-text-strong, #212529);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -57,7 +59,7 @@
 
 .meta {
     font-size: 11px;
-    color: #666;
+    color: var(--erp-text-muted, #666);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -79,27 +81,28 @@
 }
 
 .dashboard-widget {
-    background:#fff;
+    background: var(--erp-surface, #fff);
+    border: 1px solid var(--erp-border, #dee2e6);
     border-radius:12px;
     padding:18px;
     box-shadow:0 4px 12px rgba(0,0,0,.05);
     cursor:pointer;
     transition:.2s;
-    border-left:6px solid #dee2e6;
+    border-left:6px solid var(--erp-border, #dee2e6);
 }
 .dashboard-widget:hover {
     transform:translateY(-3px);
 }
 .widget-title {
     font-size:13px;
-    color:#6c757d;
+    color: var(--erp-text-muted, #6c757d);
     text-transform:uppercase;
     letter-spacing:.5px;
 }
 .widget-count {
     font-size:30px;
     font-weight:700;
-    color:#212529;
+    color: var(--erp-text-strong, #212529);
 }
 .border-danger { border-left-color:#dc3545; }
 .border-warning { border-left-color:#ffc107; }

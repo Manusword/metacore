@@ -15,31 +15,31 @@
 ========================== */
 
 #reportTabs {
-    border-bottom: 1px solid #374151;
+    border-bottom: 1px solid var(--erp-border);
 }
 
 #reportTabs .nav-link {
-    background: #1f2937;
-    color: #cbd5e1 !important;
-    border: 1px solid #374151;
+    background: var(--erp-surface-2);
+    color: var(--erp-text-label) !important;
+    border: 1px solid var(--erp-border);
     border-bottom: none;
     font-weight: 600;
-    transition: all .3s ease;
+    transition: all .25s ease;
 }
 
 #reportTabs .nav-link:hover {
-    background: #2d3748;
-    color: #ffffff !important;
+    background: var(--erp-row-hover);
+    color: var(--erp-text-strong) !important;
 }
 
 #reportTabs .nav-link.active {
-    background: #111111ff;
+    background: #e37209 !important;
     color: #ffffff !important;
-    border-color: #3b82f6;
+    border-color: #e37209 !important;
 }
 
 #reportTabs .nav-item + .nav-item .nav-link {
-    border-left: 1px solid #4b5563;
+    border-left: 1px solid var(--erp-border-strong);
 }
 </style>
     <!-- Filter Card -->

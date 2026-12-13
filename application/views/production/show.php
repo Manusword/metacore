@@ -1,382 +1,267 @@
-<!-- ============ Body content start ============= -->
-<div class="main-content">
-    <div class="breadcrumb mb-3">
-        <h1 class="font-weight-bold" style="color: #f8fafc !important;"><i class="i-Edit-Map mr-2 text-primary"></i>Production Entries List</h1>
-        <ul>
-            <li style="color: #cbd5e1 !important;">Production</li>
-            <li style="color: #cbd5e1 !important;">Logs</li>
-        </ul>
-    </div>
-    
-    <div class="separator-breadcrumb border-top"></div>
-    
-    <style>
-        #production_filter_form label {
-            color: #cbd5e1 !important;
-            font-weight: 600 !important;
-            margin-bottom: 2px !important;
-        }
-        #production_filter_form .form-control {
-            background-color: #222222 !important;
-            color: #ffffff !important;
-            border: 1px solid #555555 !important;
-        }
-        #production_filter_form .form-control:focus {
-            background-color: #222222 !important;
-            color: #ffffff !important;
-            border-color: #3b82f6 !important;
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
-        }
-        /* Custom dropdown styles */
-        #production_filter_form .dropdown-menu {
-            min-width: 220px !important;
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.5) !important;
-        }
-        #production_filter_form .form-check-input {
-            cursor: pointer;
-        }
-    </style>
+<?php
+$fdate_dmy = isset($fdate) && !empty($fdate) ? $this->Base->change_date_dmy($fdate) : date('01-m-Y');
+$tdate_dmy = isset($tdate) && !empty($tdate) ? $this->Base->change_date_dmy($tdate) : date('d-m-Y');
+?>
 
-    <!-- Redesigned Filter Card Panel -->
-    <div class="card mb-4 shadow-sm" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
-        <div class="card-body p-3">
-            <h6 class="font-weight-bold mb-3 text-white" style="color: #ffffff !important;"><i class="i-Filter-2 mr-2 text-primary"></i>Filter Production Logs</h6>
-            <form id="production_filter_form">
-                <div class="row text-white text-11" style="color: #cbd5e1 !important;">
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">From Date</label>
-                        <input type="text" class="form-control form-control-sm text-center" id="search_date1" name="search_date1" value="<?php if(isset($fdate)){echo $this->Base->change_date_dmy($fdate);}else{echo $this->Base->change_date_dmy(date('Y-m-d'));}?>" required>
-                    </div>
-                    
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">To Date</label>
-                        <input type="text" class="form-control form-control-sm text-center" id="search_date2" name="search_date2" value="<?php if(isset($tdate)){echo $this->Base->change_date_dmy($tdate);}else{echo $this->Base->change_date_dmy(date('Y-m-d'));}?>" required>
-                    </div>
+<style>
+    .prp-wrap { color: var(--erp-text); }
+    .prp-head {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--erp-border);
+    }
+    .prp-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--erp-text-strong); }
+    .prp-sub { font-size: 12px; color: var(--erp-text-muted); margin-top: 2px; }
+    .prp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .prp-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px;
+        border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-raised); color: var(--erp-text-strong) !important;
+        text-decoration: none !important; transition: all 0.15s ease;
+    }
+    .prp-btn:hover { background: var(--erp-row-hover); border-color: #e37209; color: var(--erp-text-strong) !important; }
+    .prp-btn.primary { background: #e37209; border-color: #e37209; color: #ffffff !important; }
+    .prp-btn.excel { background: #14532d; border-color: #166534; color: #dcfce7 !important; }
 
-                    <!-- Machine Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Machine</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Machine" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Machine
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_mc_no">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_mc_no" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php foreach($machines_list as $m) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input mc_no-checkbox filter-item-checkbox" type="checkbox" value="<?php echo $m['mc_id']; ?>" id="mc_no_<?php echo $m['mc_id']; ?>">
-                                            <label class="form-check-label text-white" for="mc_no_<?php echo $m['mc_id']; ?>" style="cursor: pointer;"><?php echo $m['name']; ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+    .prp-filter-card {
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 10px;
+        padding: 15px 18px; margin-bottom: 16px; box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+    }
+    .prp-filter-top {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--erp-border);
+    }
+    .prp-filter-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--erp-accent-text); }
+    .prp-preset-btn {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border-strong); color: var(--erp-text-label);
+        padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .prp-preset-btn:hover { border-color: #e37209; color: var(--erp-accent-text); }
+    .prp-lbl { display: block; font-size: 11px; font-weight: 600; color: var(--erp-text-label); margin-bottom: 4px; }
+    .prp-filter-card .form-control {
+        background-color: var(--erp-input-bg) !important; border: 1px solid var(--erp-border-strong) !important;
+        color: var(--erp-text-strong) !important; border-radius: 6px !important;
+        height: 34px; font-size: 12px; padding: 4px 9px;
+    }
+    .prp-btn-search {
+        background: #e37209; border: 1px solid #e37209; color: #ffffff !important;
+        padding: 6px 18px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; height: 34px;
+    }
+    .prp-btn-reset {
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong); color: var(--erp-text) !important;
+        padding: 6px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; height: 34px;
+    }
+</style>
 
-                    <!-- Operator Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Operator</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Operator" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Operator
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_operator">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_operator" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php foreach($operators as $op) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input operator-checkbox filter-item-checkbox" type="checkbox" value="<?php echo htmlspecialchars($op['code']); ?>" id="op_<?php echo md5($op['code']); ?>">
-                                            <label class="form-check-label text-white" for="op_<?php echo md5($op['code']); ?>" style="cursor: pointer;"><?php echo htmlspecialchars($op['name']); ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Helper Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Helper</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Helper" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Helper
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_helper">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_helper" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php foreach($helpers as $hl) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input helper-checkbox filter-item-checkbox" type="checkbox" value="<?php echo htmlspecialchars($hl['code']); ?>" id="hl_<?php echo md5($hl['code']); ?>">
-                                            <label class="form-check-label text-white" for="hl_<?php echo md5($hl['code']); ?>" style="cursor: pointer;"><?php echo htmlspecialchars($hl['name']); ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Customer Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Customer</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Customer" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Customer
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_customer_name">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_customer_name" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php foreach($customers as $c) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input customer_name-checkbox filter-item-checkbox" type="checkbox" value="<?php echo htmlspecialchars($c['customer_name']); ?>" id="customer_<?php echo md5($c['customer_name']); ?>">
-                                            <label class="form-check-label text-white" for="customer_<?php echo md5($c['customer_name']); ?>" style="cursor: pointer;"><?php echo htmlspecialchars($c['customer_name']); ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Dia Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Dia</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Dia" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Dia
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_dia">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_dia" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php foreach($dias as $d) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input dia-checkbox filter-item-checkbox" type="checkbox" value="<?php echo htmlspecialchars($d['dia']); ?>" id="dia_<?php echo md5($d['dia']); ?>">
-                                            <label class="form-check-label text-white" for="dia_<?php echo md5($d['dia']); ?>" style="cursor: pointer;"><?php echo htmlspecialchars($d['dia']); ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Spool / Coil Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Spool / Coil</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Option" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Option
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_spool_coil">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_spool_coil" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <div class="form-check mb-1">
-                                        <input class="form-check-input spool_coil-checkbox filter-item-checkbox" type="checkbox" value="Spool" id="sc_spool">
-                                        <label class="form-check-label text-white" for="sc_spool" style="cursor: pointer;">Spool</label>
-                                    </div>
-                                    <div class="form-check mb-1">
-                                        <input class="form-check-input spool_coil-checkbox filter-item-checkbox" type="checkbox" value="Coil" id="sc_coil">
-                                        <label class="form-check-label text-white" for="sc_coil" style="cursor: pointer;">Coil</label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Base Size (Inlet)</label>
-                        <input type="text" class="form-control form-control-sm" id="goods2_" onKeyUp="fun_get_product(this.id,'goods2_','goods_','diff_id_one_search')" placeholder="Search Base Size">
-                        <input type="hidden" class="goods" id="goods_">
-                    </div>
-                    
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Finish Size (Outlet)</label>
-                        <input type="text" class="form-control form-control-sm" id="goods31_" onKeyUp="fun_get_product(this.id,'goods31_','goods32_','diff_id_one_search')" placeholder="Search Finish Size">
-                        <input type="hidden" class="goods" id="goods32_">
-                    </div>
-                    
-                    <!-- Grade Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Grade</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Grade" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Grade
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_grade">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_grade" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php foreach($grade as $u) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input grade-checkbox filter-item-checkbox" type="checkbox" value="<?php echo $u['id']; ?>" id="grade_<?php echo $u['id']; ?>">
-                                            <label class="form-check-label text-white" for="grade_<?php echo $u['id']; ?>" style="cursor: pointer;"><?php echo $u['name']; ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Plan Status Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Plan Status</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Status" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Status
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_status">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_status" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <div class="form-check mb-1">
-                                        <input class="form-check-input status-checkbox filter-item-checkbox" type="checkbox" value="Planned" id="st_planned">
-                                        <label class="form-check-label text-white" for="st_planned" style="cursor: pointer;">Planned</label>
-                                    </div>
-                                    <div class="form-check mb-1">
-                                        <input class="form-check-input status-checkbox filter-item-checkbox" type="checkbox" value="Running" id="st_running">
-                                        <label class="form-check-label text-white" for="st_running" style="cursor: pointer;">Running</label>
-                                    </div>
-                                    <div class="form-check mb-1">
-                                        <input class="form-check-input status-checkbox filter-item-checkbox" type="checkbox" value="Completed" id="st_completed">
-                                        <label class="form-check-label text-white" for="st_completed" style="cursor: pointer;">Completed</label>
-                                    </div>
-                                    <div class="form-check mb-1">
-                                        <input class="form-check-input status-checkbox filter-item-checkbox" type="checkbox" value="Cancelled" id="st_cancelled">
-                                        <label class="form-check-label text-white" for="st_cancelled" style="cursor: pointer;">Cancelled</label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Down Type Multi-Select -->
-                    <div class="col-md-2 mb-3">
-                        <label class="font-weight-bold mb-1">Down Type</label>
-                        <div class="dropdown">
-                            <button class="btn btn-secondary dropdown-toggle btn-sm btn-block text-left filter-dropdown-btn" type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" data-default="Select Down" style="background-color: #222222 !important; color: #ffffff !important; border: 1px solid #555555 !important; font-size: 11px !important; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">
-                                Select Down
-                            </button>
-                            <div class="dropdown-menu p-3 dropdown-menu-keep-open" style="background-color: #222222 !important; border: 1px solid #555555 !important; max-height: 200px; overflow-y: auto; width: 100%;">
-                                <div class="form-check mb-1">
-                                    <input class="form-check-input select-all-checkbox" type="checkbox" id="all_down_type">
-                                    <label class="form-check-label text-white font-weight-bold" for="all_down_type" style="cursor: pointer;">Select All</label>
-                                </div>
-                                <div class="dropdown-divider" style="border-top: 1px solid #555555 !important;"></div>
-                                <div class="checkbox-list">
-                                    <?php 
-                                    $downs = ['MBD', 'EBD', 'Die', 'MBD, EBD, Die', 'Operator', 'No Material', 'Program Change', 'Bobbin Short', 'Other'];
-                                    foreach ($downs as $dw) { ?>
-                                        <div class="form-check mb-1">
-                                            <input class="form-check-input down_type-checkbox filter-item-checkbox" type="checkbox" value="<?php echo $dw; ?>" id="dw_<?php echo md5($dw); ?>">
-                                            <label class="form-check-label text-white" for="dw_<?php echo md5($dw); ?>" style="cursor: pointer;"><?php echo $dw; ?></label>
-                                        </div>
-                                    <?php } ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-md-2 mb-3 d-flex align-items-end">
-                        <button type="button" id="production_search" class="btn btn-primary btn-sm btn-block font-weight-bold py-2 shadow-sm" style="background-color: <?php echo $this->Company->table_bg_color(); ?> !important; color: <?php echo $this->Company->table_ft_color(); ?> !important; border: none;">
-                            <i class="i-Magnifi-Glass1 mr-1"></i>Search Logs
-                        </button>
-                    </div>
-                </div>
-            </form>
+<div class="main-content prp-wrap">
+    <div class="prp-head">
+        <div>
+            <h1 class="prp-title">Rope &amp; Strand Production Report</h1>
+            <div class="prp-sub">Shift-wise output, machine &amp; operator efficiency, scrap, downtime, and FG / WIP stock movement</div>
+        </div>
+        <div class="prp-actions">
+            <a class="prp-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/list_breakdown'; ?>"><i class="i-Wrench"></i> Breakdowns</a>
+            <button type="button" class="prp-btn excel" onclick="fun_export_xls();"><i class="i-File-Excel"></i> Export Excel</button>
+            <a class="prp-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Plan Board</a>
+            <a class="prp-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Production/rope_pro_add'; ?>"><i class="i-Add"></i> + New Production Entry</a>
         </div>
     </div>
-    
-    <div class="row">
-        <div class="col-md-12">
-            <div class="card shadow-lg" style="background-color: #333333 !important; border: 1px solid #444444 !important; border-radius: 8px !important;">
-                <div class="card-body p-3">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5 class="card-title text-white font-weight-bold m-0"><i class="i-File-Clipboard-Text--Image mr-2 text-primary"></i>Production Logs</h5>
-                        <button onClick="fun_export_xls()" class="btn btn-light btn-sm font-weight-bold shadow-sm px-3">
-                            <i class="i-File-Excel mr-1 text-success"></i>Export to Excel
-                        </button>
-                    </div>
-                    <div id="table_show">
-                        <?php $this->load->view('production/show_table', array('res2' => $res2)); ?>
-                    </div>  
-                </div>
+
+    <?php
+    $prp_down_alerts = array();
+    if (!empty($machines_list) && !empty($bd_map)) {
+        foreach ($machines_list as $ml_it) {
+            $ml_id = intval($ml_it['mc_id']);
+            if (!empty($bd_map[$ml_id]) && $bd_map[$ml_id]['open_count'] > 0) {
+                $prp_down_alerts[] = array('machine' => $ml_it, 'bd' => $bd_map[$ml_id]);
+            }
+        }
+    }
+    if (!empty($prp_down_alerts)) { ?>
+    <div style="background:var(--erp-red-soft); border:1px solid rgba(239,68,68,0.45); border-left:4px solid #ef4444; border-radius:9px; padding:9px 14px; margin-bottom:14px;">
+        <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:8px;">
+            <strong style="color:var(--erp-red); font-size:12px;">LIVE MACHINE BREAKDOWN STATUS (<?php echo count($prp_down_alerts); ?> Machine<?php echo count($prp_down_alerts) > 1 ? 's' : ''; ?> Down / Fault)</strong>
+            <a href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/list_breakdown'; ?>" style="font-size:11px; font-weight:700; color:var(--erp-accent-text);">View Breakdown Register &rarr;</a>
+        </div>
+        <div class="d-flex flex-wrap mt-2" style="gap:8px;">
+            <?php foreach ($prp_down_alerts as $al) {
+                $lo = $al['bd']['latest_open'];
+                $oh = floor(intval($lo['ongoing_min']) / 60);
+                $om = intval($lo['ongoing_min']) % 60;
+                $is_stop = !empty($al['bd']['has_full_stop']);
+            ?>
+                <span style="background:var(--erp-surface); border:1px solid rgba(239,68,68,0.4); border-radius:6px; padding:4px 9px; font-size:11px;">
+                    <b style="color:<?php echo $is_stop ? 'var(--erp-red)' : 'var(--erp-amber)'; ?>;"><?php echo $is_stop ? 'BREAKDOWN' : 'ISSUE'; ?>:</b>
+                    <b><?php echo htmlspecialchars($al['machine']['name']); ?></b> &mdash; <?php echo htmlspecialchars($lo['problem']); ?> (<?php echo $oh . 'h ' . $om . 'm'; ?>)
+                </span>
+            <?php } ?>
+        </div>
+    </div>
+    <?php } ?>
+
+    <div class="prp-filter-card">
+        <div class="prp-filter-top">
+            <span class="prp-filter-title">Filter Rope Production Logs</span>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <button type="button" class="prp-preset-btn" onclick="setPrpDatePreset('today')">Today</button>
+                <button type="button" class="prp-preset-btn" onclick="setPrpDatePreset('month')">This Month</button>
+                <button type="button" class="prp-preset-btn" onclick="setPrpDatePreset('30d')">Last 30 Days</button>
+                <button type="button" class="prp-preset-btn" onclick="setPrpDatePreset('all')">All Dates</button>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="prp-lbl">From Date</label>
+                <input type="text" class="form-control prp-enter" id="prp_date1" autocomplete="off" value="<?php echo htmlspecialchars($fdate_dmy); ?>">
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="prp-lbl">To Date</label>
+                <input type="text" class="form-control prp-enter" id="prp_date2" autocomplete="off" value="<?php echo htmlspecialchars($tdate_dmy); ?>">
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="prp-lbl">Machine</label>
+                <select class="form-control" id="prp_mc_id">
+                    <option value="">All Machines</option>
+                    <?php if (!empty($machines_list)) { foreach ($machines_list as $m) { ?>
+                        <option value="<?php echo $m['mc_id']; ?>"><?php echo htmlspecialchars($m['name']); ?></option>
+                    <?php } } ?>
+                </select>
+            </div>
+            <div class="col-md-1 col-sm-6 mb-2">
+                <label class="prp-lbl">Shift</label>
+                <select class="form-control" id="prp_shift">
+                    <option value="">All</option>
+                    <option value="A">Shift A</option>
+                    <option value="B">Shift B</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="prp-lbl">Operation</label>
+                <select class="form-control" id="prp_operation">
+                    <option value="">All Operations</option>
+                    <option value="Finish">Finish</option>
+                    <option value="Outer Core">Outer Core</option>
+                    <option value="Center Core">Center Core</option>
+                    <option value="Rewinding">Rewinding</option>
+                    <option value="Spooling">Spooling</option>
+                </select>
+            </div>
+            <div class="col-md-3 col-sm-6 mb-2">
+                <label class="prp-lbl">Search (Plan / Client / Spec)</label>
+                <input type="text" class="form-control prp-enter" id="prp_search_text" placeholder="Plan code, 1x19, 7x7, SS, client...">
+            </div>
+        </div>
+
+        <div class="form-row mt-1 align-items-end">
+            <div class="col-md-3 col-sm-6 mb-1">
+                <label class="prp-lbl">Operator</label>
+                <select class="form-control" id="prp_operator">
+                    <option value="">All Operators</option>
+                    <?php if (!empty($employees)) { foreach ($employees as $e) { ?>
+                        <option value="<?php echo htmlspecialchars($e['emp_code']); ?>"><?php echo htmlspecialchars($e['full_name'] . ' (' . $e['emp_code'] . ')'); ?></option>
+                    <?php } } ?>
+                </select>
+            </div>
+            <div class="col-md-3 col-sm-6 mb-1">
+                <label class="prp-lbl">Helper</label>
+                <select class="form-control" id="prp_helper">
+                    <option value="">All Helpers</option>
+                    <?php if (!empty($employees)) { foreach ($employees as $e) { ?>
+                        <option value="<?php echo htmlspecialchars($e['emp_code']); ?>"><?php echo htmlspecialchars($e['full_name'] . ' (' . $e['emp_code'] . ')'); ?></option>
+                    <?php } } ?>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-1">
+                <label class="prp-lbl">Stock Destination</label>
+                <select class="form-control" id="prp_stock_target">
+                    <option value="">All (FG + WIP)</option>
+                    <option value="FG">FG (Finished Goods)</option>
+                    <option value="WIP">WIP (On Floor)</option>
+                </select>
+            </div>
+            <div class="col-md-4 col-sm-12 mb-1 d-flex justify-content-end" style="gap:8px;">
+                <button type="button" class="prp-btn-reset" onclick="resetPrpFilters();">Reset</button>
+                <button type="button" class="prp-btn-search" id="prp_search_btn" onclick="searchRopeProductionList();">Search Report</button>
             </div>
         </div>
     </div>
-</div><!-- end of main-content -->   
 
-<?php $this->load->view('js/production_js');?>
+    <div id="table_show">
+        <?php $this->load->view('production/show_table'); ?>
+    </div>
+</div>
 
 <script type="text/javascript">
-    $(document).ready(function() {
-        // Prevent dropdown closing when clicking inside the checklist
-        $(document).on('click', '.dropdown-menu-keep-open', function (e) {
-            e.stopPropagation();
-        });
+    function prpFmtDmy(d) {
+        return ('0' + d.getDate()).slice(-2) + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + d.getFullYear();
+    }
 
-        // Select All functionality
-        $(document).on('change', '.select-all-checkbox', function() {
-            var checked = $(this).prop('checked');
-            $(this).closest('.dropdown-menu').find('.filter-item-checkbox').prop('checked', checked);
-            updateDropdownText($(this).closest('.dropdown'));
-        });
-
-        $(document).on('change', '.filter-item-checkbox', function() {
-            var dropdown = $(this).closest('.dropdown');
-            var allChecked = true;
-            dropdown.find('.filter-item-checkbox').each(function() {
-                if (!$(this).prop('checked')) {
-                    allChecked = false;
-                }
-            });
-            dropdown.find('.select-all-checkbox').prop('checked', allChecked);
-            updateDropdownText(dropdown);
-        });
-
-        function updateDropdownText(dropdown) {
-            var btn = dropdown.find('.filter-dropdown-btn');
-            var defaultText = btn.attr('data-default') || "Select Options";
-            var checked = [];
-            dropdown.find('.filter-item-checkbox:checked').each(function() {
-                checked.push($(this).closest('.form-check').find('label').text().trim());
-            });
-            if (checked.length === 0) {
-                btn.text(defaultText);
-            } else if (checked.length === dropdown.find('.filter-item-checkbox').length) {
-                btn.text("All Selected");
-            } else if (checked.length <= 2) {
-                btn.text(checked.join(', '));
-            } else {
-                btn.text(checked.length + " Selected");
-            }
+    function setPrpDatePreset(mode) {
+        var now = new Date();
+        if (mode === 'today') {
+            $('#prp_date1').val(prpFmtDmy(now));
+            $('#prp_date2').val(prpFmtDmy(now));
+        } else if (mode === 'month') {
+            $('#prp_date1').val(prpFmtDmy(new Date(now.getFullYear(), now.getMonth(), 1)));
+            $('#prp_date2').val(prpFmtDmy(now));
+        } else if (mode === '30d') {
+            $('#prp_date1').val(prpFmtDmy(new Date(now.getTime() - 30 * 86400000)));
+            $('#prp_date2').val(prpFmtDmy(now));
+        } else {
+            $('#prp_date1, #prp_date2').val('');
         }
+        searchRopeProductionList();
+    }
+
+    function resetPrpFilters() {
+        var now = new Date();
+        $('#prp_date1').val(prpFmtDmy(new Date(now.getFullYear(), now.getMonth(), 1)));
+        $('#prp_date2').val(prpFmtDmy(now));
+        $('#prp_mc_id, #prp_shift, #prp_operation, #prp_operator, #prp_helper, #prp_stock_target, #prp_search_text').val('');
+        searchRopeProductionList();
+    }
+
+    function searchRopeProductionList() {
+        $('.loader').show();
+        jQuery.post("<?php echo base_url() . 'index.php/Production/list'; ?>",
+        {
+            search1: 1,
+            search_date1: $('#prp_date1').val(),
+            search_date2: $('#prp_date2').val(),
+            mc_id: $('#prp_mc_id').val(),
+            shift: $('#prp_shift').val(),
+            operation: $('#prp_operation').val(),
+            operator_id: $('#prp_operator').val(),
+            helper_id: $('#prp_helper').val(),
+            stock_target: $('#prp_stock_target').val(),
+            search_text: $('#prp_search_text').val()
+        },
+        function(data) {
+            $('#table_show').html(data);
+            $('.loader').hide();
+        });
+    }
+
+    function deleteRopeProdEntry(entryId) {
+        if (!confirm('Delete this production entry? Its WIP/FG Stock & Plan progress will be automatically reversed.')) return;
+        jQuery.post("<?php echo base_url() . 'index.php/Production/rope_delete'; ?>",
+        { entry_id: entryId },
+        function(resp) {
+            if ($.trim(resp) === 'Success') {
+                fun_message('success', 'Deleted', 'Entry deleted and Stock/Plan reversed.', 'toast-bottom-right');
+                searchRopeProductionList();
+            } else {
+                fun_message('error', 'Error', resp, 'toast-bottom-right');
+            }
+        });
+    }
+
+    $(document).ready(function() {
+        if (typeof $.fn.datepicker !== 'undefined') {
+            $('#prp_date1, #prp_date2').datepicker({ format: 'dd-mm-yyyy', autoclose: true, todayHighlight: true });
+        }
+        $(document).off('keypress.prpEnter').on('keypress.prpEnter', '.prp-enter', function(e) {
+            if (e.which === 13) { e.preventDefault(); searchRopeProductionList(); }
+        });
     });
 </script>

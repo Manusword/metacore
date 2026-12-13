@@ -7,6 +7,7 @@ class Dispatch extends CI_Controller {
 	{
         parent::__construct();
 		$this->load->model('Base');
+		$this->load->model('Storemodel');
 		
 		$user_email=$this->session->userdata('login_username');
 		if(!$user_email>0){redirect('welcome/');}
@@ -114,48 +115,47 @@ class Dispatch extends CI_Controller {
 	}//function close
 
 
-	//getting all product on this schedule and customer id
+	//getting all pending order items for this customer (sorted Urgent -> Due Date -> FIFO, with live FG stock)
 	public function dispatch_get_product2()
 	{
 		if(isset($_REQUEST['customer_id']))
 		{
-			$fromDate = date('Y-m-01');
-			//$fromDate = date('2025-08-01');
-			//$toDate = date('2025-08-31');
-		    $toDate = date('Y-m-t');
-			
-			$customer_id= $_REQUEST['customer_id'];
-			$sch = $this->Dispatchmodel->get_customer_schedule_list($customer_id,$fromDate,$toDate);
-			?><option value="" >Select Product</option><?php
+			$customer_id = intval($_REQUEST['customer_id']);
+			$sch = $this->Dispatchmodel->get_customer_schedule_list($customer_id);
+			echo '<option value="">-- Select Pending Order Item (Urgent / FIFO) --</option>';
 			if(!empty($sch)){
 				foreach($sch as $s){
-					//getting all schedule data
-					$schedule_id = $s['schedule_id'];
-					$out1=$this->Dispatchmodel->get_customer_schedule_list_with_schedule_id($schedule_id,$fromDate,$toDate);
+					$schedule_id = intval($s['schedule_id']);
+					$out1 = $this->Dispatchmodel->get_customer_schedule_list_with_schedule_id($schedule_id);
 					if(!empty($out1))
 					{
-						?><option value="" disabled>Schedule No : <?php echo $s['customer_po'];?></option><?php
+						$po_lbl = 'PO: ' . ($s['customer_po'] ?: ('#' . $schedule_id)) . ' (' . date('d-m-Y', strtotime($s['customer_po_date'])) . ')';
+						echo '<option value="" disabled style="font-weight:bold;">--- ' . htmlspecialchars($po_lbl) . ' ---</option>';
 						foreach($out1 as $o)
 						{
-							$product_id = $o['product_id'];
-							
-							$grade = $this->Base->get_grade_name_from_id($o['product_grade']);
-							$pro = $this->Productmodel->get_product_data_with_id($o['product_id']);
+							$product_id = intval($o['product_id']);
+							$grade_id = intval($o['product_grade']);
+							$grade = $this->Base->get_grade_name_from_id($grade_id);
+							$pro = $this->Productmodel->get_product_data_with_id($product_id);
+							$pname = !empty($pro[0]['name']) ? $pro[0]['name'] : ('Product #' . $product_id);
+							$rem_qty = max(0, round(floatval($o['order_qty']) - floatval($o['send_qty']), 2));
+							$prio = !empty($o['priority']) ? $o['priority'] : 'Normal';
+							$due_txt = !empty($o['to_date']) ? date('d M', strtotime($o['to_date'])) : '-';
 
-							//---------getting product name by custome 
-							$rate = $this->Customermodel->get_customer_product_rate($customer_id,$product_id);
-							if(!empty($rate) and !empty($rate[0]['custname'])){ $custname= ' "'.$rate[0]['custname'].'"';}else{ $custname='';}
-							?>
-								<option value="<?php echo $o['details_id'];?>">
-									<?php echo $pro[0]['name'].' ('.$o['oil'].') : '.$grade.' : '.$custname.', (Rate: '.$o['rate'].', Qty: '.$o['order_qty'].')';?>
-								</option>
-							<?php 
-						}//foreach
-					}//if(!empty($out1))
-				}//sch id
-			}//sch
-					
-		}//customer_id
+							$fg_row = $this->db->query("SELECT COALESCE(SUM(weight),0) AS fg FROM stock WHERE stock_dept='FG' AND product_id=$product_id AND grade_id=$grade_id")->row_array();
+							$fg_kg = round(floatval($fg_row['fg']), 2);
+							$pack = !empty($o['packing_type']) ? $o['packing_type'] : (!empty($o['oil']) ? $o['oil'] : 'Reel');
+
+							$label = '[' . strtoupper($prio) . '] ' . $pname
+								. ($grade ? ' (' . $grade . ')' : '')
+								. ' | Bal: ' . $rem_qty . ' Kg | FG Ready: ' . $fg_kg . ' Kg | Due: ' . $due_txt
+								. ' | Rate: ' . $o['rate'] . ' (' . $pack . ')';
+							echo '<option value="' . intval($o['details_id']) . '">' . htmlspecialchars($label) . '</option>';
+						}
+					}
+				}
+			}
+		}
 	}//function close
 
 
@@ -225,7 +225,14 @@ class Dispatch extends CI_Controller {
 					}
 				}
 	
-				echo $order_qty.'~'.$send_qty.'~'.$custname_rate.'~'.$hsn_code.'~'.$unit.'~'.$sgst.'~'.$cgst.'~'.$igst.'~'.$is_rajasthan;
+				$pack_type = !empty($out1[0]['packing_type']) ? $out1[0]['packing_type'] : (!empty($out1[0]['oil']) ? $out1[0]['oil'] : 'Wooden Reel');
+				$grade_id_i = intval($out1[0]['product_grade']);
+				$fg_r = $this->db->query("SELECT COALESCE(SUM(weight),0) AS fg FROM stock WHERE stock_dept='FG' AND product_id=" . intval($product_id) . " AND grade_id=$grade_id_i")->row_array();
+				$fg_avail = round(floatval($fg_r['fg']), 2);
+				if ($hsn_code === '') $hsn_code = '7312';
+				if ($unit === '') $unit = 'Kgs';
+
+				echo $order_qty.'~'.$send_qty.'~'.$custname_rate.'~'.$hsn_code.'~'.$unit.'~'.$sgst.'~'.$cgst.'~'.$igst.'~'.$is_rajasthan.'~'.$pack_type.'~'.$fg_avail;
 	
 			}else{ echo "No Customer Schedule Found";exit;}
 	
@@ -256,281 +263,341 @@ class Dispatch extends CI_Controller {
 
 
 
-	//------------------------------------------------------------------Schedule
+	//------------------------------------------------------------------Schedule / Customer Orders
 	public function get_customer_assigned_products()
 	{
-		if(isset($_REQUEST['customer_id']))
-		{
-			$customer_id = $_REQUEST['customer_id'];
+		$customer_id = isset($_REQUEST['customer_id']) ? intval($_REQUEST['customer_id']) : 0;
+		$rate_map = array();
+		if ($customer_id > 0) {
 			$rates = $this->Customermodel->get_customer_rate_with_id($customer_id);
-			
-			$options = '<option value="">Select Product</option>';
-			foreach($rates as $r)
-			{
-				$pro = $this->Productmodel->get_product_data_with_id($r['product_id']);
-				if(!empty($pro))
-				{
-					$options .= '<option value="' . $r['product_id'] . '" data-rate="' . $r['rate'] . '">' . htmlspecialchars($pro[0]['name']) . '</option>';
-				}
+			foreach ($rates as $r) {
+				$rate_map[intval($r['product_id'])] = floatval($r['rate']);
 			}
-			echo $options;
 		}
+
+		$fg_list = $this->db->query("
+			SELECT product_id, name, size, sales_rate
+			FROM product
+			WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods')
+			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
+		")->result_array();
+
+		$options = '<option value="">-- Select Rope / Strand FG Product --</option>';
+		foreach ($fg_list as $p) {
+			$pid = intval($p['product_id']);
+			$eff_rate = isset($rate_map[$pid]) ? $rate_map[$pid] : floatval($p['sales_rate']);
+			$tag = isset($rate_map[$pid]) ? ' ★' : '';
+			$options .= '<option value="' . $pid . '" data-rate="' . $eff_rate . '" data-name="' . htmlspecialchars($p['name']) . '">' . htmlspecialchars($p['name'] . $tag) . '</option>';
+		}
+		echo $options;
 	}
 
-	//new add_schedule
+	// Quick 1-click priority toggle from Order List or Production Plan Command Center
+	public function update_order_priority()
+	{
+		header('Content-Type: application/json');
+		$details_id = intval($this->input->post('details_id'));
+		$priority = trim((string)$this->input->post('priority'));
+		if (!in_array($priority, array('Urgent', 'High', 'Normal', 'Low'), true) || $details_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid input'));
+			return;
+		}
+		$this->db->update('customer_schedule_details', array(
+			'priority' => $priority,
+			'update_by' => $this->session->userdata('login_emp_id'),
+			'update_date' => date('Y-m-d H:i:s')
+		), array('details_id' => $details_id));
+		echo json_encode(array('status' => 'success', 'priority' => $priority));
+	}
+
+	//new add_schedule (Customer Order Form)
 	public function add_schedule()
 	{
 		$result['grade'] = $this->Base->get_all_grade();
 		$result['customer'] = $this->Customermodel->get_all_active_customer();
+		$result['fg_products'] = $this->db->query("
+			SELECT product_id, name, size, sales_rate
+			FROM product
+			WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods')
+			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
+		")->result_array();
 		if(strlen($this->uri->segment(3))>0)
 		{
-			$id = $this->uri->segment(3);
+			$id = intval($this->uri->segment(3));
 			$result['res2'] = $this->Dispatchmodel->get_customer_schedule_data_with_id($id);
 			$result['res3'] = $this->Dispatchmodel->get_customer_schedule_details_data_with_id($id);
 		}
 		$this->load->view('dispatch/schedule/entry',$result);
 	}//function close
 
-
-	
-	//dispatch/scheule->schedule_list 
+	//dispatch/scheule->schedule_list (Customer Orders & Planning Status)
 	public function schedule_list()
 	{
 		$result['grade'] = $this->Base->get_all_grade();
 		$result['customer'] = $this->Customermodel->get_all_active_customer();
+		$result['fg_products'] = $this->db->query("
+			SELECT product_id, name, size
+			FROM product
+			WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods')
+			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
+		")->result_array();
+
 		if(isset($_REQUEST['search1']))
 		{
-			$where = ""; 
-			if(!empty($_REQUEST['customer'])){$customer=$_REQUEST['customer'];$where.=" and  B.customer_id='$customer'   ";}
-			if(!empty($_REQUEST['type_of_bill'])){$type_of_bill=$_REQUEST['type_of_bill'];$where.=" and  B.type_of_bill ='$type_of_bill'   ";}
-			if(!empty($_REQUEST['product'])){$product=$_REQUEST['product'];$where.=" and  A.product_id ='$product'   "; $result['product1'] =$product; }
-			if(!empty($_REQUEST['oil'])){$oil=$_REQUEST['oil'];$where.=" and  A.oil ='$oil'   "; $result['oil1'] =$oil; }
-			if(!empty($_REQUEST['po_no'])){$po_no=$_REQUEST['po_no'];$where.=" and  B.customer_po ='$po_no'   ";}
-			if(!empty($_REQUEST['actual_month2'])){$actual_month2=$_REQUEST['actual_month2'];$where.=" and  B.actual_month ='$actual_month2'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.product_grade ='$grade'   ";}
-			if(!empty($_REQUEST['area_location'])){$area_location=$_REQUEST['area_location'];$where.=" and  C.area_location ='$area_location'   ";}
-			if(!empty($_REQUEST['sales_person'])){$sales_person=$_REQUEST['sales_person'];$where.=" and  C.sales_person ='$sales_person'   ";}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
+			$where = " AND B.status = 'Active' ";
+			if(!empty($_REQUEST['customer'])){ $c = intval($_REQUEST['customer']); $where .= " AND B.customer_id = $c "; }
+			if(!empty($_REQUEST['type_of_bill'])){ $tb = $this->db->escape_str(trim($_REQUEST['type_of_bill'])); $where .= " AND B.type_of_bill = '$tb' "; }
+			if(!empty($_REQUEST['product'])){ $p = intval($_REQUEST['product']); $where .= " AND A.product_id = $p "; $result['product1'] = $p; }
+			if(!empty($_REQUEST['po_no'])){ $po = $this->db->escape_like_str(trim($_REQUEST['po_no'])); $where .= " AND B.customer_po LIKE '%$po%' "; }
+			if(!empty($_REQUEST['grade'])){ $g = intval($_REQUEST['grade']); $where .= " AND A.product_grade = $g "; }
+			if(!empty($_REQUEST['priority'])){ $pr = $this->db->escape_str(trim($_REQUEST['priority'])); $where .= " AND COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')) = '$pr' "; }
+			if(!empty($_REQUEST['order_state'])){
+				$os = trim($_REQUEST['order_state']);
+				if ($os === 'pending') {
+					$where .= " AND CAST(A.order_qty AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(A.send_qty,''),'0') AS DECIMAL(12,2)) ";
+				} elseif ($os === 'dispatched') {
+					$where .= " AND CAST(A.order_qty AS DECIMAL(12,2)) <= CAST(COALESCE(NULLIF(A.send_qty,''),'0') AS DECIMAL(12,2)) ";
+				}
+			}
+			if(!empty($_REQUEST['search_date1']) && !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.from_date between '$search_date1' and '$search_date2'  ";
+				$where .= " AND B.customer_po_date BETWEEN '$search_date1' AND '$search_date2' ";
 			}
-			$where.=" ORDER BY B.actual_month ASC, B.customer_po ASC ";
+			$where .= " ORDER BY FIELD(COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')), 'Urgent','High','Normal','Low'), A.to_date ASC, B.customer_po_date ASC, A.details_id DESC ";
 			$result['res2'] = $this->Dispatchmodel->schedule_serach_query2($where);
+			$result['demand_data'] = $this->Dispatchmodel->get_order_demand_dashboard(false);
 			$this->load->view('dispatch/schedule/show_table',$result);
 		}
 		else
 		{
-			$search_date1= date('Y-m-01');
-			$search_date2= date('Y-m-t');
-			$where = "  and B.type_of_bill='Tax Invoice' and A.from_date between '$search_date1' and '$search_date2' ORDER BY B.actual_month ASC, B.customer_po ASC  ";
+			$where = " AND B.status = 'Active' ORDER BY FIELD(COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')), 'Urgent','High','Normal','Low'), A.to_date ASC, B.customer_po_date ASC, A.details_id DESC ";
 			$result['res2'] = $this->Dispatchmodel->schedule_serach_query2($where);
+			$result['demand_data'] = $this->Dispatchmodel->get_order_demand_dashboard(false);
 			$this->load->view('dispatch/schedule/show',$result);
 		}
 	}//function close
-	
 
-	
-
-
-
-
-	//schedule save
+	//schedule save (Customer Order Save / Update with Priority, Packing & Auto-Grade)
 	public function add_schedule_save()
 	{
-		$today=date("Y-m-d H:i:s");
-		$user_email=$this->session->userdata('login_emp_id');
-		if(isset($_REQUEST['entry_date'])){$entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);}else{$entry_date=date('Y-m-d');}
-		if(isset($_REQUEST['po_date'])){$po_date = $this->Base->change_date_ymd($_REQUEST['po_date']);}else{$po_date=date('Y-m-d');}
-		if(isset($_REQUEST['id'])){$id=$_REQUEST['id'];}else{$id='';}
-		if(isset($_REQUEST['customer'])){$customer=$_REQUEST['customer'];}else{$customer='';}
-		if(isset($_REQUEST['po_no'])){$po_no=$_REQUEST['po_no'];}else{$po_no='';}
-		if(isset($_REQUEST['actual_month'])){$actual_month=$_REQUEST['actual_month'];}else{$actual_month='';}
-		if(isset($_REQUEST['supply'])){$supply=$_REQUEST['supply'];}else{$supply='';}
-		if(isset($_REQUEST['type_of_bill'])){$type_of_bill=$_REQUEST['type_of_bill'];}else{$type_of_bill='';}
-		if(isset($_REQUEST['discount_offer'])){$discount_offer=$_REQUEST['discount_offer'];}else{$discount_offer='';}
-		if(isset($_REQUEST['comment'])){$comment=$_REQUEST['comment'];}else{$comment='';}
-		
-		//------------------row
-		if(isset($_REQUEST['details_id'])){$details_id=explode('~',$_REQUEST['details_id']);}else{$details_id='';}
-		if(isset($_REQUEST['goods'])){$goods=explode('~',$_REQUEST['goods']);$no_of_row=count($goods);}else{$goods='';$no_of_row=0;}
-		if(isset($_REQUEST['rate'])){$rate=explode('~',$_REQUEST['rate']);}else{$rate='';}
-		if(isset($_REQUEST['grade'])){$grade=explode('~',$_REQUEST['grade']);}else{$grade='';}
-		if(isset($_REQUEST['order'])){$order=explode('~',$_REQUEST['order']);}else{$order='';}
-		if(isset($_REQUEST['unit'])){$unit=explode('~',$_REQUEST['unit']);}else{$unit='';}
-		if(isset($_REQUEST['forecast'])){$forecast=explode('~',$_REQUEST['forecast']);}else{$forecast='';}
-		if(isset($_REQUEST['cost'])){$cost=explode('~',$_REQUEST['cost']);}else{$cost='';}
-		if(isset($_REQUEST['fromdate'])){$fromdate=explode('~',$_REQUEST['fromdate']);}else{$fromdate='';}
-		if(isset($_REQUEST['todate'])){$todate=explode('~',$_REQUEST['todate']);}else{$todate='';}
-		if(isset($_REQUEST['oil'])){$oil=explode('~',$_REQUEST['oil']);}else{$oil='';}
-		if(isset($_REQUEST['proremarks'])){$proremarks=explode('~',$_REQUEST['proremarks']);}else{$proremarks='';}
-		
-		
-		//----------------------------------------------------------------------insert
-		if(empty($_REQUEST['id']) and !empty($_REQUEST['customer']))
-		{
-				$data=array(
-								'schedule_save_date'=>"$entry_date",
-								'customer_id'=>"$customer",
-								'customer_po'=>"$po_no",
-								'actual_month'=>"$actual_month",
-								'customer_po_date'=>"$po_date",
-								'type_of_bill'=>"$type_of_bill",
-								'discount_offer'=>"$discount_offer",
-								'remarks'=>"$comment",
-							 	'stage'=>"0",
-								'status'=>"Active",
-								'supply'=>"$supply",
-								'save_by'=>"$user_email",
-								'save_date'=>"$today",
-							);
-				$new_id=$this->Mymodel->insertdata_withid('customer_schedule',$data);
-				
-				if($new_id>0)
-				{
-					for($i=0;$i<$no_of_row;$i++)
-					{
-						
-						if($order[$i]>0)
-						{
-							if(isset($fromdate[$i])){$fromdate1 = $this->Base->change_date_ymd($fromdate[$i]);}else{$fromdate1 = date('Y-m-d');}
-							if(isset($todate[$i])){$todate1 = $this->Base->change_date_ymd($todate[$i]);}else{$todate1 = date('Y-m-d');}
-							$product_id2=$goods[$i];
-							
-							$data2=array();
-							$data2=array(
-											'schedule_id'=>"$new_id",
-											'customer_id'=>"$customer",
-											'product_id'=>"$product_id2",
-											'rate'=>"$rate[$i]",
-											'product_grade'=>"$grade[$i]",
-											'forecast_qty'=> isset($forecast[$i]) ? $forecast[$i] : '',
-											'order_qty'=>"$order[$i]",
-											'unit'=>"$unit[$i]",
-											'amt'=>"$cost[$i]",
-											'from_date'=>"$fromdate1",
-											'to_date'=>"$todate1",
-											'oil'=>"$oil[$i]",
-											'proremarks'=>"$proremarks[$i]",
-											'stage'=>"0",
-											'save_by'=>"$user_email",
-											'save_date'=>"$today",
-										);
-							$this->Mymodel->insertdata('customer_schedule_details',$data2);
-						
-						}//amount
-					}//for loop
-					
-				}//id
-			/*
-			//-----------------Mail
-			if($type_of_bill=='Tax Invoice' and $supply==0)
-			{
-				//$this->Mailmodel->schedule_email($new_id);
+		$today = date("Y-m-d H:i:s");
+		$user_email = $this->session->userdata('login_emp_id');
+		$entry_date = !empty($_REQUEST['entry_date']) ? $this->Base->change_date_ymd($_REQUEST['entry_date']) : date('Y-m-d');
+		$po_date = !empty($_REQUEST['po_date']) ? $this->Base->change_date_ymd($_REQUEST['po_date']) : date('Y-m-d');
+		$id = isset($_REQUEST['id']) ? intval($_REQUEST['id']) : 0;
+		$customer = isset($_REQUEST['customer']) ? intval($_REQUEST['customer']) : 0;
+		$po_no = isset($_REQUEST['po_no']) ? trim($_REQUEST['po_no']) : '';
+		$actual_month = !empty($_REQUEST['actual_month']) ? trim($_REQUEST['actual_month']) : date('Ym', strtotime($po_date));
+		$supply = isset($_REQUEST['supply']) ? trim($_REQUEST['supply']) : '0';
+		$type_of_bill = !empty($_REQUEST['type_of_bill']) ? trim($_REQUEST['type_of_bill']) : 'Tax Invoice';
+		$discount_offer = isset($_REQUEST['discount_offer']) ? trim($_REQUEST['discount_offer']) : '';
+		$comment = isset($_REQUEST['comment']) ? trim($_REQUEST['comment']) : '';
+		$header_priority = !empty($_REQUEST['priority']) ? trim($_REQUEST['priority']) : 'Normal';
+
+		//------------------row arrays
+		$details_id = isset($_REQUEST['details_id']) ? explode('~', $_REQUEST['details_id']) : array();
+		$goods = isset($_REQUEST['goods']) ? explode('~', $_REQUEST['goods']) : array();
+		$no_of_row = count($goods);
+		$rate = isset($_REQUEST['rate']) ? explode('~', $_REQUEST['rate']) : array();
+		$grade = isset($_REQUEST['grade']) ? explode('~', $_REQUEST['grade']) : array();
+		$order = isset($_REQUEST['order']) ? explode('~', $_REQUEST['order']) : array();
+		$unit = isset($_REQUEST['unit']) ? explode('~', $_REQUEST['unit']) : array();
+		$forecast = isset($_REQUEST['forecast']) ? explode('~', $_REQUEST['forecast']) : array();
+		$cost = isset($_REQUEST['cost']) ? explode('~', $_REQUEST['cost']) : array();
+		$fromdate = isset($_REQUEST['fromdate']) ? explode('~', $_REQUEST['fromdate']) : array();
+		$todate = isset($_REQUEST['todate']) ? explode('~', $_REQUEST['todate']) : array();
+		$oil = isset($_REQUEST['oil']) ? explode('~', $_REQUEST['oil']) : array();
+		$row_priority = isset($_REQUEST['row_priority']) ? explode('~', $_REQUEST['row_priority']) : array();
+		$proremarks = isset($_REQUEST['proremarks']) ? explode('~', $_REQUEST['proremarks']) : array();
+
+		if ($customer <= 0) {
+			echo "Please select a Customer.";
+			return;
+		}
+
+		$grand_amt = 0;
+		$valid_rows = 0;
+		for ($i = 0; $i < $no_of_row; $i++) {
+			$pid = isset($goods[$i]) ? intval($goods[$i]) : 0;
+			$oqty = isset($order[$i]) ? floatval($order[$i]) : 0;
+			if ($pid > 0 && $oqty > 0) {
+				$valid_rows++;
+				$r_rate = isset($rate[$i]) ? floatval($rate[$i]) : 0;
+				$r_amt = (isset($cost[$i]) && floatval($cost[$i]) > 0) ? floatval($cost[$i]) : round($oqty * $r_rate, 2);
+				$grand_amt += $r_amt;
 			}
-			*/
-			echo "Save";
-		}//insert
-		//----------------------------------------------------------------------update
-		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['customer']))
+		}
+		if ($valid_rows === 0) {
+			echo "Please add at least one Rope / Strand product with Order Qty > 0.";
+			return;
+		}
+
+		//----------------------------------------------------------------------insert
+		if ($id <= 0)
 		{
-			
-			$data=array(
-								'schedule_save_date'=>"$entry_date",
-								'customer_id'=>"$customer",
-								'customer_po'=>"$po_no",
-								'actual_month'=>"$actual_month",
-								'customer_po_date'=>"$po_date",
-								'type_of_bill'=>"$type_of_bill",
-								'discount_offer'=>"$discount_offer",
-								'remarks'=>"$comment",
-							 	'stage'=>"0",
-								'sch_edit'=>"1",
-								'status'=>"Active",
-								'update_by'=>"$user_email",
-								'update_date'=>"$today",
-							);
-				//$new_id=$this->Mymodel->insertdata_withid('customer_schedule',$data);
-				//print_r($data);
-				$where=array('schedule_id'=>"$id");   
-				$this->Mymodel->update('customer_schedule',$data,$where);		
-				$new_id=$id;
-				if($new_id>0)
-				{
-					for($i=0;$i<$no_of_row;$i++)
-					{
-						if($order[$i]>0)
-						{
-							if(isset($fromdate[$i])){$fromdate1 = $this->Base->change_date_ymd($fromdate[$i]);}else{$fromdate1 = date('Y-m-d');}
-							if(isset($todate[$i])){$todate1 = $this->Base->change_date_ymd($todate[$i]);}else{$todate1 = date('Y-m-d');}
-							$product_id2=$goods[$i];
-							
-							if($details_id[$i]>0)
-							{
-								$details_id1=$details_id[$i];
-								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_id($details_id1);
-								if(!empty($out[0]['send_qty']) and $out[0]['send_qty']>0){$send_qty = $out[0]['send_qty'];$send_qty = (int)$send_qty;}else{$send_qty = '';}
-								if($send_qty>=$order[$i]){$stage='1';}else{$stage='0';}
-								
-								$data2=array();
-								$data2=array(
-												'schedule_id'=>"$new_id",
-												'customer_id'=>"$customer",
-												'product_id'=>"$product_id2",
-												'product_grade'=>"$grade[$i]",
-												'rate'=>"$rate[$i]",
-												'forecast_qty'=> isset($forecast[$i]) ? $forecast[$i] : '',
-												'order_qty'=>"$order[$i]",
-												'unit'=>"$unit[$i]",
-												'amt'=>"$cost[$i]",
-												'from_date'=>"$fromdate1",
-												'to_date'=>"$todate1",
-												'oil'=>"$oil[$i]",
-												'proremarks'=>"$proremarks[$i]",
-												'stage'=>"$stage",
-												'update_by'=>"$user_email",
-												'update_date'=>"$today",
-											);
-								//$this->Mymodel->insertdata('customer_schedule_details',$data2);
-								$where2=array('details_id'=>$details_id1);   
-				 				$this->Mymodel->update('customer_schedule_details',$data2,$where2);
-								
-							}
-							else
-							{
-								//new
-								$data2=array();
-								$data2=array(
-												'schedule_id'=>"$new_id",
-												'customer_id'=>"$customer",
-												'product_id'=>"$product_id2",
-												'product_grade'=>"$grade[$i]",
-												'rate'=>"$rate[$i]",
-												'forecast_qty'=> isset($forecast[$i]) ? $forecast[$i] : '',
-												'order_qty'=>"$order[$i]",
-												'unit'=>"$unit[$i]",
-												'amt'=>"$cost[$i]",
-												'from_date'=>"$fromdate1",
-												'to_date'=>"$todate1",
-												'oil'=>"$oil[$i]",
-												'proremarks'=>"$proremarks[$i]",
-												'stage'=>"0",
-												'save_by'=>"$user_email",
-												'save_date'=>"$today",
-											);
-								$this->Mymodel->insertdata('customer_schedule_details',$data2);
-							}//$details_id[$i]>0
-						}//order
-					}//for loop
-				}//id
-				echo "Update";
-		}//insert
+			$data = array(
+				'schedule_save_date' => $entry_date,
+				'customer_id' => $customer,
+				'customer_po' => $po_no !== '' ? $po_no : ('SO-' . date('ymd') . '-' . rand(10, 99)),
+				'actual_month' => $actual_month,
+				'customer_po_date' => $po_date,
+				'type_of_bill' => $type_of_bill,
+				'discount_offer' => $discount_offer,
+				'remarks' => $comment,
+				'priority' => $header_priority,
+				'total_amt' => round($grand_amt, 2),
+				'stage' => '0',
+				'sch_edit' => '0',
+				'status' => 'Active',
+				'plan_remarks' => '',
+				'supply' => $supply,
+				'save_by' => $user_email,
+				'save_date' => $today,
+				'update_by' => '',
+				'update_date' => '0000-00-00 00:00:00',
+			);
+			$new_id = $this->Mymodel->insertdata_withid('customer_schedule', $data);
+
+			if ($new_id > 0) {
+				for ($i = 0; $i < $no_of_row; $i++) {
+					$pid = isset($goods[$i]) ? intval($goods[$i]) : 0;
+					$oqty = isset($order[$i]) ? floatval($order[$i]) : 0;
+					if ($pid > 0 && $oqty > 0) {
+						$fromdate1 = !empty($fromdate[$i]) ? $this->Base->change_date_ymd($fromdate[$i]) : $po_date;
+						$todate1 = !empty($todate[$i]) ? $this->Base->change_date_ymd($todate[$i]) : date('Y-m-d', strtotime('+10 days'));
+						$r_rate = isset($rate[$i]) ? floatval($rate[$i]) : 0;
+						$r_amt = (isset($cost[$i]) && floatval($cost[$i]) > 0) ? floatval($cost[$i]) : round($oqty * $r_rate, 2);
+						$r_grade = isset($grade[$i]) ? trim($grade[$i]) : '';
+						if ($r_grade === '' || $r_grade === '0') {
+							$r_grade = (string)$this->Storemodel->resolve_grade_id_from_product($pid, '');
+						}
+						$r_pack = !empty($oil[$i]) ? trim($oil[$i]) : 'Wooden Reel';
+						$r_prio = !empty($row_priority[$i]) ? trim($row_priority[$i]) : $header_priority;
+
+						$this->Mymodel->insertdata('customer_schedule_details', array(
+							'schedule_id' => $new_id,
+							'customer_id' => $customer,
+							'product_id' => $pid,
+							'rate' => $r_rate,
+							'product_grade' => $r_grade,
+							'forecast_qty' => isset($forecast[$i]) ? $forecast[$i] : '',
+							'order_qty' => $oqty,
+							'unit' => !empty($unit[$i]) ? trim($unit[$i]) : 'Kgs',
+							'amt' => $r_amt,
+							'from_date' => $fromdate1,
+							'to_date' => $todate1,
+							'send_qty' => '0',
+							'send_amt' => '0',
+							'oil' => $r_pack,
+							'packing_type' => $r_pack,
+							'priority' => $r_prio,
+							'proremarks' => isset($proremarks[$i]) ? trim($proremarks[$i]) : '',
+							'plan_remarks' => '',
+							'stage' => '0',
+							'save_by' => $user_email,
+							'save_date' => $today,
+							'update_by' => '',
+							'update_date' => '0000-00-00 00:00:00',
+						));
+					}
+				}
+			}
+			echo "Save";
+		}
+		//----------------------------------------------------------------------update
 		else
 		{
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		}//exit
+			$data = array(
+				'schedule_save_date' => $entry_date,
+				'customer_id' => $customer,
+				'customer_po' => $po_no,
+				'actual_month' => $actual_month,
+				'customer_po_date' => $po_date,
+				'type_of_bill' => $type_of_bill,
+				'discount_offer' => $discount_offer,
+				'remarks' => $comment,
+				'priority' => $header_priority,
+				'total_amt' => round($grand_amt, 2),
+				'sch_edit' => '1',
+				'supply' => $supply,
+				'update_by' => $user_email,
+				'update_date' => $today,
+			);
+			$this->Mymodel->update('customer_schedule', $data, array('schedule_id' => $id));
+
+			for ($i = 0; $i < $no_of_row; $i++) {
+				$pid = isset($goods[$i]) ? intval($goods[$i]) : 0;
+				$oqty = isset($order[$i]) ? floatval($order[$i]) : 0;
+				if ($pid > 0 && $oqty > 0) {
+					$fromdate1 = !empty($fromdate[$i]) ? $this->Base->change_date_ymd($fromdate[$i]) : $po_date;
+					$todate1 = !empty($todate[$i]) ? $this->Base->change_date_ymd($todate[$i]) : date('Y-m-d', strtotime('+10 days'));
+					$r_rate = isset($rate[$i]) ? floatval($rate[$i]) : 0;
+					$r_amt = (isset($cost[$i]) && floatval($cost[$i]) > 0) ? floatval($cost[$i]) : round($oqty * $r_rate, 2);
+					$r_grade = isset($grade[$i]) ? trim($grade[$i]) : '';
+					if ($r_grade === '' || $r_grade === '0') {
+						$r_grade = (string)$this->Storemodel->resolve_grade_id_from_product($pid, '');
+					}
+					$r_pack = !empty($oil[$i]) ? trim($oil[$i]) : 'Wooden Reel';
+					$r_prio = !empty($row_priority[$i]) ? trim($row_priority[$i]) : $header_priority;
+					$det_id = isset($details_id[$i]) ? intval($details_id[$i]) : 0;
+
+					if ($det_id > 0) {
+						$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($det_id);
+						$sent = (!empty($out[0]['send_qty'])) ? floatval($out[0]['send_qty']) : 0.0;
+						$stage = ($sent >= $oqty) ? '1' : '0';
+
+						$this->Mymodel->update('customer_schedule_details', array(
+							'customer_id' => $customer,
+							'product_id' => $pid,
+							'rate' => $r_rate,
+							'product_grade' => $r_grade,
+							'forecast_qty' => isset($forecast[$i]) ? $forecast[$i] : '',
+							'order_qty' => $oqty,
+							'unit' => !empty($unit[$i]) ? trim($unit[$i]) : 'Kgs',
+							'amt' => $r_amt,
+							'from_date' => $fromdate1,
+							'to_date' => $todate1,
+							'oil' => $r_pack,
+							'packing_type' => $r_pack,
+							'priority' => $r_prio,
+							'proremarks' => isset($proremarks[$i]) ? trim($proremarks[$i]) : '',
+							'stage' => $stage,
+							'update_by' => $user_email,
+							'update_date' => $today,
+						), array('details_id' => $det_id));
+					} else {
+						$this->Mymodel->insertdata('customer_schedule_details', array(
+							'schedule_id' => $id,
+							'customer_id' => $customer,
+							'product_id' => $pid,
+							'rate' => $r_rate,
+							'product_grade' => $r_grade,
+							'forecast_qty' => isset($forecast[$i]) ? $forecast[$i] : '',
+							'order_qty' => $oqty,
+							'unit' => !empty($unit[$i]) ? trim($unit[$i]) : 'Kgs',
+							'amt' => $r_amt,
+							'from_date' => $fromdate1,
+							'to_date' => $todate1,
+							'send_qty' => '0',
+							'send_amt' => '0',
+							'oil' => $r_pack,
+							'packing_type' => $r_pack,
+							'priority' => $r_prio,
+							'proremarks' => isset($proremarks[$i]) ? trim($proremarks[$i]) : '',
+							'plan_remarks' => '',
+							'stage' => '0',
+							'save_by' => $user_email,
+							'save_date' => $today,
+							'update_by' => '',
+							'update_date' => '0000-00-00 00:00:00',
+						));
+					}
+				}
+			}
+			echo "Update";
+		}
 	}//function close
 
 
@@ -548,20 +615,304 @@ class Dispatch extends CI_Controller {
 
 
 	//-----------------------------------------------------------------DISPATCH
+	// AJAX: Customer profile for Dispatch auto-fill (Place of Supply, Transporter, Payment Terms, Intra/Inter-State GST)
+	public function get_customer_dispatch_profile()
+	{
+		header('Content-Type: application/json');
+		$cid = intval($this->input->post('customer_id'));
+		if ($cid <= 0) {
+			echo json_encode(array('status' => 'error'));
+			return;
+		}
+		$c = $this->db->get_where('customer', array('id' => $cid))->row_array();
+		if (empty($c)) {
+			echo json_encode(array('status' => 'error'));
+			return;
+		}
+		$company_id = intval($this->session->userdata('company_id'));
+		$comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+		if (empty($comp)) {
+			$comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+		}
+		$comp_state = !empty($comp['state']) ? strtolower(trim($comp['state'])) : 'rajasthan';
+		$comp_gst_code = !empty($comp['gstno']) ? substr(trim($comp['gstno']), 0, 2) : (!empty($comp['state_code']) ? trim($comp['state_code']) : '08');
+
+		$cust_state = !empty($c['state']) ? strtolower(trim($c['state'])) : '';
+		$cust_gst_code = !empty($c['gst_no']) ? substr(trim($c['gst_no']), 0, 2) : '';
+		$is_intra = (($cust_state !== '' && $cust_state === $comp_state) || ($cust_gst_code !== '' && $cust_gst_code === $comp_gst_code));
+
+		$tcs_per = (!empty($c['is_tcs']) && intval($c['is_tcs']) === 1) ? $this->Company->dispatch_entry_charge_apply_tcs_val() : 0;
+		$place = trim((!empty($c['city']) ? $c['city'] : '') . (!empty($c['state']) ? ((!empty($c['city']) ? ', ' : '') . $c['state']) : ''));
+
+		echo json_encode(array(
+			'status' => 'success',
+			'name' => isset($c['name']) ? $c['name'] : '',
+			'gst_no' => isset($c['gst_no']) ? $c['gst_no'] : '',
+			'state' => isset($c['state']) ? $c['state'] : '',
+			'city' => isset($c['city']) ? $c['city'] : '',
+			'place_of_supply' => $place,
+			'transporter_name' => isset($c['transporter_name']) ? $c['transporter_name'] : '',
+			'payment_terms' => isset($c['payment_terms']) ? $c['payment_terms'] : '',
+			'telphone' => isset($c['telphone']) ? $c['telphone'] : '',
+			'is_intra_state' => $is_intra ? 1 : 0,
+			'tcs_per' => $tcs_per
+		));
+	}
+
+	// AJAX: Customer-filtered Smart Dispatch Queue (Urgent -> Due Date -> FIFO) for multi-checkbox pick
+	public function get_customer_dispatch_queue()
+	{
+		header('Content-Type: application/json');
+		$cid = intval($this->input->post('customer_id') ?: $this->input->get('customer_id'));
+		if ($cid <= 0) {
+			echo json_encode(array('status' => 'success', 'queue' => array()));
+			return;
+		}
+		$sql = "
+			SELECT
+				d.details_id,
+				d.schedule_id,
+				s.customer_po,
+				s.customer_po_date,
+				d.product_id,
+				COALESCE(p.name, CONCAT('Product #', d.product_id)) AS product_name,
+				CAST(COALESCE(NULLIF(d.product_grade,''),'0') AS UNSIGNED) AS grade_id,
+				COALESCE(g.name, '') AS grade_name,
+				COALESCE(NULLIF(d.priority,''), NULLIF(s.priority,''), 'Normal') AS priority,
+				d.to_date AS due_date,
+				CAST(COALESCE(NULLIF(d.order_qty,''),'0') AS DECIMAL(12,2)) AS order_qty,
+				CAST(COALESCE(NULLIF(d.send_qty,''),'0') AS DECIMAL(12,2)) AS send_qty,
+				GREATEST(0, CAST(COALESCE(NULLIF(d.order_qty,''),'0') AS DECIMAL(12,2)) - CAST(COALESCE(NULLIF(d.send_qty,''),'0') AS DECIMAL(12,2))) AS balance_qty,
+				CAST(COALESCE(NULLIF(d.rate,''),'0') AS DECIMAL(12,2)) AS rate,
+				COALESCE(NULLIF(d.packing_type,''), NULLIF(d.oil,''), 'Wooden Reel') AS packing_type
+			FROM customer_schedule_details d
+			INNER JOIN customer_schedule s ON s.schedule_id = d.schedule_id
+			LEFT JOIN product p ON p.product_id = d.product_id
+			LEFT JOIN product_grade g ON g.id = CAST(COALESCE(NULLIF(d.product_grade,''),'0') AS UNSIGNED)
+			WHERE s.customer_id = ?
+			  AND s.status = 'Active'
+			  AND d.stage = '0'
+			  AND CAST(COALESCE(NULLIF(d.order_qty,''),'0') AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(d.send_qty,''),'0') AS DECIMAL(12,2))
+			ORDER BY
+				FIELD(COALESCE(NULLIF(d.priority,''), NULLIF(s.priority,''), 'Normal'), 'Urgent', 'High', 'Normal', 'Low'),
+				CASE WHEN d.to_date IS NULL OR d.to_date = '0000-00-00' THEN '9999-12-31' ELSE d.to_date END ASC,
+				s.customer_po_date ASC,
+				d.details_id ASC
+		";
+		$rows = $this->db->query($sql, array($cid))->result_array();
+
+		// Preload FG stock per (product_id, grade_id)
+		$fg_rows = $this->db->query("SELECT product_id, grade_id, COALESCE(SUM(weight),0) AS fg FROM stock WHERE stock_dept = 'FG' GROUP BY product_id, grade_id")->result_array();
+		$fg_map = array();
+		foreach ($fg_rows as $fr) {
+			$fg_map[intval($fr['product_id']) . '_' . intval($fr['grade_id'])] = round(floatval($fr['fg']), 2);
+		}
+
+		$today = date('Y-m-d');
+		foreach ($rows as &$r) {
+			$key = intval($r['product_id']) . '_' . intval($r['grade_id']);
+			$r['fg_stock'] = isset($fg_map[$key]) ? $fg_map[$key] : 0;
+			$r['due_date_fmt'] = (!empty($r['due_date']) && $r['due_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($r['due_date'])) : '-';
+			$r['is_overdue'] = (!empty($r['due_date']) && $r['due_date'] !== '0000-00-00' && $r['due_date'] < $today) ? 1 : 0;
+			$r['po_date_fmt'] = (!empty($r['customer_po_date']) && $r['customer_po_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($r['customer_po_date'])) : '';
+		}
+		unset($r);
+
+		echo json_encode(array('status' => 'success', 'queue' => $rows));
+	}
+
 	//new add_dispatch
 	public function add_dispatch()
 	{
 		$result['customer'] = $this->Customermodel->get_all_active_customer();
+		$company_id = intval($this->session->userdata('company_id'));
+		if ($company_id <= 0) $company_id = 1;
+		$result['transports'] = $this->db
+			->where('status', 'Active')
+			->where('(company_id = ' . $company_id . ' OR company_id = 0)', null, false)
+			->order_by('transporter_name', 'ASC')
+			->get('transport_master')
+			->result_array();
+		$result['next_invoice_no'] = $this->Dispatchmodel->get_next_bill_no(date('Y-m-d'));
 		if(strlen($this->uri->segment(3))>0)
 		{
-			$id = $this->uri->segment(3);
+			$id = intval($this->uri->segment(3));
 			$result['res2'] = $this->Dispatchmodel->get_customer_dispatch_data_with_id($id);
 			$result['res3'] = $this->Dispatchmodel->get_customer_dispatch_details_data_with_id($id);
 		}
-		//getting next bill no
-		//$result['bill_no']	=	$this->Seconddb_model->get_max_bill_no();
 		$this->load->view('dispatch/dispatch/entry',$result);
 	}//function close
+
+	// AJAX: Get QC-tested available spools for an order item (Product + Grade) sorted ascending,
+	// live-compared against Internal & selected Customer External QC Standards (Green / Orange / Red)
+	public function get_available_spools()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$sdid = intval($this->input->get_post('schedule_details_id'));
+		$customer_id = intval($this->input->get_post('customer_id'));
+		$dispatch_id = intval($this->input->get_post('dispatch_id'));
+
+		if ($sdid <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select a Pending Customer Order Item first.'));
+			return;
+		}
+		$sch = $this->db->query("
+			SELECT SD.product_id, CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED) AS grade_id,
+			       COALESCE(P.name, CONCAT('Product #', SD.product_id)) AS product_name,
+			       COALESCE(G.name, '') AS grade_name,
+			       P.size AS product_size
+			FROM customer_schedule_details SD
+			LEFT JOIN product P ON P.product_id = SD.product_id
+			LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
+			WHERE SD.details_id = ?
+			LIMIT 1
+		", array($sdid))->row_array();
+
+		if (empty($sch)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Order item details not found.'));
+			return;
+		}
+		$pid = intval($sch['product_id']);
+		$gid = intval($sch['grade_id']);
+
+		$cust_name = '';
+		if ($customer_id > 0) {
+			$crow = $this->db->select('name')->get_where('customer', array('id' => $customer_id))->row_array();
+			if (!empty($crow)) $cust_name = $crow['name'];
+		}
+
+		// Extract construction hint from product name e.g. (1x19)
+		$cons_hint = '';
+		if (preg_match('/\(([^)]+)\)/', (string)$sch['product_name'], $m)) {
+			$cons_hint = str_replace(array(' ', '*'), array('', 'x'), $m[1]);
+		}
+
+		// Fetch Internal + External Customer Spec for this Product + Grade
+		$spec_pack = $this->Qcmodel->lookup_spec_for_qc($pid, $gid, $cons_hint, floatval($sch['product_size']));
+		$int_spec = $spec_pack['internal'];
+		$ext_spec = null;
+		if ($customer_id > 0 && !empty($spec_pack['customers'])) {
+			foreach ($spec_pack['customers'] as $cs) {
+				if (intval($cs['customer_id']) === $customer_id) { $ext_spec = $cs; break; }
+			}
+		}
+
+		// Fetch all undispatched spools (dispatch_id = 0) OR spools already attached to THIS dispatch (for Edit mode)
+		$rows = $this->db->query("
+			SELECT T.id, T.qc_log_test_id, T.coil_no, T.coil_weight, T.length_mtr, T.no_of_joints,
+			       T.finish_size, T.lay_length, T.breaking_load_kn, T.breaking_load, T.uts, T.elongation_pct, T.zinc_coating,
+			       T.surface_check, T.qc_decision, T.nc_reason, T.dispatch_id, T.dispatch_details_id,
+			       L.qc_batch_no, L.entry_date, L.shift, L.construction,
+			       COALESCE(M.name, CONCAT('M/C #', L.mc_no)) AS mc_name
+			FROM qc_test1 T
+			INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+			LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+			WHERE L.status = 'Active'
+			  AND L.product_id = ?
+			  AND (? <= 0 OR L.product_grade = ?)
+			  AND (T.dispatch_id = 0 OR (? > 0 AND T.dispatch_id = ?))
+		", array($pid, $gid, $gid, $dispatch_id, $dispatch_id))->result_array();
+
+		// Natural ascending sort by Spool No. (so 2 < 12 < 24 < 58 and SP-01 < SP-02 < SP-10)
+		usort($rows, function($a, $b) {
+			$cmp = strnatcasecmp((string)$a['coil_no'], (string)$b['coil_no']);
+			return ($cmp !== 0) ? $cmp : (intval($a['id']) - intval($b['id']));
+		});
+
+		$spools = array();
+		foreach ($rows as $r) {
+			$int_ev = $this->Qcmodel->evaluate_coil_against_spec($r, $int_spec);
+			$ext_ev = $this->Qcmodel->evaluate_coil_against_spec($r, $ext_spec);
+
+			$dec = $r['qc_decision'] ?: 'Pass';
+			$notes = array();
+			if (!empty($int_ev['reasons'])) $notes[] = 'Int: ' . implode(', ', $int_ev['reasons']);
+			if (!empty($ext_ev['reasons'])) $notes[] = ($cust_name ?: 'Cust') . ': ' . implode(', ', $ext_ev['reasons']);
+			if (!empty($r['nc_reason'])) $notes[] = $r['nc_reason'];
+
+			// Red / Orange / Green determination for this customer
+			if ($dec === 'Fail' || $int_ev['status'] === 'Fail') {
+				$color = 'red';
+				$color_label = 'FAIL / Hold';
+			} elseif ($ext_ev['status'] === 'Fail') {
+				$color = 'orange';
+				$color_label = 'Below ' . ($cust_name ?: 'Cust') . ' Spec';
+			} elseif ($dec === 'Deviation') {
+				$color = 'orange';
+				$color_label = 'Deviation';
+			} else {
+				$color = 'green';
+				$color_label = !empty($ext_spec) ? ($cust_name . ' Spec OK') : 'Internal Spec OK';
+			}
+
+			$spools[] = array(
+				'id'               => intval($r['id']),
+				'coil_no'          => (string)$r['coil_no'],
+				'coil_weight'      => round(floatval($r['coil_weight']), 2),
+				'length_mtr'       => round(floatval($r['length_mtr']), 1),
+				'no_of_joints'     => intval($r['no_of_joints']),
+				'finish_size'      => number_format(floatval($r['finish_size']), 3, '.', ''),
+				'lay_length'       => round(floatval($r['lay_length']), 1),
+				'breaking_load_kn' => number_format(floatval($r['breaking_load_kn']), 3, '.', ''),
+				'breaking_load'    => number_format(floatval($r['breaking_load']), 1, '.', ''),
+				'uts'              => round(floatval($r['uts']), 1),
+				'zinc_coating'     => round(floatval($r['zinc_coating']), 1),
+				'surface_check'    => $r['surface_check'] ?: 'OK',
+				'qc_decision'      => $dec,
+				'qc_batch_no'      => $r['qc_batch_no'],
+				'entry_date'       => !empty($r['entry_date']) ? date('d M Y', strtotime($r['entry_date'])) : '-',
+				'mc_name'          => $r['mc_name'],
+				'dispatch_id'      => intval($r['dispatch_id']),
+				'int_status'       => $int_ev['status'],
+				'ext_status'       => $ext_ev['status'],
+				'color'            => $color,
+				'color_label'      => $color_label,
+				'compare_notes'    => implode(' | ', array_unique($notes)),
+			);
+		}
+
+		echo json_encode(array(
+			'status'        => 'success',
+			'product_id'    => $pid,
+			'grade_id'      => $gid,
+			'product_name'  => $sch['product_name'],
+			'grade_name'    => $sch['grade_name'],
+			'customer_name' => $cust_name,
+			'int_spec'      => $int_spec,
+			'ext_spec'      => $ext_spec,
+			'spools'        => $spools,
+		));
+	}
+
+	// Helper: Release previous spools of a dispatch and lock newly selected spools in qc_test1
+	private function sync_dispatched_spools($dispatch_id, $entry_date, $row_spool_map = array())
+	{
+		$dispatch_id = intval($dispatch_id);
+		if ($dispatch_id <= 0) return;
+
+		// 1. Release all spools previously tagged to this dispatch (safe for Edit & Cancel)
+		$this->db->where('dispatch_id', $dispatch_id)->update('qc_test1', array(
+			'dispatch_id'         => 0,
+			'dispatch_details_id' => 0,
+			'dispatched_date'     => NULL,
+		));
+
+		// 2. Lock newly selected spools (only if free or belonged to this dispatch)
+		foreach ($row_spool_map as $dd_id => $id_csv) {
+			$dd_id = intval($dd_id);
+			$parts = array_filter(array_map('intval', explode(',', (string)$id_csv)));
+			if ($dd_id > 0 && !empty($parts)) {
+				$this->db->where_in('id', $parts)
+					->where('dispatch_id', 0)
+					->update('qc_test1', array(
+						'dispatch_id'         => $dispatch_id,
+						'dispatch_details_id' => $dd_id,
+						'dispatched_date'     => $entry_date,
+					));
+			}
+		}
+	}
 
 
 
@@ -620,10 +971,13 @@ class Dispatch extends CI_Controller {
 				$search_date1= date('Y-m-01');
 				$search_date2= date('Y-m-t');
 			}
+			$result['search_date1'] = $search_date1;
+			$result['search_date2'] = $search_date2;
 			$result['state_wise'] = $this->Dispatchmodel->state_wise_sales_schedule($search_date1,$search_date2);
 			$result['com_type_wise'] = $this->Dispatchmodel->company_type_wise_sales_schedule($search_date1,$search_date2);
 			$result['person_wise'] = $this->Dispatchmodel->sales_person_wise_sales_from_schedule($search_date1,$search_date2);
 			$result['product_wise'] = $this->Dispatchmodel->product_wise_sales_from_schedule($search_date1,$search_date2);
+			$result['all_customers_wise'] = $this->Dispatchmodel->all_customers_sales_from_schedule($search_date1,$search_date2);
 			$result['customer_wise1'] = $this->Dispatchmodel->customer_wise_sales_from_schedule($search_date1,$search_date2,'Manufacturer');
 			$result['customer_wise2'] = $this->Dispatchmodel->customer_wise_sales_from_schedule($search_date1,$search_date2,'Trader');
 			$result['grade_wise'] = $this->Dispatchmodel->grade_wise_sales_from_schedule($search_date1,$search_date2);
@@ -636,10 +990,13 @@ class Dispatch extends CI_Controller {
 		{
 			$search_date1= date('Y-m-01');
 			$search_date2= date('Y-m-t');
+			$result['res2']['search_date1'] = $search_date1;
+			$result['res2']['search_date2'] = $search_date2;
 			$result['res2']['state_wise'] = $this->Dispatchmodel->state_wise_sales_schedule($search_date1,$search_date2);
 			$result['res2']['com_type_wise'] = $this->Dispatchmodel->company_type_wise_sales_schedule($search_date1,$search_date2);
 			$result['res2']['person_wise'] = $this->Dispatchmodel->sales_person_wise_sales_from_schedule($search_date1,$search_date2);
 			$result['res2']['product_wise'] = $this->Dispatchmodel->product_wise_sales_from_schedule($search_date1,$search_date2);
+			$result['res2']['all_customers_wise'] = $this->Dispatchmodel->all_customers_sales_from_schedule($search_date1,$search_date2);
 			$result['res2']['customer_wise1'] = $this->Dispatchmodel->customer_wise_sales_from_schedule($search_date1,$search_date2,'Manufacturer');
 			$result['res2']['customer_wise2'] = $this->Dispatchmodel->customer_wise_sales_from_schedule($search_date1,$search_date2,'Trader');
 			$result['res2']['grade_wise'] = $this->Dispatchmodel->grade_wise_sales_from_schedule($search_date1,$search_date2);
@@ -696,47 +1053,98 @@ class Dispatch extends CI_Controller {
 	}//function close
 
 
+	// Helper: preload dispatch_details with product, grade, schedule PO/rate for a list of dispatch rows
+	private function build_dispatch_details_map($dispatches, $filter_product_id = 0)
+	{
+		$map = array();
+		if (empty($dispatches)) return $map;
+		$ids = array();
+		foreach ($dispatches as $d) {
+			$ids[] = intval($d['dispatch_id']);
+		}
+		$ids_str = implode(',', array_unique($ids));
+		$prod_sql = ($filter_product_id > 0) ? (' AND D.product_id = ' . intval($filter_product_id)) : '';
+		$rows = $this->db->query("
+			SELECT D.*,
+			       COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
+			       COALESCE(G.name, '') AS grade_name,
+			       COALESCE(S.customer_po, '') AS customer_po,
+			       COALESCE(SD.rate, '') AS sch_rate
+			FROM dispatch_details D
+			LEFT JOIN product P ON P.product_id = D.product_id
+			LEFT JOIN customer_schedule_details SD ON SD.details_id = D.customer_schedule_details_id
+			LEFT JOIN customer_schedule S ON S.schedule_id = D.customer_schedule_id
+			LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
+			WHERE D.dispatch_id IN ($ids_str) $prod_sql
+			ORDER BY D.dispatch_details_id ASC
+		")->result_array();
+		foreach ($rows as $r) {
+			$did = intval($r['dispatch_id']);
+			if (!isset($map[$did])) $map[$did] = array();
+			$map[$did][] = $r;
+		}
+		return $map;
+	}
+
 	//dispatch/dispatch->dispatch_list 
 	public function dispatch_list()
 	{
 		$result['customer'] = $this->Customermodel->get_all_active_customer();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = ""; 
-			if(!empty($_REQUEST['no'])){$no=$_REQUEST['no'];$where.=" and  A.dispatch_no='$no'   ";}
-			if(!empty($_REQUEST['customer'])){$customer=$_REQUEST['customer'];$where.=" and  A.customer_id ='$customer'   ";}
-			if(!empty($_REQUEST['product'])){$product=$_REQUEST['product'];$where.=" and  B.product_id ='$product'   ";}else{$product='';}
-			if(!empty($_REQUEST['type_of_bill'])){$type_of_bill=$_REQUEST['type_of_bill'];$where.=" and  A.type_of_bill ='$type_of_bill'   ";}
-			if(!empty($_REQUEST['cancel_status'])){
-				$cancel_status = $_REQUEST['cancel_status'];
-				if($cancel_status == "All"){
+		$result['fg_products'] = $this->db->query("
+			SELECT product_id, name, size
+			FROM product
+			WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods')
+			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
+		")->result_array();
 
-				}
-				elseif($cancel_status != 1){
-					$where.="  and A.is_it_cancel=0  ";
-				}
-				else{
-					$where.="  and A.is_it_cancel='$cancel_status'  ";
+		if (isset($_REQUEST['search1'])) {
+			$where = "";
+			if (!empty($_REQUEST['no'])) {
+				$no = $this->db->escape_like_str(trim($_REQUEST['no']));
+				$where .= " AND (A.dispatch_no LIKE '%$no%' OR A.vehicle_no LIKE '%$no%' OR A.transporter_name LIKE '%$no%' OR A.lr_no LIKE '%$no%' OR A.eway_bill_no LIKE '%$no%') ";
+			}
+			if (!empty($_REQUEST['customer'])) {
+				$customer = intval($_REQUEST['customer']);
+				$where .= " AND A.customer_id = $customer ";
+			}
+			$product = !empty($_REQUEST['product']) ? intval($_REQUEST['product']) : 0;
+			if ($product > 0) {
+				$where .= " AND B.product_id = $product ";
+			}
+			if (!empty($_REQUEST['type_of_bill']) && $_REQUEST['type_of_bill'] !== 'All') {
+				$type_of_bill = $this->db->escape($_REQUEST['type_of_bill']);
+				$where .= " AND A.type_of_bill = $type_of_bill ";
+			}
+			if (isset($_REQUEST['cancel_status']) && $_REQUEST['cancel_status'] !== '' && $_REQUEST['cancel_status'] !== 'All') {
+				$cs = trim((string)$_REQUEST['cancel_status']);
+				if ($cs === '0' || $cs === '2' && !isset($_REQUEST['v2'])) {
+					// backward compat: legacy '2' meant Active/Uncancelled; new '0' = Active, '1' = Cancelled, '2' = Returned
+					$where .= ($cs === '0') ? " AND A.is_it_cancel = '0' " : " AND A.is_it_cancel = '0' ";
+				} elseif ($cs === '1') {
+					$where .= " AND A.is_it_cancel = '1' ";
+				} elseif ($cs === 'returned' || ($cs === '2' && isset($_REQUEST['v2']))) {
+					$where .= " AND A.is_it_cancel = '2' ";
 				}
 			}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
-			{
+			if (!empty($_REQUEST['search_date1']) && !empty($_REQUEST['search_date2'])) {
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.entry_date between '$search_date1' and '$search_date2'  ";
+				$where .= " AND A.entry_date BETWEEN '$search_date1' AND '$search_date2' ";
 			}
-			$where.=" GROUP BY A.dispatch_id  ORDER by A.dispatch_no DESC ";
+			$where .= " GROUP BY A.dispatch_id ORDER BY A.entry_date DESC, CAST(A.dispatch_no AS UNSIGNED) DESC, A.dispatch_id DESC ";
 			$result['product1'] = $product;
 			$result['res2'] = $this->Dispatchmodel->dispatch_serach_query($where);
-			$this->load->view('dispatch/dispatch/show_table',$result);
-		}
-		else
-		{
-			$search_date1= date('Y-m-d');
-			//$search_date2= date('Y-m-d');
-			$where = " and A.entry_date='$search_date1' and  A.type_of_bill='Tax Invoice'  GROUP BY A.dispatch_id  ORDER by A.dispatch_no DESC   ";
+			$result['details_map'] = $this->build_dispatch_details_map($result['res2'], $product);
+			$this->load->view('dispatch/dispatch/show_table', $result);
+		} else {
+			// Default initial view: This Month so recent dispatches are visible immediately
+			$search_date1 = date('Y-m-01');
+			$search_date2 = date('Y-m-d');
+			$where = " AND A.entry_date BETWEEN '$search_date1' AND '$search_date2' GROUP BY A.dispatch_id ORDER BY A.entry_date DESC, CAST(A.dispatch_no AS UNSIGNED) DESC, A.dispatch_id DESC ";
+			$result['product1'] = 0;
 			$result['res2'] = $this->Dispatchmodel->dispatch_serach_query($where);
-			$this->load->view('dispatch/dispatch/show',$result);
+			$result['details_map'] = $this->build_dispatch_details_map($result['res2'], 0);
+			$this->load->view('dispatch/dispatch/show', $result);
 		}
 	}//function close
 
@@ -762,8 +1170,19 @@ class Dispatch extends CI_Controller {
 		if(isset($_REQUEST['customer_id'])){$customer_id=$_REQUEST['customer_id'];}else{$customer_id='';}
 		if(isset($_REQUEST['po_no'])){$po_no=$_REQUEST['po_no'];}else{$po_no='';}
 		if(isset($_REQUEST['transport_mode'])){$transport_mode=$_REQUEST['transport_mode'];}else{$transport_mode='';}
+		$transport_id = isset($_REQUEST['transport_id']) ? intval($_REQUEST['transport_id']) : 0;
 		if(isset($_REQUEST['vehicle_no'])){$vehicle_no=$_REQUEST['vehicle_no'];}else{$vehicle_no='';}
 		if(isset($_REQUEST['place_of_supply'])){$place_of_supply=$_REQUEST['place_of_supply'];}else{$place_of_supply='';}
+		$transporter_name = isset($_REQUEST['transporter_name']) ? trim($_REQUEST['transporter_name']) : '';
+		$lr_no = isset($_REQUEST['lr_no']) ? trim($_REQUEST['lr_no']) : '';
+		$lr_date_raw = isset($_REQUEST['lr_date']) ? trim($_REQUEST['lr_date']) : '';
+		$lr_date = ($lr_date_raw !== '') ? $this->Base->change_date_ymd($lr_date_raw) : NULL;
+		$eway_bill_no = isset($_REQUEST['eway_bill_no']) ? trim($_REQUEST['eway_bill_no']) : '';
+		$driver_name = isset($_REQUEST['driver_name']) ? trim($_REQUEST['driver_name']) : '';
+		$driver_phone = isset($_REQUEST['driver_phone']) ? trim($_REQUEST['driver_phone']) : '';
+		$freight_type = !empty($_REQUEST['freight_type']) ? trim($_REQUEST['freight_type']) : 'To Pay';
+		$payment_terms = isset($_REQUEST['payment_terms']) ? trim($_REQUEST['payment_terms']) : '';
+		$tc_no = isset($_REQUEST['tc_no']) ? trim($_REQUEST['tc_no']) : '';
 		if(isset($_REQUEST['discount_offer'])){$discount_offer=$_REQUEST['discount_offer'];}else{$discount_offer='';}
 		if(isset($_REQUEST['isexport'])){$isexport=$_REQUEST['isexport'];}else{$isexport='';}//------------------------------Rem save into database
 		if(isset($_REQUEST['tod_per'])){$tod_per=$_REQUEST['tod_per'];}else{$tod_per='';}
@@ -771,17 +1190,24 @@ class Dispatch extends CI_Controller {
 		if(isset($_REQUEST['amortisation_cost_per'])){$amortisation_cost_per=$_REQUEST['amortisation_cost_per'];}else{$amortisation_cost_per='';}
 		if(isset($_REQUEST['amortisation_cost_val'])){$amortisation_cost_val=$_REQUEST['amortisation_cost_val'];}else{$amortisation_cost_val='';}
 		//------------------row
-		if(isset($_REQUEST['dispatch_details_id'])){$dispatch_details_id=explode('~',$_REQUEST['dispatch_details_id']);}else{$dispatch_details_id='';}
-		if(isset($_REQUEST['oldgoodsid'])){$oldgoodsid=explode('~',$_REQUEST['oldgoodsid']);}else{$oldgoodsid='';}
-		if(isset($_REQUEST['oldqty'])){$oldqty=explode('~',$_REQUEST['oldqty']);}else{$oldqty='';}
-		if(isset($_REQUEST['oldamt'])){$oldamt=explode('~',$_REQUEST['oldamt']);}else{$oldamt='';}
-		if(isset($_REQUEST['goods'])){$goods=explode('~',$_REQUEST['goods']);}else{$goods='';}
-		if(isset($_REQUEST['amount_weight'])){$net=explode('~',$_REQUEST['amount_weight']);}else{$net='';}
-		if(isset($_REQUEST['unitname'])){$unitname=explode('~',$_REQUEST['unitname']);}else{$unitname='';}
-		if(isset($_REQUEST['hsn'])){$hsn=explode('~',$_REQUEST['hsn']);}else{$hsn='';}
-		if(isset($_REQUEST['package'])){$package=explode('~',$_REQUEST['package']);}else{$package='';}
-		if(isset($_REQUEST['price'])){$price=explode('~',$_REQUEST['price']);}else{$price='';}
-		if(isset($_REQUEST['total_amount'])){$total_amount=explode('~',$_REQUEST['total_amount']);$no_of_row=count($total_amount);}else{$total_amount='';$no_of_row='';}
+		$dispatch_details_id = isset($_REQUEST['dispatch_details_id']) ? explode('~', $_REQUEST['dispatch_details_id']) : array();
+		$oldgoodsid = isset($_REQUEST['oldgoodsid']) ? explode('~', $_REQUEST['oldgoodsid']) : array();
+		$oldqty = isset($_REQUEST['oldqty']) ? explode('~', $_REQUEST['oldqty']) : array();
+		$oldamt = isset($_REQUEST['oldamt']) ? explode('~', $_REQUEST['oldamt']) : array();
+		$goods = isset($_REQUEST['goods']) ? explode('~', $_REQUEST['goods']) : array();
+		$net = isset($_REQUEST['amount_weight']) ? explode('~', $_REQUEST['amount_weight']) : array();
+		$unitname = isset($_REQUEST['unitname']) ? explode('~', $_REQUEST['unitname']) : array();
+		$hsn = isset($_REQUEST['hsn']) ? explode('~', $_REQUEST['hsn']) : array();
+		$package = isset($_REQUEST['package']) ? explode('~', $_REQUEST['package']) : array();
+		$packing_type = isset($_REQUEST['packing_type']) ? explode('~', $_REQUEST['packing_type']) : array();
+		$gross_weight = isset($_REQUEST['gross_weight']) ? explode('~', $_REQUEST['gross_weight']) : array();
+		$spool_batch_no = isset($_REQUEST['spool_batch_no']) ? explode('~', $_REQUEST['spool_batch_no']) : array();
+		$spool_ids_arr = isset($_REQUEST['spool_ids']) ? explode('~', $_REQUEST['spool_ids']) : array();
+		$spool_nos_arr = isset($_REQUEST['spool_nos']) ? explode('~', $_REQUEST['spool_nos']) : array();
+		$price = isset($_REQUEST['price']) ? explode('~', $_REQUEST['price']) : array();
+		$total_amount = isset($_REQUEST['total_amount']) ? explode('~', $_REQUEST['total_amount']) : array();
+		$no_of_row = max(count($goods), count($net), count($total_amount));
+		$today_date_only = date('Y-m-d');
 		//----row end
 		if(isset($_REQUEST['total_old'])){$total_before_dis=$_REQUEST['total_old'];}else{$total_before_dis='';}
 		if(isset($_REQUEST['other_discount_per'])){$other_discount_per=$_REQUEST['other_discount_per'];}else{$other_discount_per='';}
@@ -817,39 +1243,7 @@ class Dispatch extends CI_Controller {
 				exit;
 			}//if(!empty($out2))	
 				
-			//-------------------------------------Checking dispatch qty not more than 150% of order qty
-			for($i=0;$i<$no_of_row;$i++)
-			{
-				if($total_amount[$i]>0)
-				{
-					$out=array();
-					$customer_schedule_details_id = $goods[$i];
-					$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($customer_schedule_details_id);
-					$product_id=$out[0]['product_id'];
-					$order_qty=$out[0]['order_qty'];
-					$already_send=$out[0]['send_qty'];
-					$new_qty=round((float)$out[0]['send_qty']+(float)$net[$i]);
-					
-					$per=round(((float)$order_qty*(float)$per_send)/100);
-					$per_qty=round((float)$per+(float)$order_qty);
-					
-					if($new_qty<=$per_qty)
-					{
-						//ok
-					}
-					else
-					{
-						$current_send=$net[$i];
-						$out30 = $this->Productmodel->get_product_data_with_id($product_id);
-						$product_name=$out30[0]['name'];
-						$per_send2=$per_send+100;
-						echo "$product_name ORDER QTY $order_qty, ALREADY SEND $already_send, NOW YOU ARE SENDING $current_send. ITS MORE THAN $per_send2%. PLEASE SUBTRACT IN QTY";
-						exit;
-					}
-					
-				}//total_amount
-			}//for
-			//-------------------------------------Checking dispatch qty not more than 120% of order qty
+			// Over-order qty check removed so physical outgoing dispatch bills are never blocked from saving.
 				
 			
 			$data=array(
@@ -859,8 +1253,18 @@ class Dispatch extends CI_Controller {
 							'customer_id'=>"$customer_id",
 							'customer_schedule_id'=>"$po_no",
 							'transport_mode'=>"$transport_mode",
+							'transport_id'=>$transport_id,
 							'vehicle_no'=>"$vehicle_no",
 							'place_of_supply'=>"$place_of_supply",
+							'transporter_name'=>"$transporter_name",
+							'lr_no'=>"$lr_no",
+							'lr_date'=>$lr_date,
+							'eway_bill_no'=>"$eway_bill_no",
+							'driver_name'=>"$driver_name",
+							'driver_phone'=>"$driver_phone",
+							'freight_type'=>"$freight_type",
+							'payment_terms'=>"$payment_terms",
+							'tc_no'=>"$tc_no",
 							'discount_offer'=>"$discount_offer",
 							'isexport'=>"$isexport",
 							'total_before_dis'=>"$total_before_dis",
@@ -893,55 +1297,70 @@ class Dispatch extends CI_Controller {
 			$new_id=$this->Mymodel->insertdata_withid('dispatch',$data);
 
 				
+			$row_spool_map = array();
 			if($new_id>0)
 			{
 				for($i=0;$i<$no_of_row;$i++)
 				{
-					if($total_amount[$i]>0)
+					$row_gid = isset($goods[$i]) ? intval($goods[$i]) : 0;
+					$row_net = isset($net[$i]) ? floatval($net[$i]) : 0;
+					$row_rate = isset($price[$i]) ? floatval($price[$i]) : 0;
+					$row_amt = isset($total_amount[$i]) ? floatval($total_amount[$i]) : round($row_net * $row_rate, 2);
+					if($row_gid > 0 && $row_net > 0)
 					{
-						$out=array();
-						$customer_schedule_details_id=$goods[$i];
-						$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($customer_schedule_details_id);
+						$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($row_gid);
+						if(empty($out)) continue;
+						$customer_schedule_details_id = $row_gid;
 						$product_id=$out[0]['product_id'];
 						$po_no=$out[0]['schedule_id'];
 						
-						
-						
 						$order_qty=$out[0]['order_qty'];
-						$new_qty=round((float)$out[0]['send_qty'],3)+round((float)$net[$i],3);
-						$new_amt=round((float)$out[0]['send_amt'],3)+round((float)$total_amount[$i],3);
+						$new_qty=round((float)$out[0]['send_qty'],3)+round($row_net,3);
+						$new_amt=round((float)$out[0]['send_amt'],3)+round($row_amt,3);
 						if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
+						$r_sp_ids = isset($spool_ids_arr[$i]) ? trim($spool_ids_arr[$i]) : '';
+						$r_sp_nos = isset($spool_nos_arr[$i]) ? trim($spool_nos_arr[$i]) : '';
+						$r_batch  = isset($spool_batch_no[$i]) ? trim($spool_batch_no[$i]) : '';
+						if ($r_batch === '' && $r_sp_nos !== '') $r_batch = $r_sp_nos;
 						
-						$data2=array();
 						$data2=array(
 										'dispatch_id'=>"$new_id",
 										'customer_schedule_id'=>"$po_no",
 										'customer_schedule_details_id'=>"$customer_schedule_details_id",
 										'product_id'=>"$product_id",
-										'qty'=>"$net[$i]",
-										'unit_name'=>"$unitname[$i]",
-										'hsn'=>"$hsn[$i]",
-										'package_no'=>"$package[$i]",
-										'rate'=>"$price[$i]",
-										'total_amt'=>"$total_amount[$i]",
+										'qty'=>"$row_net",
+										'unit_name'=>!empty($unitname[$i]) ? $unitname[$i] : 'Kgs',
+										'hsn'=>!empty($hsn[$i]) ? $hsn[$i] : '7312',
+										'package_no'=>isset($package[$i]) && $package[$i] !== '' ? $package[$i] : '0',
+										'packing_type'=>!empty($packing_type[$i]) ? trim($packing_type[$i]) : 'Wooden Reel',
+										'gross_weight'=>isset($gross_weight[$i]) ? floatval($gross_weight[$i]) : 0,
+										'spool_batch_no'=>$r_batch,
+										'spool_ids'=>$r_sp_ids,
+										'spool_nos'=>$r_sp_nos,
+										'rate'=>"$row_rate",
+										'total_amt'=>number_format($row_amt, 2, '.', ''),
 										'save_by'=>"$user_email",
-										'save_date'=>"$today",
+										'save_date'=>"$today_date_only",
+										'update_by'=>'',
+										'update_date'=>'0000-00-00',
 									);
-						$dispatch_details_id=$this->Mymodel->insertdata_withid('dispatch_details',$data2);
-						
+						$inserted_dd_id=$this->Mymodel->insertdata_withid('dispatch_details',$data2);
+						if ($inserted_dd_id > 0 && $r_sp_ids !== '') {
+							$row_spool_map[$inserted_dd_id] = $r_sp_ids;
+						}
 						
 						//customer_schedule update
 						$data4=array('send_qty'=>"$new_qty",'send_amt'=>"$new_amt",'stage'=>"$stage");
 						$where4=array('details_id'=>"$customer_schedule_details_id");   
 						$this->Mymodel->update('customer_schedule_details',$data4,$where4);
 
-						
 						//--- sub update stock and balance
-						$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $net[$i], $package[$i], $user_email, $today);
+						$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $row_net, isset($package[$i]) ? $package[$i] : 0, $user_email, $today);
 						
-					}//$total_amount
+					}//row valid
 					
 				}//for loop
+				$this->sync_dispatched_spools($new_id, $entry_date, $row_spool_map);
 			}//id
 			
 			
@@ -988,7 +1407,10 @@ class Dispatch extends CI_Controller {
 						}
 					}
 					
-					// 2. Delete Accounts Voucher
+					// 2. Release all QC spools tagged to this cancelled/returned dispatch
+					$this->sync_dispatched_spools($id, $entry_date, array());
+
+					// 3. Delete Accounts Voucher
 					$this->load->model('account/Account_model', 'Acc');
 					$this->Acc->delete_dispatch_voucher($id);
 
@@ -999,40 +1421,7 @@ class Dispatch extends CI_Controller {
 					return;
 				}
 
-				//-------------------------------------Checking dispatch qty not more than 150% of order qty
-				for($i=0;$i<$no_of_row;$i++)
-				{
-					if($total_amount[$i]>0)
-					{
-						$out=array();
-						$customer_schedule_details_id=$goods[$i];
-						$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($customer_schedule_details_id);
-						
-						$product_id=$out[0]['product_id'];
-						$order_qty=$out[0]['order_qty'];
-						$already_send=$out[0]['send_qty'];
-						$now_send_qty=round((float)$out[0]['send_qty'],3)-round((float)$oldqty[$i],3);
-						$new_qty=$now_send_qty+$net[$i];
-						
-						$per=round(((float)$order_qty*(float)$per_send)/100);
-						$per_qty=round((float)$per+(float)$order_qty);
-						if($new_qty<=$per_qty)
-						{
-							//ok
-						}
-						else
-						{
-							$current_send=$net[$i];
-							$out30 = $this->Productmodel->get_product_data_with_id($product_id);
-							$product_name=$out30[0]['name'];
-							$per_send2=$per_send+100;
-							echo  "$product_name ORDER QTY $order_qty, ALREADY SEND $already_send, NOW YOU ARE SENDING $current_send. ITS MORE THAN $per_send2%. PLEASE SUBTRACT IN QTY";
-							exit;
-						}
-				
-					}//total_amount
-				}//for
-				//-------------------------------------Checking dispatch qty not more than 120% of order qty
+				// Over-order qty check removed so physical outgoing dispatch bills are never blocked from updating.
 				
 				
 				
@@ -1043,8 +1432,18 @@ class Dispatch extends CI_Controller {
 								'customer_id'=>"$customer_id",
 								'customer_schedule_id'=>"",
 								'transport_mode'=>"$transport_mode",
+								'transport_id'=>$transport_id,
 								'vehicle_no'=>"$vehicle_no",
 								'place_of_supply'=>"$place_of_supply",
+								'transporter_name'=>"$transporter_name",
+								'lr_no'=>"$lr_no",
+								'lr_date'=>$lr_date,
+								'eway_bill_no'=>"$eway_bill_no",
+								'driver_name'=>"$driver_name",
+								'driver_phone'=>"$driver_phone",
+								'freight_type'=>"$freight_type",
+								'payment_terms'=>"$payment_terms",
+								'tc_no'=>"$tc_no",
 								'discount_offer'=>"$discount_offer",
 								'isexport'=>"$isexport",
 								'total_before_dis'=>"$total_before_dis",
@@ -1081,32 +1480,39 @@ class Dispatch extends CI_Controller {
 
 				if($new_id>0)
 				{
+					$keep_detail_ids = array();
+					$row_spool_map = array();
 					for($i=0;$i<$no_of_row;$i++)
 					{
-						if($total_amount[$i]>0)
+						$row_gid = isset($goods[$i]) ? intval($goods[$i]) : 0;
+						$row_net = isset($net[$i]) ? floatval($net[$i]) : 0;
+						$row_rate = isset($price[$i]) ? floatval($price[$i]) : 0;
+						$row_amt = isset($total_amount[$i]) ? floatval($total_amount[$i]) : round($row_net * $row_rate, 2);
+						$cur_dd_id = isset($dispatch_details_id[$i]) ? intval($dispatch_details_id[$i]) : 0;
+						$r_sp_ids = isset($spool_ids_arr[$i]) ? trim($spool_ids_arr[$i]) : '';
+						$r_sp_nos = isset($spool_nos_arr[$i]) ? trim($spool_nos_arr[$i]) : '';
+						$r_batch  = isset($spool_batch_no[$i]) ? trim($spool_batch_no[$i]) : '';
+						if ($r_batch === '' && $r_sp_nos !== '') $r_batch = $r_sp_nos;
+
+						if($row_gid > 0 && $row_net > 0)
 						{
-							if($dispatch_details_id[$i]>0)
+							if($cur_dd_id > 0)
 							{
-								//update
-								$out=array();
-								$customer_schedule_details_id=$oldgoodsid[$i];
-								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($customer_schedule_details_id);
-								if(!empty($out))
-								{
-									$product_id=$out[0]['product_id'];
-									$order_qty=$out[0]['order_qty'];
-									$new_qty=round((float)$out[0]['send_qty'],3)-round((float)$oldqty[$i],3);
-									$new_amt=round((float)$out[0]['send_amt'],3)-round((float)$oldamt[$i],3);
-									if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
+								// Update existing dispatch detail row: revert previous schedule qty & FG stock first
+								$old_detail = $this->db->get_where('dispatch_details', array('dispatch_details_id' => $cur_dd_id))->row_array();
+								$prev_sdid = !empty($old_detail['customer_schedule_details_id']) ? intval($old_detail['customer_schedule_details_id']) : (isset($oldgoodsid[$i]) ? intval($oldgoodsid[$i]) : 0);
+								$prev_qty = !empty($old_detail) ? floatval($old_detail['qty']) : (isset($oldqty[$i]) ? floatval($oldqty[$i]) : 0);
+								$prev_amt = !empty($old_detail) ? floatval($old_detail['total_amt']) : (isset($oldamt[$i]) ? floatval($oldamt[$i]) : 0);
+
+								if ($prev_sdid > 0) {
+									$out_prev = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($prev_sdid);
+									if (!empty($out_prev)) {
+										$rev_qty = max(0, round((float)$out_prev[0]['send_qty'] - $prev_qty, 3));
+										$rev_amt = max(0, round((float)$out_prev[0]['send_amt'] - $prev_amt, 3));
+										$rev_stage = ($rev_qty >= floatval($out_prev[0]['order_qty'])) ? '1' : '0';
+										$this->Mymodel->update('customer_schedule_details', array('send_qty' => "$rev_qty", 'send_amt' => "$rev_amt", 'stage' => "$rev_stage"), array('details_id' => "$prev_sdid"));
+									}
 								}
-								else
-								{
-									$new_qty=$oldqty[$i];
-									$new_amt=$oldamt[$i];
-									$stage='0';
-								}
-								// Query the old dispatch detail record to revert stock
-								$old_detail = $this->db->get_where('dispatch_details', array('dispatch_details_id' => $dispatch_details_id[$i]))->row_array();
 								if (!empty($old_detail)) {
 									$old_sch = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($old_detail['customer_schedule_details_id']);
 									$old_grade_id = !empty($old_sch) ? $old_sch[0]['product_grade'] : 0;
@@ -1114,99 +1520,107 @@ class Dispatch extends CI_Controller {
 									$this->Mymodel->adjust_dispatch_stock('ADD', $old_detail['product_id'], $old_grade_id, $old_spool_coil, $old_detail['qty'], $old_detail['package_no'], $user_email, $today);
 								}
 
-								//customer_schedule update
-								$data4=array('send_qty'=>"$new_qty",'send_amt'=>"$new_amt",'stage'=>"$stage");
-								$where4=array('details_id'=>"$customer_schedule_details_id");   
-								$this->Mymodel->update('customer_schedule_details',$data4,$where4);
+								// Apply updated row values
+								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($row_gid);
+								if (empty($out)) continue;
+								$customer_schedule_details_id = $row_gid;
+								$product_id = $out[0]['product_id'];
+								$po_no = $out[0]['schedule_id'];
+								$order_qty = $out[0]['order_qty'];
+								$new_qty = round((float)$out[0]['send_qty'], 3) + round($row_net, 3);
+								$new_amt = round((float)$out[0]['send_amt'], 3) + round($row_amt, 3);
+								$stage = ($new_qty >= $order_qty) ? '1' : '0';
 
-								//--- sub update stock and balance
-								//$this->Stock->stock_form_invoice($product_id,$oldqty[$i],$oldamt[$i],'Dispatch','',$today,'','');
-								
-								
-								//----------------------------------------------------------------------Update row							
-								$out=array();
-								$customer_schedule_details_id=$goods[$i];
-								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($customer_schedule_details_id);
-								$product_id=$out[0]['product_id'];
-								$po_no=$out[0]['schedule_id'];
+								$data2 = array(
+									'dispatch_id' => "$new_id",
+									'customer_schedule_id' => "$po_no",
+									'customer_schedule_details_id' => "$customer_schedule_details_id",
+									'product_id' => "$product_id",
+									'qty' => "$row_net",
+									'unit_name' => !empty($unitname[$i]) ? $unitname[$i] : 'Kgs',
+									'hsn' => !empty($hsn[$i]) ? $hsn[$i] : '7312',
+									'package_no' => isset($package[$i]) && $package[$i] !== '' ? $package[$i] : '0',
+									'packing_type' => !empty($packing_type[$i]) ? trim($packing_type[$i]) : 'Wooden Reel',
+									'gross_weight' => isset($gross_weight[$i]) ? floatval($gross_weight[$i]) : 0,
+									'spool_batch_no' => $r_batch,
+									'spool_ids' => $r_sp_ids,
+									'spool_nos' => $r_sp_nos,
+									'rate' => "$row_rate",
+									'total_amt' => number_format($row_amt, 2, '.', ''),
+									'update_by' => "$user_email",
+									'update_date' => "$today_date_only",
+								);
+								$this->Mymodel->update('dispatch_details', $data2, array('dispatch_details_id' => $cur_dd_id));
+								$keep_detail_ids[] = $cur_dd_id;
+								if ($r_sp_ids !== '') $row_spool_map[$cur_dd_id] = $r_sp_ids;
 
-								$order_qty=$out[0]['order_qty'];
-								$new_qty=round((float)$out[0]['send_qty'],3)+round((float)$net[$i],3);
-								$new_amt=round((float)$out[0]['send_amt'],3)+round((float)$total_amount[$i],3);
-								if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
-								
-								$data2=array();
-								$data2=array(
-												'dispatch_id'=>"$new_id",
-												'customer_schedule_id'=>"$po_no",
-												'customer_schedule_details_id'=>"$customer_schedule_details_id",
-												'product_id'=>"$product_id",
-												'qty'=>"$net[$i]",
-												'unit_name'=>"$unitname[$i]",
-												'hsn'=>"$hsn[$i]",
-												'package_no'=>"$package[$i]",
-												'rate'=>"$price[$i]",
-												'total_amt'=>"$total_amount[$i]",
-												'update_by'=>"$user_email",
-												'update_date'=>"$today",
-											);
-								//$dispatch_details_id=$this->Mymodel->insertdata_withid('dispatch_details',$data2);
-								$where2=array('dispatch_details_id'=>$dispatch_details_id[$i]);   
-				 				$this->Mymodel->update('dispatch_details',$data2,$where2);
-								
-								//customer_schedule update
-								$data4=array('send_qty'=>"$new_qty",'send_amt'=>"$new_amt",'stage'=>"$stage");
-								$where4=array('details_id'=>"$customer_schedule_details_id");   
-								$this->Mymodel->update('customer_schedule_details',$data4,$where4);
-								
-								
-								//--- addding update stock and balance
-								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $net[$i], $package[$i], $user_email, $today);
+								$this->Mymodel->update('customer_schedule_details', array('send_qty' => "$new_qty", 'send_amt' => "$new_amt", 'stage' => "$stage"), array('details_id' => "$customer_schedule_details_id"));
+								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $row_net, isset($package[$i]) ? $package[$i] : 0, $user_email, $today);
 							}
 							else
 							{
-								
-								//---------------------new row entry							
-								$out=array();
-								$customer_schedule_details_id=$goods[$i];
-								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($customer_schedule_details_id);
-								$product_id=$out[0]['product_id'];
-								$po_no=$out[0]['schedule_id'];
+								// Insert brand-new row added during Edit
+								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($row_gid);
+								if (empty($out)) continue;
+								$customer_schedule_details_id = $row_gid;
+								$product_id = $out[0]['product_id'];
+								$po_no = $out[0]['schedule_id'];
+								$order_qty = $out[0]['order_qty'];
+								$new_qty = round((float)$out[0]['send_qty'], 3) + round($row_net, 3);
+								$new_amt = round((float)$out[0]['send_amt'], 3) + round($row_amt, 3);
+								$stage = ($new_qty >= $order_qty) ? '1' : '0';
 
-								
-								$order_qty=$out[0]['order_qty'];
-								$new_qty=round((float)$out[0]['send_qty'],2)+round((float)$net[$i],2);
-								$new_amt=round((float)$out[0]['send_amt'],2)+round((float)$total_amount[$i],2);
-								if($new_qty>=$order_qty){$stage='1';}else{$stage='0';}
-								
-								$data2=array();
-								$data2=array(
-												'dispatch_id'=>"$new_id",
-												'customer_schedule_id'=>"$po_no",
-												'customer_schedule_details_id'=>"$customer_schedule_details_id",
-												'product_id'=>"$product_id",
-												'qty'=>"$net[$i]",
-												'unit_name'=>"$unitname[$i]",
-												'hsn'=>"$hsn[$i]",
-												'package_no'=>"$package[$i]",
-												'rate'=>"$price[$i]",
-												'total_amt'=>"$total_amount[$i]",
-												'update_by'=>"$user_email",
-												'update_date'=>"$today",
-											);
-								$dispatch_details_id=$this->Mymodel->insertdata_withid('dispatch_details',$data2);
-								
-								//customer_schedule update
-								$data4=array('send_qty'=>"$new_qty",'send_amt'=>"$new_amt",'stage'=>"$stage");
-								$where4=array('details_id'=>"$customer_schedule_details_id");   
-								$this->Mymodel->update('customer_schedule_details',$data4,$where4);
-								
-								//--- sub update stock and balance
-								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $net[$i], $package[$i], $user_email, $today);
+								$data2 = array(
+									'dispatch_id' => "$new_id",
+									'customer_schedule_id' => "$po_no",
+									'customer_schedule_details_id' => "$customer_schedule_details_id",
+									'product_id' => "$product_id",
+									'qty' => "$row_net",
+									'unit_name' => !empty($unitname[$i]) ? $unitname[$i] : 'Kgs',
+									'hsn' => !empty($hsn[$i]) ? $hsn[$i] : '7312',
+									'package_no' => isset($package[$i]) && $package[$i] !== '' ? $package[$i] : '0',
+									'packing_type' => !empty($packing_type[$i]) ? trim($packing_type[$i]) : 'Wooden Reel',
+									'gross_weight' => isset($gross_weight[$i]) ? floatval($gross_weight[$i]) : 0,
+									'spool_batch_no' => $r_batch,
+									'spool_ids' => $r_sp_ids,
+									'spool_nos' => $r_sp_nos,
+									'rate' => "$row_rate",
+									'total_amt' => number_format($row_amt, 2, '.', ''),
+									'save_by' => "$user_email",
+									'save_date' => "$today_date_only",
+									'update_by' => "$user_email",
+									'update_date' => "$today_date_only",
+								);
+								$inserted_dd_id = $this->Mymodel->insertdata_withid('dispatch_details', $data2);
+								if ($inserted_dd_id > 0) {
+									$keep_detail_ids[] = intval($inserted_dd_id);
+									if ($r_sp_ids !== '') $row_spool_map[intval($inserted_dd_id)] = $r_sp_ids;
+								}
+
+								$this->Mymodel->update('customer_schedule_details', array('send_qty' => "$new_qty", 'send_amt' => "$new_amt", 'stage' => "$stage"), array('details_id' => "$customer_schedule_details_id"));
+								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $row_net, isset($package[$i]) ? $package[$i] : 0, $user_email, $today);
 							}
-						}//$total_amount
-						
+						}//row valid
 					}//for loop
+
+					// Revert & delete any old detail rows that were removed by the user during Edit
+					$existing_all = $this->db->get_where('dispatch_details', array('dispatch_id' => $new_id))->result_array();
+					foreach ($existing_all as $ex) {
+						$ex_id = intval($ex['dispatch_details_id']);
+						if (!in_array($ex_id, $keep_detail_ids, true)) {
+							$ex_sch = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($ex['customer_schedule_details_id']);
+							if (!empty($ex_sch)) {
+								$rev_q = max(0, round((float)$ex_sch[0]['send_qty'] - floatval($ex['qty']), 3));
+								$rev_a = max(0, round((float)$ex_sch[0]['send_amt'] - floatval($ex['total_amt']), 3));
+								$rev_s = ($rev_q >= floatval($ex_sch[0]['order_qty'])) ? '1' : '0';
+								$this->Mymodel->update('customer_schedule_details', array('send_qty' => "$rev_q", 'send_amt' => "$rev_a", 'stage' => "$rev_s"), array('details_id' => $ex['customer_schedule_details_id']));
+								$this->Mymodel->adjust_dispatch_stock('ADD', $ex['product_id'], $ex_sch[0]['product_grade'], $ex_sch[0]['oil'], $ex['qty'], $ex['package_no'], $user_email, $today);
+							}
+							$this->db->delete('dispatch_details', array('dispatch_details_id' => $ex_id));
+						}
+					}
+					// Sync QC spools (frees deselected/removed spools & locks newly selected spools)
+					$this->sync_dispatched_spools($new_id, $entry_date, $row_spool_map);
 				}//id
 			
 			// Sync with Accounting Voucher

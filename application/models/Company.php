@@ -701,6 +701,23 @@ class Company extends CI_Model
         return $this->db->query($sql)->result_array();
     }
 
+    public function get_all_sub_menu2_from_sub_id($main_menu_id, $sub_menu_id)
+    {
+        $main_menu_id = (int)$main_menu_id;
+        $sub_menu_id = (int)$sub_menu_id;
+
+        $sql = "
+            SELECT *
+            FROM erp_sub_menu2
+            WHERE main_menu_id = $main_menu_id
+            AND sub_menu_id = $sub_menu_id
+            AND status = 'Active'
+            ORDER BY CAST(menu_order AS UNSIGNED) ASC, id ASC
+        ";
+
+        return $this->db->query($sql)->result_array();
+    }
+
     
     // public function get_all_sub_menu()
     // {

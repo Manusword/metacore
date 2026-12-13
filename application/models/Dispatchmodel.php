@@ -39,21 +39,32 @@ class Dispatchmodel extends CI_Model
     }//function close
 
 
-    //get all data form customer_schedule details with customer id
-	public function get_customer_schedule_list($customer_id,$today_date1,$today_date2)
+    //get all data form customer_schedule details with customer id (all active orders with pending qty)
+	public function get_customer_schedule_list($customer_id,$today_date1='',$today_date2='')
 	{
-        $sql = "SELECT A.schedule_id,A.customer_po FROM customer_schedule as A 
-                LEFT JOIN customer_schedule_details as B ON B.schedule_id = A.schedule_id
-                WHERE A.customer_id='$customer_id' and   A.stage='0' and A.status='Active'  and B.from_date between '$today_date1' and '$today_date2' GROUP BY A.schedule_id   ORDER by A.schedule_id ASC";
+        $cid = (int)$customer_id;
+        $sql = "SELECT A.schedule_id, A.customer_po, A.priority, A.customer_po_date
+                FROM customer_schedule as A 
+                INNER JOIN customer_schedule_details as B ON B.schedule_id = A.schedule_id
+                WHERE A.customer_id = $cid
+                  AND A.status = 'Active'
+                  AND B.stage = '0'
+                  AND CAST(B.order_qty AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(B.send_qty,''), '0') AS DECIMAL(12,2))
+                GROUP BY A.schedule_id
+                ORDER BY FIELD(COALESCE(NULLIF(A.priority,''),'Normal'), 'Urgent','High','Normal','Low'), A.customer_po_date ASC, A.schedule_id ASC";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
 
-    //get all data form customer_schedule details with schedule  id
-	public function get_customer_schedule_list_with_schedule_id($schedule_id,$today_date1,$today_date2)
+    //get all data form customer_schedule details with schedule id (pending lines sorted by Priority -> Due Date -> FIFO)
+	public function get_customer_schedule_list_with_schedule_id($schedule_id,$today_date1='',$today_date2='')
 	{
+        $sid = (int)$schedule_id;
         $sql = "SELECT * FROM customer_schedule_details
-                WHERE schedule_id='$schedule_id' and stage='0' and from_date between '$today_date1' and '$today_date2' ";
+                WHERE schedule_id = $sid
+                  AND stage = '0'
+                  AND CAST(order_qty AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(send_qty,''), '0') AS DECIMAL(12,2))
+                ORDER BY FIELD(COALESCE(NULLIF(priority,''),'Normal'), 'Urgent','High','Normal','Low'), to_date ASC, details_id ASC";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
@@ -91,9 +102,11 @@ class Dispatchmodel extends CI_Model
                 SELECT 
                             
                 A.details_id,A.product_id,A.product_grade,A.rate,A.order_qty,A.unit,A.forecast_qty,A.amt,A.send_qty,A.send_amt,A.plan_remarks as detail_plan_remarks,A.stage,A.from_date,A.to_date,A.oil,A.proremarks,
-                B.schedule_id,B.customer_po,B.customer_po_date,B.plan_remarks as header_plan_remarks,B.customer_id,B.schedule_save_date,B.actual_month,
+                COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')) AS priority,
+                COALESCE(NULLIF(A.packing_type,''), COALESCE(NULLIF(A.oil,''), 'Wooden Reel')) AS packing_type,
+                B.schedule_id,B.customer_po,B.customer_po_date,B.plan_remarks as header_plan_remarks,B.customer_id,B.schedule_save_date,B.actual_month,B.type_of_bill,
                 C.name as cname,C.area_location,C.sales_person,C.telphone,C.email,
-                P.name as pname,
+                P.name as pname,P.size as psize,P.hsn_code,
                 G.name as grade_name
                     
                 FROM customer_schedule_details  as A 
@@ -108,6 +121,212 @@ class Dispatchmodel extends CI_Model
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
+
+    // Order Demand vs Production Plan vs Ready FG Stock Command Center (Product-wise + Customer FIFO/Urgent Queue)
+    public function get_order_demand_dashboard($only_pending = true)
+    {
+        $pending_cond = $only_pending
+            ? " AND CAST(A.order_qty AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(A.send_qty,''), '0') AS DECIMAL(12,2)) "
+            : "";
+
+        $rows = $this->db->query("
+            SELECT A.details_id, A.schedule_id, A.product_id, A.product_grade,
+                   CAST(COALESCE(NULLIF(A.order_qty,''),'0') AS DECIMAL(12,2)) AS order_qty,
+                   CAST(COALESCE(NULLIF(A.send_qty,''),'0') AS DECIMAL(12,2)) AS send_qty,
+                   A.rate, A.unit, A.from_date, A.to_date, A.proremarks, A.stage,
+                   COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')) AS priority,
+                   COALESCE(NULLIF(A.packing_type,''), COALESCE(NULLIF(A.oil,''), 'Wooden Reel')) AS packing_type,
+                   B.customer_id, B.customer_po, B.customer_po_date, B.schedule_save_date,
+                   C.name AS customer_name, C.telphone AS customer_phone,
+                   P.name AS product_name, P.size AS product_size,
+                   G.name AS grade_name
+            FROM customer_schedule_details A
+            INNER JOIN customer_schedule B ON B.schedule_id = A.schedule_id
+            LEFT JOIN customer C ON C.id = B.customer_id
+            LEFT JOIN product P ON P.product_id = A.product_id
+            LEFT JOIN product_grade G ON G.id = A.product_grade
+            WHERE B.status = 'Active'
+            $pending_cond
+            ORDER BY FIELD(COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')), 'Urgent', 'High', 'Normal', 'Low'),
+                     A.to_date ASC, B.customer_po_date ASC, A.details_id ASC
+        ")->result_array();
+
+        // 1. Live Ready FG Stock map by (product_id + grade_id) and product-level fallback
+        $fg_by_key = array();
+        $fg_rows = $this->db->query("
+            SELECT product_id, grade_id, COALESCE(SUM(weight), 0) AS fg_kg
+            FROM stock
+            WHERE stock_dept = 'FG' AND weight > 0
+            GROUP BY product_id, grade_id
+        ")->result_array();
+        foreach ($fg_rows as $fr) {
+            $k = intval($fr['product_id']) . '_' . intval($fr['grade_id']);
+            $fg_by_key[$k] = floatval($fr['fg_kg']);
+        }
+
+        // 2. Active Production Plans map by (out_product_id + grade_id)
+        $active_plan_rem_by_key = array();
+        $active_plan_codes_by_key = array();
+        $p_rows = $this->db->query("
+            SELECT plan_id, plan_code, out_product_id, grade_id, target_qty, produced_qty, status
+            FROM production_plan
+            WHERE status NOT IN ('Completed', 'Cancelled')
+            ORDER BY plan_id DESC
+        ")->result_array();
+        foreach ($p_rows as $pr) {
+            $k = intval($pr['out_product_id']) . '_' . intval($pr['grade_id']);
+            $rem_p = max(0, floatval($pr['target_qty']) - floatval($pr['produced_qty']));
+            if (!isset($active_plan_rem_by_key[$k])) {
+                $active_plan_rem_by_key[$k] = 0.0;
+                $active_plan_codes_by_key[$k] = array();
+            }
+            $active_plan_rem_by_key[$k] += $rem_p;
+            $active_plan_codes_by_key[$k][] = array(
+                'plan_id' => intval($pr['plan_id']),
+                'plan_code' => $pr['plan_code'] ?: ('P' . $pr['plan_id']),
+                'status' => $pr['status'],
+                'target_qty' => floatval($pr['target_qty']),
+                'produced_qty' => floatval($pr['produced_qty'])
+            );
+        }
+
+        // 3. Explicit Plan <-> Order Map links (plan_order_map)
+        $linked_plans_by_detail = array();
+        $map_rows = $this->db->query("
+            SELECT M.schedule_details_id, M.plan_id, M.allocated_qty,
+                   P.plan_code, P.status, P.target_qty, P.produced_qty
+            FROM plan_order_map M
+            INNER JOIN production_plan P ON P.plan_id = M.plan_id
+            WHERE P.status != 'Cancelled'
+            ORDER BY M.map_id DESC
+        ")->result_array();
+        foreach ($map_rows as $mr) {
+            $did = intval($mr['schedule_details_id']);
+            if (!isset($linked_plans_by_detail[$did])) $linked_plans_by_detail[$did] = array();
+            $linked_plans_by_detail[$did][] = $mr;
+        }
+
+        // 4. Build Product-Wise Consolidated Summary & Customer-Wise FIFO/Urgent Queue with virtual FG allocation
+        $product_groups = array();
+        $fg_pool = $fg_by_key; // mutable copy for virtual FIFO/Urgent FG stock allocation
+        $customer_queue = array();
+
+        $prio_rank = array('Urgent' => 1, 'High' => 2, 'Normal' => 3, 'Low' => 4);
+
+        foreach ($rows as $r) {
+            $did = intval($r['details_id']);
+            $pid = intval($r['product_id']);
+            $gid = intval($r['product_grade']);
+            $k = $pid . '_' . $gid;
+
+            $ord = floatval($r['order_qty']);
+            $sent = floatval($r['send_qty']);
+            $pend = max(0, round($ord - $sent, 2));
+
+            // Virtual FG allocation in Urgent -> Due Date -> FIFO order
+            $avail_fg_now = isset($fg_pool[$k]) ? $fg_pool[$k] : 0.0;
+            $alloc_ready = min($pend, max(0, $avail_fg_now));
+            if (isset($fg_pool[$k])) {
+                $fg_pool[$k] = max(0, round($fg_pool[$k] - $alloc_ready, 2));
+            }
+            $waiting_prod = max(0, round($pend - $alloc_ready, 2));
+
+            $explicit_plans = isset($linked_plans_by_detail[$did]) ? $linked_plans_by_detail[$did] : array();
+            $explicit_planned_qty = 0.0;
+            foreach ($explicit_plans as $ep) {
+                $explicit_planned_qty += floatval($ep['allocated_qty']);
+            }
+            $pool_plans = isset($active_plan_codes_by_key[$k]) ? $active_plan_codes_by_key[$k] : array();
+
+            if ($pend <= 0) {
+                $flow_status = 'Dispatched';
+            } elseif ($alloc_ready >= $pend && $pend > 0) {
+                $flow_status = 'FG Ready';
+            } elseif (!empty($explicit_plans) || !empty($pool_plans)) {
+                $any_run = false;
+                foreach (array_merge($explicit_plans, $pool_plans) as $pl) {
+                    if (isset($pl['status']) && $pl['status'] === 'Running') { $any_run = true; break; }
+                }
+                $flow_status = $any_run ? 'In Production' : 'Planned';
+            } else {
+                $flow_status = 'Unplanned';
+            }
+
+            $r['pending_qty'] = $pend;
+            $r['fg_total_kg'] = isset($fg_by_key[$k]) ? $fg_by_key[$k] : 0.0;
+            $r['fg_alloc_ready_kg'] = round($alloc_ready, 2);
+            $r['waiting_prod_kg'] = round($waiting_prod, 2);
+            $r['linked_plans'] = !empty($explicit_plans) ? $explicit_plans : $pool_plans;
+            $r['is_explicitly_linked'] = !empty($explicit_plans);
+            $r['explicit_planned_qty'] = round($explicit_planned_qty, 2);
+            $r['flow_status'] = $flow_status;
+            $customer_queue[] = $r;
+
+            // Aggregate Product-Wise Demand
+            if (!isset($product_groups[$k])) {
+                $product_groups[$k] = array(
+                    'key' => $k,
+                    'product_id' => $pid,
+                    'grade_id' => $gid,
+                    'product_name' => $r['product_name'] ?: ('Product #' . $pid),
+                    'product_size' => $r['product_size'] ?: '',
+                    'grade_name' => $r['grade_name'] ?: '',
+                    'packing_type' => $r['packing_type'] ?: 'Wooden Reel',
+                    'order_count' => 0,
+                    'customer_names' => array(),
+                    'customer_breakdown' => array(),
+                    'detail_ids' => array(),
+                    'total_order_qty' => 0.0,
+                    'total_sent_qty' => 0.0,
+                    'total_pending_qty' => 0.0,
+                    'fg_stock_kg' => isset($fg_by_key[$k]) ? round($fg_by_key[$k], 2) : 0.0,
+                    'active_plan_rem_kg' => isset($active_plan_rem_by_key[$k]) ? round($active_plan_rem_by_key[$k], 2) : 0.0,
+                    'active_plans' => isset($active_plan_codes_by_key[$k]) ? $active_plan_codes_by_key[$k] : array(),
+                    'earliest_due' => $r['to_date'],
+                    'top_priority' => $r['priority'],
+                    'top_prio_rank' => isset($prio_rank[$r['priority']]) ? $prio_rank[$r['priority']] : 3,
+                );
+            }
+            $product_groups[$k]['order_count']++;
+            if (!empty($r['customer_name']) && !in_array($r['customer_name'], $product_groups[$k]['customer_names'])) {
+                $product_groups[$k]['customer_names'][] = $r['customer_name'];
+            }
+            $cname_key = !empty($r['customer_name']) ? $r['customer_name'] : 'Customer';
+            if (!isset($product_groups[$k]['customer_breakdown'][$cname_key])) {
+                $product_groups[$k]['customer_breakdown'][$cname_key] = 0.0;
+            }
+            $product_groups[$k]['customer_breakdown'][$cname_key] = round($product_groups[$k]['customer_breakdown'][$cname_key] + $pend, 2);
+            $product_groups[$k]['detail_ids'][] = $did;
+            $product_groups[$k]['total_order_qty'] += $ord;
+            $product_groups[$k]['total_sent_qty'] += $sent;
+            $product_groups[$k]['total_pending_qty'] += $pend;
+            if (!empty($r['to_date']) && (empty($product_groups[$k]['earliest_due']) || $r['to_date'] < $product_groups[$k]['earliest_due'])) {
+                $product_groups[$k]['earliest_due'] = $r['to_date'];
+            }
+            $crank = isset($prio_rank[$r['priority']]) ? $prio_rank[$r['priority']] : 3;
+            if ($crank < $product_groups[$k]['top_prio_rank']) {
+                $product_groups[$k]['top_prio_rank'] = $crank;
+                $product_groups[$k]['top_priority'] = $r['priority'];
+            }
+        }
+
+        foreach ($product_groups as &$pg) {
+            $pg['total_need_to_make_kg'] = max(0, round($pg['total_pending_qty'] - $pg['fg_stock_kg'], 2));
+            $pg['net_shortage_kg'] = max(0, round($pg['total_need_to_make_kg'] - $pg['active_plan_rem_kg'], 2));
+        }
+        unset($pg);
+
+        usort($product_groups, function($a, $b) {
+            if ($a['top_prio_rank'] != $b['top_prio_rank']) return $a['top_prio_rank'] - $b['top_prio_rank'];
+            if ($a['net_shortage_kg'] != $b['net_shortage_kg']) return ($b['net_shortage_kg'] > $a['net_shortage_kg']) ? 1 : -1;
+            return strcmp((string)$a['earliest_due'], (string)$b['earliest_due']);
+        });
+
+        return array(
+            'product_summary' => array_values($product_groups),
+            'customer_queue' => $customer_queue
+        );
+    }
 
 
 
@@ -504,10 +723,13 @@ class Dispatchmodel extends CI_Model
     {
         $sql="
                 SELECT 
-                            
-                A.dispatch_id,A.customer_id,A.customer_schedule_id,A.entry_date,A.dispatch_no,A.transport_mode,A.vehicle_no,
-                A.total,A.grandtotal,A.is_it_cancel,A.discount_offer,A.other_discount_per,A.tds_per,A.tds_val,A.grandtotal2,
-                C.name as cname
+                A.dispatch_id,A.customer_id,A.customer_schedule_id,A.entry_date,A.dispatch_no,A.type_of_bill,
+                A.transport_mode,A.transport_id,A.vehicle_no,A.place_of_supply,A.transporter_name,
+                A.lr_no,A.lr_date,A.eway_bill_no,A.driver_name,A.driver_phone,A.freight_type,
+                A.payment_terms,A.tc_no,A.isexport,A.remarks,
+                A.total,A.grandtotal,A.is_it_cancel,A.discount_offer,A.other_discount_per,A.discount,
+                A.sgst_val,A.cgst_val,A.igst_val,A.roundoff,A.tds_per,A.tds_val,A.grandtotal2,
+                C.name as cname, C.city as ccity, C.gst_no as cgst, C.telphone as cphone
 
                 FROM dispatch as A
                 
@@ -652,6 +874,22 @@ class Dispatchmodel extends CI_Model
         return $query->result_array();
     }//function close
 
+
+    //all customers sales summary (regardless of customer type)
+    public function all_customers_sales_from_schedule($from_date,$to_date)
+    {
+        $sql="  SELECT C.name as cname, COALESCE(NULLIF(C.type,''), '-') as ctype, COALESCE(NULLIF(C.state,''), '-') as state,
+                sum(B.forecast_qty) as forecast_qty, sum(B.order_qty) as order_qty,
+                sum(B.send_qty) as send_qty, sum(B.send_amt) as send_amt
+                FROM customer_schedule_details as B
+                LEFT JOIN customer_schedule as A ON B.schedule_id = A.schedule_id
+                LEFT JOIN customer C ON C.id = B.customer_id
+                WHERE B.from_date between '$from_date' and '$to_date' AND A.status='Active'
+                GROUP BY B.customer_id ORDER BY sum(B.send_amt) DESC, sum(B.order_qty) DESC, C.name ASC
+            ";
+        $query = $this->db->query($sql);
+        return $query->result_array();
+    }//function close
 
     //custmer sales 
     public function customer_wise_sales_from_schedule($from_date,$to_date,$type)
@@ -834,18 +1072,45 @@ class Dispatchmodel extends CI_Model
    
 
 
-    //----------------------------------------------------DISPATCH mail
+    //----------------------------------------------------DISPATCH print
     public function print_dispatch($id)
 	{
-		if($id>0)
-		{
+		$id = intval($id);
+		if ($id > 0) {
             $result['res2'] = $this->Dispatchmodel->get_customer_dispatch_data_with_id($id);
-            $result['res3'] = $this->Dispatchmodel->get_customer_dispatch_details_data_with_id($id);
-            //customer details
-            $customer_id = $result['res2'][0]['customer_id'];
+            if (empty($result['res2'])) {
+                echo '<h3 style="font-family:sans-serif;padding:24px;color:#dc2626;">Dispatch Invoice #' . $id . ' not found.</h3>';
+                return;
+            }
+            $customer_id = intval($result['res2'][0]['customer_id']);
             $result['cust'] = $this->Customermodel->get_customer_with_id($customer_id);
-            
-            $this->load->view('dispatch/dispatch/print',$result);
+
+            // Enriched dispatch items with Product, Grade, Customer PO & Customer-specific item alias
+            $result['res3'] = $this->db->query("
+                SELECT D.*,
+                       COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
+                       COALESCE(P.details, '') AS product_details,
+                       COALESCE(G.name, '') AS grade_name,
+                       COALESCE(S.customer_po, '') AS customer_po,
+                       S.customer_po_date
+                FROM dispatch_details D
+                LEFT JOIN product P ON P.product_id = D.product_id
+                LEFT JOIN customer_schedule_details SD ON SD.details_id = D.customer_schedule_details_id
+                LEFT JOIN customer_schedule S ON S.schedule_id = D.customer_schedule_id
+                LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
+                WHERE D.dispatch_id = ?
+                ORDER BY D.dispatch_details_id ASC
+            ", array($id))->result_array();
+
+            // Active company strictly from company table matching session company_id
+            $company_id = intval($this->session->userdata('company_id'));
+            $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+            if (empty($comp)) {
+                $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+            }
+            $result['company'] = !empty($comp) ? $comp : array();
+
+            $this->load->view('dispatch/dispatch/print', $result);
         }
     }//function close
 

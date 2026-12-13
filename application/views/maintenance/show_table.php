@@ -1,283 +1,208 @@
-<div class="table-responsive">
-     <h3>Search Report</h3>
-    <table class="table table-bordered table-striped table-sm" id="printed_table">
-        <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
-            <tr>
-                <th>#</th>
-                <th>Edit</th>
-                <th>Date, Shift</th>
-                <th>Type of Work</th>
-                <th>Dept</th>
-                <th>M/C No</th>
-                <th>Critical</th>
-                <th>MBD / EBD</th>
-                <th>Problem Type</th>
-                <th>Problem</th>
-                <th>Observation </th>
-                <th>Root Cause</th>
-                <th>Part Change</th>
-                <th>Brk. Date</th>
-                <th>Comp. Date</th>
-                <th>Status</th>
-                <th>Rating</th>
-                <th>Attend By</th>
-            </tr>
-      </thead>
-      <tbody>
-		    <?php 
-          $i=1;
-          foreach($res2 as $r)
-          {
-              if(isset($r['entry_date'])){$entry_date=$this->Base->change_date_dmy($r['entry_date']);}else{$entry_date='';}
-              if(isset($r['break_down_date'])){$break_down_date=$this->Base->change_date_dmy($r['break_down_date']);}else{$break_down_date='';}
-              if(!empty($r['comp_date']) and $r['comp_date']!='0000-00-00'){$comp_date=$this->Base->change_date_dmy($r['comp_date']);}else{$comp_date='';}
-              if(isset($r['break_down_time'])){$break_down_time=$this->Base->change_time_hisa($r['break_down_time']);}else{$break_down_time='';}
-              if(!empty($r['comp_time']) and $r['comp_time']!='00:00:00'){ $comp_time=$this->Base->change_time_hisa($r['comp_time']);}else{$comp_time='';}
-              /*
-              if(!empty($r['comp_time']) and $r['comp_time']!='00:00:00')
-              {
-                $comp_time=$this->Base->change_time_hisa($r['comp_time']);
+<?php
+$rows = (isset($res2) && is_array($res2)) ? $res2 : array();
+$pmap = (isset($parts_map) && is_array($parts_map)) ? $parts_map : array();
 
-                $to1="$break_down_date $break_down_time";
-                $from1="$comp_date $comp_time";
-                
-                $to_time = strtotime($to1);
-                $from_time = strtotime($from1);
-                $vr= round(abs($to_time - $from_time) / 60,2);
-              }else{$comp_time='';$vr='';}
-              */
+$kpi_open = 0; $kpi_done = 0; $kpi_mins = 0; $kpi_cost = 0.0; $kpi_loss = 0.0;
+$now_ts = time();
+foreach ($rows as $r) {
+    if ($r['active'] === 'Canceled') continue;
+    $is_open = in_array($r['active'], array('Pending', 'Under Process', 'Waiting for Spare'), true);
+    if ($is_open) {
+        $kpi_open++;
+        $bd_d = (!empty($r['break_down_date']) && $r['break_down_date'] !== '0000-00-00') ? $r['break_down_date'] : $r['entry_date'];
+        $bd_t = (!empty($r['break_down_time']) && $r['break_down_time'] !== '00:00:00') ? $r['break_down_time'] : '00:00:00';
+        $ts = strtotime($bd_d . ' ' . $bd_t);
+        if ($ts && $now_ts > $ts) $kpi_mins += (int)round(($now_ts - $ts) / 60);
+    } else {
+        $kpi_done++;
+        $kpi_mins += intval($r['breakdown_total_time_in_min']);
+    }
+    $kpi_cost += floatval(isset($r['total_cost']) ? $r['total_cost'] : 0);
+    $kpi_loss += floatval(isset($r['production_loss_kg']) ? $r['production_loss_kg'] : 0);
+}
+$kpi_hrs = round($kpi_mins / 60, 1);
+$kpi_mttr = ($kpi_done > 0) ? round(($kpi_mins / max(1, $kpi_open + $kpi_done)) / 60, 1) : 0;
 
-              if(isset($r['breakdown_total_time_in_min'])){ $vr = (int)$r['breakdown_total_time_in_min'];}else{$vr=0;}
-          ?>
-              <tr>
-                  <td><?php echo $i;?>.</td>
-                  <td>
-                      <a  href="<?php base_url()?>home?Maintenance/add_breakdown/<?php if(isset($r['maint_problem_id']))echo $r['maint_problem_id']?>" target="_blank"   class="btn btn-warning" >
-                          <i class="nav-icon i-Pen-2"></i>
-                      </a>
-                  </td>
-                  <td><?php echo $entry_date; if(isset($r['shift']))echo ", ".$r['shift'];?></td>
-                  <td><?php if(isset($r['type_of_work']))echo $r['type_of_work'];?> <span class="badge badge-dark"><?php if(isset($r['priority']))echo $r['priority'];?></span></td>
-                  <td><?php if(isset($r['dname']))echo $r['dname'];?></td>
-                  <td><?php if(isset($r['mname']))echo $r['mname'];?></td>
-                  <td><?php if(isset($r['type']))echo $r['type'];?></td>
-                  <td><?php if(isset($r['type2']))echo $r['type2'];?></td>
-                  <td><?php if(isset($r['problem_name']))echo $r['problem_name'];?></td>
-                  <td><?php if(isset($r['problem']))echo $r['problem'];?></td>
-                  <td><?php if(isset($r['action_taken']))echo $r['action_taken'];?></td>
-                  <td><?php if(isset($r['root_cause']))echo $r['root_cause'];?></td>
-                  <td><?php if(isset($r['part_change']))echo $r['part_change'];?></td>
-                  <td><?php echo $break_down_date.' '.$break_down_time;;?></td>
-                  <td><?php echo $comp_date.' '. $comp_time;?> <span class="badge badge-info"><?php echo $total_time_taken[]=$vr;?> min</span></td>
-                 
-                  <td>
-                    <?php  if(isset($r['active'])){if($r['active']=='Completed'){?><span class="badge badge-success">Completed</span> <?php }}?>
-                    <?php  if(isset($r['active'])){if($r['active']=='Pending'){?><span class="badge badge-info">Pending</span> <?php }}?>
-                    <?php  if(isset($r['active'])){if($r['active']=='Under Process'){?><span class="badge badge-warning">Under Process</span> <?php }}?>
-                    <?php  if(isset($r['active'])){if($r['active']=='Canceled'){?><span class="badge badge-danger">Canceled</span> <?php }}?>
-                  </td>                                          
-                
-                  <td><?php if(isset($r['rating']))echo $avg_rating[] = $r['rating'];?></td>
-                  <td><?php if(!empty($r['fname2']) and strlen($r['fname2'])>1){ echo $r['fname2'].' '.$r['lname2']; }else{echo $r['attend_by'];}?></td>
-                 
-                  
-              </tr>
-          <?php
-          $i++; 
-          }
-          ?>
-          <tr>
-              <td>#</td>
-                <td colspan="13"></td>
-                <td style="color:black; font-weight:bold"><?php if(!empty($total_time_taken))echo $a2=array_sum($total_time_taken);?> minute</td>
-                <td colspan="2"></td>          
-                <td style="color:black; font-weight:bold"><?php if(!empty($avg_rating))echo $b2=round(array_sum($avg_rating)/count($avg_rating));?></td>
-                <td></td>                                      
-          </tr>            
-        </tbody>
-    </table>
+if (!function_exists('ml_fmt_mins')) {
+    function ml_fmt_mins($m) {
+        $m = intval($m);
+        if ($m <= 0) return '0m';
+        $h = floor($m / 60);
+        $rm = $m % 60;
+        return ($h > 0 ? ($h . 'h ') : '') . $rm . 'm';
+    }
+}
+?>
+
+<!-- 5 Live KPI Cards -->
+<div class="ml-kpi-grid">
+    <div class="ml-kpi">
+        <div class="ml-kpi-lbl">Open Breakdowns</div>
+        <div class="ml-kpi-val" style="color:<?php echo ($kpi_open > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo $kpi_open; ?></div>
+        <div class="ml-kpi-sub"><?php echo ($kpi_open > 0) ? 'Action required on shop floor' : 'All machines healthy ✓'; ?></div>
+    </div>
+    <div class="ml-kpi green">
+        <div class="ml-kpi-lbl">Resolved / Completed</div>
+        <div class="ml-kpi-val" style="color:var(--erp-green);"><?php echo $kpi_done; ?></div>
+        <div class="ml-kpi-sub">Total records: <?php echo count($rows); ?></div>
+    </div>
+    <div class="ml-kpi amber">
+        <div class="ml-kpi-lbl">Total Downtime</div>
+        <div class="ml-kpi-val" style="color:var(--erp-amber);"><?php echo number_format($kpi_hrs, 1); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Hrs</span></div>
+        <div class="ml-kpi-sub"><?php echo number_format($kpi_mins); ?> total mins</div>
+    </div>
+    <div class="ml-kpi cyan">
+        <div class="ml-kpi-lbl">Spare &amp; Repair Cost</div>
+        <div class="ml-kpi-val" style="color:var(--erp-cyan);">₹<?php echo number_format($kpi_cost, 2); ?></div>
+        <div class="ml-kpi-sub">Prod Loss: <?php echo number_format($kpi_loss, 1); ?> Kg</div>
+    </div>
+    <div class="ml-kpi purple">
+        <div class="ml-kpi-lbl">Avg MTTR</div>
+        <div class="ml-kpi-val"><?php echo number_format($kpi_mttr, 1); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Hrs</span></div>
+        <div class="ml-kpi-sub">Mean time to repair</div>
+    </div>
 </div>
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<div class="row">
-    
-    <div class="col-md-8" style="margin-top:40px;">
-        <div class="table-responsive">
-             <h3>Type wise</h3>
-             <?php $this->Maintenancemodel->get_breakdwon_type2_wise($res2);?>
+<!-- Breakdown Register Table -->
+<div class="ml-tbl-card">
+    <div class="ml-tbl-bar">
+        <div>
+            <strong style="font-size:13px; color:var(--erp-text-strong);">Breakdown Log (<?php echo count($rows); ?>)</strong>
+            <span style="font-size:11px; color:var(--erp-text-muted); margin-left:8px;">Click <b>Details &#9662;</b> to inspect Root Cause, Action Taken, Spare Parts Replaced &amp; QC Remarks</span>
         </div>
     </div>
 
-    <div class="col-md-8" style="margin-top:40px;">
-        <div class="table-responsive">
-            <h3>Machine wise</h3>
-            <?php $this->Maintenancemodel->get_breakdwon_machine_wise($res2);?>
-        </div>
+    <div class="table-responsive">
+        <table class="ml-tbl" id="printed_table">
+            <thead>
+                <tr>
+                    <th style="width:36px;">#</th>
+                    <th>Machine &amp; Impact</th>
+                    <th>Breakdown Start &amp; Shift</th>
+                    <th>Problem &amp; Category</th>
+                    <th>Status &amp; Downtime</th>
+                    <th>Parts &amp; Cost</th>
+                    <th>Technician</th>
+                    <th class="text-center" style="width:175px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($rows)) { ?>
+                    <tr><td colspan="8" class="text-center" style="padding:26px; color:var(--erp-text-muted);">No breakdown records found for this filter. Click <b>+ Report Breakdown</b> to log a machine fault.</td></tr>
+                <?php } else { $i = 1; foreach ($rows as $r) {
+                    $mpid = intval($r['maint_problem_id']);
+                    $mc_id = intval($r['mc_no']);
+                    $is_open = in_array($r['active'], array('Pending', 'Under Process', 'Waiting for Spare'), true);
+                    $bd_d = (!empty($r['break_down_date']) && $r['break_down_date'] !== '0000-00-00') ? $r['break_down_date'] : $r['entry_date'];
+                    $bd_t = (!empty($r['break_down_time']) && $r['break_down_time'] !== '00:00:00') ? $r['break_down_time'] : '00:00:00';
+                    if ($is_open) {
+                        $ts = strtotime($bd_d . ' ' . $bd_t);
+                        $dmin = ($ts && $now_ts > $ts) ? (int)round(($now_ts - $ts) / 60) : 0;
+                    } else {
+                        $dmin = intval($r['breakdown_total_time_in_min']);
+                    }
+                    $parts = isset($pmap[$mpid]) ? $pmap[$mpid] : array();
+                    $st_cls = ($r['active'] === 'Completed') ? 'done' : (($r['active'] === 'Pending') ? 'open' : (($r['active'] === 'Canceled') ? 'muted' : 'proc'));
+                    $imp = !empty($r['machine_impact']) ? $r['machine_impact'] : 'Full Breakdown';
+                    $tech = trim((isset($r['fname2']) ? $r['fname2'] : '') . ' ' . (isset($r['lname2']) ? $r['lname2'] : '')) ?: (isset($r['attend_by']) ? $r['attend_by'] : '');
+                ?>
+                <tr class="ml-main-row">
+                    <td style="color:var(--erp-text-muted); font-weight:700;"><?php echo $i++; ?></td>
+                    <td>
+                        <div style="font-weight:800; color:var(--erp-accent-text); font-size:13px;"><?php echo htmlspecialchars(!empty($r['mname']) ? $r['mname'] : ('M/C #' . $mc_id)); ?></div>
+                        <div style="margin-top:3px; display:flex; flex-wrap:wrap; gap:4px;">
+                            <span class="ml-badge <?php echo ($imp === 'Full Breakdown') ? 'open' : 'proc'; ?>"><?php echo htmlspecialchars($imp); ?></span>
+                            <span class="ml-badge info"><?php echo htmlspecialchars($r['type_of_work'] ?: 'Breakdown'); ?></span>
+                        </div>
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo $this->Base->change_date_dmy($bd_d); ?></div>
+                        <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo date('h:i A', strtotime($bd_t)); ?> &bull; Shift <?php echo htmlspecialchars($r['shift'] ?: 'A'); ?></div>
+                        <?php if (!$is_open && !empty($r['comp_date']) && $r['comp_date'] !== '0000-00-00') { ?>
+                            <div style="font-size:10.5px; color:var(--erp-green);">Fixed: <?php echo $this->Base->change_date_dmy($r['comp_date']); ?></div>
+                        <?php } ?>
+                    </td>
+                    <td>
+                        <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['problem']); ?></div>
+                        <div style="font-size:11px; color:var(--erp-cyan);">
+                            <?php echo htmlspecialchars($r['type2'] ?: 'MBD'); ?>
+                            <?php if (!empty($r['problem_name'])) echo ' &bull; ' . htmlspecialchars($r['problem_name']); ?>
+                            <?php if (!empty($r['priority'])) echo ' &bull; ' . htmlspecialchars($r['priority']); ?>
+                        </div>
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <span class="ml-badge <?php echo $st_cls; ?>"><?php echo htmlspecialchars($r['active']); ?></span>
+                        <div style="font-size:12px; font-weight:800; color:<?php echo $is_open ? 'var(--erp-red)' : 'var(--erp-text-strong)'; ?>; margin-top:4px;">
+                            <?php echo ml_fmt_mins($dmin); ?> <?php echo $is_open ? '<span style="font-size:10px;">(live)</span>' : ''; ?>
+                        </div>
+                    </td>
+                    <td>
+                        <button type="button" class="ml-act" style="padding:2px 8px; font-size:10.5px;" onclick="toggleMlDetails(<?php echo $mpid; ?>, this);">
+                            <span><?php echo count($parts); ?> Part<?php echo count($parts) !== 1 ? 's' : ''; ?> / Details</span>
+                            <span class="ml-ch">&#9662;</span>
+                        </button>
+                        <?php if (floatval($r['total_cost']) > 0) { ?>
+                            <div style="font-size:11.5px; font-weight:700; color:var(--erp-green); margin-top:3px;">₹<?php echo number_format(floatval($r['total_cost']), 2); ?></div>
+                        <?php } ?>
+                    </td>
+                    <td>
+                        <div style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($tech ?: '-'); ?></div>
+                    </td>
+                    <td class="text-center" style="white-space:nowrap;">
+                        <div class="d-flex justify-content-center flex-wrap" style="gap:4px;">
+                            <?php if ($is_open) { ?>
+                                <button type="button" class="ml-act resolve" onclick='openQuickResolve(<?php echo $mpid; ?>, <?php echo json_encode(!empty($r["mname"]) ? $r["mname"] : "M/C #" . $mc_id); ?>, <?php echo json_encode($r["problem"]); ?>);'>&#10003; Resolve</button>
+                            <?php } ?>
+                            <a class="ml-act edit" href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/add_breakdown/' . $mpid; ?>">Edit</a>
+                        </div>
+                    </td>
+                </tr>
+
+                <!-- Expandable Repair & Spare Parts Drawer -->
+                <tr class="ml-sub-row" id="ml_sub_<?php echo $mpid; ?>">
+                    <td colspan="8" style="padding:0;">
+                        <div class="ml-sub-box">
+                            <div class="row mb-2" style="font-size:11.5px;">
+                                <div class="col-md-4"><b>Root Cause:</b> <?php echo htmlspecialchars($r['root_cause'] ?: '-'); ?></div>
+                                <div class="col-md-4"><b>Action Taken:</b> <?php echo htmlspecialchars($r['action_taken'] ?: '-'); ?></div>
+                                <div class="col-md-4"><b>Post-Repair QC / Trial:</b> <?php echo htmlspecialchars($r['qc_remarks'] ?: 'Pending QC link'); ?></div>
+                            </div>
+                            <?php if (!empty($parts)) { ?>
+                                <table class="table table-sm mb-0" style="font-size:11px; background:var(--erp-surface);">
+                                    <thead>
+                                        <tr><th>Part Name</th><th>Spec</th><th class="text-right">Qty</th><th class="text-right">Unit Cost</th><th class="text-right">Total</th><th>Remarks</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($parts as $pt) { ?>
+                                        <tr>
+                                            <td><b><?php echo htmlspecialchars($pt['part_name']); ?></b></td>
+                                            <td><?php echo htmlspecialchars($pt['part_spec'] ?: '-'); ?></td>
+                                            <td class="text-right"><?php echo floatval($pt['qty']) . ' ' . htmlspecialchars($pt['unit']); ?></td>
+                                            <td class="text-right">₹<?php echo number_format(floatval($pt['unit_cost']), 2); ?></td>
+                                            <td class="text-right" style="font-weight:700; color:var(--erp-green);">₹<?php echo number_format(floatval($pt['total_cost']), 2); ?></td>
+                                            <td><?php echo htmlspecialchars($pt['remarks'] ?: '-'); ?></td>
+                                        </tr>
+                                        <?php } ?>
+                                    </tbody>
+                                </table>
+                            <?php } elseif (!empty($r['part_change'])) { ?>
+                                <div style="font-size:11.5px;"><b>Part Changed:</b> <?php echo htmlspecialchars($r['part_change']); ?></div>
+                            <?php } ?>
+                        </div>
+                    </td>
+                </tr>
+                <?php } } ?>
+            </tbody>
+            <?php if (!empty($rows)) { ?>
+            <tfoot>
+                <tr>
+                    <td colspan="4">SUMMARY TOTAL</td>
+                    <td><?php echo ml_fmt_mins($kpi_mins); ?> (<?php echo number_format($kpi_hrs, 1); ?> Hrs)</td>
+                    <td style="color:var(--erp-green);">₹<?php echo number_format($kpi_cost, 2); ?></td>
+                    <td colspan="2"></td>
+                </tr>
+            </tfoot>
+            <?php } ?>
+        </table>
     </div>
-
-    <div class="col-md-8" style="margin-top:40px;">
-        <div class="table-responsive">
-             <h3>Problem wise</h3>
-             <?php $this->Maintenancemodel->get_breakdwon_problem_wise($res2);?>
-        </div>
-    </div>
-
-    
-
-
-
-    <div class="col-md-8" style="margin-top:40px;">
-        <div class="table-responsive">
-             <h3>Attend Person wise</h3>
-            <table class="table table-bordered table-striped table-sm" id="printed_table">
-            <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
-                    <tr>
-                        <th>#</th>
-                        <th>Attend Person Name</th>
-                        <th>Total Minute</th>
-                        <th>No of Work</th>
-                        
-                        <th>Pending</th>
-                        <th>Under Process</th>
-                        <th>Completed</th>
-                        <th>Canceled</th>
-                        
-                        <th>Avg Rating</th>
-                        <th>Efficiency %</th>
-                    </tr>
-                </thead>
-                <tbody> 
-                    <?php 
-                   
-                        $i=1;
-                        $total_no_list = array();
-                        $total_min_list = array();
-                        foreach($res6 as $r)
-                        {
-                            if(isset($r['total_min'])){ $total_min = (int)$r['total_min'];}else{$total_min=0;}
-                            ?>
-                            <tr>
-                                <td><?php echo $i;?>.</td>
-                                 <td><?php if(!empty($r['fname2']) and strlen($r['fname2'])>1){ echo $r['fname2'].' '.$r['lname2']; }else{echo $r['attend_by'];}?></td>
-                                <td><?php echo $total_min_list[] = $total_min;?></td>
-                                <td><?php if(isset($r['no_of_bk']))echo $total_no_list[] =  $r['no_of_bk'];?></td>
-
-                                <td><?php if(isset($r['pending_count']))echo $pending_count_list[] =  $r['pending_count'];?></td>
-                                <td><?php if(isset($r['under_process_count']))echo $under_process_count_list[] =  $r['under_process_count'];?></td>
-                                <td><?php if(isset($r['completed_count']))echo $completed_count_list[] =  $r['completed_count'];?></td>
-                                <td><?php if(isset($r['canceled_count']))echo $canceled_count_list[] =  $r['canceled_count'];?></td>
-
-                                <td><?php if(isset($r['avg_rating']))echo $avg_rating_list[] =  round($r['avg_rating']);?></td> 
-                                <td><?php if(isset($r['efficiency_percent']))echo $efficiency_percent_list[] =  round($r['efficiency_percent']);?></td> 
-                            </tr>
-                            <?php
-                        $i++; 
-                        }
-                    ?>
-                    <tr style="color:black; font-weight:bold">
-                        <td>#</td>
-                        <td colspan="">Total</td>
-                        <td ><?php if(!empty($total_min_list))echo $a3 = array_sum($total_min_list);?> minute</td> 
-                        <td><?php if(!empty($total_no_list))echo $a2 = array_sum($total_no_list);?></td>
-
-                        <td><?php if(!empty($pending_count_list))echo array_sum($pending_count_list);?></td>
-                       <td><?php if(!empty($under_process_count_list))echo array_sum($under_process_count_list);?></td>
-                       <td><?php if(!empty($completed_count_list))echo array_sum($completed_count_list);?></td>
-                       <td><?php if(!empty($canceled_count_list))echo array_sum($canceled_count_list);?></td>
-
-                        <td  colspan=""><?php if(!empty($avg_rating_list))echo $a4 = round(array_sum($avg_rating_list)/count($avg_rating_list));?></td>   
-                        <td><?php if(!empty($efficiency_percent_list))echo $a4 = round(array_sum($efficiency_percent_list)/count($efficiency_percent_list));?></td>                 
-                    </tr>            
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-
-
-     <div class="col-md-8" style="margin-top:40px;">
-        <div class="table-responsive">
-             <h3>Type of Work wise</h3>
-            <table class="table table-bordered table-striped table-sm" id="printed_table">
-            <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
-                    <tr>
-                        <th>#</th>
-                        <th>Type of Work</th>
-                        <th>Total Minute</th>
-                        <th>No of Work</th>
-
-                        <th>Pending</th>
-                        <th>Under Process</th>
-                        <th>Completed</th>
-                        <th>Canceled</th>
-                        
-                        <th>Avg Rating</th>
-                        <th>Efficiency %</th>
-                    </tr>
-                </thead>
-                <tbody> 
-                    <?php 
-                        $i=1;
-                        $total_no_list = array();
-                        $total_min_list = array();
-                        foreach($res7 as $r) 
-                        {
-                            if(isset($r['total_min'])){ $total_min = (int)$r['total_min'];}else{$total_min=0;}
-                            ?>
-                            <tr>
-                                <td><?php echo $i;?>.</td>
-                                <td><?php if(isset($r['type_of_work']))echo $r['type_of_work'];?></td>
-                                <td><?php echo $total_min_list[] = $total_min;?></td>
-                                <td><?php if(isset($r['no_of_bk']))echo $total_no_list[] =  $r['no_of_bk'];?></td>
-
-                                <td><?php if(isset($r['pending_count']))echo $pending_count[] =  $r['pending_count'];?></td>
-                                <td><?php if(isset($r['under_process_count']))echo $under_process_count[] =  $r['under_process_count'];?></td>
-                                <td><?php if(isset($r['completed_count']))echo $completed_count[] =  $r['completed_count'];?></td>
-                                <td><?php if(isset($r['canceled_count']))echo $canceled_count[] =  $r['canceled_count'];?></td>
-
-                                <td><?php if(isset($r['avg_rating']))echo $avg_rating_list[] =  round($r['avg_rating']);?></td> 
-                                <td><?php if(isset($r['efficiency_percent']))echo $efficiency_percent[] =  round($r['efficiency_percent']);?></td> 
-                            </tr>
-                            <?php
-                        $i++; 
-                        }
-                    ?>
-                    <tr style="color:black; font-weight:bold">
-                        <td>#</td>
-                        <td colspan="">Total</td>
-                        <td  colspan=""><?php if(!empty($total_min_list))echo $a3 = array_sum($total_min_list);?> minute</td> 
-                        <td  colspan=""><?php if(!empty($total_no_list))echo $a2 = array_sum($total_no_list);?></td>
-                        <td><?php if(!empty($pending_count_list))echo array_sum($pending_count_list);?></td>
-                       <td><?php if(!empty($under_process_count_list))echo array_sum($under_process_count_list);?></td>
-                       <td><?php if(!empty($completed_count_list))echo array_sum($completed_count_list);?></td>
-                       <td><?php if(!empty($canceled_count_list))echo array_sum($canceled_count_list);?></td>
-
-                        <td  colspan="">Avg : <?php if(!empty($avg_rating_list))echo $a4 = round(array_sum($avg_rating_list)/count($avg_rating_list));?></td>   
-                        <td><?php if(!empty($efficiency_percent_list))echo $a4 = round(array_sum($efficiency_percent_list)/count($efficiency_percent_list));?></td>                          
-                    </tr>            
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-
-    <div class="col-md-12" style="margin-top:40px;">
-        <div class="table-responsive">
-             <?php $this->Maintenancemodel->get_breakdwon_mc_type2_problem_wise($res2);?>
-        </div>
-    </div>
-
 </div>

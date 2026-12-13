@@ -124,21 +124,59 @@ class Store extends CI_Controller {
 	//store->list_stock 
 	public function list_stock()
 	{
-		$result['cat2']=$this->Base->get_all_category();
+		$result['cat2'] = $this->Base->get_all_category();
+		$result['products'] = $this->db->select('product_id, name')->from('product')->where('status', 'Active')->order_by('name', 'ASC')->get()->result_array();
+
+		$where = "";
+		$having = "";
+
 		if(isset($_REQUEST['search1']))
 		{
-			$where = "";
-			if(!empty($_REQUEST['cat'])){$cat=$_REQUEST['cat'];$where.=" and  P.category_id='$cat'   ";}
-			if(!empty($_REQUEST['product_id'])){$product_id=$_REQUEST['product_id']; $where.="and A.product_id='$product_id'  ";}
-			$where.=" GROUP by A.product_id ORDER by P.name,P.size ASC ";
-			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($where);
+			if(!empty($_REQUEST['product_type'])){
+				$pt = $this->db->escape_str(trim($_REQUEST['product_type']));
+				$where .= " and P.product_type = '$pt' ";
+			}
+			if(!empty($_REQUEST['cat'])){
+				$cat = $this->db->escape_str(trim($_REQUEST['cat']));
+				$where .= " and P.category_id = '$cat' ";
+			}
+			if(!empty($_REQUEST['product_id'])){
+				$product_id = (int)$_REQUEST['product_id'];
+				$where .= " and A.product_id = $product_id ";
+			} elseif(!empty($_REQUEST['search_text'])){
+				$txt = $this->db->escape_like_str(trim($_REQUEST['search_text']));
+				$where .= " and (P.name LIKE '%$txt%' OR P.details LIKE '%$txt%' OR P.hsn_code LIKE '%$txt%' OR P.brand LIKE '%$txt%') ";
+			}
+
+			$stock_status = isset($_REQUEST['stock_status']) ? trim($_REQUEST['stock_status']) : '';
+			if ($stock_status === 'in_stock') {
+				$having = " HAVING total_qty > 0 ";
+			} elseif ($stock_status === 'out_of_stock') {
+				$having = " HAVING total_qty <= 0 ";
+			} elseif ($stock_status === 'low_stock') {
+				$having = " HAVING total_qty > 0 AND total_qty <= P.reorder ";
+			} elseif ($stock_status === 'overstock') {
+				$having = " HAVING P.max_level > 0 AND total_qty > P.max_level ";
+			} elseif ($stock_status === 'pending_po') {
+				$having = " HAVING pending_po_qty > 0 ";
+			}
+
+			$sql_tail = $where . " GROUP BY A.product_id " . $having . " ORDER BY C.name ASC, P.name ASC, P.size ASC ";
+			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($sql_tail);
+			$pids = array();
+			foreach ($result['res2'] as $row) { $pids[] = $row['product_id']; }
+			$result['history_map'] = $this->Storemodel->get_store_stock_history_map($pids);
+			$result['lot_map'] = $this->Storemodel->get_store_lot_breakdown_map($pids);
 			$this->load->view('store/show_table',$result);
 		}
 		else
 		{
-			$default_category =  $this->Productmodel->get_default_category_product_search();
-			$where = "  and P.category_id ='$default_category'   GROUP by A.product_id ORDER by P.name,P.size ASC ";
-			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($where);
+			$sql_tail = " GROUP BY A.product_id ORDER BY C.name ASC, P.name ASC, P.size ASC ";
+			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search($sql_tail);
+			$pids = array();
+			foreach ($result['res2'] as $row) { $pids[] = $row['product_id']; }
+			$result['history_map'] = $this->Storemodel->get_store_stock_history_map($pids);
+			$result['lot_map'] = $this->Storemodel->get_store_lot_breakdown_map($pids);
 			$this->load->view('store/show',$result);
 		}
 	}//function close
@@ -236,32 +274,85 @@ class Store extends CI_Controller {
 		$result['cat2']=$this->Base->get_all_category();
 		$result['dept']=$this->Base->get_all_dept();
 		$result['grade']=$this->Base->get_all_grade();
+		$result['products'] = $this->db->query("SELECT product_id, name, hsn_code FROM product WHERE status = 'Active' ORDER BY name ASC")->result_array();
 		if(isset($_REQUEST['search1']))
 		{
 			$where = ""; 
-			if(!empty($_REQUEST['issue_no'])){$issue_no=$_REQUEST['issue_no'];$where.=" and  B.indent_no='$issue_no'   ";}
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  B.dept ='$dept'   ";}
-			if(!empty($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];$where.=" and  B.mc_no ='$mc_no'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.grade ='$grade'   ";}
-			if(!empty($_REQUEST['product_id'])){$product_id=$_REQUEST['product_id'];$where.=" and  A.product_id='$product_id'   ";}
-			if(!empty($_REQUEST['req_by'])){$req_by=$_REQUEST['req_by'];$where.=" and  A.receivedby ='$req_by'   ";}
-			if(!empty($_REQUEST['cat'])){$cat=$_REQUEST['cat'];$where.=" and  P.category_id ='$cat'   ";}
-			if(!empty($_REQUEST['status'])){$status=$_REQUEST['status'];$where.=" and  B.stage ='$status'   ";}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
+			if(!empty($_REQUEST['issue_no'])){
+				$issue_no = $this->db->escape_like_str(trim($_REQUEST['issue_no']));
+				$where .= " AND (B.indent_no LIKE '%$issue_no%' OR B.work_order_no LIKE '%$issue_no%') ";
+			}
+			if(!empty($_REQUEST['issue_type'])){
+				$issue_type = $this->db->escape_str(trim($_REQUEST['issue_type']));
+				$where .= " AND B.issue_type = '$issue_type' ";
+			}
+			if(!empty($_REQUEST['purpose'])){
+				$purpose = $this->db->escape_str(trim($_REQUEST['purpose']));
+				$where .= " AND B.purpose = '$purpose' ";
+			}
+			if(!empty($_REQUEST['shift'])){
+				$shift = $this->db->escape_str(trim($_REQUEST['shift']));
+				$where .= " AND B.shift = '$shift' ";
+			}
+			if(!empty($_REQUEST['dept'])){
+				$dept = $this->db->escape_str(trim($_REQUEST['dept']));
+				$where .= " AND B.dept = '$dept' ";
+			}
+			if(!empty($_REQUEST['mc_no'])){
+				$mc_no = $this->db->escape_str(trim($_REQUEST['mc_no']));
+				$where .= " AND B.mc_no = '$mc_no' ";
+			}
+			if(!empty($_REQUEST['grade'])){
+				$grade = $this->db->escape_str(trim($_REQUEST['grade']));
+				$where .= " AND A.grade = '$grade' ";
+			}
+			if(!empty($_REQUEST['product_id'])){
+				$product_id = (int)$_REQUEST['product_id'];
+				$where .= " AND A.product_id = $product_id ";
+			}
+			if(!empty($_REQUEST['product_text'])){
+				$pt = $this->db->escape_like_str(trim($_REQUEST['product_text']));
+				$where .= " AND (P.name LIKE '%$pt%' OR P.hsn_code LIKE '%$pt%' OR A.rowremrks LIKE '%$pt%' OR B.comment LIKE '%$pt%') ";
+			}
+			if(!empty($_REQUEST['req_by'])){
+				$req_by = $this->db->escape_like_str(trim($_REQUEST['req_by']));
+				$where .= " AND (A.receivedby LIKE '%$req_by%' OR H.first_name LIKE '%$req_by%' OR B.indentor LIKE '%$req_by%' OR E.first_name LIKE '%$req_by%' OR B.request_by LIKE '%$req_by%' OR F.first_name LIKE '%$req_by%') ";
+			}
+			if(!empty($_REQUEST['cat'])){
+				$cat = (int)$_REQUEST['cat'];
+				$where .= " AND P.category_id = $cat ";
+			}
+			if(!empty($_REQUEST['status'])){
+				$status = (int)$_REQUEST['status'];
+				$where .= " AND B.stage = $status ";
+			}
+			if(!empty($_REQUEST['search_date1']) && !empty($_REQUEST['search_date2']))
 			{
 				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and B.entry_date between '$search_date1' and '$search_date2'  ";
+				$where .= " AND B.entry_date BETWEEN '$search_date1' AND '$search_date2' ";
 			}
-			$where.=" GROUP BY A.details_id ORDER by B.entry_date,B.indent_no DESC ";
+			elseif(!empty($_REQUEST['search_date1']))
+			{
+				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
+				$where .= " AND B.entry_date >= '$search_date1' ";
+			}
+			elseif(!empty($_REQUEST['search_date2']))
+			{
+				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
+				$where .= " AND B.entry_date <= '$search_date2' ";
+			}
+			$where .= " GROUP BY A.details_id ORDER BY B.entry_date DESC, B.indent_store_req_id DESC, A.details_id ASC ";
 			$result['res2'] = $this->Storemodel->store_indent_serach_query($where);
 			$this->load->view('store/issue/show_table',$result);
 		}
 		else
 		{
-			$search_date1= date('Y-m-d');
-			$search_date2= date('Y-m-d');
-			$where = " and B.entry_date between '$search_date1' and '$search_date2' GROUP BY A.details_id ORDER by B.entry_date,B.indent_no DESC ";
+			$search_date1 = date('Y-m-01');
+			$search_date2 = date('Y-m-d');
+			$result['from_date'] = date('01-m-Y');
+			$result['to_date'] = date('d-m-Y');
+			$where = " AND B.entry_date BETWEEN '$search_date1' AND '$search_date2' GROUP BY A.details_id ORDER BY B.entry_date DESC, B.indent_store_req_id DESC, A.details_id ASC ";
 			$result['res2'] = $this->Storemodel->store_indent_serach_query($where);
 			$this->load->view('store/issue/show',$result);
 		}
@@ -304,44 +395,47 @@ class Store extends CI_Controller {
 	{
 		$today=date("Y-m-d H:i:s");
 		$user_email=$this->session->userdata('login_emp_id');
-		if(isset($_REQUEST['entry_date'])){$entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);}else{$entry_date=date('Y-m-d');}
+		if(isset($_REQUEST['entry_date']) && !empty($_REQUEST['entry_date'])){$entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);}else{$entry_date=date('Y-m-d');}
 		$vr_no = $this->Storemodel->get_next_issue_slip_no();
-		if(isset($_REQUEST['id'])){$id=$_REQUEST['id'];}else{$id='';}
-		//if(!empty($_REQUEST['current_stage'])){echo $stage=$_REQUEST['current_stage'];}else{$stage='1';}
+		$id = isset($_REQUEST['id']) ? trim($_REQUEST['id']) : '';
 		$stage = 2;
-		if(isset($_REQUEST['dept'])){$dept=$_REQUEST['dept'];}else{$dept='';}
-		if(isset($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];}else{$mc_no='';}
-		if(isset($_REQUEST['comment'])){$comment=$_REQUEST['comment'];}else{$comment='';}
-		if(isset($_REQUEST['indentor'])){$indentor=$_REQUEST['indentor'];}else{$indentor='';}
-		if(isset($_REQUEST['request_by'])){$request_by=$_REQUEST['request_by'];}else{$request_by='';}
-		if(isset($_REQUEST['issue_type'])){$issue_type=$_REQUEST['issue_type'];}else{$issue_type='RM';}
-		//------------------row
-		if(isset($_REQUEST['oldproductid'])){$oldproductid=explode('~',$_REQUEST['oldproductid']);}else{$oldproductid='';}
-		if(isset($_REQUEST['oldlotno'])){$oldlotno=explode('~',$_REQUEST['oldlotno']);}else{$oldlotno='';}
-		if(isset($_REQUEST['oldgrade'])){$oldgrade=explode('~',$_REQUEST['oldgrade']);}else{$oldgrade='';}
-		if(isset($_REQUEST['oldqty'])){$oldqty=explode('~',$_REQUEST['oldqty']);}else{$oldqty='';}
-		if(isset($_REQUEST['oldamt'])){$oldamt=explode('~',$_REQUEST['oldamt']);}else{$oldamt='';}
-		if(isset($_REQUEST['oldpkg'])){$oldpkg=explode('~',$_REQUEST['oldpkg']);}else{$oldpkg='';}
-		if(isset($_REQUEST['detailsid'])){$detailsid=explode('~',$_REQUEST['detailsid']);}else{$detailsid='';}
-		if(isset($_REQUEST['goods'])){$goods=explode('~',$_REQUEST['goods']);$no_of_row=count($goods);}else{$goods='';$no_of_row=0;}
-		if(isset($_REQUEST['goods2'])){$goods2=explode('~',$_REQUEST['goods2']);}else{$goods2='';}
-		if(isset($_REQUEST['grade'])){$grade=explode('~',$_REQUEST['grade']);}else{$grade='';}
-		if(isset($_REQUEST['lotno'])){$lotno=explode('~',$_REQUEST['lotno']);}else{$lotno='';}
-		if(isset($_REQUEST['issueqty'])){$issueqty=explode('~',$_REQUEST['issueqty']);}else{$issueqty='';}
-		if(isset($_REQUEST['issuepkg'])){$issuepkg=explode('~',$_REQUEST['issuepkg']);}else{$issuepkg='';}
-		if(isset($_REQUEST['receivedby'])){$receivedby=explode('~',$_REQUEST['receivedby']);}else{$receivedby='';}
-		
+		$dept = isset($_REQUEST['dept']) ? trim($_REQUEST['dept']) : '';
+		$mc_no = isset($_REQUEST['mc_no']) && $_REQUEST['mc_no'] !== '' ? intval($_REQUEST['mc_no']) : 0;
+		$comment = isset($_REQUEST['comment']) ? trim($_REQUEST['comment']) : '';
+		$indentor = isset($_REQUEST['indentor']) ? trim($_REQUEST['indentor']) : '';
+		$request_by = isset($_REQUEST['request_by']) ? trim($_REQUEST['request_by']) : '';
+		$issue_type = isset($_REQUEST['issue_type']) && !empty($_REQUEST['issue_type']) ? trim($_REQUEST['issue_type']) : 'RM';
+		$purpose = isset($_REQUEST['purpose']) ? trim($_REQUEST['purpose']) : '';
+		$shift = isset($_REQUEST['shift']) ? trim($_REQUEST['shift']) : '';
+		$work_order_no = isset($_REQUEST['work_order_no']) ? trim($_REQUEST['work_order_no']) : '';
 
-		
+		//------------------row
+		$oldproductid = isset($_REQUEST['oldproductid']) ? explode('~',$_REQUEST['oldproductid']) : array();
+		$oldlotno = isset($_REQUEST['oldlotno']) ? explode('~',$_REQUEST['oldlotno']) : array();
+		$oldgrade = isset($_REQUEST['oldgrade']) ? explode('~',$_REQUEST['oldgrade']) : array();
+		$oldqty = isset($_REQUEST['oldqty']) ? explode('~',$_REQUEST['oldqty']) : array();
+		$oldamt = isset($_REQUEST['oldamt']) ? explode('~',$_REQUEST['oldamt']) : array();
+		$oldpkg = isset($_REQUEST['oldpkg']) ? explode('~',$_REQUEST['oldpkg']) : array();
+		$detailsid = isset($_REQUEST['detailsid']) ? explode('~',$_REQUEST['detailsid']) : array();
+		$goods = isset($_REQUEST['goods']) ? explode('~',$_REQUEST['goods']) : array();
+		$no_of_row = count($goods);
+		$goods2 = isset($_REQUEST['goods2']) ? explode('~',$_REQUEST['goods2']) : array();
+		$grade = isset($_REQUEST['grade']) ? explode('~',$_REQUEST['grade']) : array();
+		$lotno = isset($_REQUEST['lotno']) ? explode('~',$_REQUEST['lotno']) : array();
+		$reqqty = isset($_REQUEST['reqqty']) ? explode('~',$_REQUEST['reqqty']) : array();
+		$issueqty = isset($_REQUEST['issueqty']) ? explode('~',$_REQUEST['issueqty']) : array();
+		$issuepkg = isset($_REQUEST['issuepkg']) ? explode('~',$_REQUEST['issuepkg']) : array();
+		$receivedby = isset($_REQUEST['receivedby']) ? explode('~',$_REQUEST['receivedby']) : array();
+		$rowremrks = isset($_REQUEST['rowremrks']) ? explode('~',$_REQUEST['rowremrks']) : array();
 		
 		//----------------------------------------------------------------------insert
-		if(empty($_REQUEST['id']) and !empty($_REQUEST['dept']))
+		if(empty($id) && !empty($dept))
 		{
 				$data=array(
 							  'indent_no'=>"$vr_no",
 							  'entry_date'=>"$entry_date",
 							  'dept'=>"$dept",
-							  'mc_no'=>"$mc_no",
+							  'mc_no'=>$mc_no,
 							  'comment'=>"$comment",
 							  'indentor'=>"$indentor",
 							  'request_by'=>"$request_by",
@@ -349,6 +443,9 @@ class Store extends CI_Controller {
 							  'save_by'=>"$user_email",
 							  'save_date'=>"$today",
 							  'issue_type'=>"$issue_type",
+							  'purpose'=>"$purpose",
+							  'shift'=>"$shift",
+							  'work_order_no'=>"$work_order_no",
 							);
 				$store_req_id=$this->Mymodel->insertdata_withid('indent_store_req',$data);
 				
@@ -356,25 +453,39 @@ class Store extends CI_Controller {
 				{
 					for($i=0;$i<$no_of_row;$i++)
 					{
-						if($issueqty[$i]>0 and $goods[$i]>0)
+						$cur_qty = isset($issueqty[$i]) ? floatval($issueqty[$i]) : 0;
+						$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+						if($cur_qty > 0 && $cur_prod > 0)
 						{
-							$product_id = $goods[$i];
-							if($lotno[$i]=='None'){$lotno2='';}else{$lotno2=$lotno[$i];}
-							if($grade[$i]=='None'){$grade2='';}else{$grade2=$grade[$i];}
-							//geting last rate or this item
+							$product_id = $cur_prod;
+							$lot_raw = isset($lotno[$i]) ? trim($lotno[$i]) : '';
+							$grade_raw = isset($grade[$i]) ? trim($grade[$i]) : '';
+							$lotno2 = ($lot_raw == 'None') ? '' : $lot_raw;
+							$grade2 = ($grade_raw == 'None') ? '' : $grade_raw;
+							if ($grade2 === '') {
+								$auto_gid = $this->Storemodel->resolve_grade_id_from_product($product_id, '');
+								if ($auto_gid > 0) $grade2 = (string)$auto_gid;
+							}
+							$cur_req_qty = isset($reqqty[$i]) && $reqqty[$i] !== '' ? trim($reqqty[$i]) : (string)$cur_qty;
+							$cur_pkg = isset($issuepkg[$i]) && $issuepkg[$i] !== '' ? floatval($issuepkg[$i]) : 0;
+							$cur_rec = isset($receivedby[$i]) ? trim($receivedby[$i]) : '';
+							$cur_rem = isset($rowremrks[$i]) ? trim($rowremrks[$i]) : '';
+
+							//geting last rate for this item
 							$last_rate = $this->Pomodel->get_product_last_rate_form_invoice($product_id,$lotno2,$grade2,'');
-							if($last_rate>0){$amt = round(($issueqty[$i]*$last_rate));}else{$amt=0;}
+							if($last_rate>0){$amt = round(($cur_qty*$last_rate));}else{$amt=0;}
 							
-							$data2=array();
 							$data2=array(
 											'indent_store_req_id'=>"$store_req_id",
-											'product_id'=>"$goods[$i]",
+											'product_id'=>"$product_id",
 											'grade'=>"$grade2",
 											'lotno'=>"$lotno2",
-											'issuequnt'=>"$issueqty[$i]",
-											'receivedby'=>"$receivedby[$i]",
+											'qunt'=>"$cur_req_qty",
+											'issuequnt'=>"$cur_qty",
+											'receivedby'=>"$cur_rec",
 											'amt'=>"$amt",
-											'pkg'=>"$issuepkg[$i]",
+											'pkg'=>"$cur_pkg",
+											'rowremrks'=>"$cur_rem",
 											'save_by'=>"$user_email",
 											'save_date'=>"$today",
 										);
@@ -383,11 +494,11 @@ class Store extends CI_Controller {
 							//update into stock table
 							if($stage==2){
 								
-								$data7 = array($product_id,'','',$issueqty[$i],$amt,$issuepkg[$i],0);
+								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], 'WIP', $issuepkg[$i],'Coil');
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil');
 								}
 							}
 						}//amount
@@ -396,12 +507,12 @@ class Store extends CI_Controller {
 			echo "Save";
 		}//insert
 		//------------------------------------------------------------------update
-		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['dept']))
+		elseif(!empty($id) && !empty($dept))
 		{
 			$data=array(
 						'entry_date'=>"$entry_date",
 						'dept'=>"$dept",
-						'mc_no'=>"$mc_no",
+						'mc_no'=>$mc_no,
 						'comment'=>"$comment",
 						'indentor'=>"$indentor",
 						'request_by'=>"$request_by",
@@ -409,6 +520,9 @@ class Store extends CI_Controller {
 						'update_by'=>"$user_email",
 						'update_date'=>"$today",
 						'issue_type'=>"$issue_type",
+						'purpose'=>"$purpose",
+						'shift'=>"$shift",
+						'work_order_no'=>"$work_order_no",
 					);
 			$where=array('indent_store_req_id'=>"$id");   
 			$this->Mymodel->update('indent_store_req',$data,$where);
@@ -417,47 +531,62 @@ class Store extends CI_Controller {
 			{
 				for($i=0;$i<$no_of_row;$i++)
 				{
-					if($issueqty[$i]>0 and $goods[$i]>0)
+					$cur_qty = isset($issueqty[$i]) ? floatval($issueqty[$i]) : 0;
+					$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+					if($cur_qty > 0 && $cur_prod > 0)
 					{
-						$product_id = $goods[$i];
-						if($lotno[$i]=='None'){$lotno2='';}else{$lotno2=$lotno[$i];}
-						if($grade[$i]=='None'){$grade2='';}else{$grade2=$grade[$i];}
-						//geting last rate or this item
+						$product_id = $cur_prod;
+						$lot_raw = isset($lotno[$i]) ? trim($lotno[$i]) : '';
+						$grade_raw = isset($grade[$i]) ? trim($grade[$i]) : '';
+						$lotno2 = ($lot_raw == 'None') ? '' : $lot_raw;
+						$grade2 = ($grade_raw == 'None') ? '' : $grade_raw;
+						if ($grade2 === '') {
+							$auto_gid = $this->Storemodel->resolve_grade_id_from_product($product_id, '');
+							if ($auto_gid > 0) $grade2 = (string)$auto_gid;
+						}
+						$cur_req_qty = isset($reqqty[$i]) && $reqqty[$i] !== '' ? trim($reqqty[$i]) : (string)$cur_qty;
+						$cur_pkg = isset($issuepkg[$i]) && $issuepkg[$i] !== '' ? floatval($issuepkg[$i]) : 0;
+						$cur_rec = isset($receivedby[$i]) ? trim($receivedby[$i]) : '';
+						$cur_rem = isset($rowremrks[$i]) ? trim($rowremrks[$i]) : '';
+
+						//geting last rate for this item
 						$last_rate = $this->Pomodel->get_product_last_rate_form_invoice($product_id,$lotno2,$grade2,'');
-						if($last_rate>0){$amt = round(($issueqty[$i]*$last_rate));}else{$amt=0;}
+						if($last_rate>0){$amt = round(($cur_qty*$last_rate));}else{$amt=0;}
 						
+						$cur_det_id = isset($detailsid[$i]) ? intval($detailsid[$i]) : 0;
 						//update
-						if($detailsid[$i]>0)
+						if($cur_det_id > 0)
 						{
 							//update row
-							$detailsid2 = $detailsid[$i];
+							$detailsid2 = $cur_det_id;
 
-							$oldproductid2 = $oldproductid[$i];
-							$oldlotno2 = $oldlotno[$i];
-							$oldgrade2 = $oldgrade[$i];
-							$oldqty2 = $oldqty[$i];
-							$oldamt2 = $oldamt[$i];
-							$oldpkg2 = $oldpkg[$i];
+							$oldproductid2 = isset($oldproductid[$i]) ? intval($oldproductid[$i]) : 0;
+							$oldlotno2 = isset($oldlotno[$i]) ? trim($oldlotno[$i]) : '';
+							$oldgrade2 = isset($oldgrade[$i]) ? trim($oldgrade[$i]) : '';
+							$oldqty2 = isset($oldqty[$i]) ? floatval($oldqty[$i]) : 0;
+							$oldamt2 = isset($oldamt[$i]) ? floatval($oldamt[$i]) : 0;
+							$oldpkg2 = isset($oldpkg[$i]) ? floatval($oldpkg[$i]) : 0;
 							
 							//add into stock table
 							if($stage==2){
 								$data7 = array($oldproductid2,$oldlotno2,$oldgrade2,$oldqty2,$oldamt2,$oldpkg2,0);
 								$this->Storemodel->update_stock("ADD","Add form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, $dept, $oldpkg2);
+									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, 'Coil');
 								}
 							}
 
-							$data3=array();
 							$data3=array(
 											'indent_store_req_id'=>"$store_req_id",
-											'product_id'=>"$goods[$i]",
+											'product_id'=>"$product_id",
 											'grade'=>"$grade2",
 											'lotno'=>"$lotno2",
-											'issuequnt'=>"$issueqty[$i]",
-											'receivedby'=>"$receivedby[$i]",
+											'qunt'=>"$cur_req_qty",
+											'issuequnt'=>"$cur_qty",
+											'receivedby'=>"$cur_rec",
 											'amt'=>"$amt",
-											'pkg'=>"$issuepkg[$i]",
+											'pkg'=>"$cur_pkg",
+											'rowremrks'=>"$cur_rem",
 											'save_by'=>"$user_email",
 											'save_date'=>"$today",
 										);
@@ -466,40 +595,40 @@ class Store extends CI_Controller {
 							$this->Mymodel->update('indent_store_req_details',$data3,$where3);
 							if($stage==2){
 								//sub into stock table
-								$data7 = array($product_id,$lotno2,$grade2,$issueqty[$i],$amt,$issuepkg[$i],0);
+								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], $dept, $issuepkg[$i]);
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil');
 								}
 							}
 						}
 						else
 						{
 							//new insert 
-							
-							$data2=array();
 							$data2=array(
 											'indent_store_req_id'=>"$store_req_id",
-											'product_id'=>"$goods[$i]",
+											'product_id'=>"$product_id",
 											'grade'=>"$grade2",
 											'lotno'=>"$lotno2",
-											'issuequnt'=>"$issueqty[$i]",
-											'receivedby'=>"$receivedby[$i]",
+											'qunt'=>"$cur_req_qty",
+											'issuequnt'=>"$cur_qty",
+											'receivedby'=>"$cur_rec",
 											'amt'=>"$amt",
-											'pkg'=>"$issuepkg[$i]",
+											'pkg'=>"$cur_pkg",
+											'rowremrks'=>"$cur_rem",
 											'save_by'=>"$user_email",
 											'save_date'=>"$today",
 										);
 							$detailsid2 = $this->Mymodel->insertdata_withid('indent_store_req_details',$data2);
 							//sub into stock table
 							if($stage==2){
-								$data7 = array($product_id,$lotno2,$grade2,$issueqty[$i],$amt,$issuepkg[$i],0);
+								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $issueqty[$i], $dept, $issuepkg[$i]);
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil');
 								}
 							}
-						}//if($detailsid[$i]>0)
+						}//if($cur_det_id>0)
 					}//amount
 				}//for loop
 			}//id
@@ -531,27 +660,65 @@ class Store extends CI_Controller {
 	{
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
+		$result['recent_moves'] = $this->db->query("
+			SELECT I.stock_inout_id, I.inout, I.in_from, I.out_to, I.entry_date, I.stock_dept, I.spec_label,
+			       I.size, I.spool_coil, I.no_of_coils, I.weight, I.remarks, I.save_date,
+			       P.name AS pname, G.name AS gname, U.name AS uname
+			FROM stock_inout I
+			LEFT JOIN product P ON P.product_id = I.product_id
+			LEFT JOIN product_grade G ON G.id = I.grade_id
+			LEFT JOIN unit U ON U.unit_id = I.unit
+			ORDER BY I.stock_inout_id DESC
+			LIMIT 25
+		")->result_array();
 		
 		if(isset($_REQUEST['search1']))
 		{
 			$where = "";
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  A.stock_dept='$dept'   ";}
-			if(!empty($_REQUEST['size'])){$size=$_REQUEST['size'];$where.=" and  P.product_id='$size'   ";}
-			if(!empty($_REQUEST['dia'])){$dia=$_REQUEST['dia'];$where.=" and  A.dia='$dia'   ";}
-			if(!empty($_REQUEST['oil'])){$oil=$_REQUEST['oil'];$where.=" and  A.oil='$oil'   ";}
-			if(!empty($_REQUEST['spool_coil'])){$spool_coil=$_REQUEST['spool_coil'];$where.=" and  A.spool_coil='$spool_coil'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.grade_id='$grade'   ";}
-			if(!empty($_REQUEST['grade_text'])){$grade_text=$_REQUEST['grade_text'];$where.=" and  P.name LIKE '%$grade_text%'   ";}
-			if(!empty($_REQUEST['unit'])){$unit=$_REQUEST['unit'];$where.=" and  A.unit='$unit'   ";}
+			if(!empty($_REQUEST['dept']) && strtoupper($_REQUEST['dept']) !== 'ALL'){
+				$dept = $this->db->escape_str(trim($_REQUEST['dept']));
+				$where .= " AND A.stock_dept = '$dept' ";
+			}
+			if(!empty($_REQUEST['size'])){
+				$size = (int)$_REQUEST['size'];
+				$where .= " AND P.product_id = $size ";
+			}
+			if(!empty($_REQUEST['dia'])){
+				$dia = $this->db->escape_like_str(trim($_REQUEST['dia']));
+				$where .= " AND (A.size LIKE '%$dia%' OR A.dia LIKE '%$dia%' OR P.size LIKE '%$dia%') ";
+			}
+			if(!empty($_REQUEST['spool_coil'])){
+				$spool_coil = $this->db->escape_str(trim($_REQUEST['spool_coil']));
+				$where .= " AND A.spool_coil = '$spool_coil' ";
+			}
+			if(!empty($_REQUEST['grade'])){
+				$grade = (int)$_REQUEST['grade'];
+				$where .= " AND A.grade_id = $grade ";
+			}
+			if(!empty($_REQUEST['grade_text'])){
+				$q = $this->db->escape_like_str(trim($_REQUEST['grade_text']));
+				$where .= " AND (P.name LIKE '%$q%' OR A.spec_label LIKE '%$q%' OR G.name LIKE '%$q%' OR A.size LIKE '%$q%') ";
+			}
+			if(!empty($_REQUEST['material_filter'])){
+				$mf = strtoupper(trim($_REQUEST['material_filter']));
+				if ($mf === 'SS') {
+					$where .= " AND (P.name LIKE '%SS%' OR A.spec_label LIKE '%SS%' OR G.name LIKE 'G3%') ";
+				} elseif ($mf === 'GI') {
+					$where .= " AND (P.name LIKE '%GI%' OR A.spec_label LIKE '%GI%' OR G.name IN ('38B','51A','52A','52B','62A','62B')) ";
+				}
+			}
+			if(!empty($_REQUEST['unit'])){
+				$unit = (int)$_REQUEST['unit'];
+				$where .= " AND A.unit = $unit ";
+			}
 			
-			
-			$where.="  ORDER by P.size ASC ";
+			$where .= " ORDER BY FIELD(A.stock_dept, 'FG', 'WIP'), CAST(COALESCE(NULLIF(P.size,''), NULLIF(A.size,''), '0') AS DECIMAL(10,3)) ASC, A.stock_id DESC ";
 			$result['res2'] = $this->Storemodel->get_all_stock_with_search($where);
 			$this->load->view('stock/show_table',$result);
 		}
 		else
 		{
-			$where = "  and A.stock_dept ='FG'   ORDER by P.size ASC ";
+			$where = " AND A.stock_dept = 'FG' ORDER BY CAST(COALESCE(NULLIF(P.size,''), NULLIF(A.size,''), '0') AS DECIMAL(10,3)) ASC, A.stock_id DESC ";
 			$result['res2'] = $this->Storemodel->get_all_stock_with_search($where);
 			$this->load->view('stock/show',$result);
 		}

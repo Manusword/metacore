@@ -51,8 +51,32 @@ class Supplier extends CI_Controller {
 		{
 			$id = $_REQUEST['id'];
 			$res = $this->Suppliermodel->get_supplier_with_id($id);
+			if (empty($res)) {
+				echo '';
+				return;
+			}
+			$s = $res[0];
 			$gst_type = $this->Suppliermodel->get_supplier_gst_type($id);
-			echo $gst_type.'~'.$res[0]['payment_terms'].'~'.$res[0]['del_place'].'~'.$res[0]['mod_of_dis'];
+			$sup_email = !empty($s['email']) ? $s['email'] : (isset($s['con_email1']) ? $s['con_email1'] : '');
+			$sup_prod_type = isset($s['product_type']) ? $s['product_type'] : '';
+			if ($sup_prod_type === 'Raw Material') {
+				$sup_prod_type = 'RM';
+			}
+			echo implode('~', array(
+				$gst_type,
+				isset($s['payment_terms']) ? $s['payment_terms'] : '',
+				isset($s['del_place']) ? $s['del_place'] : '',
+				isset($s['mod_of_dis']) ? $s['mod_of_dis'] : '',
+				isset($s['gst_no']) ? $s['gst_no'] : '',
+				isset($s['gst_type']) ? $s['gst_type'] : 'Regular',
+				isset($s['state']) ? $s['state'] : '',
+				isset($s['con_name1']) ? $s['con_name1'] : '',
+				isset($s['con_mob1']) ? $s['con_mob1'] : '',
+				$sup_email,
+				isset($s['credit_days']) ? $s['credit_days'] : '0',
+				$sup_prod_type,
+				isset($s['city']) ? $s['city'] : '',
+			));
 		}
 	}//function close
 
@@ -60,11 +84,58 @@ class Supplier extends CI_Controller {
 	public function add()
 	{
 		$result['state']=$this->Base->get_all_state();
+		$result['ledger'] = array();
+		$curr_type = '';
+		$selected_cat_id = '';
+
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
 			$result['res2'] = $this->Suppliermodel->get_supplier_with_id($id);
+			$result['ledger'] = $this->db->get_where('acc_ledgers', array('supplier_id' => $id))->row_array();
+
+			if (!empty($result['res2'])) {
+				$row = $result['res2'][0];
+				$selected_cat_id = isset($row['category_id']) ? trim($row['category_id']) : '';
+				if (isset($row['product_type']) && $row['product_type'] != '') {
+					$curr_type = ($row['product_type'] == 'Raw Material') ? 'RM' : $row['product_type'];
+				}
+			}
 		}//strlen
+
+		$result['curr_product_type'] = $curr_type;
+		if ($curr_type !== '') {
+			$this->db->select('category_id, name, product_type');
+			$this->db->from('category');
+			$this->db->where('status', 'Active');
+			$this->db->where('product_type', $curr_type);
+			$this->db->order_by('name', 'ASC');
+			$categories = $this->db->get()->result_array();
+
+			if (!empty($selected_cat_id)) {
+				$found = false;
+				foreach ($categories as $cat) {
+					if ((string)$cat['category_id'] === (string)$selected_cat_id) {
+						$found = true;
+						break;
+					}
+				}
+				if (!$found) {
+					$sel = $this->db->select('category_id, name, product_type')
+						->from('category')
+						->where('category_id', $selected_cat_id)
+						->get()
+						->row_array();
+					if (!empty($sel)) {
+						$categories[] = $sel;
+					}
+				}
+			}
+			$result['category'] = $categories;
+		} else {
+			$result['category'] = array();
+		}
+
 		$this->load->view('supplier/entry',$result);
 	}//function close
 
@@ -77,185 +148,229 @@ class Supplier extends CI_Controller {
 		$today=date("Y-m-d H:i:s");
 		$login_username=$this->session->userdata('login_emp_id');
 		
-		if(isset($_REQUEST['gst'])){$gst=$_REQUEST['gst'];}else{$gst='';}
-		if(isset($_REQUEST['type'])){$type=$_REQUEST['type'];}else{$type='';}
-		if(isset($_REQUEST['product_type'])){$product_type=$_REQUEST['product_type'];}else{$product_type='';}
-		if(isset($_REQUEST['name'])){$name=$_REQUEST['name'];}else{$name='';}
-		if(isset($_REQUEST['approved_no'])){$approved_no=$_REQUEST['approved_no'];}else{$approved_no='';}
-		if(isset($_REQUEST['telphone'])){$telphone=$_REQUEST['telphone'];}else{$telphone='';}
-		if(isset($_REQUEST['email'])){$email=$_REQUEST['email'];}else{$email='';}
-		if(isset($_REQUEST['state'])){$state=$_REQUEST['state'];}else{$state='';}
-		if(isset($_REQUEST['city'])){$city=$_REQUEST['city'];}else{$city='';}
-		if(isset($_REQUEST['address'])){$address=$_REQUEST['address'];}else{$address='';}
-		if(isset($_REQUEST['country'])){$country=$_REQUEST['country'];}else{$country='';}
-		if(isset($_REQUEST['zip'])){$zip=$_REQUEST['zip'];}else{$zip='';}
+		$gst = isset($_REQUEST['gst']) ? strtoupper(trim($_REQUEST['gst'])) : '';
+		$gst_type = isset($_REQUEST['gst_type']) && trim($_REQUEST['gst_type']) !== '' ? trim($_REQUEST['gst_type']) : 'Regular';
+		if ($gst_type === 'Unregistered') {
+			$gst = '';
+		}
+		$type = isset($_REQUEST['type']) ? trim($_REQUEST['type']) : '';
+		$product_type = isset($_REQUEST['product_type']) ? trim($_REQUEST['product_type']) : '';
+		$category_id = isset($_REQUEST['category_id']) ? trim($_REQUEST['category_id']) : '';
+		$name = isset($_REQUEST['name']) ? trim($_REQUEST['name']) : '';
+		$approved_no = isset($_REQUEST['approved_no']) ? trim($_REQUEST['approved_no']) : '';
+		$telphone = isset($_REQUEST['telphone']) ? trim($_REQUEST['telphone']) : '';
+		$email = isset($_REQUEST['email']) ? trim($_REQUEST['email']) : '';
+		$state = isset($_REQUEST['state']) ? trim($_REQUEST['state']) : '';
+		$city = isset($_REQUEST['city']) ? trim($_REQUEST['city']) : '';
+		$address = isset($_REQUEST['address']) ? trim($_REQUEST['address']) : '';
+		$country = isset($_REQUEST['country']) ? trim($_REQUEST['country']) : '';
+		$zip = isset($_REQUEST['zip']) ? trim($_REQUEST['zip']) : '';
+
+		$pan_no = isset($_REQUEST['pan_no']) ? strtoupper(trim($_REQUEST['pan_no'])) : '';
+		$msme_no = isset($_REQUEST['msme_no']) ? strtoupper(trim($_REQUEST['msme_no'])) : '';
+		$tds_applicable = (isset($_REQUEST['tds_applicable']) && $_REQUEST['tds_applicable'] == '1') ? 1 : 0;
+		$tds_percent = ($tds_applicable === 1 && isset($_REQUEST['tds_percent']) && $_REQUEST['tds_percent'] !== '') ? floatval($_REQUEST['tds_percent']) : 0.00;
 		
-		if(isset($_REQUEST['con_name1'])){$con_name1=$_REQUEST['con_name1'];}else{$con_name1='';}
-		if(isset($_REQUEST['con_mob1'])){$con_mob1=$_REQUEST['con_mob1'];}else{$con_mob1='';}
-		if(isset($_REQUEST['con_email1'])){$con_email1=$_REQUEST['con_email1'];}else{$con_email1='';}
-		if(isset($_REQUEST['designation1'])){$designation1=$_REQUEST['designation1'];}else{$designation1='';}
+		$con_name1 = isset($_REQUEST['con_name1']) ? trim($_REQUEST['con_name1']) : '';
+		$con_mob1 = isset($_REQUEST['con_mob1']) ? trim($_REQUEST['con_mob1']) : '';
+		$con_email1 = isset($_REQUEST['con_email1']) ? trim($_REQUEST['con_email1']) : '';
+		$designation1 = isset($_REQUEST['designation1']) ? trim($_REQUEST['designation1']) : '';
 		
-		if(isset($_REQUEST['con_name2'])){$con_name2=$_REQUEST['con_name2'];}else{$con_name2='';}
-		if(isset($_REQUEST['con_mob2'])){$con_mob2=$_REQUEST['con_mob2'];}else{$con_mob2='';}
-		if(isset($_REQUEST['con_email2'])){$con_email2=$_REQUEST['con_email2'];}else{$con_email2='';}
-		if(isset($_REQUEST['designation2'])){$designation2=$_REQUEST['designation2'];}else{$designation2='';}
+		$con_name2 = isset($_REQUEST['con_name2']) ? trim($_REQUEST['con_name2']) : '';
+		$con_mob2 = isset($_REQUEST['con_mob2']) ? trim($_REQUEST['con_mob2']) : '';
+		$con_email2 = isset($_REQUEST['con_email2']) ? trim($_REQUEST['con_email2']) : '';
+		$designation2 = isset($_REQUEST['designation2']) ? trim($_REQUEST['designation2']) : '';
 		
-		if(isset($_REQUEST['payment_terms'])){$payment_terms=$_REQUEST['payment_terms'];}else{$payment_terms='';}
-		if(isset($_REQUEST['del_place'])){$del_place=$_REQUEST['del_place'];}else{$del_place='';}
-		if(isset($_REQUEST['mod_of_dis'])){$mod_of_dis=$_REQUEST['mod_of_dis'];}else{$mod_of_dis='';}
-		if(isset($_REQUEST['logistrick'])){$logistrick=$_REQUEST['logistrick'];}else{$logistrick='';}
-		if(isset($_REQUEST['active'])){$active=$_REQUEST['active'];}else{$active='';}
-		
+		$payment_terms = isset($_REQUEST['payment_terms']) ? trim($_REQUEST['payment_terms']) : '';
+		$credit_days = (isset($_REQUEST['credit_days']) && $_REQUEST['credit_days'] !== '') ? intval($_REQUEST['credit_days']) : 0;
+		$credit_limit = (isset($_REQUEST['credit_limit']) && $_REQUEST['credit_limit'] !== '') ? floatval($_REQUEST['credit_limit']) : 0.00;
+		$del_place = isset($_REQUEST['del_place']) ? trim($_REQUEST['del_place']) : '';
+		$mod_of_dis = isset($_REQUEST['mod_of_dis']) ? trim($_REQUEST['mod_of_dis']) : '';
+		$logistrick = isset($_REQUEST['logistrick']) ? trim($_REQUEST['logistrick']) : '';
+
+		$bank_name = isset($_REQUEST['bank_name']) ? trim($_REQUEST['bank_name']) : '';
+		$bank_acc_holder = isset($_REQUEST['bank_acc_holder']) ? trim($_REQUEST['bank_acc_holder']) : '';
+		$bank_acc_no = isset($_REQUEST['bank_acc_no']) ? trim($_REQUEST['bank_acc_no']) : '';
+		$bank_ifsc = isset($_REQUEST['bank_ifsc']) ? strtoupper(trim($_REQUEST['bank_ifsc'])) : '';
+		$bank_branch = isset($_REQUEST['bank_branch']) ? trim($_REQUEST['bank_branch']) : '';
+
+		$opening_balance = (isset($_REQUEST['opening_balance']) && $_REQUEST['opening_balance'] !== '') ? floatval($_REQUEST['opening_balance']) : 0.00;
+		$opening_type = (isset($_REQUEST['opening_type']) && in_array($_REQUEST['opening_type'], array('Dr', 'Cr'), true)) ? $_REQUEST['opening_type'] : 'Cr';
+
+		$active = isset($_REQUEST['active']) ? trim($_REQUEST['active']) : 'Active';
+
+		if ($name === '') {
+			echo "Not Save. Try Again. No Data Found.";
+			return;
+		}
+		if ($gst_type !== 'Unregistered' && $gst === '') {
+			echo "Not Save. Enter GST Number or select Unregistered.";
+			return;
+		}
 		
 		//----------------------------------------------------------------------insert
-		if(empty($_REQUEST['id']) and !empty($_REQUEST['gst']))
+		if(empty($_REQUEST['id']))
 		{
-			
-			$gst=$_REQUEST['gst'];
-			$where=" gst_no='$gst' ";
-			$res_chk=$this->Mymodel->select_where('supplier',$where);
-			if(isset($res_chk) and count($res_chk)>0){$id2=$res_chk[0]['id'];}
-			if(isset($id2))
-			{
-				echo "Not Save. $gst GST NO Already Available";
-			}
-			else
-			{
-				if(strlen($approved_no)>0)
-				{
-					$where=" approved_no='$approved_no' ";
-					$res_chk=$this->Mymodel->select_where('supplier',$where);
-					if(isset($res_chk) and count($res_chk)>0){$id2=$res_chk[0]['id'];}
-					if(isset($id2))
-					{
-						echo "Not Save. $approved_no Approved NO Already Available";
-						exit;	
-					}
+			if ($gst !== '') {
+				$gst_chk = $this->db->get_where('supplier', array('gst_no' => $gst))->row_array();
+				if (!empty($gst_chk)) {
+					echo "Not Save. $gst GST NO Already Available";
+					return;
 				}
-					$data=array(
-								  'type'=>"$type",
-								  'product_type'=>"$product_type",
-								  'name'=>"$name",
-								  'approved_no'=>"$approved_no",
-								  'telphone'=>"$telphone",
-								  'email'=>"$email",
-								  'address'=>"$address",
-								  'city'=>"$city",
-								  'state'=>"$state",
-								  'country'=>"$country",
-								  'zip'=>"$zip",
-								  'gst_no'=>"$gst",
-								  'con_name1'=>"$con_name1",
-								  'con_mob1'=>"$con_mob1",
-								  'con_email1'=>"$con_email1",
-								  'designation1'=>"$designation1",
-								  'con_name2'=>"$con_name2",
-								  'con_mob2'=>"$con_mob2",
-								  'con_email2'=>"$con_email2",
-								  'designation2'=>"$designation2",
-								  'payment_terms'=>"$payment_terms",
-								  'del_place'=>"$del_place",
-								  'mod_of_dis'=>"$mod_of_dis",
-								  'logistrick'=>"$logistrick",
-								  'save_by'=>"$login_username",
-								  'save_date'=>"$today",
-								  'status'=>"$active",
-								);
-					$cat_id=$this->Mymodel->insertdata_withid('supplier',$data);
-					if ($cat_id > 0) {
-						$ledger_data = array(
-							'name' => NULL,
-							'group_id' => 8, // Sundry Creditors
-							'opening_balance' => 0.00,
-							'opening_type' => 'Cr',
-							'supplier_id' => $cat_id,
-							'description' => 'Auto-created supplier account'
-						);
-						$this->db->insert('acc_ledgers', $ledger_data);
-					}
-					echo "Save";
-			}//gst
+			}
+
+			if(strlen($approved_no)>0)
+			{
+				$app_chk = $this->db->get_where('supplier', array('approved_no' => $approved_no))->row_array();
+				if(!empty($app_chk))
+				{
+					echo "Not Save. $approved_no Approved NO Already Available";
+					return;
+				}
+			}
+
+			$data=array(
+				'type'            => $type,
+				'product_type'    => $product_type,
+				'category_id'     => $category_id,
+				'name'            => $name,
+				'approved_no'     => $approved_no,
+				'telphone'        => $telphone,
+				'email'           => $email,
+				'address'         => $address,
+				'city'            => $city,
+				'state'           => $state,
+				'country'         => $country,
+				'zip'             => $zip,
+				'gst_no'          => $gst,
+				'gst_type'        => $gst_type,
+				'pan_no'          => $pan_no,
+				'msme_no'         => $msme_no,
+				'tds_applicable'  => $tds_applicable,
+				'tds_percent'     => $tds_percent,
+				'con_name1'       => $con_name1,
+				'con_mob1'        => $con_mob1,
+				'con_email1'      => $con_email1,
+				'designation1'    => $designation1,
+				'con_name2'       => $con_name2,
+				'con_mob2'        => $con_mob2,
+				'con_email2'      => $con_email2,
+				'designation2'    => $designation2,
+				'payment_terms'   => $payment_terms,
+				'credit_days'     => $credit_days,
+				'credit_limit'    => $credit_limit,
+				'del_place'       => $del_place,
+				'mod_of_dis'      => $mod_of_dis,
+				'logistrick'      => $logistrick,
+				'bank_name'       => $bank_name,
+				'bank_acc_holder' => $bank_acc_holder,
+				'bank_acc_no'     => $bank_acc_no,
+				'bank_ifsc'       => $bank_ifsc,
+				'bank_branch'     => $bank_branch,
+				'save_by'         => (string)$login_username,
+				'save_date'       => $today,
+				'status'          => $active,
+			);
+			$sup_id=$this->Mymodel->insertdata_withid('supplier',$data);
+			if ($sup_id > 0) {
+				$ledger_data = array(
+					'name' => NULL,
+					'group_id' => 8, // Sundry Creditors
+					'opening_balance' => $opening_balance,
+					'opening_type' => $opening_type,
+					'supplier_id' => $sup_id,
+					'description' => 'Auto-created supplier account'
+				);
+				$this->db->insert('acc_ledgers', $ledger_data);
+			}
+			echo "Save";
 		}//insert
-		
-		
-		
-		
-		
 		//------------------------------------------------------------------update
-		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['gst']))
-		{
-			$id=$_REQUEST['id'];
-			$where=" gst_no='$gst' ";
-			$res_chk=$this->Mymodel->select_where('supplier',$where);
-			if(isset($res_chk) and count($res_chk)>0){$id2=$res_chk[0]['id'];}
-			if(isset($id2) and $id!=$id2)
-			{
-				echo "Not Save. $gst GST NO Already Available";
-			}
-			else
-			{
-				if(strlen($approved_no)>0)
-				{
-					$where=" approved_no='$approved_no' ";
-					$res_chk=$this->Mymodel->select_where('supplier',$where);
-					if(isset($res_chk) and count($res_chk)>0){$id2=$res_chk[0]['id'];}
-					if(isset($id2) and $id!=$id2)
-					{
-						echo  "Not Save. $approved_no Approved NO Already Available";
-						exit;
-					}
-				}
-				$data=array(
-								'type'=>"$type",
-								'product_type'=>"$product_type",
-								'name'=>"$name",
-								'approved_no'=>"$approved_no",
-								'telphone'=>"$telphone",
-								'email'=>"$email",
-								'address'=>"$address",
-								'city'=>"$city",
-								'state'=>"$state",
-								'country'=>"$country",
-								'zip'=>"$zip",
-								'gst_no'=>"$gst",
-								'con_name1'=>"$con_name1",
-								'con_mob1'=>"$con_mob1",
-								'con_email1'=>"$con_email1",
-								'designation1'=>"$designation1",
-								'con_name2'=>"$con_name2",
-								'con_mob2'=>"$con_mob2",
-								'con_email2'=>"$con_email2",
-								'designation2'=>"$designation2",
-								'payment_terms'=>"$payment_terms",
-								'del_place'=>"$del_place",
-								'mod_of_dis'=>"$mod_of_dis",
-								'logistrick'=>"$logistrick",
-								'update_by'=>"$login_username",
-								'update_date'=>"$today",
-								'status'=>"$active",
-							);
-					$where=array('id'=>"$id");   
-					$this->Mymodel->update('supplier',$data,$where);
-					$ledger_exists = $this->db->get_where('acc_ledgers', array('supplier_id' => $id))->num_rows();
-					if ($ledger_exists == 0) {
-						$ledger_data = array(
-							'name' => NULL,
-							'group_id' => 8, // Sundry Creditors
-							'opening_balance' => 0.00,
-							'opening_type' => 'Cr',
-							'supplier_id' => $id,
-							'description' => 'Auto-created supplier account'
-						);
-						$this->db->insert('acc_ledgers', $ledger_data);
-					}
-					echo "Update";
-			}//gst
-		}//update
 		else
 		{
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		}//exit
+			$id=$_REQUEST['id'];
+			if ($gst !== '') {
+				$gst_chk = $this->db->get_where('supplier', array('gst_no' => $gst))->row_array();
+				if (!empty($gst_chk) && (string)$gst_chk['id'] !== (string)$id) {
+					echo "Not Save. $gst GST NO Already Available";
+					return;
+				}
+			}
+
+			if(strlen($approved_no)>0)
+			{
+				$app_chk = $this->db->get_where('supplier', array('approved_no' => $approved_no))->row_array();
+				if(!empty($app_chk) && (string)$app_chk['id'] !== (string)$id)
+				{
+					echo "Not Save. $approved_no Approved NO Already Available";
+					return;
+				}
+			}
+
+			$data=array(
+				'type'            => $type,
+				'product_type'    => $product_type,
+				'category_id'     => $category_id,
+				'name'            => $name,
+				'approved_no'     => $approved_no,
+				'telphone'        => $telphone,
+				'email'           => $email,
+				'address'         => $address,
+				'city'            => $city,
+				'state'           => $state,
+				'country'         => $country,
+				'zip'             => $zip,
+				'gst_no'          => $gst,
+				'gst_type'        => $gst_type,
+				'pan_no'          => $pan_no,
+				'msme_no'         => $msme_no,
+				'tds_applicable'  => $tds_applicable,
+				'tds_percent'     => $tds_percent,
+				'con_name1'       => $con_name1,
+				'con_mob1'        => $con_mob1,
+				'con_email1'      => $con_email1,
+				'designation1'    => $designation1,
+				'con_name2'       => $con_name2,
+				'con_mob2'        => $con_mob2,
+				'con_email2'      => $con_email2,
+				'designation2'    => $designation2,
+				'payment_terms'   => $payment_terms,
+				'credit_days'     => $credit_days,
+				'credit_limit'    => $credit_limit,
+				'del_place'       => $del_place,
+				'mod_of_dis'      => $mod_of_dis,
+				'logistrick'      => $logistrick,
+				'bank_name'       => $bank_name,
+				'bank_acc_holder' => $bank_acc_holder,
+				'bank_acc_no'     => $bank_acc_no,
+				'bank_ifsc'       => $bank_ifsc,
+				'bank_branch'     => $bank_branch,
+				'update_by'       => (string)$login_username,
+				'update_date'     => $today,
+				'status'          => $active,
+			);
+			$where=array('id'=>"$id");   
+			$this->Mymodel->update('supplier',$data,$where);
+
+			$existing_ledger = $this->db->get_where('acc_ledgers', array('supplier_id' => $id))->row_array();
+			if (empty($existing_ledger)) {
+				$ledger_data = array(
+					'name' => NULL,
+					'group_id' => 8, // Sundry Creditors
+					'opening_balance' => $opening_balance,
+					'opening_type' => $opening_type,
+					'supplier_id' => $id,
+					'description' => 'Auto-created supplier account'
+				);
+				$this->db->insert('acc_ledgers', $ledger_data);
+			} else {
+				$this->db->where('id', $existing_ledger['id'])->update('acc_ledgers', array(
+					'opening_balance' => $opening_balance,
+					'opening_type' => $opening_type
+				));
+			}
+			echo "Update";
+		}//update
 	}//function close
 	
 	

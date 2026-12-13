@@ -1,181 +1,329 @@
+<?php
+$rows = (isset($res2) && is_array($res2)) ? $res2 : array();
+$dmap = (isset($details_map) && is_array($details_map)) ? $details_map : array();
 
-<div >
-    <table class="table table-bordered table- table-sm" id="printed_table">
-        <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
-            <tr>
-                <th>#</th>
-                <th>Date</th>
-                <th>No</th>
-                <th>Customer</th>
-                <th>Vehicle</th>
-                <th>Details</th>
-                <th>Total</th>
-                <th>Sub Total</th>
-                <th>TCS Value</th>
-                <th>Grand Total</th>
-                <th>Edit</th>
-                <th style="width:80px;">Print</th>
-            </tr>
-        </thead>
-        <tbody>
-		   <?php 
-                 $i=1;
-                 foreach($res2 as $r)
-                 {
-                    $customer_id=$r['customer_id']; 
-                    ?>
+$kpi_total_bills = count($rows);
+$kpi_active_bills = 0;
+$kpi_cancel_bills = 0;
+$kpi_net_kg = 0.0;
+$kpi_gross_kg = 0.0;
+$kpi_reels = 0;
+$kpi_taxable = 0.0;
+$kpi_gst_tcs = 0.0;
+$kpi_grand = 0.0;
+
+foreach ($rows as $r) {
+    $did = intval($r['dispatch_id']);
+    $is_cancel = (intval($r['is_it_cancel']) === 1 || intval($r['is_it_cancel']) === 2);
+    if ($is_cancel) {
+        $kpi_cancel_bills++;
+        continue;
+    }
+    $kpi_active_bills++;
+    $items = isset($dmap[$did]) ? $dmap[$did] : array();
+    foreach ($items as $it) {
+        $kpi_net_kg += floatval($it['qty']);
+        $kpi_gross_kg += floatval(isset($it['gross_weight']) ? $it['gross_weight'] : 0);
+        $kpi_reels += intval($it['package_no']);
+    }
+    $kpi_taxable += floatval($r['total']);
+    $gst_row = floatval(isset($r['cgst_val']) ? $r['cgst_val'] : 0)
+             + floatval(isset($r['sgst_val']) ? $r['sgst_val'] : 0)
+             + floatval(isset($r['igst_val']) ? $r['igst_val'] : 0)
+             + floatval(isset($r['tds_val']) ? $r['tds_val'] : 0);
+    $kpi_gst_tcs += $gst_row;
+    $kpi_grand += floatval($r['grandtotal2']);
+}
+?>
+
+<!-- Live KPI Summary Strip -->
+<div class="dl-kpi-grid">
+    <div class="dl-kpi">
+        <div class="dl-kpi-lbl">Total Invoices</div>
+        <div class="dl-kpi-val"><?php echo number_format($kpi_active_bills); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Active</span></div>
+        <div class="dl-kpi-sub">
+            <?php echo $kpi_total_bills; ?> total<?php if ($kpi_cancel_bills > 0) echo ' &bull; <span style="color:var(--erp-red);">' . $kpi_cancel_bills . ' Cancelled/Ret</span>'; ?>
+        </div>
+    </div>
+    <div class="dl-kpi cyan">
+        <div class="dl-kpi-lbl">Total Dispatched Weight</div>
+        <div class="dl-kpi-val"><?php echo number_format($kpi_net_kg, 1); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Kg Net</span></div>
+        <div class="dl-kpi-sub">
+            Gross: <?php echo number_format($kpi_gross_kg, 1); ?> Kg &bull; <?php echo number_format($kpi_reels); ?> Reel(s)/Pkg
+        </div>
+    </div>
+    <div class="dl-kpi amber">
+        <div class="dl-kpi-lbl">Taxable Value</div>
+        <div class="dl-kpi-val">₹<?php echo number_format($kpi_taxable, 2); ?></div>
+        <div class="dl-kpi-sub">Excluding cancelled bills</div>
+    </div>
+    <div class="dl-kpi purple">
+        <div class="dl-kpi-lbl">Total GST + TCS</div>
+        <div class="dl-kpi-val">₹<?php echo number_format($kpi_gst_tcs, 2); ?></div>
+        <div class="dl-kpi-sub">CGST + SGST + IGST + TCS</div>
+    </div>
+    <div class="dl-kpi green">
+        <div class="dl-kpi-lbl">Grand Invoice Value</div>
+        <div class="dl-kpi-val" style="color:var(--erp-green);">₹<?php echo number_format($kpi_grand, 2); ?></div>
+        <div class="dl-kpi-sub">Net billed receivable</div>
+    </div>
+</div>
+
+<!-- Dispatch Register Table Card -->
+<div class="dl-tbl-card">
+    <div class="dl-tbl-bar">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+            <strong style="font-size:13px; color:var(--erp-text-strong);">Dispatch Invoices (<?php echo $kpi_total_bills; ?>)</strong>
+            <span style="font-size:11px; color:var(--erp-text-muted);">Click <b>Items &#9662;</b> on any invoice to inspect Rope/Strand grades, Net/Gross Wt, Reels &amp; Batch Nos.</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+            <input type="text" class="form-control" style="width:190px; height:30px; font-size:11.5px;" placeholder="Quick filter table..." oninput="filterDlRowsQuick(this.value);">
+            <button type="button" class="dl-btn" style="padding:4px 10px; font-size:11px;" onclick="toggleAllDlItems(true);">Expand All Items</button>
+            <button type="button" class="dl-btn" style="padding:4px 10px; font-size:11px;" onclick="toggleAllDlItems(false);">Collapse All</button>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="dl-tbl" id="printed_table">
+            <thead>
+                <tr>
+                    <th style="width:36px;">#</th>
+                    <th>Invoice &amp; Date</th>
+                    <th>Customer &amp; Destination</th>
+                    <th>Transport, Vehicle &amp; Logistics</th>
+                    <th>Items &amp; Weight</th>
+                    <th class="text-right">Taxable (₹)</th>
+                    <th class="text-right">GST / TCS (₹)</th>
+                    <th class="text-right">Grand Total (₹)</th>
+                    <th class="text-center" style="width:155px;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($rows)) { ?>
                     <tr>
-                    	<td><?php echo $i;?>. </td>
-                        <td><?php echo $this->Base->change_date_dmy($r['entry_date']);?></td>
-                        <td>
-                            <?php 
-                                   echo $r['dispatch_no'];//$this->Dispatchmodel->get_next_bill_no_display($r['dispatch_id']);
-                                    if($r['is_it_cancel']==1)
-                                    {
-                                        ?><br><b><span class="label label-danger">Cancel</span></b><?php
-                                    }
-                            ?>
+                        <td colspan="9" class="text-center" style="padding:28px; color:var(--erp-text-muted);">
+                            No dispatch invoices found for the selected filter. Try clicking <b>All Bills</b> or <b>+ New Dispatch</b>.
                         </td>
-                        <td><?php echo $r['cname'];?> </td>
-                        <td><?php echo $r['vehicle_no'];?></td>
-                        <td>
-               						<table class="table table-bordered">
-                                            <thead>
-                                                <tr  <?php if($r['is_it_cancel']==1){?>style=" background-color:#4a1e26 !important;"<?php }else{?>style=" background-color:#1b2e3c !important;" <?php }?>>
-                                                    <th>#</th>
-                                                    <th>Product</th>
-                                                    <th>Qty</th>
-                                                    <th>Unit</th>
-                                                    <th>HSN</th>
-                                                    <th>Package</th>
-                                                    <th>Rate</th>
-                                                    <th>Amount</th>
-                                                    <th>Sch. Rate</th>
-                                                    <th>Diff. Rate</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                            	<?php
-												$package_no=array();
-												$qty=array();
-												$rate=array();
-												$total_amt=array();
-												$j=1;
-												$dispatch_id=$r['dispatch_id'];
-												
-												
-												$where3=" dispatch_id='$dispatch_id' ";
-												//from search filter
-												if(!empty($product1))
-												{
-													$where3.=" and product_id='$product1' ";
-												}
-												//echo $where3;
-												$out=$this->Mymodel->select_where('dispatch_details',$where3);
-												foreach($out as $o)
-												{
-                                                    $product_id=$o['product_id'];
-													$where3=" product_id='$product_id' ";
-                                                    $out2=$this->Mymodel->select_where('product',$where3);
-                                                    
-                                                    //schedule rate
-                                                    $schedule_details_id = $o['customer_schedule_details_id'];
-                                                    $where3=" details_id='$schedule_details_id' ";
-                                                    $schDetails = $this->Mymodel->select_where('customer_schedule_details',$where3);
-                                                    if(!empty($schDetails)){ 
-                                                        $schRate = $schDetails[0]['rate']; 
-                                                        $rateDiff = (int)$o['rate'] - (int)$schRate;
-                                                    }else{
-                                                        $rateDiff = 0;
-                                                    }
-                                                    
-                                                    //Getting customer product name
-                                                    //$product_name_customer_called = $this->Mymodel->get_customer_product_name($customer_id,$product_id);
-													?>
-													<tr>
-                                                        <td><?php echo $j;?></td>
-                                                        <td><?php echo $out2[0]['name'];?></td>
-                                                        <td><?php echo $o['qty'];if($r['is_it_cancel']==1){$qty[]=0;}else{$qty[]=$o['qty'];}?></td>
-                                                        <td><?php echo $o['unit_name'];?></td>
-                                                        <td><?php echo $o['hsn'];?></td>
-                                                        <td><?php echo $package_no[]=$o['package_no'];?></td>
-                                                        <td><?php echo $rate[]=$o['rate'];?></td>
-                                                        <td><?php echo $total_amt[]=$o['total_amt'];?></td>
-                                                        <td <?php if($rateDiff != 0) {?>  style="color:red;" <?php }?>>
-                                                        <?php 
-                                                            //if(!empty($schRate) or $schRate > 0 or $schRate != '0.00' or $schRat != 0.00){echo $schRate;}else{echo "Empty";}
-                                                            $emptyVal = 0;
-                                                            if(!empty($schDetails[0]['rate']) and (int)$schDetails[0]['rate'] >0){echo $schDetails[0]['rate'];}else{echo "Empty";$emptyVal=1;}
-                                                        ?>
-                                                        </td>
-                                                        <td <?php if($rateDiff != 0) {?>  style="color:red;" <?php }?> ><?php if($rateDiff != 0 and $emptyVal ==0 ) { echo $rateDiff;}?></td>
-													</tr>
-													<?php
-													$j++;
-												}
-												?>
-                                                <tr style="background-color: #222 !important;">
-                                                        <td>#</td>
-                                                        <td></td>
-                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($qty))echo $qty_total[]= array_sum($qty);?></td>
-                                                        <td></td>
-                                                        <td></td>
-                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($package_no))echo array_sum($package_no);?></td>
-                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($rate))echo array_sum($rate);?></td>
-                                                        <td style="color:#ffffff; font-weight:bolder"><?php  if(!empty($total_amt))echo array_sum($total_amt);?></td>
-                                                 </tr>
-                                            </tbody>
-                                    </table>   
-                        </td>
-                        <td>
-                                <span>
-                                <?php  echo $r['total']; if($r['is_it_cancel']==1){$total[]=0;}else{$total[]=$r['total'];}?> 
-                                </span>
-                                <br>
-                                <?php  if(!empty($r['discount_offer'])){echo 'Discount '.$r['discount_offer'].'%';}?> 
-                                <br>
-                                <?php  if(!empty($r['other_discount_per'])){echo 'Extra Discount '.$r['other_discount_per'].'%';}?> 
-                        </td>
-                        <td><?php echo $r['grandtotal']; if($r['is_it_cancel']==1){$gtotal[]=0;}else{$gtotal[]=$r['grandtotal'];}?></td>
-                        <td><?php echo $r['tds_val']; $tds_val[]=$r['tds_val'];?></td>
-                        <td><?php echo $r['grandtotal2']; if($r['is_it_cancel']==1){$gtotal2[]=0;}else{$gtotal2[]=$r['grandtotal2'];}?></td>
-                        <td>
-                            <a  href="<?php base_url()?>home?Dispatch/add_dispatch/<?php if(isset($r['dispatch_id']))echo $r['dispatch_id']?>" target="_blank"   class="btn btn-warning" title="Edit Dispatch" >
-                                <i class="nav-icon i-Pen-2"></i>
+                    </tr>
+                <?php } else {
+                    $i = 1;
+                    foreach ($rows as $r) {
+                        $did = intval($r['dispatch_id']);
+                        $cancel_st = intval($r['is_it_cancel']);
+                        $is_cancel = ($cancel_st === 1 || $cancel_st === 2);
+                        $items = isset($dmap[$did]) ? $dmap[$did] : array();
+
+                        $row_net = 0.0; $row_gross = 0.0; $row_reels = 0;
+                        foreach ($items as $it) {
+                            $row_net += floatval($it['qty']);
+                            $row_gross += floatval(isset($it['gross_weight']) ? $it['gross_weight'] : 0);
+                            $row_reels += intval($it['package_no']);
+                        }
+                        $cgst_v = floatval(isset($r['cgst_val']) ? $r['cgst_val'] : 0);
+                        $sgst_v = floatval(isset($r['sgst_val']) ? $r['sgst_val'] : 0);
+                        $igst_v = floatval(isset($r['igst_val']) ? $r['igst_val'] : 0);
+                        $tcs_v = floatval(isset($r['tds_val']) ? $r['tds_val'] : 0);
+                        $tot_tax = $cgst_v + $sgst_v + $igst_v + $tcs_v;
+
+                        $btype = !empty($r['type_of_bill']) ? $r['type_of_bill'] : 'Tax Invoice';
+                        $tr_name = !empty($r['transporter_name']) ? $r['transporter_name'] : '';
+                        $vno = !empty($r['vehicle_no']) ? $r['vehicle_no'] : '';
+                        $drv = !empty($r['driver_name']) ? $r['driver_name'] : '';
+                        $dph = !empty($r['driver_phone']) ? $r['driver_phone'] : '';
+                        $lr = !empty($r['lr_no']) ? $r['lr_no'] : '';
+                        $eway = !empty($r['eway_bill_no']) ? $r['eway_bill_no'] : '';
+                        $tc = !empty($r['tc_no']) ? $r['tc_no'] : '';
+                        $ftype = !empty($r['freight_type']) ? $r['freight_type'] : '';
+                ?>
+                <tr class="dl-main-row <?php echo $is_cancel ? 'dl-row-cancel' : ''; ?>" data-did="<?php echo $did; ?>">
+                    <td style="color:var(--erp-text-muted); font-weight:700;"><?php echo $i; ?></td>
+                    <td style="white-space:nowrap;">
+                        <div style="font-size:13.5px; font-weight:800; color:var(--erp-accent-text);">
+                            #<?php echo htmlspecialchars($r['dispatch_no']); ?>
+                        </div>
+                        <div style="font-size:11px; color:var(--erp-text-muted);">
+                            <?php echo $this->Base->change_date_dmy($r['entry_date']); ?>
+                        </div>
+                        <div class="mt-1" style="display:flex; flex-wrap:wrap; gap:4px;">
+                            <span class="dl-badge <?php echo ($btype === 'Tax Invoice') ? 'inv' : 'rej'; ?>">
+                                <?php echo ($btype === 'Tax Invoice') ? 'Tax Inv' : 'Rejection'; ?>
+                            </span>
+                            <?php if ($cancel_st === 1) { ?>
+                                <span class="dl-badge cancel">Cancelled</span>
+                            <?php } elseif ($cancel_st === 2) { ?>
+                                <span class="dl-badge ret">Returned</span>
+                            <?php } else { ?>
+                                <span class="dl-badge active">Active</span>
+                            <?php } ?>
+                        </div>
+                        <?php if ($tc !== '') { ?>
+                            <div style="font-size:10px; color:var(--erp-cyan); margin-top:3px;">TC: <?php echo htmlspecialchars($tc); ?></div>
+                        <?php } ?>
+                    </td>
+                    <td>
+                        <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['cname']); ?></div>
+                        <?php if (!empty($r['place_of_supply']) || !empty($r['ccity'])) { ?>
+                            <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo htmlspecialchars(!empty($r['place_of_supply']) ? $r['place_of_supply'] : $r['ccity']); ?></div>
+                        <?php } ?>
+                        <?php if (!empty($r['cgst'])) { ?>
+                            <div style="font-size:10.5px; color:var(--erp-cyan);">GST: <?php echo htmlspecialchars($r['cgst']); ?></div>
+                        <?php } ?>
+                    </td>
+                    <td>
+                        <div style="font-weight:700; color:var(--erp-text-strong);">
+                            <?php echo $vno !== '' ? htmlspecialchars($vno) : '<span style="color:var(--erp-text-muted);">-</span>'; ?>
+                            <?php if ($ftype !== '') { ?>
+                                <span style="font-size:10px; color:var(--erp-text-muted); font-weight:600;">(<?php echo htmlspecialchars($ftype); ?>)</span>
+                            <?php } ?>
+                        </div>
+                        <?php if ($tr_name !== '') { ?>
+                            <div style="font-size:11px; color:var(--erp-accent-text); font-weight:600;"><?php echo htmlspecialchars($tr_name); ?></div>
+                        <?php } ?>
+                        <?php if ($drv !== '' || $dph !== '') { ?>
+                            <div style="font-size:10.5px; color:var(--erp-text-muted);">Driver: <?php echo htmlspecialchars(trim($drv . ($dph ? ' • ' . $dph : ''))); ?></div>
+                        <?php } ?>
+                        <?php if ($lr !== '' || $eway !== '') { ?>
+                            <div style="font-size:10.5px; color:var(--erp-cyan);">
+                                <?php if ($lr !== '') echo 'LR: ' . htmlspecialchars($lr); ?>
+                                <?php if ($lr !== '' && $eway !== '') echo ' &bull; '; ?>
+                                <?php if ($eway !== '') echo 'E-Way: ' . htmlspecialchars($eway); ?>
+                            </div>
+                        <?php } ?>
+                    </td>
+                    <td>
+                        <button type="button" class="dl-item-toggle" onclick="toggleDlItems(<?php echo $did; ?>, this);">
+                            <span><?php echo count($items); ?> Item<?php echo (count($items) !== 1) ? 's' : ''; ?></span>
+                            <span class="dl-chev">&#9662;</span>
+                        </button>
+                        <div style="font-size:11.5px; font-weight:700; color:var(--erp-text-strong); margin-top:4px;">
+                            <?php echo number_format($row_net, 2); ?> Kg Net
+                        </div>
+                        <div style="font-size:10.5px; color:var(--erp-text-muted);">
+                            <?php if ($row_gross > 0) echo 'Gross: ' . number_format($row_gross, 1) . ' Kg &bull; '; ?>
+                            <?php echo $row_reels; ?> Reel/Pkg
+                        </div>
+                    </td>
+                    <td class="text-right" style="white-space:nowrap;">
+                        <div style="font-weight:700; color:var(--erp-text-strong);">₹<?php echo number_format(floatval($r['total']), 2); ?></div>
+                        <?php if (!empty($r['other_discount_per']) && floatval($r['other_discount_per']) > 0) { ?>
+                            <div style="font-size:10px; color:var(--erp-amber);">Disc: <?php echo htmlspecialchars($r['other_discount_per']); ?>%</div>
+                        <?php } ?>
+                    </td>
+                    <td class="text-right" style="white-space:nowrap;">
+                        <div style="font-weight:700; color:var(--erp-cyan);">₹<?php echo number_format($tot_tax, 2); ?></div>
+                        <div style="font-size:10px; color:var(--erp-text-muted);">
+                            <?php if ($igst_v > 0) { ?>
+                                IGST: ₹<?php echo number_format($igst_v, 2); ?>
+                            <?php } elseif ($cgst_v > 0 || $sgst_v > 0) { ?>
+                                C+S: ₹<?php echo number_format($cgst_v + $sgst_v, 2); ?>
+                            <?php } else { ?>
+                                <?php echo (!empty($r['isexport']) && $r['isexport'] === 'Yes') ? 'Export 0%' : '0.00'; ?>
+                            <?php } ?>
+                            <?php if ($tcs_v > 0) echo '<br>TCS: ₹' . number_format($tcs_v, 2); ?>
+                        </div>
+                    </td>
+                    <td class="text-right" style="white-space:nowrap;">
+                        <div style="font-size:13.5px; font-weight:800; color:<?php echo $is_cancel ? 'var(--erp-red)' : 'var(--erp-green)'; ?>; <?php echo $is_cancel ? 'text-decoration:line-through;' : ''; ?>">
+                            ₹<?php echo number_format(floatval($r['grandtotal2']), 2); ?>
+                        </div>
+                    </td>
+                    <td class="text-center" style="white-space:nowrap;">
+                        <div class="d-flex justify-content-center flex-wrap" style="gap:4px;">
+                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch/' . $did; ?>" class="dl-act-btn edit" title="Edit Dispatch">
+                                <i class="nav-icon i-Pen-2"></i> Edit
                             </a>
-                            <?php if ($r['is_it_cancel'] == 0) { ?>
-                            <button onclick="fun_cancel_dispatch_bill(<?php echo $r['dispatch_id'];?>)" class="btn btn-danger" title="Cancel Bill" style="margin-top: 5px;">
-                                <i class="nav-icon i-Close-Window"></i>
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" title="Print 4-Copy Invoice">
+                                <i class="nav-icon i-Billing"></i> Print
+                            </a>
+                            <?php if ($cancel_st === 0) { ?>
+                            <button type="button" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" class="dl-act-btn cancel" title="Cancel Bill &amp; Revert Stock">
+                                &times; Cancel
                             </button>
                             <?php } ?>
-                        </td>
-                        <td>
-                            <?php $id=$r['dispatch_id']; ?>
-                            <a target="_blank" href="<?php echo base_url()?>index.php/Welcome/print_dispatch/<?php echo $id;?>?page_no=1&item=18" class="btn btn-outline-light btn-sm" style="display:inline-block; font-size:10px; padding:4px 8px; border: 1px solid #555; color: #cbd5e1 !important;" title="Print all 4 copies">
-                                <i class="nav-icon i-Billing"></i> Print Invoice
-                            </a>
-                        </td>
-               
-                    </tr>
-                <?php
-                $i++; 
-                }
-                ?>
-        </tbody>
-        <tfoot>
-            <tr style="background-color:#1e1e1e !important;">
-                <th>#</th>
-                <th colspan="4"></th>
-                <th style="color:#ffffff; font-weight:bolder">Qty Total: <?php  if(!empty($qty_total))echo array_sum($qty_total);?> </th>
-                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($total))echo array_sum($total);?></th>
-                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($gtotal))echo array_sum($gtotal);?></th>
-                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($tds_val))echo array_sum($tds_val);?></th>
-                <th style="color:#ffffff; font-weight:bolder"><?php  if(!empty($gtotal2))echo array_sum($gtotal2);?></th>
-                <th></th>
-                <th></th>
-            </tr>
-        </tfoot>
-    </table>
-<p>In Total cancel bill amt is not added.</p>
+                        </div>
+                    </td>
+                </tr>
 
+                <!-- Expandable Full-Width Wire Rope Item Breakdown Drawer -->
+                <tr class="dl-sub-row" id="dl_sub_<?php echo $did; ?>">
+                    <td colspan="9" style="padding:0;">
+                        <div class="dl-sub-box">
+                            <?php if (empty($items)) { ?>
+                                <div style="font-size:11.5px; color:var(--erp-text-muted);">No line items recorded on this invoice.</div>
+                            <?php } else { ?>
+                                <table class="dl-sub-tbl">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:30px;">#</th>
+                                            <th>PO No.</th>
+                                            <th>Rope / Strand Product &amp; Grade</th>
+                                            <th class="text-right">Net Wt</th>
+                                            <th class="text-right">Gross Wt</th>
+                                            <th>Reels &amp; Packing</th>
+                                            <th>Reel / Batch / Heat No.</th>
+                                            <th>HSN</th>
+                                            <th class="text-right">Rate (₹)</th>
+                                            <th class="text-right">Amount (₹)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php $j = 1; foreach ($items as $o) {
+                                            $sch_r = ($o['sch_rate'] !== '' && floatval($o['sch_rate']) > 0) ? floatval($o['sch_rate']) : 0;
+                                            $cur_r = floatval($o['rate']);
+                                            $rdiff = ($sch_r > 0) ? round($cur_r - $sch_r, 2) : 0;
+                                        ?>
+                                        <tr>
+                                            <td><?php echo $j; ?></td>
+                                            <td><span style="font-weight:700; color:var(--erp-accent-text);"><?php echo !empty($o['customer_po']) ? htmlspecialchars($o['customer_po']) : '-'; ?></span></td>
+                                            <td>
+                                                <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($o['product_name']); ?></strong>
+                                                <?php if (!empty($o['grade_name'])) { ?>
+                                                    <span style="color:var(--erp-cyan); font-weight:700; margin-left:4px;">(<?php echo htmlspecialchars($o['grade_name']); ?>)</span>
+                                                <?php } ?>
+                                            </td>
+                                            <td class="text-right" style="font-weight:700;"><?php echo number_format(floatval($o['qty']), 2); ?> <?php echo htmlspecialchars($o['unit_name'] ?: 'Kgs'); ?></td>
+                                            <td class="text-right"><?php echo floatval($o['gross_weight']) > 0 ? (number_format(floatval($o['gross_weight']), 2) . ' Kg') : '-'; ?></td>
+                                            <td><?php echo intval($o['package_no']); ?> &bull; <?php echo htmlspecialchars(!empty($o['packing_type']) ? $o['packing_type'] : 'Wooden Reel'); ?></td>
+                                            <td><?php echo !empty($o['spool_batch_no']) ? htmlspecialchars($o['spool_batch_no']) : '<span style="color:var(--erp-text-muted);">-</span>'; ?></td>
+                                            <td><?php echo htmlspecialchars($o['hsn'] ?: '7312'); ?></td>
+                                            <td class="text-right">
+                                                ₹<?php echo number_format($cur_r, 2); ?>
+                                                <?php if ($rdiff != 0) { ?>
+                                                    <div style="font-size:10px; color:var(--erp-red);">Ord: ₹<?php echo number_format($sch_r, 2); ?> (<?php echo ($rdiff > 0 ? '+' : '') . $rdiff; ?>)</div>
+                                                <?php } ?>
+                                            </td>
+                                            <td class="text-right" style="font-weight:700; color:var(--erp-green);">₹<?php echo number_format(floatval($o['total_amt']), 2); ?></td>
+                                        </tr>
+                                        <?php $j++; } ?>
+                                    </tbody>
+                                </table>
+                            <?php } ?>
+                            <?php if (!empty($r['remarks'])) { ?>
+                                <div style="font-size:11px; color:var(--erp-text-muted); margin-top:6px;">
+                                    <b>Remarks:</b> <?php echo htmlspecialchars($r['remarks']); ?>
+                                </div>
+                            <?php } ?>
+                        </div>
+                    </td>
+                </tr>
+                <?php $i++; } } ?>
+            </tbody>
+            <?php if (!empty($rows)) { ?>
+            <tfoot>
+                <tr>
+                    <td colspan="4">ACTIVE BILLS TOTAL (Cancelled &amp; Returned bills excluded)</td>
+                    <td>
+                        <?php echo number_format($kpi_net_kg, 2); ?> Kg Net
+                        <?php if ($kpi_gross_kg > 0) echo ' / ' . number_format($kpi_gross_kg, 1) . ' Kg Gross'; ?>
+                        &bull; <?php echo $kpi_reels; ?> Reels
+                    </td>
+                    <td class="text-right">₹<?php echo number_format($kpi_taxable, 2); ?></td>
+                    <td class="text-right" style="color:var(--erp-cyan);">₹<?php echo number_format($kpi_gst_tcs, 2); ?></td>
+                    <td class="text-right" style="color:var(--erp-green);">₹<?php echo number_format($kpi_grand, 2); ?></td>
+                    <td></td>
+                </tr>
+            </tfoot>
+            <?php } ?>
+        </table>
+    </div>
 </div>

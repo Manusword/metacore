@@ -76,7 +76,10 @@ class Customermodel extends CI_Model
     //customer search
     public function get_all_customer_with_search($search)
 	{
-        $sql="SELECT * FROM customer WHERE 1=1  $search ";
+        $sql="SELECT C.*, COALESCE(L.opening_balance, 0) AS opening_balance, COALESCE(L.opening_type, 'Dr') AS opening_type
+              FROM customer AS C
+              LEFT JOIN acc_ledgers AS L ON L.customer_id = C.id
+              WHERE 1=1 $search ";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close

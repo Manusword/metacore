@@ -1,255 +1,294 @@
 <?php
-// Function to extract Grade from product name (last token of pname, e.g. 38B)
-if (!function_exists('extract_grade_from_pname')) {
-    function extract_grade_from_pname($pname) {
-        $parts = explode(' ', trim($pname));
-        if (count($parts) > 1) {
-            $last = end($parts);
-            if (strtoupper($last) === 'MM' || is_numeric($last)) {
-                return 'N/A';
-            }
-            return $last;
-        }
-        return 'N/A';
-    }
-}
+$rows = (isset($res2) && is_array($res2)) ? $res2 : array();
 
-// Compute totals and group by size and grade before rendering
 $total_coils = 0;
-$total_weight = 0;
-$product_ids = [];
-$size_coils = [];
-$size_weight = [];
-$grade_coils = [];
-$grade_weight = [];
+$total_weight = 0.0;
+$fg_weight = 0.0;
+$wip_weight = 0.0;
+$ss_weight = 0.0;
+$gi_weight = 0.0;
+$size_weight = array();
+$grade_weight = array();
+$unique_items = count($rows);
 
-foreach($res2 as $r) {
-    if (isset($r['no_of_coils'])) {
-        $total_coils += floatval($r['no_of_coils']);
-    }
-    if (isset($r['weight'])) {
-        $total_weight += floatval($r['weight']);
-    }
-    if (isset($r['product_id'])) {
-        $product_ids[] = $r['product_id'];
-    }
+if (!function_exists('stk_extract_mat_grade')) {
+    function stk_extract_mat_grade($r) {
+        $name = !empty($r['pname']) ? trim((string)$r['pname']) : (!empty($r['spec_label']) ? trim((string)$r['spec_label']) : '');
+        $gname = !empty($r['gname']) ? strtoupper(trim((string)$r['gname'])) : '';
+        $up = strtoupper($name);
 
-    // Size breakdown grouping
-    $sz = !empty($r['psize']) ? $r['psize'] : 'Unknown';
-    if (!isset($size_coils[$sz])) {
-        $size_coils[$sz] = 0;
-        $size_weight[$sz] = 0;
-    }
-    if (isset($r['no_of_coils'])) {
-        $size_coils[$sz] += floatval($r['no_of_coils']);
-    }
-    if (isset($r['weight'])) {
-        $size_weight[$sz] += floatval($r['weight']);
-    }
+        // Detect Grade from joined product_grade first, then from name/spec_label
+        if ($gname === '') {
+            foreach (array('G304', 'G316', '38B', '51A', '52A', '52B', '62A', '62B') as $code) {
+                if (preg_match('/\b' . preg_quote($code, '/') . '\b/', $up)) {
+                    $gname = $code;
+                    break;
+                }
+            }
+        }
 
-    // Grade breakdown grouping
-    $gr = 'N/A';
-    if (!empty($r['pname'])) {
-        $gr = extract_grade_from_pname($r['pname']);
-    }
-    if (!isset($grade_coils[$gr])) {
-        $grade_coils[$gr] = 0;
-        $grade_weight[$gr] = 0;
-    }
-    if (isset($r['no_of_coils'])) {
-        $grade_coils[$gr] += floatval($r['no_of_coils']);
-    }
-    if (isset($r['weight'])) {
-        $grade_weight[$gr] += floatval($r['weight']);
+        // Detect Material (SS vs GI)
+        $mat = '';
+        if (preg_match('/\bSS\b/', $up) || strpos($gname, 'G3') === 0) {
+            $mat = 'SS';
+            if ($gname === '') $gname = 'G304';
+        } elseif (preg_match('/\bGI\b/', $up) || in_array($gname, array('38B', '51A', '52A', '52B', '62A', '62B'))) {
+            $mat = 'GI';
+        }
+
+        return array(
+            'display_name' => $name !== '' ? $name : ('Stock #' . $r['stock_id']),
+            'material' => $mat,
+            'grade' => $gname !== '' ? $gname : 'Unspecified'
+        );
     }
 }
-$unique_products = count(array_unique($product_ids));
-ksort($size_coils);
+
+foreach ($rows as $r) {
+    $wt = floatval($r['weight']);
+    $coils = intval($r['no_of_coils']);
+    $total_weight += $wt;
+    $total_coils += $coils;
+
+    if (strtoupper((string)$r['stock_dept']) === 'WIP') {
+        $wip_weight += $wt;
+    } else {
+        $fg_weight += $wt;
+    }
+
+    $meta = stk_extract_mat_grade($r);
+    if ($meta['material'] === 'SS') $ss_weight += $wt;
+    elseif ($meta['material'] === 'GI') $gi_weight += $wt;
+
+    $sz_val = !empty($r['psize']) ? trim((string)$r['psize']) : (!empty($r['size']) ? trim((string)$r['size']) : '-');
+    if (!isset($size_weight[$sz_val])) $size_weight[$sz_val] = 0;
+    $size_weight[$sz_val] += $wt;
+
+    $gr_key = ($meta['material'] !== '' ? ($meta['material'] . ' ') : '') . $meta['grade'];
+    if (!isset($grade_weight[$gr_key])) $grade_weight[$gr_key] = 0;
+    $grade_weight[$gr_key] += $wt;
+}
 ksort($size_weight);
-ksort($grade_coils);
 ksort($grade_weight);
 ?>
 
-<!-- KPI Cards with Size-wise & Grade-wise Breakdowns -->
-<div class="row mb-4">
-    <div class="col-lg-4 col-md-4 col-sm-6 mb-2">
-        <div class="card card-icon-bg card-icon-bg-primary o-hidden" style="border-radius: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; padding: 15px; height: 100%;">
-            <div class="card-body text-center">
-                <div class="d-flex align-items-center justify-content-center mb-2">
-                    <i class="i-Loading-3 text-primary" style="font-size: 32px; margin-right: 15px;"></i>
-                    <div class="content text-left">
-                        <p class="text-muted mt-2 mb-0 text-primary" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Coils</p>
-                        <p class="  text-24 mb-0 font-weight-bold" style="font-size: 18px;"><?php echo number_format($total_coils); ?></p>
-                    </div>
-                </div>
-                <!-- Size & Grade Breakdown side-by-side -->
-                <div style="font-size: 11px; border-top: 1px solid #e2e8f0; padding-top: 8px;">
-                    <div class="row">
-                        <!-- Size Breakdown -->
-                        <div class="col-md-6 col-6 text-left" style="border-right: 1px solid #e2e8f0; max-height: 120px; overflow-y: auto;">
-                            <p class="font-weight-bold text-muted mb-1" style="font-size: 9px; text-transform: uppercase;">Size Breakdown:</p>
-                            <?php if(!empty($size_coils)) { 
-                                foreach($size_coils as $sz => $coils) { ?>
-                                    <div class="d-flex justify-content-between py-1" style="border-bottom: 1px dashed #f1f5f9; padding-right: 5px;">
-                                        <span class="text-muted">Size <?php echo $sz; ?>:</span>
-                                        <span class="font-weight-bold text-dark"><?php echo number_format($coils); ?></span>
-                                    </div>
-                                <?php } 
-                            } else { ?>
-                                <div class="text-muted text-center italic">No data</div>
-                            <?php } ?>
-                        </div>
-                        <!-- Grade Breakdown -->
-                        <div class="col-md-6 col-6 text-left" style="max-height: 120px; overflow-y: auto; padding-left: 10px;">
-                            <p class="font-weight-bold text-muted mb-1 " style="font-size: 9px; text-transform: uppercase;">Grade Breakdown:</p>
-                            <?php if(!empty($grade_coils)) { 
-                                foreach($grade_coils as $gr => $coils) { ?>
-                                    <div class="d-flex justify-content-between py-1" style="border-bottom: 1px dashed #f1f5f9;">
-                                        <span class="text-muted">Grade <?php echo $gr; ?>:</span>
-                                        <span class="font-weight-bold text-dark"><?php echo number_format($coils); ?></span>
-                                    </div>
-                                <?php } 
-                            } else { ?>
-                                <div class="text-muted text-center italic">No data</div>
-                            <?php } ?>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    
-    <div class="col-lg-4 col-md-4 col-sm-6 mb-2">
-        <div class="card card-icon-bg card-icon-bg-primary o-hidden" style="border-radius: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; padding: 15px; height: 100%;">
-            <div class="card-body text-center">
-                <div class="d-flex align-items-center justify-content-center mb-2">
-                    <i class="i-Weight text-success" style="font-size: 32px; margin-right: 15px;"></i>
-                    <div class="content text-left">
-                        <p class="text-muted mt-2 mb-0 text-primary" style="font-size: 11px; text-transform: uppercase; font-weight: 600;">Total Weight</p>
-                        <p class="lead text-success text-24 mb-0 font-weight-bold" style="font-size: 15px;"><?php echo number_format($total_weight, 2); ?></p>
-                    </div>
-                </div>
-                <!-- Size & Grade Breakdown side-by-side -->
-                <div style="font-size: 11px; border-top: 1px solid #e2e8f0; padding-top: 8px;">
-                    <div class="row">
-                        <!-- Size Breakdown -->
-                        <div class="col-md-6 col-6 text-left" style="border-right: 1px solid #e2e8f0; max-height: 120px; overflow-y: auto;">
-                            <p class="font-weight-bold text-muted mb-1" style="font-size: 9px; text-transform: uppercase;">Size Breakdown:</p>
-                            <?php if(!empty($size_weight)) { 
-                                foreach($size_weight as $sz => $weight_val) { ?>
-                                    <div class="d-flex justify-content-between py-1" style="border-bottom: 1px dashed #f1f5f9; padding-right: 5px;">
-                                        <span class="text-muted">Size <?php echo $sz; ?>:</span>
-                                        <span class="font-weight-bold text-dark"><?php echo number_format($weight_val, 2); ?></span>
-                                    </div>
-                                <?php } 
-                            } else { ?>
-                                <div class="text-muted text-center italic">No data</div>
-                            <?php } ?>
-                        </div>
-                        <!-- Grade Breakdown -->
-                        <div class="col-md-6 col-6 text-left" style="max-height: 120px; overflow-y: auto; padding-left: 10px;">
-                            <p class="font-weight-bold text-muted mb-1" style="font-size: 9px; text-transform: uppercase;">Grade Breakdown:</p>
-                            <?php if(!empty($grade_weight)) { 
-                                foreach($grade_weight as $gr => $weight_val) { ?>
-                                    <div class="d-flex justify-content-between py-1" style="border-bottom: 1px dashed #f1f5f9;">
-                                        <span class="text-muted">Grade <?php echo $gr; ?>:</span>
-                                        <span class="font-weight-bold text-dark"><?php echo number_format($weight_val, 2); ?></span>
-                                    </div>
-                                <?php } 
-                            } else { ?>
-                                <div class="text-muted text-center italic">No data</div>
-                            <?php } ?>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+<style>
+    .stkt-kpi-grid {
+        display: grid; grid-template-columns: repeat(4, minmax(170px, 1fr));
+        gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 1000px) { .stkt-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stkt-kpi {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border); border-left: 3px solid #e37209;
+        border-radius: 9px; padding: 12px 14px;
+    }
+    .stkt-kpi.green { border-left-color: #4ade80; }
+    .stkt-kpi.cyan { border-left-color: #38bdf8; }
+    .stkt-kpi.purple { border-left-color: #c084fc; }
+    .stkt-kpi-lbl { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.45px; color: var(--erp-text-muted); font-weight: 700; }
+    .stkt-kpi-val { font-size: 22px; font-weight: 800; color: var(--erp-text-strong); margin-top: 2px; line-height: 1.15; }
+    .stkt-kpi-sub { font-size: 11px; color: var(--erp-text-muted); margin-top: 4px; }
 
-    <div class="col-lg-4 col-md-4 col-sm-12 mb-2">
-        <div class="card card-icon-bg card-icon-bg-primary o-hidden" style="border-radius: 8px; border: 1px solid #e2e8f0; background-color: #f8fafc; padding: 15px; height: 100%;">
-            <div class="card-body text-center d-flex align-items-center justify-content-center" style="height: 100%;">
-                <i class="i-Box-Full text-warning" style="font-size: 40px; margin-right: 20px;"></i>
-                <div class="content text-left">
-                    <p class="text-muted mt-2 mb-0" style="font-size: 12px; text-transform: uppercase; font-weight: 600;">Unique Products</p>
-                    <p class="lead text-warning text-24 mb-0 font-weight-bold" style="font-size: 26px;"><?php echo $unique_products; ?></p>
-                </div>
-            </div>
+    .stkt-break-row {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px;
+    }
+    @media (max-width: 768px) { .stkt-break-row { grid-template-columns: 1fr; } }
+    .stkt-break-box {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border-soft); border-radius: 8px; padding: 10px 14px;
+    }
+    .stkt-break-title {
+        font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+        color: var(--erp-accent-text); margin-bottom: 7px; border-bottom: 1px solid var(--erp-border-soft); padding-bottom: 4px;
+    }
+    .stkt-chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .stkt-chip {
+        background: var(--erp-surface-card); border: 1px solid var(--erp-border); border-radius: 6px;
+        padding: 4px 9px; font-size: 11.5px; color: var(--erp-text);
+    }
+    .stkt-chip b { color: var(--erp-green); margin-left: 4px; }
+
+    .stkt-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .stkt-tbl thead th {
+        background: var(--erp-thead-bg) !important; color: var(--erp-text-label) !important;
+        font-size: 11px; text-transform: uppercase; letter-spacing: 0.35px;
+        padding: 10px 10px; border: 1px solid var(--erp-border) !important; white-space: nowrap;
+    }
+    .stkt-tbl tbody td {
+        padding: 9px 10px; border: 1px solid var(--erp-border-soft) !important;
+        color: var(--erp-text-strong) !important; vertical-align: middle;
+    }
+    .stkt-tbl tbody tr:nth-child(even) td { background: var(--erp-surface-alt); }
+    .stkt-tbl tbody tr:nth-child(odd) td { background: var(--erp-surface); }
+    .stkt-tbl tbody tr:hover td { background: var(--erp-surface-raised); }
+    .stkt-tbl tfoot td {
+        background: var(--erp-surface-2) !important; color: var(--erp-text-strong) !important;
+        font-weight: 800; padding: 10px; border: 1px solid var(--erp-border-strong) !important;
+    }
+
+    .stkt-badge-fg {
+        display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 800;
+        background: rgba(34,197,94,0.18); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.45);
+    }
+    .stkt-badge-wip {
+        display: inline-block; padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 800;
+        background: rgba(245,158,11,0.18); color: var(--erp-amber); border: 1px solid rgba(245,158,11,0.45);
+    }
+    .stkt-mat-ss {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+        background: rgba(56,189,248,0.18); color: var(--erp-cyan); border: 1px solid rgba(56,189,248,0.4);
+    }
+    .stkt-mat-gi {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+        background: rgba(251,146,60,0.18); color: var(--erp-orange-light); border: 1px solid rgba(251,146,60,0.4);
+    }
+    .stkt-mat-unk {
+        display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+        background: var(--erp-surface-raised); color: var(--erp-text-muted); border: 1px solid var(--erp-border-strong);
+    }
+    .stkt-neg {
+        color: var(--erp-red) !important; font-weight: 800;
+        background: rgba(239,68,68,0.14); padding: 2px 8px; border-radius: 5px;
+    }
+</style>
+
+<!-- KPI Cards -->
+<div class="stkt-kpi-grid">
+    <div class="stkt-kpi green">
+        <div class="stkt-kpi-lbl">Total Stock Weight</div>
+        <div class="stkt-kpi-val" style="color: var(--erp-green);"><?php echo number_format($total_weight, 2); ?> <span style="font-size:13px; color: var(--erp-text-muted);">Kg</span></div>
+        <div class="stkt-kpi-sub">FG: <b style="color: var(--erp-green-light);"><?php echo number_format($fg_weight, 2); ?></b> | WIP: <b style="color: var(--erp-amber);"><?php echo number_format($wip_weight, 2); ?></b> Kg</div>
+    </div>
+    <div class="stkt-kpi cyan">
+        <div class="stkt-kpi-lbl">SS vs GI Weight Split</div>
+        <div class="stkt-kpi-val" style="font-size:17px; padding-top:3px;">
+            <span style="color: var(--erp-cyan);">SS: <?php echo number_format($ss_weight, 1); ?></span>
+            <span style="color:#555; margin:0 5px;">|</span>
+            <span style="color: var(--erp-orange-light);">GI: <?php echo number_format($gi_weight, 1); ?></span>
         </div>
+        <div class="stkt-kpi-sub">Grade-verified factory inventory (Kg)</div>
+    </div>
+    <div class="stkt-kpi">
+        <div class="stkt-kpi-lbl">Total Reels / Spools / Coils</div>
+        <div class="stkt-kpi-val" style="color: var(--erp-accent-text);"><?php echo number_format($total_coils); ?></div>
+        <div class="stkt-kpi-sub">Tracked physical units in stock</div>
+    </div>
+    <div class="stkt-kpi purple">
+        <div class="stkt-kpi-lbl">Unique Stock Items</div>
+        <div class="stkt-kpi-val" style="color: var(--erp-purple);"><?php echo $unique_items; ?></div>
+        <div class="stkt-kpi-sub"><?php echo count($grade_weight); ?> Grades &bull; <?php echo count($size_weight); ?> Sizes</div>
     </div>
 </div>
 
-<div >
-    <table class="table table-bordered  table-striped table-sm text-center" id="printed_table">
-        <thead >
+<!-- Size & Grade Breakdown Strip -->
+<?php if (!empty($rows)) { ?>
+<div class="stkt-break-row">
+    <div class="stkt-break-box">
+        <div class="stkt-break-title">Grade-Wise Stock Breakdown (SS / GI)</div>
+        <div class="stkt-chip-list">
+            <?php foreach ($grade_weight as $gk => $gv) { ?>
+                <span class="stkt-chip"><?php echo htmlspecialchars($gk); ?>: <b><?php echo number_format($gv, 2); ?> Kg</b></span>
+            <?php } ?>
+        </div>
+    </div>
+    <div class="stkt-break-box">
+        <div class="stkt-break-title">Size-Wise Stock Breakdown (mm)</div>
+        <div class="stkt-chip-list">
+            <?php foreach ($size_weight as $sk => $sv) { ?>
+                <span class="stkt-chip"><?php echo htmlspecialchars($sk); ?> mm: <b><?php echo number_format($sv, 2); ?> Kg</b></span>
+            <?php } ?>
+        </div>
+    </div>
+</div>
+<?php } ?>
+
+<!-- Stock Table -->
+<div class="table-responsive">
+    <table class="stkt-tbl" id="printed_table">
+        <thead>
             <tr>
-                <th class="align-middle">#</th>
-                <th class="align-middle">Dept.</th>
-                <th class="align-middle text-left">Product Name</th>
-                <th class="align-middle">Size</th>
-                <th class="align-middle">Dia</th>
-                <th class="align-middle">Spool/Coil</th>
-                <th class="align-middle">No. of coil</th>
-                <th class="align-middle">Weight</th>
-                <th class="align-middle">Unit</th>
-                <th class="align-middle">Action</th>
+                <th class="text-center" style="width:45px;">#</th>
+                <th class="text-center" style="width:75px;">Dept</th>
+                <th class="text-left">Product / Rope Spec Name</th>
+                <th class="text-center">Material &amp; Grade</th>
+                <th class="text-center">Size (mm)</th>
+                <th class="text-center">Packing</th>
+                <th class="text-right">Reels / Coils</th>
+                <th class="text-right">Weight (Kg)</th>
+                <th class="text-center">Last Updated</th>
+                <th class="text-center" style="width:95px;">Action</th>
             </tr>
         </thead>
         <tbody>
-		   <?php 
-                $i=1;
-                foreach($res2 as $r)    
-                {
-                    ?>
-                    <tr>
-                        <td class="align-middle"><?php echo $i;?>.</td>
-                        <td class="align-middle">
-                            <span  class="<?php if(isset($r['stock_dept']) && strtolower($r['stock_dept'])=='wip'){echo 'badge badge-warning';}else{echo 'badge badge-success';} ?> font-weight-bold px-2 py-1" style="font-weight: bold; text-transform: uppercase;" >
-                                <?php echo isset($r['stock_dept']) ? $r['stock_dept'] : ''; ?>
-                            </span>
-                        </td>
-                        <td class="align-middle text-left font-weight-bold text-dark"><?php if(isset($r['pname'])){echo $r['pname'];}?></td>
-                        <td class="align-middle"><?php if(isset($r['psize'])){echo $r['psize'];}?></td>
-                        <td class="align-middle"><?php if(isset($r['dia']))echo $r['dia'];?></td>
-                        <td class="align-middle font-weight-bold text-secondary">
-                            <?php 
-                            if(!empty($r['spool_coil'])) {
-                                echo $r['spool_coil'];
-                            } else {
-                                echo "<span class='text-muted'>-</span>";
-                            }
-                            ?>
-                        </td>
-                        <td class="align-middle text-primary font-weight-bold"><?php if(isset($r['no_of_coils']))echo number_format($r['no_of_coils']);?></td>
-                        <td class="align-middle font-weight-bold"><?php if(isset($r['weight']))echo number_format($r['weight'], 2);?></td>
-                        <td class="align-middle text-muted"><?php if(!empty($r['uname'])){echo $r['uname'];}?></td>
-                        <td class="align-middle">
-                            <a href="<?php echo base_url().'index.php/Welcome/home?Store/direct_stock_entry/'.$r['stock_id']; ?>" class="btn btn-warning btn-sm" title="Correct Stock Record" >
-                                <i class="nav-icon i-Pen-2"></i> Correct
-                            </a>
-                        </td>
-                    </tr>
-                    <?php
-                    $i++; 
-                }
+            <?php if (empty($rows)) { ?>
+                <tr>
+                    <td colspan="10" class="text-center" style="padding:26px; color: var(--erp-text-muted);">
+                        No stock records found for this filter. Issue RM from Store (for WIP) or save a Rope Production Entry (for FG).
+                    </td>
+                </tr>
+            <?php } else {
+                $i = 1;
+                foreach ($rows as $r) {
+                    $meta = stk_extract_mat_grade($r);
+                    $is_wip = (strtoupper((string)$r['stock_dept']) === 'WIP');
+                    $wt = floatval($r['weight']);
+                    $sz_disp = !empty($r['psize']) ? $r['psize'] : (!empty($r['size']) ? $r['size'] : '-');
+                    $pack = !empty($r['spool_coil']) ? $r['spool_coil'] : '-';
+                    $upd_dt = (!empty($r['update_date']) && $r['update_date'] !== '0000-00-00 00:00:00') ? $r['update_date'] : $r['save_date'];
+                    $upd_disp = (!empty($upd_dt) && $upd_dt !== '0000-00-00 00:00:00') ? date('d-m-Y H:i', strtotime($upd_dt)) : '-';
+                    $mat_cls = ($meta['material'] === 'SS') ? 'stkt-mat-ss' : (($meta['material'] === 'GI') ? 'stkt-mat-gi' : 'stkt-mat-unk');
+                    $mat_lbl = trim($meta['material'] . ' ' . $meta['grade']);
             ?>
-            <tr >
-                <td class="align-middle" >TOTAL</td>
-                <td colspan="5" style="color: #0f172a !important; font-weight: bold;"></td>
-                <td class="align-middle text-primary font-weight-bold" ><?php echo number_format($total_coils); ?></td>
-                <td class="align-middle text-dark font-weight-bold" ><?php echo number_format($total_weight, 2); ?></td>
+                <tr>
+                    <td class="text-center" style="color: var(--erp-text-muted);"><?php echo $i; ?></td>
+                    <td class="text-center">
+                        <span class="<?php echo $is_wip ? 'stkt-badge-wip' : 'stkt-badge-fg'; ?>">
+                            <?php echo htmlspecialchars($r['stock_dept']); ?>
+                        </span>
+                    </td>
+                    <td class="text-left" style="font-weight:700; color: var(--erp-text-strong);">
+                        <?php echo htmlspecialchars($meta['display_name']); ?>
+                        <?php if (!empty($r['hsn_code'])) { ?>
+                            <span style="font-size:10.5px; color: var(--erp-text-muted); font-weight:500; margin-left:6px;">HSN <?php echo htmlspecialchars($r['hsn_code']); ?></span>
+                        <?php } ?>
+                    </td>
+                    <td class="text-center">
+                        <span class="<?php echo $mat_cls; ?>"><?php echo htmlspecialchars($mat_lbl); ?></span>
+                    </td>
+                    <td class="text-center" style="font-weight:700; color: var(--erp-cyan);"><?php echo htmlspecialchars($sz_disp); ?></td>
+                    <td class="text-center" style="color: var(--erp-text-label);"><?php echo htmlspecialchars($pack); ?></td>
+                    <td class="text-right" style="font-weight:700; color: var(--erp-accent-text);"><?php echo number_format(intval($r['no_of_coils'])); ?></td>
+                    <td class="text-right" style="font-weight:800; font-size:13.5px;">
+                        <?php if ($wt < 0) { ?>
+                            <span class="stkt-neg" title="WIP negative: RM was consumed in production before Store Issue entry"><?php echo number_format($wt, 2); ?></span>
+                        <?php } else { ?>
+                            <span style="color: var(--erp-green);"><?php echo number_format($wt, 2); ?></span>
+                        <?php } ?>
+                        <span style="font-size:10.5px; color: var(--erp-text-muted); font-weight:500;"> <?php echo !empty($r['uname']) ? htmlspecialchars($r['uname']) : 'Kg'; ?></span>
+                    </td>
+                    <td class="text-center" style="font-size:11px; color: var(--erp-text-muted); white-space:nowrap;"><?php echo $upd_disp; ?></td>
+                    <td class="text-center">
+                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Store/direct_stock_entry/' . $r['stock_id']; ?>"
+                           class="btn btn-sm btn-warning"
+                           style="padding:3px 9px; font-size:11px; font-weight:700; background:#e37209; border-color:#e37209; color:#fff;"
+                           title="Correct / Adjust Stock Record">
+                            Correct
+                        </a>
+                    </td>
+                </tr>
+            <?php
+                    $i++;
+                }
+            } ?>
+        </tbody>
+        <?php if (!empty($rows)) { ?>
+        <tfoot>
+            <tr>
+                <td colspan="6" class="text-right" style="color: var(--erp-accent-text) !important;">TOTAL STOCK:</td>
+                <td class="text-right" style="color: var(--erp-accent-text) !important;"><?php echo number_format($total_coils); ?></td>
+                <td class="text-right" style="color: var(--erp-green) !important; font-size:14px;"><?php echo number_format($total_weight, 2); ?> Kg</td>
                 <td colspan="2"></td>
             </tr>
-        </tbody>
+        </tfoot>
+        <?php } ?>
     </table>
 </div>
-
-<style>
-    .lead.text-24 {
-        font-size: 22px;
-        font-weight: 700;
-    }
-    .font-weight-bold {
-        font-weight: 600 !important;
-    }
-</style>

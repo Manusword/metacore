@@ -1268,6 +1268,264 @@ public function get_breakdwon_mc_type2_problem_wise($data)
 
 
 
+    // Sync machine_list.status automatically based on open Full Breakdown records
+    public function sync_machine_breakdown_status($mc_id)
+    {
+        $mc_id = intval($mc_id);
+        if ($mc_id <= 0) return;
+
+        $open_full = $this->db->query("
+            SELECT COUNT(*) AS cnt
+            FROM maint_problem
+            WHERE CAST(mc_no AS UNSIGNED) = ?
+              AND active IN ('Pending', 'Under Process', 'Waiting for Spare')
+              AND (machine_impact = 'Full Breakdown' OR machine_impact = '' OR machine_impact IS NULL)
+        ", array($mc_id))->row_array();
+
+        $mc = $this->db->get_where('machine_list', array('mc_id' => $mc_id))->row_array();
+        if (empty($mc)) return;
+
+        if (!empty($open_full['cnt']) && intval($open_full['cnt']) > 0) {
+            if ($mc['status'] !== 'Under Maintenance') {
+                $this->db->update('machine_list', array('status' => 'Under Maintenance'), array('mc_id' => $mc_id));
+            }
+        } else {
+            if ($mc['status'] === 'Under Maintenance') {
+                $this->db->update('machine_list', array('status' => 'Working'), array('mc_id' => $mc_id));
+            }
+        }
+    }
+
+    // Batch-load spare parts map for an array of maint_problem_ids
+    public function get_parts_map_for_breakdowns($mp_ids)
+    {
+        $map = array();
+        if (empty($mp_ids)) return $map;
+        $clean = array();
+        foreach ($mp_ids as $id) {
+            $id = intval($id);
+            if ($id > 0) $clean[] = $id;
+        }
+        if (empty($clean)) return $map;
+        $rows = $this->db->where_in('maint_problem_id', array_unique($clean))->order_by('id', 'ASC')->get('maint_breakdown_parts')->result_array();
+        foreach ($rows as $r) {
+            $k = intval($r['maint_problem_id']);
+            if (!isset($map[$k])) $map[$k] = array();
+            $map[$k][] = $r;
+        }
+        return $map;
+    }
+
+    // Live machine breakdown status & effort map keyed by mc_id (used across Machine/list, Production/plan, Production/list)
+    public function get_live_machine_breakdown_map()
+    {
+        $rows = $this->db->query("
+            SELECT A.maint_problem_id, CAST(A.mc_no AS UNSIGNED) AS mc_id,
+                   A.entry_date, A.break_down_date, A.break_down_time, A.comp_date, A.comp_time,
+                   A.type, A.type2, A.type_of_work, A.machine_impact, A.priority, A.active,
+                   A.problem, A.action_taken, A.root_cause, A.part_change, A.attend_by,
+                   A.breakdown_total_time_in_min, A.parts_cost, A.labour_cost, A.total_cost,
+                   COALESCE(P.name, '') AS problem_name
+            FROM maint_problem A
+            LEFT JOIN breakdown_problem_list P ON P.id = A.problem_type_id
+            WHERE CAST(A.mc_no AS UNSIGNED) > 0
+              AND A.active != 'Canceled'
+            ORDER BY A.break_down_date DESC, A.maint_problem_id DESC
+        ")->result_array();
+
+        $now_ts = time();
+        $map = array();
+        foreach ($rows as $r) {
+            $mid = intval($r['mc_id']);
+            if (!isset($map[$mid])) {
+                $map[$mid] = array(
+                    'mc_id' => $mid,
+                    'open_count' => 0,
+                    'has_full_stop' => false,
+                    'has_partial_issue' => false,
+                    'latest_open' => null,
+                    'total_breakdowns' => 0,
+                    'resolved_count' => 0,
+                    'total_downtime_min' => 0,
+                    'total_parts_cost' => 0.0,
+                    'total_cost' => 0.0,
+                    'last_breakdown_date' => ''
+                );
+            }
+            $map[$mid]['total_breakdowns']++;
+            if ($map[$mid]['last_breakdown_date'] === '' && !empty($r['break_down_date']) && $r['break_down_date'] !== '0000-00-00') {
+                $map[$mid]['last_breakdown_date'] = $r['break_down_date'];
+            }
+            $map[$mid]['total_parts_cost'] += floatval($r['parts_cost']);
+            $map[$mid]['total_cost'] += floatval($r['total_cost']);
+
+            $is_open = in_array($r['active'], array('Pending', 'Under Process', 'Waiting for Spare'), true);
+            if ($is_open) {
+                $map[$mid]['open_count']++;
+                $imp = !empty($r['machine_impact']) ? $r['machine_impact'] : 'Full Breakdown';
+                if ($imp === 'Full Breakdown') $map[$mid]['has_full_stop'] = true;
+                else $map[$mid]['has_partial_issue'] = true;
+
+                $bd_dt = (!empty($r['break_down_date']) && $r['break_down_date'] !== '0000-00-00') ? $r['break_down_date'] : $r['entry_date'];
+                $bd_tm = (!empty($r['break_down_time']) && $r['break_down_time'] !== '00:00:00') ? $r['break_down_time'] : '00:00:00';
+                $bd_ts = strtotime($bd_dt . ' ' . $bd_tm);
+                $ongoing_min = ($bd_ts && $now_ts > $bd_ts) ? (int)round(($now_ts - $bd_ts) / 60) : 0;
+                $map[$mid]['total_downtime_min'] += $ongoing_min;
+
+                if ($map[$mid]['latest_open'] === null || ($imp === 'Full Breakdown' && $map[$mid]['latest_open']['machine_impact'] !== 'Full Breakdown')) {
+                    $r['ongoing_min'] = $ongoing_min;
+                    $map[$mid]['latest_open'] = $r;
+                }
+            } else {
+                $map[$mid]['resolved_count']++;
+                $map[$mid]['total_downtime_min'] += intval($r['breakdown_total_time_in_min']);
+            }
+        }
+        return $map;
+    }
+
+    // Complete Machine Lifecycle Timeline: Breakdowns + Spare Parts + Post-Repair Production + Quality (QC hook)
+    public function get_machine_lifecycle_timeline($mc_id)
+    {
+        $mc_id = intval($mc_id);
+        $mc = $this->db->query("
+            SELECT A.*, B.name AS dname
+            FROM machine_list A
+            LEFT JOIN department B ON B.department_id = A.dept
+            WHERE A.mc_id = ?
+        ", array($mc_id))->row_array();
+
+        if (empty($mc)) return null;
+
+        // 1. All breakdowns for this machine
+        $bds = $this->db->query("
+            SELECT A.*, COALESCE(P.name, '') AS problem_name,
+                   TRIM(CONCAT(COALESCE(E1.first_name,''), ' ', COALESCE(E1.last_name,''))) AS reported_name,
+                   TRIM(CONCAT(COALESCE(E2.first_name,''), ' ', COALESCE(E2.last_name,''))) AS attend_name
+            FROM maint_problem A
+            LEFT JOIN breakdown_problem_list P ON P.id = A.problem_type_id
+            LEFT JOIN employee E1 ON E1.emp_code = A.person
+            LEFT JOIN employee E2 ON E2.emp_code = A.attend_by
+            WHERE CAST(A.mc_no AS UNSIGNED) = ?
+              AND A.active != 'Canceled'
+            ORDER BY A.break_down_date DESC, A.maint_problem_id DESC
+        ", array($mc_id))->result_array();
+
+        $mp_ids = array();
+        foreach ($bds as $b) $mp_ids[] = intval($b['maint_problem_id']);
+        $parts_map = $this->get_parts_map_for_breakdowns($mp_ids);
+
+        // 2. Recent production runs & spool QC summary on this machine
+        $prods = $this->db->query("
+            SELECT A.entry_id, A.entry_date, A.shift, A.operation, A.spec_label, A.construction,
+                   A.material_grade, A.total_qty, A.qty_in_meter, A.scrap_qty, A.eff_per,
+                   A.down_time, A.down_reason, A.remarks,
+                   COALESCE(PL.plan_code, '') AS plan_code,
+                   TRIM(CONCAT(COALESCE(E.first_name,''), ' ', COALESCE(E.last_name,''))) AS operator_name,
+                   (SELECT COUNT(*) FROM production_spool_details Q WHERE Q.entry_id = A.entry_id) AS qc_total,
+                   (SELECT COUNT(*) FROM production_spool_details Q WHERE Q.entry_id = A.entry_id AND LOWER(COALESCE(Q.status,'')) = 'pass') AS qc_pass,
+                   (SELECT COUNT(*) FROM production_spool_details Q WHERE Q.entry_id = A.entry_id AND LOWER(COALESCE(Q.status,'')) IN ('fail','reject','hold')) AS qc_fail,
+                   (SELECT GROUP_CONCAT(CONCAT('Spool#', Q.spool_no, ':', COALESCE(NULLIF(Q.status,''),'Pass'), IF(Q.breaking_load!='', CONCAT(' BL:', Q.breaking_load), '')) SEPARATOR ', ')
+                    FROM production_spool_details Q WHERE Q.entry_id = A.entry_id LIMIT 5) AS qc_summary
+            FROM production_entry A
+            LEFT JOIN production_plan PL ON PL.plan_id = A.plan_id
+            LEFT JOIN employee E ON E.emp_code = A.operator_id
+            WHERE A.mc_id = ?
+            ORDER BY A.entry_date DESC, A.entry_id DESC
+            LIMIT 60
+        ", array($mc_id))->result_array();
+
+        // KPI totals
+        $now_ts = time();
+        $kpi = array(
+            'total_breakdowns' => count($bds),
+            'open_breakdowns' => 0,
+            'total_downtime_min' => 0,
+            'total_parts_cost' => 0.0,
+            'total_cost' => 0.0,
+            'total_prod_kg' => 0.0,
+            'total_prod_mtr' => 0.0,
+            'prod_runs' => count($prods),
+            'avg_eff' => 0.0,
+            'qc_total' => 0,
+            'qc_pass' => 0
+        );
+
+        $eff_sum = 0.0; $eff_cnt = 0;
+        foreach ($prods as $pr) {
+            $kpi['total_prod_kg'] += floatval($pr['total_qty']);
+            $kpi['total_prod_mtr'] += floatval($pr['qty_in_meter']);
+            $kpi['qc_total'] += intval($pr['qc_total']);
+            $kpi['qc_pass'] += intval($pr['qc_pass']);
+            if (floatval($pr['eff_per']) > 0) {
+                $eff_sum += floatval($pr['eff_per']);
+                $eff_cnt++;
+            }
+        }
+        $kpi['avg_eff'] = ($eff_cnt > 0) ? round($eff_sum / $eff_cnt, 1) : 0;
+
+        // Build chronological timeline combining Breakdowns (with attached post-repair runs) + Production runs
+        $timeline = array();
+        foreach ($bds as $b) {
+            $mpid = intval($b['maint_problem_id']);
+            $is_open = in_array($b['active'], array('Pending', 'Under Process', 'Waiting for Spare'), true);
+            $bd_date = (!empty($b['break_down_date']) && $b['break_down_date'] !== '0000-00-00') ? $b['break_down_date'] : $b['entry_date'];
+            $bd_time = (!empty($b['break_down_time']) && $b['break_down_time'] !== '00:00:00') ? $b['break_down_time'] : '00:00:00';
+            $comp_date = (!empty($b['comp_date']) && $b['comp_date'] !== '0000-00-00') ? $b['comp_date'] : '';
+
+            if ($is_open) {
+                $kpi['open_breakdowns']++;
+                $ts = strtotime($bd_date . ' ' . $bd_time);
+                $dmin = ($ts && $now_ts > $ts) ? (int)round(($now_ts - $ts) / 60) : 0;
+            } else {
+                $dmin = intval($b['breakdown_total_time_in_min']);
+            }
+            $kpi['total_downtime_min'] += $dmin;
+            $kpi['total_parts_cost'] += floatval($b['parts_cost']);
+            $kpi['total_cost'] += floatval($b['total_cost']);
+
+            // Find post-repair production runs (up to 3 runs on or after comp_date)
+            $post_runs = array();
+            if (!$is_open && $comp_date !== '') {
+                foreach ($prods as $pr) {
+                    if ($pr['entry_date'] >= $comp_date) {
+                        $post_runs[] = $pr;
+                    }
+                }
+                // Show earliest 3 runs right after repair
+                $post_runs = array_slice(array_reverse($post_runs), 0, 3);
+            }
+
+            $timeline[] = array(
+                'event_type' => 'breakdown',
+                'sort_date' => $bd_date . ' ' . $bd_time,
+                'is_open' => $is_open,
+                'downtime_min' => $dmin,
+                'parts' => isset($parts_map[$mpid]) ? $parts_map[$mpid] : array(),
+                'post_runs' => $post_runs,
+                'data' => $b
+            );
+        }
+
+        foreach ($prods as $pr) {
+            $timeline[] = array(
+                'event_type' => 'production',
+                'sort_date' => $pr['entry_date'] . ' ' . ($pr['shift'] === 'B' ? '20:00:00' : '08:00:00'),
+                'data' => $pr
+            );
+        }
+
+        usort($timeline, function($a, $b) {
+            return strcmp($b['sort_date'], $a['sort_date']);
+        });
+
+        return array(
+            'machine' => $mc,
+            'kpi' => $kpi,
+            'timeline' => $timeline
+        );
+    }
+
 }//class close
 
 

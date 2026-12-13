@@ -474,10 +474,12 @@ class Productionmodel extends CI_Model
     {
          $sql="  SELECT 
                 A.*, A.entry_id as production_id,
+                P.plan_code, P.order_ref, P.customer_name, P.spec_label as plan_spec,
+                P.target_qty as plan_target, P.status as plan_status, P.dia, P.spool_coil,
                 B.name as in_product_name, B.size as in_size,
                 C.name as out_product_name, C.size as out_size,
                 D.name as grade_name,
-                I.name as mc_name,
+                I.name as mc_name, I.process_stage as mc_stage,
                 J.name as dept_name,
                 CONCAT(E1.first_name, ' ', E1.last_name) as op_fullname1,
                 CONCAT(E2.first_name, ' ', E2.last_name) as op_fullname2,
@@ -486,11 +488,11 @@ class Productionmodel extends CI_Model
                 (SELECT COUNT(*) FROM production_spool_details WHERE entry_id = A.entry_id) as qc_count
                 
                 FROM production_entry as A 
+                INNER JOIN machine_list as I ON I.mc_id = A.mc_id
                 LEFT JOIN production_plan as P ON P.plan_id = A.plan_id
                 LEFT JOIN product as B ON B.product_id = P.in_product_id
                 LEFT JOIN product as C ON C.product_id = P.out_product_id  
                 LEFT JOIN product_grade as D ON D.id = P.grade_id 
-                LEFT JOIN machine_list as I ON I.mc_id = A.mc_id
                 LEFT JOIN department as J ON J.department_id = I.dept 
                 LEFT JOIN employee as E1 ON E1.emp_code = A.operator_id
                 LEFT JOIN employee as E2 ON E2.emp_code = A.helper_id

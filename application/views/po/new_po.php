@@ -5,11 +5,11 @@
         .po-item-row {
             margin-bottom: 15px !important;
             padding: 12px 10px 12px 55px !important;
-            border: 1px solid #d1d5db !important;
+            border: 1px solid var(--erp-border-strong) !important;
             border-radius: 6px !important;
-            background-color: #fafafa !important;
+            background-color: var(--erp-row-odd) !important;
             position: relative !important;
-            box-shadow: 0 1px 3px rgba(0,0,0,0.05) !important;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.25) !important;
             display: flex !important;
             flex-wrap: wrap !important;
             gap: 12px 8px !important;
@@ -18,10 +18,10 @@
         }
         .po-item-row:hover {
             border-color: #e37209 !important;
-            box-shadow: 0 4px 12px rgba(227, 114, 9, 0.08) !important;
+            box-shadow: 0 4px 12px rgba(227, 114, 9, 0.15) !important;
         }
         .po-item-row:nth-child(even) {
-            background-color: #f8fafc !important;
+            background-color: var(--erp-surface-raised) !important;
         }
         .po-item-row[style*="display: none"], .po-item-row[style*="display:none"] {
             display: none !important;
@@ -34,6 +34,15 @@
         }
         .po-item-row input, .po-item-row select {
             margin: 0 !important;
+            background-color: var(--erp-surface-alt) !important;
+            color: var(--erp-text-strong) !important;
+            border: 1px solid var(--erp-border-strong) !important;
+            border-radius: 4px !important;
+            padding: 4px 6px !important;
+        }
+        .po-item-row input[readonly] {
+            background-color: var(--erp-surface-2) !important;
+            color: var(--erp-text-label) !important;
         }
         .po-input-group {
             display: flex !important;
@@ -42,11 +51,37 @@
         }
         .po-input-label {
             font-size: 10px !important;
-            color: #64748b !important;
+            color: var(--erp-text-label) !important;
             font-weight: 700 !important;
             margin-bottom: 4px !important;
             text-transform: uppercase !important;
             letter-spacing: 0.5px !important;
+        }
+        .supplier-info-strip {
+            background-color: var(--erp-row-odd);
+            border: 1px solid var(--erp-border-strong);
+            border-left: 3px solid #e37209;
+            border-radius: 5px;
+            padding: 10px 14px;
+            margin-top: 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px 24px;
+            font-size: 0.85rem;
+            color: var(--erp-text);
+        }
+        .supplier-info-strip strong {
+            color: var(--erp-text-muted);
+            font-weight: 600;
+            margin-right: 4px;
+        }
+        .po-section-label {
+            color: #e37209;
+            font-size: 0.85rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
         }
         </style>
         <div class="main-content">
@@ -68,82 +103,111 @@
                                             
                                         <div class="col-md-12" >
                                             <div class="panel panel-info">
-                                                <!--
-                                                <div class="panel-heading clearfix">
-                                                    <h4 class="panel-title">Supplier Information</h4>
-                                                </div>
-                                                -->
+                                                <?php
+                                                    $po_row = isset($res2[0]) ? $res2[0] : array();
+                                                    $po_type_val = isset($po_row['po_type']) ? $po_row['po_type'] : '';
+                                                    $qut_date_val = (!empty($po_row['quotation_date']) && $po_row['quotation_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po_row['quotation_date']) : '';
+                                                    $exp_del_val = (!empty($po_row['expected_delivery_date']) && $po_row['expected_delivery_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po_row['expected_delivery_date']) : '';
+                                                    $sel_sup = isset($selected_supplier) && !empty($selected_supplier) ? $selected_supplier : array();
+                                                    $s_person_name_val = isset($po_row['s_person_name']) && $po_row['s_person_name'] !== '' ? $po_row['s_person_name'] : (isset($sel_sup['con_name1']) ? $sel_sup['con_name1'] : '');
+                                                    $s_person_mob_val = isset($po_row['s_person_mob']) && $po_row['s_person_mob'] !== '' ? $po_row['s_person_mob'] : (isset($sel_sup['con_mob1']) ? $sel_sup['con_mob1'] : '');
+                                                    $s_email_val = isset($po_row['s_email']) && $po_row['s_email'] !== '' ? $po_row['s_email'] : (!empty($sel_sup['email']) ? $sel_sup['email'] : (isset($sel_sup['con_email1']) ? $sel_sup['con_email1'] : ''));
+
+                                                    if(isset($res2[0]['po_date'])){$po_date1 = $this->Base->change_date_dmy($res2[0]['po_date']);}else{$po_date1=date('d-m-Y');}
+                                                    if(isset($res2[0]['po_validity'])){$po_validity1 = $this->Base->change_date_dmy($res2[0]['po_validity']);}
+                                                    else{$po_validity1 = $this->Base->change_date_dmy($this->Base->add_no_of_days_in_date_ymd(date('d-m-Y'),'+28'));}
+                                                ?>
                                                 <div class="panel-body">
-                                                    <div class="col-md-2" style="float:left">
-                                                         <label >Select Supplier <span style="color:red;">*</span></label>
-                                                        <select  class="form-control"   name="supplier_id" id="supplier_id" onChange="get_supplier_basic_details(this.value)">
-                                                                <option  <?php if(isset($res2[0]['supplier_id'])){if($res2[0]['supplier_id']==''){echo "selected";}}?>  value="">Select</option>
-                                                                <?Php 
-                                                                    foreach($supplier as $c)
-                                                                    {
-                                                                ?>
-                                                                    <option <?php if(isset($res2[0]['supplier_id'])){if($res2[0]['supplier_id']==$c['id']){echo "selected";}}?> value="<?php echo $c['id'];?>">
+                                                    <div class="form-row">
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Select Supplier <span style="color:red;">*</span></label>
+                                                            <select class="form-control" name="supplier_id" id="supplier_id" onChange="get_supplier_basic_details(this.value)">
+                                                                <option <?php if(isset($res2[0]['supplier_id']) && $res2[0]['supplier_id']=='') echo "selected";?> value="">Select</option>
+                                                                <?php foreach($supplier as $c): ?>
+                                                                    <option <?php if(isset($res2[0]['supplier_id']) && $res2[0]['supplier_id']==$c['id']) echo "selected";?> value="<?php echo $c['id'];?>">
                                                                         <?php echo $c['name'];?>
                                                                     </option>
-                                                                <?php
-                                                                    }
-                                                                ?>		
-                                                        </select>
+                                                                <?php endforeach; ?>
+                                                            </select>
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>PO Type</label>
+                                                            <select class="form-control" name="po_type" id="po_type">
+                                                                <option value="">Select</option>
+                                                                <option <?php if($po_type_val=='RM') echo "selected";?> value="RM">Raw Material (RM)</option>
+                                                                <option <?php if($po_type_val=='Consumable') echo "selected";?> value="Consumable">Consumable</option>
+                                                                <option <?php if($po_type_val=='FG') echo "selected";?> value="FG">FG</option>
+                                                                <option <?php if($po_type_val=='Other') echo "selected";?> value="Other">Other</option>
+                                                            </select>
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>P.O No:</label>
+                                                            <input type="text" class="form-control" readonly value="<?php if(isset($res2[0]['po_no'])){echo $res2[0]['po_no'];}else{ echo "Auto";}?>">
+                                                        </div>
+
+                                                        <?php if(isset($res2[0]['po_date'])): ?>
+                                                            <div class="col-md-2 form-group">
+                                                                <label>P.O Date: <span style="color:red;">*</span></label>
+                                                                <input type="text" class="form-control" name="po_date" id="po_date" readonly value="<?php echo $po_date1;?>">
+                                                            </div>
+                                                        <?php else: ?>
+                                                            <div class="col-md-2 form-group">
+                                                                <label>P.O Date: <span style="color:red;">*</span></label>
+                                                                <input type="text" class="form-control" id="po_date" name="po_date" required value="<?php echo $po_date1;?>">
+                                                            </div>
+                                                        <?php endif; ?>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>P.O Validity: <span style="color:red;">*</span></label>
+                                                            <input type="text" class="form-control" id="po_valid" name="po_valid" required value="<?php echo $po_validity1;?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Expected Delivery Date:</label>
+                                                            <input type="text" class="form-control" id="expected_delivery_date" name="expected_delivery_date" autocomplete="off" placeholder="dd-mm-yyyy" value="<?php echo $exp_del_val;?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Quotation Ref:</label>
+                                                            <input type="text" class="form-control" id="com_qut_ref" name="com_qut_ref" value="<?php if(isset($res2[0]['quotation_ref'])) echo htmlspecialchars($res2[0]['quotation_ref'], ENT_QUOTES, 'UTF-8');?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Quotation Date:</label>
+                                                            <input type="text" class="form-control" id="quotation_date" name="quotation_date" autocomplete="off" placeholder="dd-mm-yyyy" value="<?php echo $qut_date_val;?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Indent Ref:</label>
+                                                            <input type="text" class="form-control" id="com_indent_ref" name="com_indent_ref" value="<?php if(isset($res2[0]['indent_ref'])) echo htmlspecialchars($res2[0]['indent_ref'], ENT_QUOTES, 'UTF-8');?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Supplier Contact Person:</label>
+                                                            <input type="text" class="form-control" id="s_person_name" name="s_person_name" autocomplete="off" placeholder="Contact person" value="<?php echo htmlspecialchars($s_person_name_val, ENT_QUOTES, 'UTF-8');?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Contact Mobile:</label>
+                                                            <input type="text" class="form-control" id="s_person_mob" name="s_person_mob" autocomplete="off" placeholder="Mobile no." value="<?php echo htmlspecialchars($s_person_mob_val, ENT_QUOTES, 'UTF-8');?>">
+                                                        </div>
+
+                                                        <div class="col-md-2 form-group">
+                                                            <label>Supplier Email:</label>
+                                                            <input type="email" class="form-control" id="s_email" name="s_email" autocomplete="off" placeholder="supplier@email.com" value="<?php echo htmlspecialchars($s_email_val, ENT_QUOTES, 'UTF-8');?>">
+                                                        </div>
                                                     </div>
 
-                                                        <div class="col-md-2"  style="float:left">
-                                                            <label >P.O No:</label>
-                                                            <input type="text" class="form-control" readonly  value="<?php if(isset($res2[0]['po_no'])){echo $res2[0]['po_no'];}else{ echo "Auto";}?>" >
-                                                        </div>
-                
-                                                        <?php 
-                                                        
-                                                            if(isset($res2[0]['po_date'])){$po_date1 = $this->Base->change_date_dmy($res2[0]['po_date']);}else{$po_date1=date('d-m-Y');}
-                                                            if(isset($res2[0]['po_validity'])){$po_validity1 = $this->Base->change_date_dmy($res2[0]['po_validity']);}
-                                                            else{$po_validity1 =  $this->Base->change_date_dmy($this->Base->add_no_of_days_in_date_ymd(date('d-m-Y'),'+28'));}
-                                                         
-                                                            if(isset($res2[0]['po_date']))
-                                                            {
-                                                                //in update option 
-                                                                ?>
-                                                                <input type="hidden" name="po_date" value="<?php echo $po_date1;?>">
-                                                                <div class="col-md-2"  style="float:left">
-                                                                    <label >P.O Date: <span style="color:red;">*</span></label>
-                                                                    <input type="text" class="form-control" name="po_date"  id="po_date" readonly value="<?php echo $po_date1;?>"  >
-                                                                </div>
-                                                                <?php
-                                                            }
-                                                            else
-                                                            {
-                                                                //new entry
-                                                                ?>
-                                                                <div class="col-md-2"  style="float:left">
-                                                                    <label >P.O Date: <span style="color:red;">*</span></label>
-                                                                    <input type="text" class="form-control"  id="po_date" name="po_date"  required value="<?php echo $po_date1;?>"  >
-                                                                </div>
-                                                                <?php
-                                                            }
-                                                        ?>                                        
-                                                        
-                                                        <div class="col-md-2" style="float:left">
-                                                            <label >P.O Validity: <span style="color:red;">*</span></label>
-                                                            <input type="text" class="form-control" id="po_valid"  name="po_valid" required value="<?php echo $po_validity1;?>">
-                                                        </div>
-                                                        
-                                                        <div class="col-md-2" style="float:left">
-                                                            <label >Quotation Ref:</label>
-                                                            <input type="text" class="form-control" id="com_qut_ref" name="com_qut_ref" value="<?php if(isset($res2[0]['quotation_ref']))echo $res2[0]['quotation_ref'];?>" >
-                                                        </div>
-                                                        
-                                                        <div class="col-md-2" style="float:left">
-                                                            <label >Indent Ref:</label>
-                                                            <input type="text" class="form-control" id="com_indent_ref"  name="com_indent_ref" value="<?php if(isset($res2[0]['indent_ref']))echo $res2[0]['indent_ref'];?>" >
-                                                        </div>
-                                                        
-                                                       
-                                                    
-                                                    
-                                                    
+                                                    <!-- Live Supplier Info Bar -->
+                                                    <div id="supplier_info_bar" class="supplier-info-strip" style="<?php echo empty($sel_sup) ? 'display:none;' : ''; ?>">
+                                                        <span><strong>GSTIN:</strong> <span id="sup_info_gst"><?php echo !empty($sel_sup['gst_no']) ? htmlspecialchars($sel_sup['gst_no'], ENT_QUOTES, 'UTF-8') : 'N/A'; ?></span></span>
+                                                        <span><strong>GST Reg:</strong> <span id="sup_info_gst_reg"><?php echo !empty($sel_sup['gst_type']) ? htmlspecialchars($sel_sup['gst_type'], ENT_QUOTES, 'UTF-8') : 'Regular'; ?></span></span>
+                                                        <span><strong>Tax Type:</strong> <span id="sup_info_tax_type" class="badge badge-warning text-dark"><?php echo !empty($sel_sup['computed_gst_type']) ? htmlspecialchars($sel_sup['computed_gst_type'], ENT_QUOTES, 'UTF-8') : (isset($res2[0]['gst_type']) ? htmlspecialchars($res2[0]['gst_type'], ENT_QUOTES, 'UTF-8') : '-'); ?></span></span>
+                                                        <span><strong>Location:</strong> <span id="sup_info_state"><?php echo (!empty($sel_sup['city']) ? htmlspecialchars($sel_sup['city'], ENT_QUOTES, 'UTF-8').', ' : '').(!empty($sel_sup['state']) ? htmlspecialchars($sel_sup['state'], ENT_QUOTES, 'UTF-8') : '-'); ?></span></span>
+                                                        <span><strong>Credit Days:</strong> <span id="sup_info_credit_days"><?php echo isset($sel_sup['credit_days']) && $sel_sup['credit_days'] > 0 ? $sel_sup['credit_days'].' Days' : '0 Days'; ?></span></span>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -183,7 +247,7 @@
                                                                                                 {
                                                                                                     ?>
                                                                                                     <a class="btn btn-info pull-left" onClick="fun_not_delete_msg()">
-                                                                                                            <i class="nav-icon i-Close-Window" style="color:white;"></i>
+                                                                                                            <i class="nav-icon i-Close-Window" style="color: var(--erp-text-strong);"></i>
                                                                                                         </a>
                                                                                                     <?php
                                                                                                 }
@@ -191,7 +255,7 @@
                                                                                                 {
                                                                                                     ?>
                                                                                                         <a class="btn btn-danger pull-left"  onclick="delete_item(this.id);this.parentNode.parentNode.removeChild(this.parentNode); " id="closebutton_<?php echo $c;?>">
-                                                                                                            <i class="nav-icon i-Close-Window" style="color:white;"></i>
+                                                                                                            <i class="nav-icon i-Close-Window" style="color: var(--erp-text-strong);"></i>
                                                                                                         </a>
                                                                                                     <?php 
                                                                                                 }
@@ -501,7 +565,7 @@
                                                         </div>
                                                         
                                                         <div class="col-sm-1" style="float:left">
-                                                            Total + Discount Amt.
+                                                            Total After Discount
                                                         </div>
                                                 
                                                         <div class="col-sm-2" style="float:left">
@@ -517,8 +581,24 @@
                                                     
                                                     <div class="col-md-12" style="margin-top:10px;">
                                                         <div class="col-sm-4" style="float:left"></div>
+                                                        <label for="input-Default" class="col-sm-2 control-label" style="float:left">
+                                                            GST Breakup (S / C / I)
+                                                        </label>
+                                                        <div class="col-sm-2" style="float:left">
+                                                            <input type="text" class="form-control" id="sgst_total" name="sgst_total" readonly placeholder="SGST" title="Total SGST" value="<?php if(isset($res2[0]['sgst_total'])) echo $res2[0]['sgst_total']; else echo '0.00';?>">
+                                                        </div>
+                                                        <div class="col-sm-2" style="float:left">
+                                                            <input type="text" class="form-control" id="cgst_total" name="cgst_total" readonly placeholder="CGST" title="Total CGST" value="<?php if(isset($res2[0]['cgst_total'])) echo $res2[0]['cgst_total']; else echo '0.00';?>">
+                                                        </div>
+                                                        <div class="col-sm-2" style="float:left">
+                                                            <input type="text" class="form-control" id="igst_total" name="igst_total" readonly placeholder="IGST" title="Total IGST" value="<?php if(isset($res2[0]['igst_total'])) echo $res2[0]['igst_total']; else echo '0.00';?>">
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="col-md-12" style="margin-top:10px;">
+                                                        <div class="col-sm-4" style="float:left"></div>
                                                         <label for="input-Default" class="col-sm-4 control-label" style="float:left">
-                                                            Add: GST Amount                  	
+                                                            Add: Total GST Amount
                                                         </label>
                                                         <div class="col-sm-2" style="float:left">
                                                         </div>
@@ -561,10 +641,10 @@
                                                         <div class="col-sm-3" style="float:left"></div>
                                                         <label for="input-Default" class="col-sm-1 control-label" style="float:left">Grand Total</label>
                                                         <div class="col-sm-5" style="float:left">
-                                                                <input type="text" name="rs_word" id="rs_word" style="width:100%" value="<?php if(isset($res2[0]['amount_word']))echo $res2[0]['amount_word'];?>" required>
+                                                                <input type="text" class="form-control" name="rs_word" id="rs_word" style="width:100%" value="<?php if(isset($res2[0]['amount_word']))echo htmlspecialchars($res2[0]['amount_word'], ENT_QUOTES, 'UTF-8');?>" required>
                                                         </div>
                                                         
-                                                        <div class="col-sm-1" style="float:left"><span style="float:right">₹</soan></div>
+                                                        <div class="col-sm-1" style="float:left"><span style="float:right; line-height:36px;">₹</span></div>
                                                         <div class="col-sm-2" style="float:left">
                                                             <input type="text" class="form-control" id="grandtotal" name="grandtotal" readonly value="<?php if(isset($res2[0]['grandtotal']))echo $res2[0]['grandtotal'];?>">
                                                         </div>
@@ -580,51 +660,70 @@
                                             <div class="panel panel-white">
                                                 <div class="panel-body">  
                                                         <div class="col-md-12" style=" margin-top:10px;" ><hr></div>
-                                                            <div class="col-md-2" style="float:left">
-                                                                <label  >Remarks </label>
-                                                                <input type="text" class="form-control" id="remarks" name="remarks" value="<?php if(isset($res2[0]['remarks'])){echo $res2[0]['remarks'];}?>">
+                                                        <div class="po-section-label">Terms, Delivery &amp; Internal Details</div>
+                                                        <?php
+                                                            $mtc_val = isset($res2[0]['mtc_required']) ? $res2[0]['mtc_required'] : 'No';
+                                                            $terms_val = isset($res2[0]['terms_conditions']) ? $res2[0]['terms_conditions'] : (isset($default_terms) ? $default_terms : '');
+                                                        ?>
+                                                        <div class="form-row">
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Remarks</label>
+                                                                <input type="text" class="form-control" id="remarks" name="remarks" value="<?php if(isset($res2[0]['remarks'])){echo htmlspecialchars($res2[0]['remarks'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
                                                             
-                                                            <div class="col-md-2" style="float:left">
-                                                                <label  >Delivery Schedule </label>
-                                                                <input type="text" class="form-control" id="del_schedule" name="del_schedule" value="<?php if(isset($res2[0]['del_schedule'])){echo $res2[0]['del_schedule'];}?>">
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Delivery Schedule</label>
+                                                                <input type="text" class="form-control" id="del_schedule" name="del_schedule" value="<?php if(isset($res2[0]['del_schedule'])){echo htmlspecialchars($res2[0]['del_schedule'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
                                                             
-                                                            <div  class="col-md-2" style="float:left">
-                                                                <label  >Payment Terms </label>
-                                                                <input type="text" class="form-control" id="payment_terms" name="payment_terms"  value="<?php if(isset($res2[0]['payment_terms'])){echo $res2[0]['payment_terms'];}else{ echo "45 Days";}?>"  >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Payment Terms</label>
+                                                                <input type="text" class="form-control" id="payment_terms" name="payment_terms" value="<?php if(isset($res2[0]['payment_terms'])){echo htmlspecialchars($res2[0]['payment_terms'], ENT_QUOTES, 'UTF-8');}else{ echo "45 Days";}?>">
                                                             </div>
                                                             
-                                                            <div  class="col-md-2" style="float:left">
-                                                                <label  >Place Of Delivery </label>
-                                                                <input type="text" class="form-control" id="del_place" name="del_place"   value="<?php if(isset($res2[0]['del_place'])){echo $res2[0]['del_place'];}else{ echo "At Work";}?>" >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Place Of Delivery</label>
+                                                                <input type="text" class="form-control" id="del_place" name="del_place" value="<?php if(isset($res2[0]['del_place'])){echo htmlspecialchars($res2[0]['del_place'], ENT_QUOTES, 'UTF-8');}else{ echo "At Work";}?>">
                                                             </div>
                                                             
-                                                            <div  class="col-md-2" style="float:left">
-                                                                <label  >Mode Of Dispatch</label>
-                                                                <input type="text" class="form-control" id="mod_of_dis" name="mod_of_dis"  value="<?php if(isset($res2[0]['mod_of_dis'])){echo $res2[0]['mod_of_dis'];}else{ echo "By Courier";}?>"  >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Mode Of Dispatch</label>
+                                                                <input type="text" class="form-control" id="mod_of_dis" name="mod_of_dis" value="<?php if(isset($res2[0]['mod_of_dis'])){echo htmlspecialchars($res2[0]['mod_of_dis'], ENT_QUOTES, 'UTF-8');}else{ echo "By Courier";}?>">
                                                             </div>
                                                             
-                                                            <div  class="col-md-2" style="float:left">
-                                                                <label  >Loading & Packing Charge</label>
-                                                                <input type="text" class="form-control" id="loading_charge" name="loading_charge"   value="<?php if(isset($res2[0]['loading_charge'])){echo $res2[0]['loading_charge'];}else{ echo "NA";}?>" >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Loading &amp; Packing Charge</label>
+                                                                <input type="text" class="form-control" id="loading_charge" name="loading_charge" value="<?php if(isset($res2[0]['loading_charge'])){echo htmlspecialchars($res2[0]['loading_charge'], ENT_QUOTES, 'UTF-8');}else{ echo "NA";}?>">
                                                             </div>
                                                             
-                                                            <div  class="col-md-2" style="margin-top:10px;float:left">
-                                                                <label  >Order By</label>
-                                                                <input type="text" class="form-control" id="order_by" name="order_by"   value="<?php if(isset($res2[0]['order_by'])){echo $res2[0]['order_by'];}?>" >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Order By <span style="color:red;">*</span></label>
+                                                                <input type="text" class="form-control" id="order_by" name="order_by" value="<?php if(isset($res2[0]['order_by'])){echo htmlspecialchars($res2[0]['order_by'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
                                                             
-                                                            
-                                                            <div  class="col-md-2" style="margin-top:10px;float:left">
-                                                                <label  >Department</label>
-                                                                <input type="text" class="form-control" id="department" name="department"   value="<?php if(isset($res2[0]['department'])){echo $res2[0]['department'];}?>" >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Department <span style="color:red;">*</span></label>
+                                                                <input type="text" class="form-control" id="department" name="department" value="<?php if(isset($res2[0]['department'])){echo htmlspecialchars($res2[0]['department'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
                                                             
-                                                            <div  class="col-md-2" style="margin-top:10px;float:left">
-                                                                <label  >M/C No.</label>
-                                                                <input type="text" class="form-control" id="mc_no" name="mc_no"   value="<?php if(isset($res2[0]['mc_no'])){echo $res2[0]['mc_no'];}?>" >
+                                                            <div class="col-md-2 form-group">
+                                                                <label>M/C No.</label>
+                                                                <input type="text" class="form-control" id="mc_no" name="mc_no" value="<?php if(isset($res2[0]['mc_no'])){echo htmlspecialchars($res2[0]['mc_no'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
+
+                                                            <div class="col-md-2 form-group">
+                                                                <label>Test Certificate (MTC)</label>
+                                                                <select class="form-control" id="mtc_required" name="mtc_required">
+                                                                    <option <?php if($mtc_val=='No') echo "selected";?> value="No">Not Required</option>
+                                                                    <option <?php if($mtc_val=='Yes') echo "selected";?> value="Yes">Required (MTC)</option>
+                                                                </select>
+                                                            </div>
+
+                                                            <div class="col-md-4 form-group">
+                                                                <label>Terms &amp; Conditions / Warranty</label>
+                                                                <textarea class="form-control" id="terms_conditions" name="terms_conditions" rows="2" placeholder="Special terms, inspection, warranty notes..."><?php echo htmlspecialchars($terms_val, ENT_QUOTES, 'UTF-8');?></textarea>
+                                                            </div>
+                                                        </div>
                                                 </div><!---panel body end-->
                                             </div><!---panel white end-->
                                         </div><!---12 end-->

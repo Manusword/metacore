@@ -81,13 +81,33 @@ class Productmodel extends CI_Model
     //product_autocomplate_search
     public function product_autocomplate_search_via_name($name)
 	{
-        $sql = " SELECT product_id,name,size FROM product WHERE name like '%$name%' and status='Active'  ORDER by name ASC LIMIT 10  ";
-        $query = $this->db->query($sql);
-        $result = $query->result_array();
-        $output=array();
+        $clean = trim((string)$name);
+        $this->db->select('product_id, name, size');
+        $this->db->from('product');
+        $this->db->where('status', 'Active');
+
+        if ($clean !== '') {
+            $tokens = preg_split('/\s+/', $clean);
+            foreach ($tokens as $tok) {
+                $tok = trim($tok);
+                if ($tok === '') continue;
+                $this->db->group_start();
+                $this->db->like('name', $tok);
+                $this->db->or_like('size', $tok);
+                $this->db->or_like('details', $tok);
+                $this->db->or_like('hsn_code', $tok);
+                $this->db->group_end();
+            }
+        }
+
+        $this->db->order_by('name', 'ASC');
+        $this->db->limit(25);
+        $result = $this->db->get()->result_array();
+
+        $output = array();
 		foreach($result as $row)
 		{
-			$output[] = array("value" =>$row['product_id'], "label" =>$row['name'], "size" =>$row['size']);
+			$output[] = array("value" => $row['product_id'], "label" => $row['name'], "size" => $row['size']);
 		}
         return $output;
     }//function close

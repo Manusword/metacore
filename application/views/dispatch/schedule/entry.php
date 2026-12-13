@@ -1,454 +1,564 @@
-        
-<?php 
-  if(isset($res2[0]['schedule_save_date'])){$entry_date = $this->Base->change_date_dmy($res2[0]['schedule_save_date']);}else{$entry_date=date('d-m-Y');}
-  if(isset($res2[0]['customer_po_date'])){$customer_po_date = $this->Base->change_date_dmy($res2[0]['customer_po_date']);}else{$customer_po_date=date('d-m-Y');}
-  
+<?php
+$is_edit = (!empty($res2[0]['schedule_id']));
+$hdr = $is_edit ? $res2[0] : array();
+
+$entry_date = !empty($hdr['schedule_save_date']) ? $this->Base->change_date_dmy($hdr['schedule_save_date']) : date('d-m-Y');
+$customer_po_date = !empty($hdr['customer_po_date']) ? $this->Base->change_date_dmy($hdr['customer_po_date']) : date('d-m-Y');
+$cur_customer = !empty($hdr['customer_id']) ? intval($hdr['customer_id']) : 0;
+$cur_po_no = isset($hdr['customer_po']) ? $hdr['customer_po'] : '';
+$cur_month = !empty($hdr['actual_month']) ? $hdr['actual_month'] : date('Ym');
+$cur_bill_type = !empty($hdr['type_of_bill']) ? $hdr['type_of_bill'] : 'Tax Invoice';
+$cur_supply = isset($hdr['supply']) ? $hdr['supply'] : '0';
+$cur_priority = !empty($hdr['priority']) ? $hdr['priority'] : 'Normal';
+$cur_remarks = isset($hdr['remarks']) ? $hdr['remarks'] : '';
+
+$fg_list = (isset($fg_products) && is_array($fg_products)) ? $fg_products : array();
+$grade_list = (isset($grade) && is_array($grade)) ? $grade : array();
+
+$g_id_by_name = array();
+foreach ($grade_list as $gr) {
+    $g_id_by_name[strtoupper(trim($gr['name']))] = intval($gr['id']);
+}
+
+$default_due_dmy = date('d-m-Y', strtotime('+10 days'));
+$existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 : array(array());
 ?>
-        <!-- ============ Body content start ============= -->
-        <div class="main-content">
-                <div class="breadcrumb">
-                    <h1>Add Schedule</h1>
-                </div>
-                <div class="separator-breadcrumb border-top" ></div>
-                
-                <style>
-                    .main-content {
-                        color: #cbd5e1 !important;
-                    }
-                    .main-content label {
-                        color: #cbd5e1 !important;
-                        font-weight: 600 !important;
-                        margin-bottom: 2px !important;
-                    }
-                    .main-content .form-control, 
-                    .main-content select,
-                    .main-content .form-control-new {
-                        background-color: #222222 !important;
-                        color: #ffffff !important;
-                        border: 1px solid #555555 !important;
-                        border-radius: 4px !important;
-                    }
-                    .main-content .form-control:focus,
-                    .main-content select:focus,
-                    .main-content .form-control-new:focus {
-                        background-color: #222222 !important;
-                        color: #ffffff !important;
-                        border-color: #3b82f6 !important;
-                        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25) !important;
-                    }
-                    .main-content input[readonly], 
-                    .main-content textarea[readonly] {
-                        background-color: #333333 !important;
-                        color: #cbd5e1 !important;
-                        cursor: not-allowed !important;
-                    }
-                    .card {
-                        background-color: #333333 !important;
-                        border: 1px solid #444444 !important;
-                        border-radius: 8px !important;
-                        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06) !important;
-                    }
-                    .card-title {
-                        color: #ffffff !important;
-                        font-weight: bold !important;
-                    }
-                    
-                    /* Style inputs/selects in schedule details row */
-                    .widget-content input, 
-                    .widget-content select {
-                        background-color: #222222 !important;
-                        color: #ffffff !important;
-                        border: 1px solid #555555 !important;
-                        border-radius: 4px !important;
-                        padding: 4px 8px !important;
-                    }
-                    .widget-content input[readonly] {
-                        background-color: #333333 !important;
-                        color: #cbd5e1 !important;
-                        cursor: not-allowed !important;
-                    }
-                    /* Headers row stylings (inputs serving as header labels) */
-                    .widget-content input.form-control-new {
-                        background-color: transparent !important;
-                        color: #ffffff !important;
-                        font-weight: bold !important;
-                        border: none !important;
-                        box-shadow: none !important;
-                        text-align: center !important;
-                        pointer-events: none !important;
-                    }
-                </style>
 
-                <div class="row">
-                    <div class="col-md-1"></div>
-                    <div class="col-md-11">
-                      <div class="card mb-4">
-                            <div class="card-body">
-                              <div class="card-title" >New Schedule</div>
-                                    <div class="form-row">
-                                      
-                                     
-                                 
-                                    <input type="hidden" id="url"  value="<?php echo $this->uri->segment(1).'/'.$this->uri->segment(2).'/'.$this->uri->segment(3);?>">
-                                    <input type="hidden" name="id" id="id"  value="<?php if(isset($res2[0]['schedule_id']))echo $res2[0]['schedule_id'];?>">
-         
-        
-                                    
+<style>
+    .ord-wrap { color: var(--erp-text); }
+    .ord-head {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--erp-border);
+    }
+    .ord-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--erp-text-strong); display: flex; align-items: center; gap: 10px; }
+    .ord-pill {
+        display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+        background: var(--erp-accent-soft); color: var(--erp-accent-text); border: 1px solid rgba(227,114,9,0.4);
+    }
+    .ord-sub { font-size: 12px; color: var(--erp-text-muted); margin-top: 2px; }
+    .ord-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .ord-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 6px;
+        font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none !important;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-raised); color: var(--erp-text-strong) !important;
+    }
+    .ord-btn:hover { background: var(--erp-row-hover); border-color: #e37209; color: var(--erp-text-strong) !important; }
+    .ord-btn.primary { background: #e37209; border-color: #e37209; color: #ffffff !important; }
+    .ord-btn.primary:hover { background: #cf6506; }
 
+    .ord-card {
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 10px;
+        padding: 16px 18px; margin-bottom: 14px; box-shadow: var(--erp-shadow);
+    }
+    .ord-sec-title {
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+        font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+        color: var(--erp-accent-text); padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--erp-border);
+    }
+    .ord-lbl { display: block; font-size: 11px; font-weight: 600; color: var(--erp-text-label); margin-bottom: 4px; }
+    .ord-lbl .req { color: var(--erp-red); }
+    .ord-wrap .form-control {
+        background-color: var(--erp-input-bg) !important; border: 1px solid var(--erp-border-strong) !important;
+        color: var(--erp-text-strong) !important; border-radius: 6px !important; height: 35px; font-size: 12.5px;
+    }
+    .ord-wrap .form-control[readonly] { background-color: var(--erp-input-ro) !important; color: var(--erp-cyan) !important; font-weight: 700; }
 
-   
-                                    <div class="col-md-4" style="margin-top:10px;">
-                                            <label >Type Of Bill</label>
-                                            <select  class="form-control"  style=" width: 100%" id="type_of_bill" >
-                                                <option <?php if(isset($res2[0]['type_of_bill'])){if($res2[0]['type_of_bill']=='Tax Invoice'){echo "selected";}}?>>Tax Invoice</option>
-                                                <option <?php if(isset($res2[0]['type_of_bill'])){if($res2[0]['type_of_bill']=='Rejection Invoice'){echo "selected";}}?>>Rejection Invoice</option>
-                                            </select>
-                                    </div> 
-                                     
-                                     
-                                     
-                                      <div class="col-md-4" style="margin-top:10px;">
-                                                <label >Supplementary PO</label>
-                                                     <select  class="form-control"  style=" width:100%" id="supply" >
-                                                          <option <?php if(isset($res2[0]['supply'])){if($res2[0]['supply']=='0'){echo "selected";}}else{echo "selected";}?> value="0">NO</option>
-                                                          <option <?php if(isset($res2[0]['supply'])){if($res2[0]['supply']=='1'){echo "selected";}}?> value="1">Yes</option>
-                                                     </select>
-                                        </div> 
-                                     
-                                        <div class="col-md-4" style="margin-top:10px;">
-                                           <label >Schedule Date</label>
-                                           <input type="text" name="entry_date" id="entry_date" class="form-control" placeholder="DD-MM-YYYY" value="<?php echo $entry_date;?>">  
-                                        </div>
+    .ord-row-card {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border); border-radius: 8px;
+        padding: 10px 12px; margin-bottom: 10px;
+    }
+    .ord-row-grid {
+        display: grid;
+        grid-template-columns: minmax(190px, 2.2fr) 105px 120px 92px 88px 98px 115px 100px minmax(110px, 1.1fr) 34px;
+        gap: 8px; align-items: end;
+    }
+    @media (max-width: 1280px) { .ord-row-grid { grid-template-columns: repeat(4, minmax(120px, 1fr)); } }
+    .ord-flbl { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--erp-text-muted); margin-bottom: 3px; }
+    .ord-rm-btn {
+        width: 34px; height: 35px; border-radius: 6px; border: 1px solid rgba(239,68,68,0.45);
+        background: var(--erp-red-soft); color: var(--erp-red); font-size: 16px; font-weight: 700; cursor: pointer;
+    }
+    .ord-rm-btn:hover { background: #dc2626; color: #ffffff; border-color: #dc2626; }
 
-                                    
-                                        <div class="col-md-3" style="margin-top:10px;">
-                                           <label >Select Customer</label>
-                                               <select  class="form-control"  style=" width: 100%" name="customer" id="customer"   <?php /*onChange="get_all_product_of_this_customer(this.value)"*/ ?> >
-                                                    <option  <?php //if(isset($res2[0]['supplier_id'])){if($res2[0]['supplier_id']==''){echo "selected";}}?>  value="">Select</option>
-                                                      <?Php 
-                                                        foreach($customer as $c)
-                                                        {
-                                                            ?>
-                                                              <option <?php if(isset($res2[0]['customer_id'])){if($res2[0]['customer_id']==$c['id']){ echo "selected";}}?>  value="<?php echo $c['id'];?>">
-                                                                <?php echo $c['name'];?>
-                                                              </option>
-                                                            <?php
-                                                        }//foreach
-                                                      ?>		
-                                              </select>
-                                        </div>
+    .ord-summary {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; padding: 12px 14px; background: var(--erp-surface-3); border: 1px solid var(--erp-border); border-radius: 8px; margin-top: 10px;
+    }
+    .ord-add-btn {
+        background: var(--erp-accent-soft); border: 1px dashed #e37209; color: var(--erp-accent-text);
+        padding: 7px 15px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .ord-add-btn:hover { background: #e37209; color: #ffffff; border-style: solid; }
+    .ord-save-btn {
+        background: linear-gradient(135deg, #e37209, #c85f04); border: none; color: #ffffff !important;
+        padding: 10px 28px; border-radius: 7px; font-size: 13.5px; font-weight: 700; cursor: pointer;
+        box-shadow: 0 4px 12px rgba(227,114,9,0.28);
+    }
+    .ord-save-btn:hover { transform: translateY(-1px); }
+</style>
 
-                                        <?php /*
-                                        <div class="col-md-3" style="margin-top:10px;">
-                                           <label >Actual Month</label>
-                                               <select  class="form-control"   id="actual_month"  >
-                                                    <option  value="">Select</option>
-                                                    <option <?php if(isset($res2[0]['actual_month'])){if($res2[0]['actual_month']==$c['id']){ echo "selected";}}?>>Dec 2023</option>
-                                                    <option <?php if(isset($res2[0]['actual_month'])){if($res2[0]['actual_month']==$c['id']){ echo "selected";}}?>>Nov 2023</option>
-                                                    <option <?php if(isset($res2[0]['actual_month'])){if($res2[0]['actual_month']==$c['id']){ echo "selected";}}?>>Oct 2023</option>
-                                              </select>
-                                        </div>
+<div class="main-content ord-wrap">
+    <div class="ord-head">
+        <div>
+            <h1 class="ord-title">
+                <span><?php echo $is_edit ? 'Edit Customer Order' : 'New Customer Order (Wire Rope &amp; Strand)'; ?></span>
+                <span class="ord-pill">CONNECTED TO PRODUCTION PLAN &amp; DISPATCH</span>
+            </h1>
+            <div class="ord-sub">
+                Order entry automatically feeds the Production Plan Shortage Dashboard &amp; Urgent/FIFO Dispatch Queue
+            </div>
+        </div>
+        <div class="ord-btns">
+            <a class="ord-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/schedule_list'; ?>"><i class="i-Receipt-4"></i> Customer Orders List</a>
+            <a class="ord-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan Board</a>
+        </div>
+    </div>
 
-                                        */?>
+    <input type="hidden" id="ord_id" value="<?php echo $is_edit ? intval($hdr['schedule_id']) : ''; ?>">
+    <input type="hidden" id="ord_url" value="<?php echo $this->uri->segment(1) . '/' . $this->uri->segment(2) . '/' . $this->uri->segment(3); ?>">
 
-                                        <div class="col-md-3" style="margin-top:10px;">
-                                           <label>Actual Month (202607)</label>
-                                           <input type="text" name="actual_month" id="actual_month" class="form-control" value="<?php if(isset($res2[0]['actual_month']))echo $res2[0]['actual_month'];?>" >  
-                                        </div>
-                                        
+    <!-- Section 1: Customer & Order Info -->
+    <div class="ord-card">
+        <div class="ord-sec-title">
+            <span>1. Customer &amp; PO Details</span>
+            <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none; font-weight:500;">Priority &amp; Due Date control machine planning and dispatch order</span>
+        </div>
 
-                                        <div class="col-md-3" style="margin-top:10px;">
-                                           <label >Work Order No.</label>
-                                           <input type="text" name="po_no" id="po_no" class="form-control" value="<?php if(isset($res2[0]['customer_po']))echo $res2[0]['customer_po'];?>" >  
-                                        </div>
-                                        
+        <div class="form-row">
+            <div class="col-md-4 col-sm-6 mb-2">
+                <label class="ord-lbl" style="display:flex; justify-content:space-between;">
+                    <span>Customer <span class="req">*</span></span>
+                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Customer/add'; ?>" target="_blank" style="font-size:10px; color:var(--erp-cyan) !important; text-decoration:none;">+ Add Customer</a>
+                </label>
+                <select class="form-control" id="ord_customer" onchange="onOrdCustomerChange();">
+                    <option value="">-- Select Customer --</option>
+                    <?php foreach ($customer as $c) { ?>
+                        <option value="<?php echo intval($c['id']); ?>" <?php if ($cur_customer === intval($c['id'])) echo 'selected'; ?>>
+                            <?php echo htmlspecialchars($c['name'] . (!empty($c['city']) ? ' (' . $c['city'] . ')' : '')); ?>
+                        </option>
+                    <?php } ?>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="ord-lbl">Customer PO / Order No. <span class="req">*</span></label>
+                <input type="text" class="form-control" id="ord_po_no" placeholder="e.g. PO-2026-001" value="<?php echo htmlspecialchars($cur_po_no); ?>">
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="ord-lbl">PO / Order Date (FIFO) <span class="req">*</span></label>
+                <input type="text" class="form-control" id="ord_po_date" placeholder="DD-MM-YYYY" value="<?php echo htmlspecialchars($customer_po_date); ?>">
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="ord-lbl">Order Priority <span class="req">*</span></label>
+                <select class="form-control" id="ord_priority" onchange="syncHeaderPriorityToRows();">
+                    <option value="Urgent" <?php if ($cur_priority === 'Urgent') echo 'selected'; ?>>Urgent (Send First)</option>
+                    <option value="High" <?php if ($cur_priority === 'High') echo 'selected'; ?>>High</option>
+                    <option value="Normal" <?php if ($cur_priority === 'Normal') echo 'selected'; ?>>Normal (FIFO)</option>
+                    <option value="Low" <?php if ($cur_priority === 'Low') echo 'selected'; ?>>Low</option>
+                </select>
+            </div>
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="ord-lbl">Bill Type</label>
+                <select class="form-control" id="ord_bill_type">
+                    <option value="Tax Invoice" <?php if ($cur_bill_type === 'Tax Invoice') echo 'selected'; ?>>Tax Invoice</option>
+                    <option value="Rejection Invoice" <?php if ($cur_bill_type === 'Rejection Invoice') echo 'selected'; ?>>Rejection Invoice</option>
+                </select>
+            </div>
+        </div>
+        <input type="hidden" id="ord_entry_date" value="<?php echo htmlspecialchars($entry_date); ?>">
+        <input type="hidden" id="ord_actual_month" value="<?php echo htmlspecialchars($cur_month); ?>">
+        <input type="hidden" id="ord_supply" value="<?php echo htmlspecialchars($cur_supply); ?>">
+    </div>
 
-                                       <div class="col-md-3" style="margin-top:10px;">
-                                           <label >Work Order Date <span style="color:blue">DD-MM-YYYY</span></label>
-                                           <input type="text" name="po_date" id="po_date" class="form-control" placeholder="DD-MM-YYYY" value="<?php echo $customer_po_date;?>">  
-                                        </div>
-                                        
-                                        
+    <!-- Section 2: Rope & Strand Order Items -->
+    <div class="ord-card">
+        <div class="ord-sec-title">
+            <span>2. Wire Rope &amp; Strand Items Ordered</span>
+            <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none; font-weight:500;">Add 1 or multiple sizes in a single Customer PO; each item tracks its own Production Plan &amp; FG Stock</span>
+        </div>
 
-
-
-                                      
-   
-   
-                                        
-                                        
-                                        <!------------Row 3 start------------>
-                                        <div class="col-md-12"    style=" margin-top:50px;">
-                                            <div class="row-fluid">
-                                              <div class="span12" >
-                                                <div class="widget-box">
-                                                  
-                                                                <!------------From start------------>
-                                                                <div class="widget-content nopadding">
-                                      
-
-
-                                                                  <div style=" margin-left:40px;">
-                                                                      <input class="form-control-new" readonly  value="Product" type="text" style=" height:30px; width:150px; border:none; background-color:#f7f7f5; margin-left:5px;" />
-                                                                      <input class="form-control-new" readonly  value="Grade" type="text" style=" height:30px; width:100px; border:none; background-color:#f7f7f5; margin-left:5px;" />
-                                                                      <input class="form-control-new" readonly  value="Type" type="text" style=" height:30px; width:100px; border:none; background-color:#f7f7f5; margin-left:5px;" />
-                                                                      
-                                                                      <input class="form-control-new" readonly  value="Price"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
-                                                                      
-                                                                      <input class="form-control-new" readonly  value="Order Qty"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
-                                                                      <input class="form-control-new" readonly  value="Unit"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
-                                                                      <input class="form-control-new" readonly  value="Amount"  type="text" style=" height:30px; width:80px;border:none; background-color:#f7f7f5;" />
-                                                                      <input class="form-control-new" readonly  value="From Date"  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
-                                                                      <input class="form-control-new" readonly  value="To Date"  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
-                                                                      
-                                                                      <input class="form-control-new" readonly  value="Spec."  type="text" style=" height:30px; width:120px;border:none; background-color:#f7f7f5;" />
-
-                                                                  </div>
-
-
-
-                                                                        
-                                                                  <?php 
-                                                                  //----------------------------------update case
-                                                                  if(isset($res3) and count($res3)>0)
-                                                                  {
-                                                                    $k=1000;
-                                                                    foreach($res3 as $w)
-                                                                    {
-                                                                      $product_id2=$w['product_id'];
-                                                                      $product2 = $this->Productmodel->get_product_column_data_with_id($product_id2,'name');
-                                                                      $pname = $product2[0]['name'];	
-                                                                            
-                                                                      
-                                                                      if(isset($w['from_date'])){$from_date1 = $this->Base->change_date_dmy($w['from_date']);}else{$from_date1 = "";}
-                                                                      if(isset($w['to_date'])){$to_date1 = $this->Base->change_date_dmy($w['to_date']);}else{$to_date1 = "";}
-                                                                      
-                                                                      ?>
-                                                                    
-                                                                      <div id="readrootjr<?php echo $k;?>" style="display:;  margin-bottom:20px; margin-top:10px;">
-                                                                              <a style="margin-top:3px;" class="btn btn-danger pull-left"  onclick="this.parentNode.parentNode.removeChild(this.parentNode); " id="closebutton_">
-                                                                                  <i class="nav-icon i-Close-Window" style="color:white;"></i>
-                                                                              </a>
-                                                                              <input type="hidden" name="details_id[]" class="details_id"  value="<?php echo $w['details_id'];?>" id="details_id_<?php echo $k;?>">
-                                                                             
-                                                                               <select id="goods_<?php echo $k;?>" name="goods[]" class="goods select-product" style="height:33px; width:150px; margin-left:5px; ">
-                                                                                   <option value="">Select Product</option>
-                                                                                   <?php
-                                                                                   if (isset($res2[0]['customer_id'])) {
-                                                                                       $rates = $this->Customermodel->get_customer_rate_with_id($res2[0]['customer_id']);
-                                                                                       foreach ($rates as $r) {
-                                                                                           $pro = $this->Productmodel->get_product_data_with_id($r['product_id']);
-                                                                                           if (!empty($pro)) {
-                                                                                               $selected = ($w['product_id'] == $r['product_id']) ? 'selected' : '';
-                                                                                               echo '<option value="' . $r['product_id'] . '" data-rate="' . $r['rate'] . '" ' . $selected . '>' . htmlspecialchars($pro[0]['name']) . '</option>';
-                                                                                           }
-                                                                                       }
-                                                                                   }
-                                                                                   ?>
-                                                                               </select>
-
-                                                                                <select id="grade_<?php echo $k;?>"  name="grade[]" class="grade" style="height:33px; width:100px; margin-left:5px; " >
-                                                                                    <option value="">Select</option>
-                                                                                    <?php
-                                                                                      foreach($grade as $o)
-                                                                                      {
-                                                                                          $grade_id=$o['id'];
-                                                                                          ?>
-                                                                                              <option <?php if($w['product_grade']==$o['id']){echo "selected";}?> value="<?php echo $o['id'];?>"><?php echo $o['name'];?></option>
-                                                                                          <?php
-                                                                                      }
-                                                                                    ?>
-                                                                                </select>
-                                                                              
-                                                                                <select id="oil_"  name="oil[]" class="oil" style="height:33px; width:100px; margin-left:5px; " >
-                                                                                  <option value="">Select</option>
-                                                                                   <option <?php if($w['oil']=="Spool"){echo "selected";}?> value="Spool">Spool</option>
-                                                                                    <option <?php if($w['oil']=="Coil"){echo "selected";}?> value="Spool">Coil</option>
-                                                                                </select>
-
-                                                                                <input type="number" readonly  style="height:33px; width:80px; " class="rate" id="rate_<?php echo $k;?>" name="rate[]"  value="<?php echo $w['rate'];?>" />
-                                                                                
-                                                                                <input type="number"   style="height:33px; width:80px; " class="order" id="order_<?php echo $k;?>" name="order[]" onKeyUp="fun_cal_cost(this.id)" value="<?php echo $w['order_qty'];?>" />
-                                                                                
-                                                                                <input type="text"   style="height:33px; width:80px; " class="unit" id="unit_<?php echo $k;?>" name="unit[]" value="<?php echo $w['unit'];?>" />
-
-                                                                                <input type="text"  readonly style="height:33px; width:80px; " class="cost" id="cost_<?php echo $k;?>" name="cost[]"  value="<?php echo $saved_amt[] = $w['amt'];?>"/>
-                                                                                <input type="text"   style="height:33px; width:120px; " class="fromdate" id="fromdate_<?php echo $k;?>" name="fromdate[]" placeholder="DD-MM-YYYY" value="<?php echo $from_date1;?>"/>
-                                                                                <input type="text"   style="height:33px; width:120px; " class="todate" id="todate_<?php echo $k;?>" name="todate[]" placeholder="DD-MM-YYYY" value="<?php echo $to_date1;?>"/>
-                                                                               
-                                                                                <input type="text"   style="height:33px; width:120px; " class="proremarks" id="proremarks_<?php echo $k;?>" name="proremarks[]"  value="<?php echo $w['proremarks'];?>" />
-                                                                      
-                                                                        </div>
-
-                                                                      <?php
-                                                                    $k++;
-                                                                    }//foreach
-                                                                  }
-                                                                  else
-                                                                  {
-                                                                    ?>
-                                                                      <div id="readrootjr101" style="display:;  margin-bottom:20px; margin-top:10px;">
-                                                                          <a style="margin-top:3px;" class="btn btn-danger pull-left"  onclick="this.parentNode.parentNode.removeChild(this.parentNode); " id="closebutton_">
-                                                                              <i class="nav-icon i-Close-Window" style="color:white;"></i>
-                                                                          </a>
-                                                                          <input type="hidden" name="details_id[]" class="details_id"  value="" id="details_id_">
-                                                                          
-                                                                          <select id="goods_" name="goods[]" class="goods select-product" style="height:33px; width:150px; margin-left:5px; ">
-                                                                               <option value="">Select Product</option>
-                                                                           </select>
-
-                                                                          <select id="grade_"  name="grade[]" class="grade" style="height:33px; width:100px; margin-left:5px; " >
-                                                                              <option value="">Select</option>
-                                                                              <?php
-                                                                                foreach($grade as $o)
-                                                                                {
-                                                                                    $grade_id=$o['id'];
-                                                                                    ?>
-                                                                                        <option value="<?php echo $o['id'];?>"><?php echo $o['name'];?></option>
-                                                                                    <?php
-                                                                                }
-                                                                              ?>
-                                                                          </select>
-
-                                                                          <select id="oil_"  name="oil[]" class="oil" style="height:33px; width:100px; margin-left:5px; " >
-                                                                              <option value="">Select</option>
-                                                                               <option value="Spool">Spool</option>
-                                                                                <option value="Coil">Coil</option>
-                                                                          </select>
-
-                                                                          <input type="number" readonly  style="height:33px; width:80px; " class="rate" id="rate_" name="rate[]"  />
-                                                                          <input type="number"   style="height:33px; width:80px; " class="order" id="order_" name="order[]" onKeyUp="fun_cal_cost(this.id)" />
-                                                                          <input type="text"   style="height:33px; width:80px; " class="unit" id="unit_" name="unit[]" value="Kgs" />
-                                                                          
-                                                                          <input type="text" readonly  style="height:33px; width:80px; " class="cost" id="cost_" name="cost[]" />
-                                                                          <input type="text"   style="height:33px; width:120px; " class="fromdate" id="fromdate_" name="fromdate[]" placeholder="DD-MM-YYYY" value="<?php echo date('d-m-Y');?>"/>
-                                                                          <input type="text"   style="height:33px; width:120px; " class="todate" id="todate_" name="todate[]" placeholder="DD-MM-YYYY" value="<?php echo date('t-m-Y');?>" />
-                                                                         
-                                                                          <input type="text"   style="height:33px; width:120px; " class="proremarks" id="proremarks_" name="proremarks[]"   />
-                                                                      
-                                                                      </div>
-                                                                    <?php 
-                                                                  }
-                                                                  ?>
-                                                                  <div class="form-group">
-                                                                      <span id="writerootjr"></span>
-                                                                      <input type="button" id="moreFields" class="btn btn-warning pull-left" style="width:80px" onclick="javascript:moreFields1('readrootjr','writerootjr');"  value="Add" /> 
-                                                                  </div>   
-                                                                  
-                                                                  <br />
-                                                                  <br />
-                                                                  <br />
-                                                                  
-                                                                  <div id="readrootjr" style="display:none;  margin-bottom:20px; margin-top:10px;">
-                                                                      <a style="margin-top:3px;" class="btn btn-danger pull-left"  onclick="this.parentNode.parentNode.removeChild(this.parentNode); " id="closebutton_">
-                                                                          <i class="nav-icon i-Close-Window" style="color:white;"></i>
-                                                                      </a>
-                                                                      <input type="hidden" name="details_id[]" class="details_id"  value="" id="details_id_">
-                                                                      
-                                                                       <select id="goods_" name="goods[]" class="goods select-product" style="height:33px; width:150px; margin-left:5px; ">
-                                                                           <option value="">Select Product</option>
-                                                                           <?php
-                                                                           if (isset($res2[0]['customer_id'])) {
-                                                                               $rates = $this->Customermodel->get_customer_rate_with_id($res2[0]['customer_id']);
-                                                                               foreach ($rates as $r) {
-                                                                                   $pro = $this->Productmodel->get_product_data_with_id($r['product_id']);
-                                                                                   if (!empty($pro)) {
-                                                                                       echo '<option value="' . $r['product_id'] . '" data-rate="' . $r['rate'] . '">' . htmlspecialchars($pro[0]['name']) . '</option>';
-                                                                                   }
-                                                                               }
-                                                                           }
-                                                                           ?>
-                                                                       </select>
-
-                                                                      <select id="grade_"  name="grade[]" class="grade" style="height:33px; width:100px; margin-left:5px; " >
-                                                                          <option value="">Select</option>
-                                                                          <?php
-                                                                            foreach($grade as $o)
-                                                                            {
-                                                                                $grade_id=$o['id'];
-                                                                                ?>
-                                                                                    <option value="<?php echo $o['id'];?>"><?php echo $o['name'];?></option>
-                                                                                <?php
-                                                                            }
-                                                                          ?>
-                                                                      </select>
-                                                                      <select id="oil_"  name="oil[]" class="oil" style="height:33px; width:100px; margin-left:5px; " >
-                                                                          <option value="">Select</option>
-                                                                            <option value="Spool">Spool</option>
-                                                                            <option value="Coil">Coil</option>
-                                                                      </select>
-                                                                      <input type="number" readonly  style="height:33px; width:80px; " class="rate" id="rate_" name="rate[]"  />
-                                                                      <input type="number" readonly  style="height:33px; width:80px; " class="order" id="order_" name="order[]" onKeyUp="fun_cal_cost(this.id)" />
-                                                                      <input type="text"  style="height:33px; width:80px; " class="unit" id="unit_" name="unit[]" value="Kgs"/>
-                                                                      <input type="text" readonly  style="height:33px; width:80px; " class="cost" id="cost_" name="cost[]" />
-                                                                      <input type="text"   style="height:33px; width:120px; " class="fromdate" id="fromdate_" name="fromdate[]" placeholder="DD-MM-YYYY" value="<?php echo date('d-m-Y');?>"/>
-                                                                      <input type="text"   style="height:33px; width:120px; " class="todate" id="todate_" name="todate[]" placeholder="DD-MM-YYYY" value="<?php echo date('t-m-Y');?>" />
-                                                                     
-                                                                      <input type="text"   style="height:33px; width:120px; " class="proremarks" id="proremarks_" name="proremarks[]"   />
-                                                                  </div>
-
-                                                                                
-                                            
-                        
-                        
-                        
-                        
-                                                </div>
-                                              <!------------form close------------>
-                                                          </div>			
-                                            </div>
-                                          </div>
-                                        </div>
-                                        <!------------Row 3 close------------>  
-   
-   
-    			
-                                      
-                                      
-                                                          
-   
-                                        <div class="col-md-12" style="margin-top:30px; margin-bottom:30px;">   
-            			                          <div class="panel-body">
-
-                                              <div class="col-md-12" style="height:80px;">
-                                                  <label  >Total Amount </label>
-                                                <input type="text" class="form-control" readonly id="total_amt" name="total_amt" value="<?php if(!empty($saved_amt)){ echo round(array_sum($saved_amt));}?>">
-                                              </div>
-
-                                              <div class="col-md-12" style="height:80px;">
-                                                  <label  >Comment </label>
-                                                  <textarea class="form-control" id="comment" name="comment"><?php if(isset($res2[0]['remarks'])){echo $res2[0]['remarks'];}?></textarea>
-                                              </div>
-                                        
-                                            </div>
-                                        </div>     
-                                         
-                                               
-                                               
-                                        <div class="col-md-12" style="margin-top:50px;">                            
-                                          <div class="box-footer">
-                                                <div class="col-md" align="center" ><span id="wait" style="color:orange; display:none;"><div class="spinner spinner-info mr-3"></div></span>
-                                                  Ready To Save <input type="checkbox"  id="chk" name="checkbox[]"    style="float:center">
-                                                  <button type="button" class="btn btn-success" id="schedule_save" style="margin-left:50px;float:center" >Save</button>
-                                                </div>
-                                          </div>
-                                        </div>   
-                          
-                                    </div>
-                                    
-                               
-                            </div>
-                        </div>
+        <div id="ord_rows_wrap">
+            <?php
+            foreach ($existing_rows as $idx => $w) {
+                $r_det_id = !empty($w['details_id']) ? intval($w['details_id']) : '';
+                $r_pid = !empty($w['product_id']) ? intval($w['product_id']) : 0;
+                $r_gid = !empty($w['product_grade']) ? intval($w['product_grade']) : 0;
+                $r_pack = !empty($w['packing_type']) ? $w['packing_type'] : (!empty($w['oil']) ? $w['oil'] : 'Wooden Reel');
+                $r_rate = isset($w['rate']) ? $w['rate'] : '';
+                $r_qty = isset($w['order_qty']) ? $w['order_qty'] : '';
+                $r_amt = isset($w['amt']) ? $w['amt'] : '';
+                $r_due = !empty($w['to_date']) ? $this->Base->change_date_dmy($w['to_date']) : $default_due_dmy;
+                $r_prio = !empty($w['priority']) ? $w['priority'] : $cur_priority;
+                $r_rem = isset($w['proremarks']) ? $w['proremarks'] : '';
+            ?>
+            <div class="ord-row-card">
+                <input type="hidden" class="ord-det-id" value="<?php echo $r_det_id; ?>">
+                <div class="ord-row-grid">
+                    <div>
+                        <label class="ord-flbl">Rope / Strand Product (FG) *</label>
+                        <select class="form-control ord-prod" onchange="onOrdProdChange(this);">
+                            <option value="">-- Select FG Product --</option>
+                            <?php foreach ($fg_list as $fp) { ?>
+                                <option value="<?php echo intval($fp['product_id']); ?>"
+                                        data-rate="<?php echo floatval($fp['sales_rate']); ?>"
+                                        data-name="<?php echo htmlspecialchars($fp['name']); ?>"
+                                        <?php if ($r_pid === intval($fp['product_id'])) echo 'selected'; ?>>
+                                    <?php echo htmlspecialchars($fp['name']); ?>
+                                </option>
+                            <?php } ?>
+                        </select>
                     </div>
-                    
-                </div><!-- end of main-content -->   
+                    <div>
+                        <label class="ord-flbl">Grade *</label>
+                        <select class="form-control ord-grade">
+                            <option value="">Select</option>
+                            <?php foreach ($grade_list as $gr) {
+                                $gname_u = strtoupper(trim($gr['name']));
+                                $g_tag = (strpos($gname_u, 'G3') === 0 || strpos($gname_u, 'SS') !== false) ? ' (SS)' : ' (GI)';
+                            ?>
+                                <option value="<?php echo intval($gr['id']); ?>" <?php if ($r_gid === intval($gr['id'])) echo 'selected'; ?>>
+                                    <?php echo htmlspecialchars($gr['name'] . $g_tag); ?>
+                                </option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Packing</label>
+                        <select class="form-control ord-pack">
+                            <?php foreach (array('Wooden Reel', 'Reel', 'Spool', 'Coil', 'Bundle') as $pk) { ?>
+                                <option value="<?php echo $pk; ?>" <?php if ($r_pack === $pk) echo 'selected'; ?>><?php echo $pk; ?></option>
+                            <?php } ?>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Order Qty (Kg) *</label>
+                        <input type="number" step="any" min="0" class="form-control ord-qty" placeholder="500" value="<?php echo htmlspecialchars($r_qty); ?>" oninput="recalcOrdRow(this);">
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Rate (₹/Kg)</label>
+                        <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" value="<?php echo htmlspecialchars($r_rate); ?>" oninput="recalcOrdRow(this);">
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Amount (₹)</label>
+                        <input type="text" readonly class="form-control ord-amt" value="<?php echo htmlspecialchars($r_amt); ?>">
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Delivery Due Date</label>
+                        <input type="text" class="form-control ord-due" placeholder="DD-MM-YYYY" value="<?php echo htmlspecialchars($r_due); ?>">
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Priority</label>
+                        <select class="form-control ord-rprio">
+                            <option value="Urgent" <?php if ($r_prio === 'Urgent') echo 'selected'; ?>>Urgent</option>
+                            <option value="High" <?php if ($r_prio === 'High') echo 'selected'; ?>>High</option>
+                            <option value="Normal" <?php if ($r_prio === 'Normal') echo 'selected'; ?>>Normal</option>
+                            <option value="Low" <?php if ($r_prio === 'Low') echo 'selected'; ?>>Low</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Spec / Length Note</label>
+                        <input type="text" class="form-control ord-rem" placeholder="e.g. 500m/reel" value="<?php echo htmlspecialchars($r_rem); ?>">
+                    </div>
+                    <div>
+                        <button type="button" class="ord-rm-btn" onclick="removeOrdRow(this);" title="Remove item">&times;</button>
+                    </div>
+                </div>
+            </div>
+            <?php } ?>
+        </div>
 
+        <div class="ord-summary">
+            <button type="button" class="ord-add-btn" onclick="addOrdRow();">+ Add Rope / Strand Item</button>
+            <div style="display:flex; flex-wrap:wrap; gap:20px; align-items:center;">
+                <div>
+                    <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Items</div>
+                    <div style="font-size:16px; font-weight:800; color:var(--erp-text-strong);" id="ord_sum_cnt">0</div>
+                </div>
+                <div>
+                    <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Total Order Qty</div>
+                    <div style="font-size:16px; font-weight:800; color:var(--erp-accent-text);" id="ord_sum_qty">0.00 Kg</div>
+                </div>
+                <div>
+                    <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Total Order Value</div>
+                    <div style="font-size:16px; font-weight:800; color:var(--erp-green);" id="ord_sum_amt">₹0.00</div>
+                </div>
+            </div>
+        </div>
 
+        <div class="form-row mt-3 align-items-end">
+            <div class="col-md-8 mb-2">
+                <label class="ord-lbl">Order Remarks / Delivery Instructions</label>
+                <input type="text" class="form-control" id="ord_comment" placeholder="Transporter, test certificate, special packing notes..." value="<?php echo htmlspecialchars($cur_remarks); ?>">
+            </div>
+            <div class="col-md-4 mb-2 text-right">
+                <button type="button" class="ord-save-btn" id="ord_save_btn" onclick="saveCustomerOrder();">
+                    <?php echo $is_edit ? 'Update Customer Order' : 'Save Customer Order'; ?>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
+<!-- Row Clone Template -->
+<script type="text/template" id="ord_row_tpl">
+    <div class="ord-row-card">
+        <input type="hidden" class="ord-det-id" value="">
+        <div class="ord-row-grid">
+            <div>
+                <label class="ord-flbl">Rope / Strand Product (FG) *</label>
+                <select class="form-control ord-prod" onchange="onOrdProdChange(this);">
+                    <option value="">-- Select FG Product --</option>
+                    <?php foreach ($fg_list as $fp) { ?>
+                        <option value="<?php echo intval($fp['product_id']); ?>"
+                                data-rate="<?php echo floatval($fp['sales_rate']); ?>"
+                                data-name="<?php echo htmlspecialchars($fp['name']); ?>">
+                            <?php echo htmlspecialchars($fp['name']); ?>
+                        </option>
+                    <?php } ?>
+                </select>
+            </div>
+            <div>
+                <label class="ord-flbl">Grade *</label>
+                <select class="form-control ord-grade">
+                    <option value="">Select</option>
+                    <?php foreach ($grade_list as $gr) {
+                        $gname_u = strtoupper(trim($gr['name']));
+                        $g_tag = (strpos($gname_u, 'G3') === 0 || strpos($gname_u, 'SS') !== false) ? ' (SS)' : ' (GI)';
+                    ?>
+                        <option value="<?php echo intval($gr['id']); ?>"><?php echo htmlspecialchars($gr['name'] . $g_tag); ?></option>
+                    <?php } ?>
+                </select>
+            </div>
+            <div>
+                <label class="ord-flbl">Packing</label>
+                <select class="form-control ord-pack">
+                    <option value="Wooden Reel">Wooden Reel</option>
+                    <option value="Reel">Reel</option>
+                    <option value="Spool">Spool</option>
+                    <option value="Coil">Coil</option>
+                    <option value="Bundle">Bundle</option>
+                </select>
+            </div>
+            <div>
+                <label class="ord-flbl">Order Qty (Kg) *</label>
+                <input type="number" step="any" min="0" class="form-control ord-qty" placeholder="500" oninput="recalcOrdRow(this);">
+            </div>
+            <div>
+                <label class="ord-flbl">Rate (₹/Kg)</label>
+                <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" oninput="recalcOrdRow(this);">
+            </div>
+            <div>
+                <label class="ord-flbl">Amount (₹)</label>
+                <input type="text" readonly class="form-control ord-amt" value="">
+            </div>
+            <div>
+                <label class="ord-flbl">Delivery Due Date</label>
+                <input type="text" class="form-control ord-due" placeholder="DD-MM-YYYY" value="<?php echo htmlspecialchars($default_due_dmy); ?>">
+            </div>
+            <div>
+                <label class="ord-flbl">Priority</label>
+                <select class="form-control ord-rprio">
+                    <option value="Urgent">Urgent</option>
+                    <option value="High">High</option>
+                    <option value="Normal" selected>Normal</option>
+                    <option value="Low">Low</option>
+                </select>
+            </div>
+            <div>
+                <label class="ord-flbl">Spec / Length Note</label>
+                <input type="text" class="form-control ord-rem" placeholder="e.g. 500m/reel">
+            </div>
+            <div>
+                <button type="button" class="ord-rm-btn" onclick="removeOrdRow(this);" title="Remove item">&times;</button>
+            </div>
+        </div>
+    </div>
+</script>
 
+<script>
+    var ordGradeIdByName = <?php echo json_encode($g_id_by_name); ?>;
+    var ordCustomerOptionsHtml = '';
 
-<?php $this->load->view('js/dispatch_js');?>
+    function initOrdDatepickers() {
+        if (typeof $.fn.datepicker !== 'undefined') {
+            $('#ord_po_date, .ord-due').datepicker({ dateFormat: 'dd-mm-yy' });
+        }
+    }
 
+    function onOrdCustomerChange() {
+        var cid = $('#ord_customer').val();
+        if (!cid) return;
+        jQuery.post("<?php echo base_url() . 'index.php/Dispatch/get_customer_assigned_products'; ?>", { customer_id: cid }, function(html) {
+            if (!html) return;
+            ordCustomerOptionsHtml = html;
+            $('#ord_rows_wrap .ord-prod').each(function() {
+                var cur = $(this).val();
+                $(this).html(html);
+                if (cur) $(this).val(cur);
+            });
+        });
+    }
 
+    function onOrdProdChange(sel) {
+        var $sel = $(sel);
+        var $row = $sel.closest('.ord-row-card');
+        var opt = $sel.find('option:selected');
+        var rawRate = opt.attr('data-rate');
+        var rate = (rawRate !== undefined && rawRate !== '') ? parseFloat(rawRate) : 0;
+        var pname = (opt.attr('data-name') || opt.text() || '').toUpperCase();
 
+        // Always update rate whenever product changes so previous item's rate never stays stuck
+        if ($sel.val()) {
+            $row.find('.ord-rate').val(!isNaN(rate) && rate > 0 ? rate : '');
+        } else {
+            $row.find('.ord-rate').val('');
+        }
 
+        // Auto-pick grade dynamically from product_grade table lookup
+        var $grd = $row.find('.ord-grade');
+        var detected = '';
+        var gradeKeys = Object.keys(ordGradeIdByName);
+        for (var i = 0; i < gradeKeys.length; i++) {
+            var code = gradeKeys[i];
+            if (code && pname.indexOf(code) !== -1) {
+                detected = ordGradeIdByName[code];
+                break;
+            }
+        }
+        if (!detected && /\bSS\b/.test(pname) && ordGradeIdByName['G304']) {
+            detected = ordGradeIdByName['G304'];
+        }
+        if (detected) {
+            $grd.val(detected);
+        } else {
+            $grd.val('');
+        }
+        recalcOrdRow(sel);
+    }
+
+    function syncHeaderPriorityToRows() {
+        var p = $('#ord_priority').val() || 'Normal';
+        $('#ord_rows_wrap .ord-rprio').val(p);
+    }
+
+    function addOrdRow() {
+        var $newRow = $($('#ord_row_tpl').html());
+        if (ordCustomerOptionsHtml) {
+            $newRow.find('.ord-prod').html(ordCustomerOptionsHtml);
+        }
+        $newRow.find('.ord-rprio').val($('#ord_priority').val() || 'Normal');
+        $('#ord_rows_wrap').append($newRow);
+        initOrdDatepickers();
+        recalcOrdTotals();
+    }
+
+    function removeOrdRow(btn) {
+        if ($('#ord_rows_wrap .ord-row-card').length <= 1) {
+            if (typeof fun_message === 'function') fun_message('warning', 'Warning', 'At least one item is required', 'toast-bottom-right');
+            return;
+        }
+        $(btn).closest('.ord-row-card').remove();
+        recalcOrdTotals();
+    }
+
+    function recalcOrdRow(el) {
+        var $row = $(el).closest('.ord-row-card');
+        var qty = parseFloat($row.find('.ord-qty').val()) || 0;
+        var rate = parseFloat($row.find('.ord-rate').val()) || 0;
+        var amt = (qty > 0 && rate > 0) ? (qty * rate).toFixed(2) : '0.00';
+        $row.find('.ord-amt').val(amt);
+        recalcOrdTotals();
+    }
+
+    function recalcOrdTotals() {
+        var cnt = 0, totQty = 0, totAmt = 0;
+        $('#ord_rows_wrap .ord-row-card').each(function() {
+            var pid = $(this).find('.ord-prod').val();
+            var q = parseFloat($(this).find('.ord-qty').val()) || 0;
+            var a = parseFloat($(this).find('.ord-amt').val()) || 0;
+            if (pid || q > 0) cnt++;
+            totQty += q;
+            totAmt += a;
+        });
+        $('#ord_sum_cnt').text(cnt);
+        $('#ord_sum_qty').text(totQty.toFixed(2) + ' Kg');
+        $('#ord_sum_amt').text('₹' + totAmt.toFixed(2));
+    }
+
+    function saveCustomerOrder() {
+        var customer = $('#ord_customer').val();
+        var poNo = $.trim($('#ord_po_no').val() || '');
+        var poDate = $.trim($('#ord_po_date').val() || '');
+        if (!customer) { alert('Please select a Customer.'); $('#ord_customer').focus(); return; }
+        if (!poNo) { alert('Please enter Customer PO / Order No.'); $('#ord_po_no').focus(); return; }
+
+        var detIds = [], goods = [], grades = [], packs = [], rates = [], orders = [], units = [], costs = [], froms = [], tos = [], rprios = [], rems = [];
+        var valid = 0;
+        $('#ord_rows_wrap .ord-row-card').each(function() {
+            var pid = $(this).find('.ord-prod').val();
+            var qty = parseFloat($(this).find('.ord-qty').val()) || 0;
+            if (pid && qty > 0) {
+                valid++;
+                detIds.push($(this).find('.ord-det-id').val() || '');
+                goods.push(pid);
+                grades.push($(this).find('.ord-grade').val() || '');
+                packs.push($(this).find('.ord-pack').val() || 'Wooden Reel');
+                var rt = parseFloat($(this).find('.ord-rate').val()) || 0;
+                rates.push(rt);
+                orders.push(qty);
+                units.push('Kgs');
+                costs.push((qty * rt).toFixed(2));
+                froms.push(poDate || "<?php echo date('d-m-Y'); ?>");
+                tos.push($(this).find('.ord-due').val() || "<?php echo $default_due_dmy; ?>");
+                rprios.push($(this).find('.ord-rprio').val() || $('#ord_priority').val() || 'Normal');
+                rems.push(($(this).find('.ord-rem').val() || '').replace(/~/g, ' '));
+            }
+        });
+
+        if (valid === 0) {
+            alert('Please select at least one FG Rope / Strand product and enter Order Qty (Kg).');
+            return;
+        }
+
+        $('#ord_save_btn').prop('disabled', true).text('Saving...');
+        jQuery.post("<?php echo base_url() . 'index.php/Dispatch/add_schedule_save'; ?>",
+        {
+            id: $('#ord_id').val(),
+            entry_date: $('#ord_entry_date').val(),
+            po_date: poDate,
+            customer: customer,
+            po_no: poNo,
+            actual_month: $('#ord_actual_month').val(),
+            supply: $('#ord_supply').val(),
+            type_of_bill: $('#ord_bill_type').val(),
+            priority: $('#ord_priority').val(),
+            comment: $('#ord_comment').val(),
+            details_id: detIds.join('~'),
+            goods: goods.join('~'),
+            grade: grades.join('~'),
+            oil: packs.join('~'),
+            rate: rates.join('~'),
+            order: orders.join('~'),
+            unit: units.join('~'),
+            cost: costs.join('~'),
+            fromdate: froms.join('~'),
+            todate: tos.join('~'),
+            row_priority: rprios.join('~'),
+            proremarks: rems.join('~')
+        },
+        function(resp) {
+            var r = $.trim(resp);
+            if (r === 'Save' || r === 'Update') {
+                if (typeof fun_message === 'function') fun_message('success', r, 'Customer Order Saved Successfully', 'toast-bottom-right');
+                showPage('Dispatch/schedule_list');
+            } else {
+                alert('Error: ' + r);
+                $('#ord_save_btn').prop('disabled', false).text('Save Customer Order');
+            }
+        });
+    }
+
+    $(document).ready(function() {
+        initOrdDatepickers();
+        recalcOrdTotals();
+    });
+</script>

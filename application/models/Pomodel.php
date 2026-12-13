@@ -21,7 +21,11 @@ class Pomodel extends CI_Model
 
         if($product_type != 'All')
         {
-            $sql.= " and   B.product_type='$product_type' ";
+            if ($product_type == 'Raw Material' || $product_type == 'RM') {
+                $sql.= " and B.product_type IN ('RM', 'Raw Material') ";
+            } else {
+                $sql.= " and B.product_type='$product_type' ";
+            }
         }
         //echo $sql;
         $query = $this->db->query($sql);
@@ -35,9 +39,12 @@ class Pomodel extends CI_Model
     //get PO list form stage
 	public function get_po_list_from_stage($stage)
 	{
-        $sql = "   SELECT A.*,B.name as sname FROM po_entry as A
+        $sql = "   SELECT A.*, B.name as sname,
+                   (SELECT COUNT(*) FROM po_entry_details WHERE po_entry_id = A.po_id) AS total_item,
+                   (SELECT COUNT(*) FROM po_entry_details WHERE po_entry_id = A.po_id AND stage = 1) AS rec_item
+                   FROM po_entry as A
                    LEFT JOIN supplier as B ON A.supplier_id = B.id
-                   where A.status='Active' and A.stage='$stage'  ORDER by A.po_no DESC
+                   where A.status='Active' and A.stage='$stage' ORDER by A.po_no DESC
                 ";
         $query = $this->db->query($sql);
         return $query->result_array();
@@ -222,7 +229,9 @@ class Pomodel extends CI_Model
     public function get_product_total_order_total_rec_in_no($fdate,$tdate)
 	{
         $sql = "    SELECT  
-					A.po_id,A.po_date,A.po_no,A.supplier_id,A.grandtotal,A.stage,A.out_print_option_set,S.name as sname,
+					A.po_id,A.po_date,A.po_validity,A.expected_delivery_date,A.po_no,A.po_type,A.supplier_id,
+					A.total,A.gstcharge,A.gst_type,A.grandtotal,A.stage,A.out_print_option_set,
+					A.order_by,A.department,A.text_edited,A.invoice_entry_disable,S.name as sname,
                     (select count(*) from po_entry_details WHERE po_entry_id=A.po_id ) AS total_item,
                     (select count(*) from po_entry_details WHERE po_entry_id=A.po_id and stage=1 ) AS rec_item
                     FROM po_entry as A 
@@ -239,7 +248,10 @@ class Pomodel extends CI_Model
     public function po_serach_query($search)
     {
         $sql="  SELECT  
-                A.po_id,A.po_date,A.po_no,A.supplier_id,A.grandtotal,A.stage,A.out_print_option_set,A.reject_by,A.comment,S.name as sname,
+                A.po_id,A.po_date,A.po_validity,A.expected_delivery_date,A.po_no,A.po_type,A.supplier_id,
+                A.total,A.gstcharge,A.gst_type,A.grandtotal,A.stage,A.out_print_option_set,
+                A.reject_by,A.comment,A.order_by,A.department,A.text_edited,A.invoice_entry_disable,
+                S.name as sname,
                 (select count(*) from po_entry_details WHERE po_entry_id=A.po_id ) AS total_item,
                 (select count(*) from po_entry_details WHERE po_entry_id=A.po_id and stage=1 ) AS rec_item
                 FROM po_entry as A 
@@ -256,33 +268,48 @@ class Pomodel extends CI_Model
     public function get_product_form_po_details_with_supplier_id($supplier_id,$validity,$data)
     {
         $today=date("Y-m-d");
-        $sql="  SELECT  A.product_id,B.name
-                FROM po_entry_details as A 
-                LEFT JOIN product B ON B.product_id=A.product_id
-                LEFT JOIN po_entry P ON P.po_id=A.po_entry_id
-                WHERE A.supplier_id='$supplier_id'  and A.stage='0' and CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2)) and P.stage='5' and P.invoice_entry_disable!=1
+        $supplier_id = $this->db->escape_str($supplier_id);
+        $sql="  SELECT A.product_id, B.name
+                FROM po_entry_details as A
+                INNER JOIN product B ON B.product_id = A.product_id
+                INNER JOIN po_entry P ON P.po_id = A.po_entry_id
+                WHERE A.supplier_id='$supplier_id'
+                  AND A.stage='0'
+                  AND P.status='Active'
+                  AND P.stage='5'
+                  AND P.invoice_entry_disable!=1
+                  AND B.name IS NOT NULL AND B.name != ''
+                  AND CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2))
             ";
         //validity
         if($validity != 'Yes'){$sql = $sql." and P.po_validity >= '$today' ";}
-        $sql = $sql." GROUP BY A.product_id ORDER BY B.name ";
+        $sql = $sql." GROUP BY A.product_id ORDER BY B.name ASC ";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
 
 
-    //PO po no  list form supplier while invoice entry (PO controler)
+    //PO po no list form supplier while invoice entry (PO controler)
     public function get_pono_form_po_details_with_supplier_id_and_product_id($supplier_id,$product_id,$validity,$data)
     {
         $today=date("Y-m-d");
-        $sql="  SELECT  A.po_entry_details_id,P.po_no
-                FROM po_entry_details as A 
-                LEFT JOIN product B ON B.product_id=A.product_id
-                LEFT JOIN po_entry P ON P.po_id=A.po_entry_id
-                WHERE A.supplier_id='$supplier_id' and A.product_id='$product_id'  and A.stage='0' and CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2)) and P.stage='5' and P.invoice_entry_disable!=1
+        $supplier_id = $this->db->escape_str($supplier_id);
+        $product_id = $this->db->escape_str($product_id);
+        $sql="  SELECT A.po_entry_details_id, P.po_no
+                FROM po_entry_details as A
+                INNER JOIN product B ON B.product_id = A.product_id
+                INNER JOIN po_entry P ON P.po_id = A.po_entry_id
+                WHERE A.supplier_id='$supplier_id'
+                  AND A.product_id='$product_id'
+                  AND A.stage='0'
+                  AND P.status='Active'
+                  AND P.stage='5'
+                  AND P.invoice_entry_disable!=1
+                  AND CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2))
             ";
         //validity
         if($validity != 'Yes'){$sql = $sql." and P.po_validity >= '$today' ";}
-        $sql = $sql." GROUP BY A.po_no ORDER by A.po_no ASC ";
+        $sql = $sql." GROUP BY P.po_no ORDER BY P.po_no ASC ";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
@@ -295,21 +322,23 @@ class Pomodel extends CI_Model
     public function po_product_serach_query($search)
     {
         $sql="
-                SELECT  A.po_date,A.po_no,A.supplier_id,A.product_id,A.unitname_id,A.qunt,A.rate,A.disc,A.net,A.amount,A.rev_qunt,
-                S.name as sname, S.telphone, S.con_mob1, S.address, S.city, S.state, S.zip, S.con_email1,
-                P.name as pname,
+                SELECT
+                A.po_entry_details_id, A.po_date, A.po_no, A.supplier_id, A.product_id, A.unitname_id,
+                A.hsn, A.qunt, A.rate, A.disc, A.net, A.amount, A.rev_qunt, A.rev_amount,
+                A.itemsgst, A.itemcgst, A.itemigst, A.itemgstrs,
+                S.name as sname, S.telphone, S.con_name1, S.con_mob1, S.email as sup_email, S.con_email1,
+                S.gst_no as sup_gst, S.address, S.city, S.state, S.zip,
+                P.name as pname, P.details as pdetails,
                 U.name as uname,
-                B.out_print_option_set,
-                B.po_id
-
+                B.out_print_option_set, B.po_id, B.po_type, B.po_validity, B.expected_delivery_date,
+                B.stage as po_stage, B.grandtotal, B.order_by, B.department,
+                B.s_person_name, B.s_person_mob, B.s_email
                 FROM po_entry_details as A
-
-                LEFT JOIN po_entry B ON A.po_entry_id=B.po_id
-                LEFT JOIN supplier S ON S.id=A.supplier_id
-                LEFT JOIN product P ON A.product_id=P.product_id
-                LEFT JOIN unit U ON A.unitname_id=U.unit_id
-
-                WHERE 1=1 $search
+                INNER JOIN po_entry B ON A.po_entry_id = B.po_id
+                LEFT JOIN supplier S ON S.id = A.supplier_id
+                INNER JOIN product P ON A.product_id = P.product_id
+                LEFT JOIN unit U ON A.unitname_id = U.unit_id
+                WHERE B.status = 'Active' $search
             ";
         $query = $this->db->query($sql);
         return $query->result_array();
@@ -321,15 +350,27 @@ class Pomodel extends CI_Model
     //----------------------------------------------------PO Print
     public function print_po($id)
 	{
-        if($id>0)
-		{
+		$id = intval($id);
+        if ($id > 0) {
             $result['res2'] = $this->Pomodel->get_po_details_with_id($id);
+            if (empty($result['res2'])) {
+                echo '<h3 style="font-family:sans-serif;padding:24px;color:#dc2626;">Purchase Order #' . $id . ' not found.</h3>';
+                return;
+            }
             $result['res3'] = $this->Pomodel->get_po_product_details_with_id($id);
             //supplier details
-            $supplier_id = $result['res2'][0]['supplier_id'];
+            $supplier_id = intval($result['res2'][0]['supplier_id']);
             $result['sup'] = $this->Suppliermodel->get_supplier_with_id($supplier_id);
-            
-            $this->load->view('po/print/print',$result);
+
+            // Active company strictly from company table matching session company_id
+            $company_id = intval($this->session->userdata('company_id'));
+            $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+            if (empty($comp)) {
+                $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+            }
+            $result['company_row'] = !empty($comp) ? $comp : array();
+
+            $this->load->view('po/print/print', $result);
         }
     }//function close
 
@@ -500,13 +541,43 @@ class Pomodel extends CI_Model
     public function po_invoice_serach_query($search)
     {
         $sql="  SELECT 
-                A.*,B.name as sname 
+                A.*, B.name as sname, B.gst_no as supplier_gst
                 FROM product_invoice_entry as A 
                 LEFT JOIN supplier as B ON A.supplier_id = B.id 
                 where 1=1 $search
             ";
         $query = $this->db->query($sql);
         return $query->result_array();
+    }//function close
+
+    //batch fetch invoice item rows keyed by product_invoice_entry_id
+    public function get_invoice_items_map($invoice_ids)
+    {
+        $map = array();
+        if (empty($invoice_ids) || !is_array($invoice_ids)) {
+            return $map;
+        }
+        $clean_ids = array();
+        foreach ($invoice_ids as $iid) {
+            $iid = (int)$iid;
+            if ($iid > 0) $clean_ids[] = $iid;
+        }
+        if (empty($clean_ids)) {
+            return $map;
+        }
+        $id_list = implode(',', array_unique($clean_ids));
+        $sql = "SELECT D.*, P.name as product_name, P.details as product_details, U.name as unit_name, PED.po_no as linked_po_no
+                FROM product_invoice_entry_details AS D
+                LEFT JOIN product AS P ON P.product_id = D.product_id
+                LEFT JOIN unit AS U ON U.unit_id = D.unitname_id
+                LEFT JOIN po_entry_details AS PED ON PED.po_entry_details_id = D.poid
+                WHERE D.product_invoice_entry_id IN ($id_list)
+                ORDER BY D.details_id ASC";
+        $rows = $this->db->query($sql)->result_array();
+        foreach ($rows as $row) {
+            $map[$row['product_invoice_entry_id']][] = $row;
+        }
+        return $map;
     }//function close
 
 

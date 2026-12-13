@@ -143,6 +143,24 @@ class Welcome extends CI_Controller {
 
 
 
+	public function save_user_theme()
+	{
+		header('Content-Type: application/json');
+		$login_emp_id = intval($this->session->userdata('login_emp_id'));
+		$theme = strtolower(trim((string)$this->input->post('theme')));
+		if ($theme !== 'light' && $theme !== 'dark') {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid theme'));
+			return;
+		}
+		if ($login_emp_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Not logged in'));
+			return;
+		}
+		$this->db->update('employee', array('theme_mode' => $theme), array('id' => $login_emp_id));
+		$this->session->set_userdata('user_theme', $theme);
+		echo json_encode(array('status' => 'success', 'theme' => $theme));
+	}
+
 	//-----------------------------------Home page
 
 	public function home()
@@ -151,22 +169,69 @@ class Welcome extends CI_Controller {
 		$this->daily_mail_send();
 		//morning mail
 		$this->Base->check_session();
+		$login_emp_id = intval($this->session->userdata('login_emp_id'));
+		$user_theme = 'dark';
+		if ($login_emp_id > 0) {
+			$trow = $this->db->select('theme_mode')->get_where('employee', array('id' => $login_emp_id))->row_array();
+			if (!empty($trow['theme_mode']) && in_array($trow['theme_mode'], array('dark', 'light'), true)) {
+				$user_theme = $trow['theme_mode'];
+			}
+		}
+		$this->session->set_userdata('user_theme', $user_theme);
+		$result['user_theme'] = $user_theme;
 		$result['company'] = $this->Company->profile();
 		$result['design'] = $this->Company->design();
 		$this->load->view('main/link_top',$result);
 		$this->load->view('main/header',$result);
 		
 		//default dashbord
-		//$result['go_to_dashbord'] = "Welcome/production";
-		$result['go_to_dashbord'] = "Welcome/blank";
+		$result['go_to_dashbord'] = "Welcome/factory_dashboard";
 
 		$this->load->view('main/home',$result);
 	}//function close
 
+	public function factory_dashboard()
+	{
+		$this->load->model('Dashboardmodel');
+		$result['dash'] = $this->Dashboardmodel->get_factory_master_dashboard();
+		$this->load->view('main/dashboard/factory_master', $result);
+	}//function close
+
+	public function po_store_dashboard()
+	{
+		$this->load->model('Dashboardmodel');
+		$f = trim((string)$this->input->get_post('from_date'));
+		$t = trim((string)$this->input->get_post('to_date'));
+		$data = $this->Dashboardmodel->get_po_store_dashboard($f, $t);
+		$data['dash'] = $data;
+		$this->load->view('main/dashboard/po_store', $data);
+	}//function close
+
+	public function production_dashboard()
+	{
+		$this->load->model('Dashboardmodel');
+		$f = trim((string)$this->input->get_post('from_date'));
+		$t = trim((string)$this->input->get_post('to_date'));
+		$result['dash'] = $this->Dashboardmodel->get_production_dashboard($f, $t);
+		$this->load->view('main/dashboard/production', $result);
+	}//function close
+
+	public function machine_dashboard()
+	{
+		$this->load->model('Dashboardmodel');
+		$f = trim((string)$this->input->get_post('from_date'));
+		$t = trim((string)$this->input->get_post('to_date'));
+		$result['dash'] = $this->Dashboardmodel->get_machine_dashboard($f, $t);
+		$this->load->view('main/dashboard/machine', $result);
+	}//function close
+
 	public function dispatch_dashboard()
 	{
-		$result['data']= '';
-		$this->load->view('main/dashboard/dispatch',$result);
+		$this->load->model('Dashboardmodel');
+		$f = trim((string)$this->input->get_post('from_date'));
+		$t = trim((string)$this->input->get_post('to_date'));
+		$result['dash'] = $this->Dashboardmodel->get_dispatch_fg_dashboard($f, $t);
+		$this->load->view('main/dashboard/dispatch', $result);
 	}//function close
 
 	public function energy_dashboard()
@@ -181,9 +246,7 @@ class Welcome extends CI_Controller {
 	//------blank_dashbord   
 	public function blank()
 	{
-		$result['company'] = $this->Company->profile();
-		$result['design'] = $this->Company->design();
-		$this->load->view('main/blank',$result);
+		$this->factory_dashboard();
 	}//function close
 
 
@@ -200,8 +263,7 @@ class Welcome extends CI_Controller {
 	//------production dashboard   
 	public function production()
 	{
-		$result['data']= '';
-		$this->load->view('main/dashboard/production',$result);
+		$this->production_dashboard();
 	}//function close
 
 
@@ -225,6 +287,91 @@ class Welcome extends CI_Controller {
 	{
 		$result['data']= '';
 		$this->load->view('main/dashboard/hr3',$result);
+	}//function close
+
+	//------Print 2x1 inch Thermal QR Spool Stickers for a QC Batch
+	public function print_qc_stickers($batch_id = 0)
+	{
+		$this->load->model('Qcmodel');
+		$batch_id = intval($batch_id ?: $this->uri->segment(3));
+		$company_id = intval($this->session->userdata('company_id'));
+		if ($company_id <= 0) $company_id = 1;
+		$comp = $this->db->get_where('company', array('company_id' => $company_id))->row_array();
+		$batch = $this->Qcmodel->get_qc_batch_full($batch_id);
+		if (!empty($batch['coils'])) {
+			usort($batch['coils'], function($a, $b) {
+				$c = strnatcasecmp((string)$a['coil_no'], (string)$b['coil_no']);
+				return ($c !== 0) ? $c : (intval($a['id']) - intval($b['id']));
+			});
+		}
+		$result['company'] = $comp ?: array();
+		$result['batch']   = $batch;
+		$this->load->view('qc/test/print_stickers', $result);
+	}//function close
+
+	//------Save QC Sticker Size, Unit, Gap & Columns permanently in company table
+	public function save_qc_sticker_settings()
+	{
+		header('Content-Type: application/json');
+		$company_id = intval($this->session->userdata('company_id'));
+		if ($company_id <= 0) $company_id = 1;
+
+		$w = round(floatval($this->input->post('width')), 2);
+		$h = round(floatval($this->input->post('height')), 2);
+		$u = (strtolower(trim((string)$this->input->post('unit'))) === 'mm') ? 'mm' : 'in';
+		$g = max(0, round(floatval($this->input->post('gap')), 2));
+		$cols = max(1, min(4, intval($this->input->post('cols'))));
+
+		if ($w <= 0 || $h <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Width and Height must be greater than 0.'));
+			return;
+		}
+		$this->db->where('company_id', $company_id)->update('company', array(
+			'qc_sticker_width'  => $w,
+			'qc_sticker_height' => $h,
+			'qc_sticker_unit'   => $u,
+			'qc_sticker_gap'    => $g,
+			'qc_sticker_cols'   => $cols,
+		));
+		echo json_encode(array(
+			'status'   => 'success',
+			'message'  => 'Sticker settings saved (' . $w . ' x ' . $h . ' ' . $u . ', Gap: ' . $g . ' ' . $u . ', ' . $cols . '-Up).',
+			'settings' => array('width' => $w, 'height' => $h, 'unit' => $u, 'gap' => $g, 'cols' => $cols)
+		));
+	}//function close
+
+	//------Public Mobile-Friendly QR Traceability Details Page for a Spool/Coil
+	public function spool_qr($coil_id = 0)
+	{
+		$coil_id = intval($coil_id ?: $this->uri->segment(3));
+		$company_id = intval($this->session->userdata('company_id'));
+		if ($company_id <= 0) $company_id = 1;
+		$comp = $this->db->get_where('company', array('company_id' => $company_id))->row_array();
+
+		$spool = $this->db->query("
+			SELECT T.*, L.qc_batch_no, L.entry_date, L.shift, L.construction, L.material_type,
+			       L.finish_size AS nom_size, L.operator1, L.inspector_name, L.plan_id,
+			       COALESCE(P.name, CONCAT(L.finish_size, ' mm ', L.construction)) AS product_name,
+			       COALESCE(G.name, '') AS grade_name,
+			       COALESCE(M.name, CONCAT('M/C #', L.mc_no)) AS mc_name,
+			       COALESCE(PL.plan_code, '') AS plan_code,
+			       D.dispatch_no, D.entry_date AS dispatch_date,
+			       COALESCE(C.name, '') AS dispatched_customer
+			FROM qc_test1 T
+			INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+			LEFT JOIN product P ON P.product_id = L.product_id
+			LEFT JOIN product_grade G ON G.id = L.product_grade
+			LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+			LEFT JOIN production_plan PL ON PL.plan_id = L.plan_id
+			LEFT JOIN dispatch D ON D.dispatch_id = T.dispatch_id AND T.dispatch_id > 0
+			LEFT JOIN customer C ON C.id = D.customer_id
+			WHERE T.id = ?
+			LIMIT 1
+		", array($coil_id))->row_array();
+
+		$result['company'] = $comp ?: array();
+		$result['spool']   = $spool;
+		$this->load->view('qc/test/spool_qr_view', $result);
 	}//function close
 
 

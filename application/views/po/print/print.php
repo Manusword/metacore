@@ -1,381 +1,535 @@
-<?php 
-$design = $this->Company->design();
-$company = $this->Company->profile();
+<?php
+$po   = !empty($res2[0]) ? $res2[0] : array();
+$s    = !empty($sup[0]) ? $sup[0] : array();
+$rows = (isset($res3) && is_array($res3)) ? $res3 : array();
 
-//company details
-$com_name = $company[0]['full_name'];
-$com_gst = $company[0]['gstno'];
-$com_address1 = $company[0]['full_address'];
-$com_email = $company[0]['email'];
-$logo = base_url().$company[0]['logo']; 
+// Always read active company strictly from company table (never company_profile)
+if (!empty($company_row) && is_array($company_row)) {
+    $comp = $company_row;
+} else {
+    $prof = $this->Company->profile();
+    $comp = !empty($prof[0]) ? $prof[0] : array();
+}
 
-//supplier details
-$supplier_gst=$sup[0]['gst_no'];
-$sname=$sup[0]['name'];
-$saddress=$sup[0]['address'];
-$scity=$sup[0]['city'].' '.$sup[0]['state'].' '.$sup[0]['zip'];
-$sper_name=$sup[0]['con_name1'];
-$sper_mob=$sup[0]['con_mob1'];
-$semail=$sup[0]['con_email1'];
-$approved_no=$sup[0]['approved_no'];
+$com_name    = !empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries';
+$com_gst     = !empty($comp['gstno']) ? $comp['gstno'] : '-';
+$com_udyam   = !empty($comp['udyam_no']) ? $comp['udyam_no'] : '';
+$com_addr    = !empty($comp['full_address']) ? $comp['full_address'] : '';
+$com_email   = !empty($comp['email']) ? $comp['email'] : '';
+$com_mob     = !empty($comp['mob1']) ? $comp['mob1'] : '';
+$com_state   = !empty($comp['state']) ? $comp['state'] : 'Rajasthan';
+$com_scode   = !empty($comp['state_code']) ? $comp['state_code'] : '08';
+$logo_url    = !empty($comp['logo']) ? (base_url() . $comp['logo']) : '';
 
-//po details
-$po_date = $this->Base->change_date_dmy($res2[0]['po_date']);
-$po_validity = $this->Base->change_date_dmy($res2[0]['po_validity']);
-$quotation_ref=$res2[0]['quotation_ref'];
-$indent_ref=$res2[0]['indent_ref'];
-$payment_terms=$res2[0]['payment_terms'];
-$del_schedule=$res2[0]['del_schedule'];
-$del_place=$res2[0]['del_place'];
-$mod_of_dis=$res2[0]['mod_of_dis'];
-$loading_charge=$res2[0]['loading_charge'];
-if($res2[0]['total_old']>0){$total_old=$res2[0]['total_old'];}else{$total_old= '0.00';}
-if($res2[0]['dis_per']>0){$dis_per=$res2[0]['dis_per'];}else{$dis_per= '0.00';}
-if($res2[0]['dis_amt']>0){$dis_amt=$res2[0]['total'];}else{$dis_amt= '0.00';}
-if($res2[0]['total']>0){$total=$res2[0]['total'];}else{$total= '0.00';}
-if($res2[0]['ffc_charge']>0){$ffc_charge= $res2[0]['ffc_charge'];}else{$ffc_charge= '0.00';}
-if($res2[0]['ffc_gst_amt']>0){$ffc_gst_amt= $res2[0]['ffc_gst_amt'];}else{$ffc_gst_amt= '0.00';}
-if($res2[0]['ffc_amt']>0){$ffc_amt= $res2[0]['ffc_amt'];}else{$ffc_amt= '0.00';}
-$gstval=$res2[0]['gstval'];
-if($res2[0]['gstcharge']>0){$gstcharge= $res2[0]['gstcharge']+$ffc_gst_amt;}else{$gstcharge= '0.00';}
-if($res2[0]['roundoff']>0){$roundoff= $res2[0]['roundoff'];}else{$roundoff= '0.00';}
-if($res2[0]['grandtotal']>0){$grandtotal= $res2[0]['grandtotal'];}else{$grandtotal= '0.00';}
-if(isset($res2[0]['amount_word'])){$amount_word= $res2[0]['amount_word'];}else{$amount_word= '';}
-if(isset($res2[0]['remarks'])){$remarks= $res2[0]['remarks'];}else{$remarks= '';}
-$po_no=$res2[0]['po_no'];
-$text_edited=$res2[0]['text_edited'];
+// Supplier details (fallback to snapshot saved on po_entry)
+$sname        = !empty($s['name']) ? $s['name'] : (isset($po['s_name']) ? $po['s_name'] : '-');
+$saddress     = !empty($s['address']) ? $s['address'] : (isset($po['s_address']) ? $po['s_address'] : '');
+$scity_parts  = array_filter(array(
+    !empty($s['city']) ? $s['city'] : (isset($po['s_city']) ? $po['s_city'] : ''),
+    !empty($s['state']) ? $s['state'] : '',
+    !empty($s['zip']) ? $s['zip'] : ''
+));
+$scity        = implode(', ', $scity_parts);
+$sper_name    = !empty($s['con_name1']) ? $s['con_name1'] : (isset($po['s_person_name']) ? $po['s_person_name'] : '');
+$sper_mob     = !empty($s['con_mob1']) ? $s['con_mob1'] : (isset($po['s_person_mob']) ? $po['s_person_mob'] : '');
+$semail       = !empty($s['con_email1']) ? $s['con_email1'] : (isset($po['s_email']) ? $po['s_email'] : '');
+$supplier_gst = !empty($s['gst_no']) ? $s['gst_no'] : '';
+$vendor_code  = !empty($s['approved_no']) ? $s['approved_no'] : '';
 
-// Colors from company design
-$primary_color = !empty($company[0]['design1_bg_color']) ? $company[0]['design1_bg_color'] : '#1e293b';
-$font_color = !empty($company[0]['design1_ft_color']) ? $company[0]['design1_ft_color'] : '#ffffff';
-?> 
+// PO metadata
+$po_no       = isset($po['po_no']) ? $po['po_no'] : '';
+$po_type     = !empty($po['po_type']) ? $po['po_type'] : '';
+$po_date     = (!empty($po['po_date']) && $po['po_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['po_date']) : '-';
+$po_validity = (!empty($po['po_validity']) && $po['po_validity'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['po_validity']) : '-';
+$quot_ref    = isset($po['quotation_ref']) ? trim($po['quotation_ref']) : '';
+$quot_date   = (!empty($po['quotation_date']) && $po['quotation_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['quotation_date']) : '';
+$indent_ref  = isset($po['indent_ref']) ? trim($po['indent_ref']) : '';
+$exp_del     = (!empty($po['expected_delivery_date']) && $po['expected_delivery_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['expected_delivery_date']) : '';
+$del_sched   = isset($po['del_schedule']) ? trim($po['del_schedule']) : '';
+$payment_t   = isset($po['payment_terms']) ? trim($po['payment_terms']) : '';
+$del_place   = isset($po['del_place']) ? trim($po['del_place']) : '';
+$mod_of_dis  = isset($po['mod_of_dis']) ? trim($po['mod_of_dis']) : '';
+$loading_ch  = isset($po['loading_charge']) ? trim($po['loading_charge']) : '';
+$mtc_req     = !empty($po['mtc_required']) ? trim($po['mtc_required']) : '';
+$order_by    = !empty($po['order_by']) ? trim($po['order_by']) : '';
+$dept_name   = !empty($po['department']) ? trim($po['department']) : '';
+$remarks     = isset($po['remarks']) ? trim($po['remarks']) : '';
+$po_terms    = isset($po['terms_conditions']) ? trim($po['terms_conditions']) : '';
+$text_edited = isset($po['text_edited']) ? intval($po['text_edited']) : 0;
+$stage       = isset($po['stage']) ? intval($po['stage']) : 0;
 
+// Financial figures
+$total_old   = floatval(isset($po['total_old']) ? $po['total_old'] : 0);
+$dis_per     = floatval(isset($po['dis_per']) ? $po['dis_per'] : 0);
+$dis_amt     = floatval(isset($po['dis_amt']) ? $po['dis_amt'] : 0);
+$taxable     = floatval(isset($po['total']) ? $po['total'] : $total_old);
+$ffc_charge  = floatval(isset($po['ffc_charge']) ? $po['ffc_charge'] : 0);
+$ffc_gst_amt = floatval(isset($po['ffc_gst_amt']) ? $po['ffc_gst_amt'] : 0);
+$sgst_total  = floatval(isset($po['sgst_total']) ? $po['sgst_total'] : 0);
+$cgst_total  = floatval(isset($po['cgst_total']) ? $po['cgst_total'] : 0);
+$igst_total  = floatval(isset($po['igst_total']) ? $po['igst_total'] : 0);
+$gstcharge   = floatval(isset($po['gstcharge']) ? $po['gstcharge'] : 0) + $ffc_gst_amt;
+$roundoff    = floatval(isset($po['roundoff']) ? $po['roundoff'] : 0);
+$grandtotal  = floatval(isset($po['grandtotal']) ? $po['grandtotal'] : 0);
+$gst_type    = !empty($po['gst_type']) ? trim($po['gst_type']) : ($igst_total > 0 ? 'IGST' : 'SGST & CGST');
+
+// Amount in words (use saved or compute cleanly)
+$amount_word = !empty($po['amount_word']) ? trim($po['amount_word']) : '';
+if ($amount_word === '' && $grandtotal > 0) {
+    $r_int = (int)floor($grandtotal);
+    $amount_word = 'Rupees ' . ucwords(trim((string)$this->Mymodel->convert_number_to_words($r_int))) . ' Only';
+}
+
+// Check if any row has discount > 0 to keep table crisp
+$has_item_disc = false;
+foreach ($rows as $rchk) {
+    if (floatval(isset($rchk['disc']) ? $rchk['disc'] : 0) > 0) { $has_item_disc = true; break; }
+}
+?>
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-	<meta charset="utf-8">
-	<title>Purchase Order - <?php echo $po_no; ?></title>
-	<style>
-		body {
-			color: #1e293b;
-			font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-			font-size: 11px;
-			line-height: 1.5;
-			background: #ffffff;
-			margin: 0;
-			
-		}
-		.maindiv {
-			width: 100%;
-			background: #fff;
-			padding: 0;
-		}
-		h1, h2, h3, h4, h5, h6 {
-			margin: 0;
-		}
-		.inventory-table {
-			width: 100%;
-			border-collapse: collapse;
-			margin: 20px 0;
-			font-size: 11px;
-		}
-		.inventory-table th, .inventory-table td {
-			border: 1px solid #cbd5e1;
-			padding: 8px 10px;
-			text-align: left;
-		}
-		.inventory-table th {
-			background: <?php echo $primary_color; ?> !important;
-			color: <?php echo $font_color; ?> !important;
-			font-weight: 600;
-			text-transform: uppercase;
-			font-size: 10px;
-			letter-spacing: 0.5px;
-			border: 1px solid <?php echo $primary_color; ?>;
-			-webkit-print-color-adjust: exact;
-			print-color-adjust: exact;
-		}
-		.inventory-table td {
-			color: #334155;
-		}
-		.inventory-table tr:nth-child(even) {
-			background-color: #f8fafc;
-		}
-		.meta-table {
-			width: 100%;
-			border-collapse: collapse;
-			font-size: 11px;
-		}
-		.meta-table th {
-			background: <?php echo $primary_color; ?> !important;
-			color: <?php echo $font_color; ?> !important;
-			font-weight: 600;
-			text-align: left;
-			padding: 6px 10px;
-			border: 1px solid #cbd5e1;
-			-webkit-print-color-adjust: exact;
-			print-color-adjust: exact;
-		}
-		.meta-table td {
-			padding: 6px 10px;
-			border: 1px solid #cbd5e1;
-			color: #334155;
-		}
-		
-		@media print {
-			body {
-				padding: 0;
-			}
-			.maindiv {
-				width: 100%;
-			}
-			.inventory-table th {
-				background: <?php echo $primary_color; ?> !important;
-				color: <?php echo $font_color; ?> !important;
-				border: 1px solid <?php echo $primary_color; ?> !important;
-				-webkit-print-color-adjust: exact;
-				print-color-adjust: exact;
-			}
-			.meta-table th {
-				background: <?php echo $primary_color; ?> !important;
-				color: <?php echo $font_color; ?> !important;
-				border: 1px solid #cbd5e1 !important;
-				-webkit-print-color-adjust: exact;
-				print-color-adjust: exact;
-			}
-		}
-		@page {
-			margin: 1.5cm 1cm 1.5cm 1cm;
-		}
-	</style>
+    <meta charset="utf-8">
+    <title>Purchase Order - <?php echo htmlspecialchars($po_no); ?></title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
+            font-size: 11px; color: #0f172a; background: #e2e8f0;
+            -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        }
+
+        /* Screen-only Toolbar */
+        .po-toolbar {
+            position: sticky; top: 0; z-index: 100;
+            background: #0f172a; color: #f8fafc;
+            padding: 10px 18px; display: flex; flex-wrap: wrap;
+            align-items: center; justify-content: space-between; gap: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+        }
+        .pt-btn {
+            display: inline-block; padding: 6px 14px; border-radius: 5px; font-size: 12px; font-weight: 700;
+            text-decoration: none; cursor: pointer; border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
+        }
+        .pt-btn.print-now { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+        .pt-btn.print-now:hover { background: #15803d; }
+
+        /* A4 Sheet */
+        .po-sheet {
+            width: 210mm; min-height: 282mm; margin: 14px auto; background: #ffffff;
+            padding: 9mm 10mm; box-shadow: 0 8px 28px rgba(15,23,42,0.18); position: relative;
+        }
+        .po-box { border: 1.4px solid #0f172a; width: 100%; }
+
+        /* Header */
+        .po-top-bar {
+            display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;
+        }
+        .po-top-title { font-size: 17px; font-weight: 800; letter-spacing: 0.8px; color: #0f172a; }
+        .po-badge {
+            display: inline-block; padding: 2px 9px; border-radius: 3px; font-size: 10px; font-weight: 700;
+            border: 1px solid #0f172a; background: #f8fafc; letter-spacing: 0.4px;
+        }
+        .po-badge.rev { background: #fee2e2; color: #dc2626; border-color: #dc2626; }
+        .po-badge.ok { background: #dcfce7; color: #166534; border-color: #16a34a; }
+
+        .po-header {
+            display: flex; align-items: center; gap: 14px; padding: 9px 12px;
+            border-bottom: 1.2px solid #0f172a;
+        }
+        .po-logo { width: 118px; text-align: center; flex-shrink: 0; }
+        .po-logo img { max-height: 68px; max-width: 116px; object-fit: contain; }
+        .po-comp { flex: 1; text-align: center; }
+        .po-comp-name { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: #0f172a; line-height: 1.15; }
+        .po-comp-addr { font-size: 10.5px; color: #334155; margin-top: 3px; line-height: 1.35; }
+        .po-comp-meta {
+            display: inline-block; margin-top: 5px; padding: 3px 10px; border-radius: 3px;
+            background: #ffffff; border: 1px solid #0f172a; font-size: 10.5px; font-weight: 700; color: #0f172a;
+        }
+
+        /* 2-Col Grid */
+        .grid-2 { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
+        .grid-2 > .col-half {
+            display: table-cell; width: 50%; vertical-align: top; padding: 7px 10px;
+            border-bottom: 1px solid #0f172a;
+        }
+        .grid-2 > .col-half:first-child { border-right: 1px solid #0f172a; }
+        .sec-bar {
+            background: #ffffff; font-size: 10px; font-weight: 800; text-transform: uppercase;
+            letter-spacing: 0.5px; padding: 4px 10px; border-bottom: 1px solid #0f172a; color: #0f172a;
+        }
+
+        .kv-tbl { width: 100%; border-collapse: collapse; }
+        .kv-tbl td { padding: 2px 2px; font-size: 10.5px; vertical-align: top; }
+        .kv-tbl td.k { width: 41%; color: #475569; font-weight: 600; }
+        .kv-tbl td.v { color: #0f172a; font-weight: 700; }
+
+        /* Items Table (Ink-friendly white headers) */
+        .items-tbl { width: 100%; border-collapse: collapse; }
+        .items-tbl th {
+            background: #ffffff; color: #0f172a; font-size: 9.8px; font-weight: 800;
+            text-transform: uppercase; padding: 6px 5px; border-right: 1px solid #0f172a;
+            border-bottom: 1.4px solid #0f172a; text-align: left;
+        }
+        .items-tbl th:last-child { border-right: none; }
+        .items-tbl th.r, .items-tbl td.r { text-align: right; font-variant-numeric: tabular-nums; }
+        .items-tbl th.c, .items-tbl td.c { text-align: center; }
+        .items-tbl td {
+            padding: 6px 5px; font-size: 10.6px; vertical-align: top;
+            border-right: 1px solid #cbd5e1; border-bottom: 1px solid #e2e8f0;
+        }
+        .items-tbl td:last-child { border-right: none; }
+        .items-tbl tbody tr:nth-child(even) td { background: #ffffff; }
+        .items-tbl tr.tot-row td {
+            background: #ffffff !important; font-weight: 800; font-size: 10.8px;
+            border-top: 1.2px solid #0f172a; border-bottom: 1.2px solid #0f172a; padding: 6px 5px;
+        }
+
+        /* Bottom Grid */
+        .bot-grid { display: table; width: 100%; table-layout: fixed; border-collapse: collapse; }
+        .bot-left { display: table-cell; width: 55%; vertical-align: top; padding: 8px 10px; border-right: 1px solid #0f172a; border-bottom: 1px solid #0f172a; }
+        .bot-right { display: table-cell; width: 45%; vertical-align: top; padding: 0; border-bottom: 1px solid #0f172a; }
+
+        .sum-tbl { width: 100%; border-collapse: collapse; }
+        .sum-tbl td { padding: 4.5px 9px; font-size: 10.8px; border-bottom: 1px solid #e2e8f0; }
+        .sum-tbl td.r { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .sum-tbl tr.sub-row td { background: #ffffff; font-weight: 800; border-top: 1px solid #0f172a; border-bottom: 1px solid #0f172a; }
+        .sum-tbl tr.grand-row td {
+            background: #ffffff; color: #0f172a; font-size: 13px; font-weight: 800; padding: 7px 9px;
+            border-top: 1.6px solid #0f172a; border-bottom: none;
+        }
+
+        .words-box {
+            background: #ffffff; border: 1px solid #0f172a; border-radius: 3px;
+            padding: 6px 8px; margin-top: 7px; font-size: 10.5px;
+        }
+
+        /* Notes & Signatures */
+        .notes-sec { padding: 7px 10px; border-bottom: 1px solid #0f172a; font-size: 10px; line-height: 1.45; color: #334155; }
+        .notes-sec h6 { font-size: 10px; font-weight: 500; margin: 2px 0; color: #334155; }
+        .sig-grid { display: table; width: 100%; table-layout: fixed; }
+        .sig-cell { display: table-cell; width: 50%; padding: 8px 10px; vertical-align: bottom; font-size: 10.5px; }
+        .sig-cell:not(:last-child) { border-right: 1px dashed #cbd5e1; }
+        .sig-line { border-top: 1px solid #64748b; display: inline-block; padding-top: 3px; min-width: 120px; font-weight: 700; color: #0f172a; }
+
+        @media print {
+            body { background: #ffffff !important; }
+            .po-toolbar { display: none !important; }
+            .po-sheet { width: 100%; min-height: auto; margin: 0; padding: 5mm 6mm; box-shadow: none; }
+        }
+    </style>
 </head>
 <body>
-<div class="maindiv">
-	 
-		<!-- Header Block -->
-		<div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid <?php echo $primary_color; ?>; padding-bottom: 15px; margin-bottom: 25px;">
-			<div style="display: flex; align-items: center; gap: 15px;">
-				<img alt='company logo' src='<?php echo $logo;?>' style="height: 70px; width: auto; object-fit: contain;">
-				<div style="text-align: left;">
-					<h2 style="font-size: 18px; font-weight: 700; color: #1e293b; margin-bottom: 4px;"><?php if(isset($com_name))echo $com_name;?></h2>
-					<p style="font-size: 11px; color: #475569; line-height: 1.4; margin: 0; max-width: 450px;"><?php if(isset($com_address1))echo $com_address1;?></p>
-					<p style="font-size: 11px; color: #475569; margin: 2px 0 0 0;"><strong>Email:</strong> <?php if(isset($com_email))echo $com_email;?> | <strong>GSTIN:</strong> <?php echo $com_gst;?></p>
-				</div>
-			</div>
-			<div style="text-align: right;">
-				<h1 style="font-size: 24px; font-weight: 800; color: <?php echo $primary_color; ?>; letter-spacing: 1px; text-transform: uppercase; margin: 0;">Purchase Order</h1>
-				<?php if(isset($text_edited) && $text_edited==2){ ?>
-					<div style="margin-top: 5px;"><span style="font-size: 11px; font-weight: 700; color: #dc2626; background: #fee2e2; padding: 2px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Revised</span></div>
-				<?php } ?>
-			</div>
-		</div>
 
-		<!-- PO Info & Supplier Details Block -->
-		<div style="display: flex; justify-content: space-between; align-items: stretch; margin-bottom: 25px; gap: 20px; width: 100%;">
-			<!-- PO Details (Left) -->
-			<div style="flex: 1; max-width: 48%;">
-				<table class="meta-table">
-					<tr>
-						<th style="width: 120px;">P.O No.</th>
-						<td style="font-weight: 700; color: #0f172a;"><?php if(isset($po_no))echo $po_no;?></td>
-					</tr>
-					<tr>
-						<th>P.O Date</th>
-						<td><?php if(isset($po_date))echo $po_date;?></td>
-					</tr>
-					<tr>
-						<th>P.O Validity</th>
-						<td><?php if(isset($po_validity))echo $po_validity;?></td>
-					</tr>
-					<tr>
-						<th>Vendor Code</th>
-						<td><?php if(isset($approved_no))echo $approved_no;?></td>
-					</tr>
-					<tr>
-						<th>Quotation Ref</th>
-						<td><?php if(isset($quotation_ref))echo $quotation_ref;?></td>
-					</tr>
-					<tr>
-						<th>Indent Ref</th>
-						<td><?php if(isset($indent_ref))echo $indent_ref;?></td>
-					</tr>
-				</table>
-			</div>
-
-			<!-- Supplier Address (Right) -->
-			<div style="flex: 1; max-width: 48%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; background-color: #f8fafc; font-size: 11px; display: flex; flex-direction: column;">
-				<div style="font-weight: 700; color: <?php echo $primary_color; ?>; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; margin-bottom: 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px;">To (Supplier Info)</div>
-				<div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 4px;"><?php if(isset($sname))echo $sname;?></div>
-				<div style="color: #475569; line-height: 1.4; flex-grow: 1;">
-					<?php if(isset($saddress))echo $saddress;?><br>
-					<?php if(isset($scity))echo $scity;?>
-				</div>
-				<div style="margin-top: 8px; font-size: 11px; border-top: 1px dashed #cbd5e1; padding-top: 8px; color: #334155; line-height: 1.5;">
-					<strong>Contact Person:</strong> <?php if(isset($sper_name))echo $sper_name;?><br>
-					<strong>Mobile:</strong> <?php if(isset($sper_mob))echo $sper_mob;?> | <strong>Email:</strong> <?php if(isset($semail))echo $semail;?><br>
-					<strong>GSTIN:</strong> <span style="font-weight: 700; color: #0f172a;"><?php if(isset($supplier_gst))echo $supplier_gst;?></span>
-				</div>
-			</div>
-		</div>
-			
-		<!-- Items Table -->
-		<table class="inventory-table">
-			<thead>
-				<?php if(!empty($remarks)){ ?>
-				<tr style="background-color: #f8fafc;">
-					<td style="border: 1px solid #cbd5e1; padding: 8px 10px; font-style: italic; color: #475569;" colspan="11"><strong>Remarks/Instructions:</strong> <?php echo $remarks;?> </td>
-				</tr>
-				<?php } ?>
-						
-				<tr>
-					<th style="width: 40px; text-align: center;">S.No</th>
-					<th style="width: 250px;">Description of Goods</th>
-					<th>HSN</th>
-					<th>UOM</th>
-					<th style="text-align: right;">Quantity</th>
-					<th style="text-align: right;">Rate</th>
-					<th style="text-align: right;">Dis(%)</th>
-					<th style="text-align: right;">Net Rate</th>
-					<th style="text-align: right;">Amount</th>
-					<th style="text-align: right;"><?php if(isset($res2[0]['gst_type'])){echo $res2[0]['gst_type'];}?></th>
-					<th style="text-align: right;">GST Amount</th>
-				</tr>
-			</thead>
-			<tbody> 
-				<?php
-					$i=1;
-					foreach($res3 as $in)
-					{
-						$product_id = $in['product_id'];
-						$out =  $this->Productmodel->get_product_column_data_with_id($product_id,'name,details');
-						$pro_name= $out[0]['name'];
-						$product_details = $out[0]['details'];
-						
-						$unit_id = $in['unitname_id'];
-						$unit_name = $this->Base->get_unit_name_from_id($unit_id);
-						$hsn=$in['hsn'];
-						$qunt=$in['qunt'];
-						$rate=$in['rate'];
-						$dic=$in['disc'];
-						$net=$in['net'];
-						$amt=$in['amount'];
-						$goodsdetails=$in['goodsdetails'];
-						?>
-						<tr>
-							<td style="text-align: center;"><?php echo $i;?></td>
-							<td>
-								<div style="font-weight: 600; color: #0f172a;"><?php if(isset($pro_name)){echo $pro_name;}?></div>
-								<?php if(strlen($product_details)>2){ ?><span style="font-size:10px; color: #64748b;">(<?php echo $product_details;?>)</span><?php }?>
-								<?php if(strlen($goodsdetails)>0){ ?><br><span style="font-size:10px; color: #0284c7;">(<?php echo $goodsdetails;?>)</span><?php }?>
-							</td>
-							<td><?php if(isset($hsn))echo $hsn;?></td>
-							<td><?php if(isset($unit_name))echo $unit_name;?></td>
-							<td style="text-align: right;"><?php echo (isset($qunt) && is_numeric($qunt)) ? number_format($qunt, 2) : $qunt; ?></td>
-							<td style="text-align: right;"><?php echo (isset($rate) && is_numeric($rate)) ? number_format($rate, 2) : $rate; ?></td>
-							<td style="text-align: right;"><?php echo (isset($dic) && is_numeric($dic)) ? number_format($dic, 2) : $dic; ?></td>
-							<td style="text-align: right;"><?php echo (isset($net) && is_numeric($net)) ? number_format($net, 2) : $net; ?></td>
-							<td style="text-align: right;"><?php echo (isset($amt) && is_numeric($amt)) ? number_format($amt, 2) : $amt; ?></td>
-							<td style="text-align: right;">
-								<?php 
-								if ($in['itemigst'] > 0) {
-									echo (is_numeric($in['itemigst']) ? number_format($in['itemigst'], 2) : $in['itemigst']) . '%';
-								} else {
-									echo (is_numeric($in['itemsgst']) ? number_format($in['itemsgst'], 2) : $in['itemsgst']) . '%, ' . 
-										 (is_numeric($in['itemcgst']) ? number_format($in['itemcgst'], 2) : $in['itemcgst']) . '%';
-								}
-								echo " : ";
-								echo (isset($in['itemgstrs']) && is_numeric($in['itemgstrs'])) ? number_format($in['itemgstrs'], 2) : $in['itemgstrs']; ?></td>
-						</tr>
-						
-						<?php
-						$i++;
-					}//loop
-				?>
-			</tbody>
-		</table>
-		
-		<!-- Footer Calculations & Terms Block -->
-		<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-top: 25px; gap: 20px; width: 100%;">
-			<!-- Left side: Terms & Conditions -->
-			<div style="flex: 1; max-width: 48%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; background-color: #f8fafc; font-size: 11px;">
-				<div style="font-weight: 700; color: <?php echo $primary_color; ?>; text-transform: uppercase; font-size: 10px; letter-spacing: 0.5px; margin-bottom: 8px; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px;">Terms & Schedule</div>
-				<table style="width: 100%; border-collapse: collapse; font-size: 11px; line-height: 1.6;">
-					<tr style="border-bottom: 1px dashed #cbd5e1;">
-						<td style="padding: 5px 0; font-weight: 600; color: #475569; width: 150px;">Payment Terms</td>
-						<td style="padding: 5px 0; color: #0f172a;"><?php if(isset($payment_terms))echo $payment_terms;?></td>
-					</tr>
-					<tr style="border-bottom: 1px dashed #cbd5e1;">
-						<td style="padding: 5px 0; font-weight: 600; color: #475569;">Delivery Schedule</td>
-						<td style="padding: 5px 0; color: #0f172a;"><?php if(isset($del_schedule))echo $del_schedule;?></td>
-					</tr>
-					<tr style="border-bottom: 1px dashed #cbd5e1;">
-						<td style="padding: 5px 0; font-weight: 600; color: #475569;">Place Of Delivery</td>
-						<td style="padding: 5px 0; color: #0f172a;"><?php if(isset($del_place))echo $del_place;?></td>
-					</tr>
-					<tr style="border-bottom: 1px dashed #cbd5e1;">
-						<td style="padding: 5px 0; font-weight: 600; color: #475569;">Mode Of Dispatch</td>
-						<td style="padding: 5px 0; color: #0f172a;"><?php if(isset($mod_of_dis))echo $mod_of_dis;?></td>
-					</tr>
-					<tr style="border-bottom: 1px dashed #cbd5e1;">
-						<td style="padding: 5px 0; font-weight: 600; color: #475569;">Loading & Packing Charge</td>
-						<td style="padding: 5px 0; color: #0f172a;"><?php if(isset($loading_charge))echo $loading_charge;?></td>
-					</tr>
-					
-				</table>
-			</div>
-
-			<!-- Right side: Calculation Breakdown -->
-			<div style="flex: 1; max-width: 48%;">
-				<table class="meta-table">
-					<?php if($total_old > 0) { ?>
-						<tr style="border-bottom: 1px solid #cbd5e1;">
-							<th style="width: 150px;">Total</th>
-							<td style="text-align: right; font-weight: 600;"><?php echo is_numeric($total_old) ? number_format($total_old, 2) : $total_old;?></td>
-						</tr>
-						<tr style="border-bottom: 1px solid #cbd5e1;">
-							<th>After <?php if($dis_per > 0){echo $dis_per.' %';}?> Discount</th>
-							<td style="text-align: right; font-weight: 600;"><?php echo is_numeric($total) ? number_format($total, 2) : $total;?></td>
-						</tr>
-					<?php } else { ?>
-						<tr style="border-bottom: 1px solid #cbd5e1;">
-							<th style="width: 150px;">Total</th>
-							<td style="text-align: right; font-weight: 600;"><?php echo is_numeric($total) ? number_format($total, 2) : $total;?></td>
-						</tr>
-					<?php } ?>
-					<tr style="border-bottom: 1px solid #cbd5e1;">
-						<th>FFC</th>
-						<td style="text-align: right;"><?php echo is_numeric($ffc_charge) ? number_format($ffc_charge, 2) : $ffc_charge;?></td>
-					</tr>
-					<tr style="border-bottom: 1px solid #cbd5e1;">
-						<th>Total GST</th>
-						<td style="text-align: right;"><?php echo is_numeric($gstcharge) ? number_format($gstcharge, 2) : $gstcharge;?></td>
-					</tr>
-					<tr style="border-bottom: 1px solid #cbd5e1;">
-						<th>Round Off</th>
-						<td style="text-align: right;"><?php echo is_numeric($roundoff) ? number_format($roundoff, 2) : $roundoff;?></td>
-					</tr>
-					<tr style="background-color: <?php echo $primary_color; ?> !important; color: <?php echo $font_color; ?> !important;">
-						<th style="font-weight: 700; color: <?php echo $font_color; ?> !important; border: 1px solid <?php echo $primary_color; ?>;">Grand Total</th>
-						<td style="text-align: right; font-weight: 700; font-size: 13px; color: <?php echo $font_color; ?> !important; border: 1px solid <?php echo $primary_color; ?>;">₹<?php echo is_numeric($grandtotal) ? number_format($grandtotal, 2) : $grandtotal;?></td>
-					</tr>
-					<tr>
-						<td colspan='2' style="padding: 5px 0; color: #0f172a; font-weight: 700;">Payment In Words: <br> <?php if(isset($amount_word))echo $amount_word;?></td>
-					</tr>
-				</table>
-			</div>
-		</div>
-
-		<!-- Notes Block -->
-		<div style="width: 100%; font-size: 10px; border-top: 1px solid #cbd5e1; margin-top: 30px; padding-top: 15px;">
-			<div style="font-weight: 700; color: #1e293b; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Notes & Conditions:</div>
-			<ol style="margin: 0; padding-left: 15px; line-height: 1.6; color: #475569; list-style-type: decimal;">
-				<li>Please mention the P.O. number and date on all your invoices and future correspondence.</li>
-				<li>Material will be checked as per our standards at our works.</li>
-				<li>Attach Inspection Report / Technical Specification details with every dispatch.</li>
-				<li>Please ensure that there is no damage of the material during transportation.</li>
-			</ol>
-		</div>	
-
+<!-- Screen-Only Print Bar -->
+<div class="po-toolbar">
+    <div style="display:flex; align-items:center; gap:10px;">
+        <strong style="font-size:13px; color:#fb923c;">Purchase Order #<?php echo htmlspecialchars($po_no); ?></strong>
+        <span style="font-size:11.5px; color:#94a3b8;"><?php echo htmlspecialchars($sname); ?> &bull; ₹<?php echo number_format($grandtotal, 2); ?></span>
+    </div>
+    <div style="display:flex; gap:8px;">
+        <button type="button" class="pt-btn print-now" onclick="window.print();">Print / Save PDF</button>
+        <button type="button" class="pt-btn" onclick="window.close();">Close</button>
+    </div>
 </div>
+
+<div class="po-sheet">
+    <div class="po-top-bar">
+        <span style="font-size:10px; color:#475569; font-weight:600;">
+            <?php echo $po_type !== '' ? ('PO Category: ' . htmlspecialchars($po_type)) : 'Standard Purchase Order'; ?>
+        </span>
+        <span class="po-top-title">PURCHASE ORDER</span>
+        <div>
+            <?php if ($text_edited === 2) { ?>
+                <span class="po-badge rev">REVISED PO</span>
+            <?php } elseif ($stage >= 4) { ?>
+                <span class="po-badge ok">APPROVED</span>
+            <?php } else { ?>
+                <span class="po-badge">DRAFT / PENDING</span>
+            <?php } ?>
+        </div>
+    </div>
+
+    <div class="po-box">
+        <!-- Company Header -->
+        <div class="po-header">
+            <?php if ($logo_url !== '') { ?>
+            <div class="po-logo">
+                <img src="<?php echo $logo_url; ?>" alt="Logo">
+            </div>
+            <?php } ?>
+            <div class="po-comp">
+                <div class="po-comp-name"><?php echo htmlspecialchars($com_name); ?></div>
+                <div class="po-comp-addr"><?php echo nl2br(htmlspecialchars($com_addr)); ?></div>
+                <div class="po-comp-addr">
+                    <?php
+                    $cc = array();
+                    if ($com_mob !== '') $cc[] = 'Phone: ' . $com_mob;
+                    if ($com_email !== '') $cc[] = 'Email: ' . $com_email;
+                    echo htmlspecialchars(implode('  |  ', $cc));
+                    ?>
+                </div>
+                <div class="po-comp-meta">
+                    GSTIN: <?php echo htmlspecialchars($com_gst); ?>
+                    <?php if ($com_udyam !== '') echo ' &nbsp;|&nbsp; Udyam: ' . htmlspecialchars($com_udyam); ?>
+                    &nbsp;|&nbsp; State: <?php echo htmlspecialchars($com_state); ?> (Code: <?php echo htmlspecialchars($com_scode); ?>)
+                </div>
+            </div>
+        </div>
+
+        <!-- Supplier & PO Metadata Headers -->
+        <div class="grid-2">
+            <div class="col-half" style="padding:0;"><div class="sec-bar" style="border-bottom:none;">To (Supplier Details)</div></div>
+            <div class="col-half" style="padding:0;"><div class="sec-bar" style="border-bottom:none;">Purchase Order Details</div></div>
+        </div>
+        <div class="grid-2">
+            <div class="col-half">
+                <div style="font-size:12.5px; font-weight:800; color:#0f172a; margin-bottom:2px;"><?php echo htmlspecialchars($sname); ?></div>
+                <div style="font-size:10.5px; color:#334155; line-height:1.4;">
+                    <?php echo htmlspecialchars($saddress); ?><?php if ($scity !== '') echo '<br>' . htmlspecialchars($scity); ?>
+                </div>
+                <div style="margin-top:5px; padding-top:5px; border-top:1px dashed #cbd5e1; font-size:10.5px; line-height:1.45;">
+                    <?php if ($sper_name !== '') { ?><div><b>Kind Attn:</b> <?php echo htmlspecialchars($sper_name); ?></div><?php } ?>
+                    <div>
+                        <?php if ($sper_mob !== '') echo '<b>Mobile:</b> ' . htmlspecialchars($sper_mob); ?>
+                        <?php if ($sper_mob !== '' && $semail !== '') echo ' &nbsp;|&nbsp; '; ?>
+                        <?php if ($semail !== '') echo '<b>Email:</b> ' . htmlspecialchars($semail); ?>
+                    </div>
+                    <div><b>Supplier GSTIN:</b> <?php echo htmlspecialchars($supplier_gst ?: 'Unregistered'); ?></div>
+                </div>
+            </div>
+            <div class="col-half">
+                <table class="kv-tbl">
+                    <tr><td class="k">P.O. Number</td><td class="v" style="font-size:12px;">: <?php echo htmlspecialchars($po_no); ?></td></tr>
+                    <tr><td class="k">P.O. Date</td><td class="v">: <?php echo htmlspecialchars($po_date); ?></td></tr>
+                    <tr><td class="k">P.O. Validity</td><td class="v">: <?php echo htmlspecialchars($po_validity); ?></td></tr>
+                    <?php if ($quot_ref !== '' || $quot_date !== '') { ?>
+                    <tr><td class="k">Quotation Ref &amp; Date</td><td class="v">: <?php echo htmlspecialchars(trim($quot_ref . ($quot_date ? ' (' . $quot_date . ')' : ''))); ?></td></tr>
+                    <?php } ?>
+                    <?php if ($indent_ref !== '') { ?>
+                    <tr><td class="k">Indent / PR Ref</td><td class="v">: <?php echo htmlspecialchars($indent_ref); ?></td></tr>
+                    <?php } ?>
+                    <?php if ($vendor_code !== '') { ?>
+                    <tr><td class="k">Vendor Code</td><td class="v">: <?php echo htmlspecialchars($vendor_code); ?></td></tr>
+                    <?php } ?>
+                    <?php if ($order_by !== '' || $dept_name !== '') { ?>
+                    <tr><td class="k">Ordered By / Dept</td><td class="v">: <?php echo htmlspecialchars(trim($order_by . ($dept_name ? ' (' . $dept_name . ')' : ''))); ?></td></tr>
+                    <?php } ?>
+                </table>
+            </div>
+        </div>
+
+        <?php if ($remarks !== '') { ?>
+        <div style="padding:5px 10px; background:#fffbeb; border-bottom:1px solid #0f172a; font-size:10.5px; color:#78350f;">
+            <b>Special Instructions / Remarks:</b> <?php echo htmlspecialchars($remarks); ?>
+        </div>
+        <?php } ?>
+
+        <!-- Items Table (Properly Aligned Columns!) -->
+        <table class="items-tbl">
+            <thead>
+                <tr>
+                    <th class="c" style="width:32px;">S.No</th>
+                    <th>Description of Goods / Material Specification</th>
+                    <th class="c" style="width:58px;">HSN</th>
+                    <th class="c" style="width:44px;">UOM</th>
+                    <th class="r" style="width:62px;">Qty</th>
+                    <th class="r" style="width:72px;">Rate (₹)</th>
+                    <?php if ($has_item_disc) { ?>
+                    <th class="r" style="width:48px;">Dis %</th>
+                    <th class="r" style="width:70px;">Net Rate</th>
+                    <?php } ?>
+                    <th class="r" style="width:82px;">Taxable (₹)</th>
+                    <th class="c" style="width:68px;">GST %</th>
+                    <th class="r" style="width:76px;">GST Amt (₹)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php
+                $i = 1;
+                $tot_qty = 0.0;
+                $tot_taxable_lines = 0.0;
+                $tot_gst_lines = 0.0;
+                foreach ($rows as $in) {
+                    $pid = intval($in['product_id']);
+                    $out = $this->Productmodel->get_product_column_data_with_id($pid, 'name,details');
+                    $pro_name = !empty($out[0]['name']) ? $out[0]['name'] : ('Item #' . $pid);
+                    $pro_det  = !empty($out[0]['details']) ? trim($out[0]['details']) : '';
+                    $unit_name = $this->Base->get_unit_name_from_id($in['unitname_id']) ?: 'Nos';
+                    $hsn  = isset($in['hsn']) ? trim($in['hsn']) : '';
+                    $qunt = floatval($in['qunt']);
+                    $rate = floatval($in['rate']);
+                    $disc = floatval($in['disc']);
+                    $net  = floatval($in['net']);
+                    $amt  = floatval($in['amount']);
+                    $igst_p = floatval(isset($in['itemigst']) ? $in['itemigst'] : 0);
+                    $sgst_p = floatval(isset($in['itemsgst']) ? $in['itemsgst'] : 0);
+                    $cgst_p = floatval(isset($in['itemcgst']) ? $in['itemcgst'] : 0);
+                    $gst_rs = floatval(isset($in['itemgstrs']) ? $in['itemgstrs'] : 0);
+                    $gdet   = isset($in['goodsdetails']) ? trim($in['goodsdetails']) : '';
+
+                    $gst_lbl = ($igst_p > 0) ? (rtrim(rtrim(number_format($igst_p, 2), '0'), '.') . '% IGST')
+                             : (($cgst_p > 0 || $sgst_p > 0) ? (rtrim(rtrim(number_format($cgst_p, 2), '0'), '.') . '+' . rtrim(rtrim(number_format($sgst_p, 2), '0'), '.') . '%') : '0%');
+
+                    $tot_qty += $qunt;
+                    $tot_taxable_lines += $amt;
+                    $tot_gst_lines += $gst_rs;
+                ?>
+                <tr>
+                    <td class="c"><?php echo $i++; ?></td>
+                    <td>
+                        <div style="font-weight:700; color:#0f172a;"><?php echo htmlspecialchars($pro_name); ?></div>
+                        <?php if (strlen($pro_det) > 1) { ?>
+                            <div style="font-size:9.5px; color:#475569;"><?php echo htmlspecialchars($pro_det); ?></div>
+                        <?php } ?>
+                        <?php if ($gdet !== '') { ?>
+                            <div style="font-size:9.5px; color:#0369a1;"><?php echo htmlspecialchars($gdet); ?></div>
+                        <?php } ?>
+                    </td>
+                    <td class="c"><?php echo htmlspecialchars($hsn ?: '-'); ?></td>
+                    <td class="c"><?php echo htmlspecialchars($unit_name); ?></td>
+                    <td class="r" style="font-weight:700;"><?php echo number_format($qunt, 2); ?></td>
+                    <td class="r"><?php echo number_format($rate, 2); ?></td>
+                    <?php if ($has_item_disc) { ?>
+                    <td class="r"><?php echo number_format($disc, 2); ?>%</td>
+                    <td class="r"><?php echo number_format($net, 2); ?></td>
+                    <?php } ?>
+                    <td class="r" style="font-weight:700;"><?php echo number_format($amt, 2); ?></td>
+                    <td class="c" style="font-size:9.8px;"><?php echo htmlspecialchars($gst_lbl); ?></td>
+                    <td class="r"><?php echo number_format($gst_rs, 2); ?></td>
+                </tr>
+                <?php } ?>
+
+                <tr class="tot-row">
+                    <td colspan="4" class="r">Total</td>
+                    <td class="r"><?php echo number_format($tot_qty, 2); ?></td>
+                    <td></td>
+                    <?php if ($has_item_disc) echo '<td></td><td></td>'; ?>
+                    <td class="r">₹<?php echo number_format($tot_taxable_lines, 2); ?></td>
+                    <td></td>
+                    <td class="r">₹<?php echo number_format($tot_gst_lines, 2); ?></td>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- Commercial Terms (Left) & Totals Breakdown (Right) -->
+        <div class="bot-grid">
+            <div class="bot-left">
+                <div style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.4px; color:#0f172a; margin-bottom:5px; border-bottom:1px solid #cbd5e1; padding-bottom:3px;">
+                    Commercial Terms &amp; Delivery Schedule
+                </div>
+                <table class="kv-tbl">
+                    <tr><td class="k">Payment Terms</td><td class="v">: <?php echo htmlspecialchars($payment_t ?: '-'); ?></td></tr>
+                    <tr><td class="k">Delivery Schedule</td><td class="v">: <?php echo htmlspecialchars(trim($del_sched . ($exp_del ? ' (Expected by ' . $exp_del . ')' : '')) ?: '-'); ?></td></tr>
+                    <tr><td class="k">Place of Delivery</td><td class="v">: <?php echo htmlspecialchars($del_place ?: '-'); ?></td></tr>
+                    <tr><td class="k">Mode of Dispatch</td><td class="v">: <?php echo htmlspecialchars($mod_of_dis ?: '-'); ?></td></tr>
+                    <?php if ($loading_ch !== '') { ?>
+                    <tr><td class="k">Loading / Packing</td><td class="v">: <?php echo htmlspecialchars($loading_ch); ?></td></tr>
+                    <?php } ?>
+                    <?php if ($mtc_req !== '') { ?>
+                    <tr><td class="k">MTC / Test Cert.</td><td class="v">: <?php echo htmlspecialchars($mtc_req); ?></td></tr>
+                    <?php } ?>
+                    <?php if ($po_terms !== '') { ?>
+                    <tr><td class="k">Warranty / Other Terms</td><td class="v">: <?php echo htmlspecialchars($po_terms); ?></td></tr>
+                    <?php } ?>
+                </table>
+
+                <div class="words-box">
+                    <div style="font-size:9.5px; text-transform:uppercase; color:#475569; font-weight:700;">Total PO Value (In Words)</div>
+                    <div style="font-weight:800; color:#0f172a; margin-top:2px;"><?php echo htmlspecialchars($amount_word); ?></div>
+                </div>
+            </div>
+
+            <div class="bot-right">
+                <table class="sum-tbl">
+                    <tr>
+                        <td>Basic Amount</td>
+                        <td class="r">₹<?php echo number_format($total_old > 0 ? $total_old : $taxable, 2); ?></td>
+                    </tr>
+                    <?php if ($dis_amt > 0 || $dis_per > 0) { ?>
+                    <tr>
+                        <td>Discount <?php echo $dis_per > 0 ? '(' . $dis_per . '%)' : ''; ?></td>
+                        <td class="r">- ₹<?php echo number_format($dis_amt, 2); ?></td>
+                    </tr>
+                    <?php } ?>
+                    <?php if ($ffc_charge > 0) { ?>
+                    <tr>
+                        <td>Freight &amp; Forwarding (FFC)</td>
+                        <td class="r">+ ₹<?php echo number_format($ffc_charge, 2); ?></td>
+                    </tr>
+                    <?php } ?>
+                    <tr class="sub-row">
+                        <td>Taxable Value</td>
+                        <td class="r">₹<?php echo number_format($taxable + $ffc_charge, 2); ?></td>
+                    </tr>
+
+                    <?php if ($igst_total > 0) { ?>
+                    <tr>
+                        <td>IGST</td>
+                        <td class="r">₹<?php echo number_format($igst_total + $ffc_gst_amt, 2); ?></td>
+                    </tr>
+                    <?php } elseif ($cgst_total > 0 || $sgst_total > 0) { ?>
+                    <tr>
+                        <td>CGST</td>
+                        <td class="r">₹<?php echo number_format($cgst_total + ($ffc_gst_amt / 2), 2); ?></td>
+                    </tr>
+                    <tr>
+                        <td>SGST</td>
+                        <td class="r">₹<?php echo number_format($sgst_total + ($ffc_gst_amt / 2), 2); ?></td>
+                    </tr>
+                    <?php } else { ?>
+                    <tr>
+                        <td>Total GST (<?php echo htmlspecialchars($gst_type); ?>)</td>
+                        <td class="r">₹<?php echo number_format($gstcharge, 2); ?></td>
+                    </tr>
+                    <?php } ?>
+
+                    <?php if ($roundoff != 0) { ?>
+                    <tr>
+                        <td>Round Off</td>
+                        <td class="r"><?php echo ($roundoff > 0 ? '+' : '') . number_format($roundoff, 2); ?></td>
+                    </tr>
+                    <?php } ?>
+
+                    <tr class="grand-row">
+                        <td>GRAND TOTAL</td>
+                        <td class="r">₹<?php echo number_format($grandtotal, 2); ?></td>
+                    </tr>
+                </table>
+            </div>
+        </div>
+
+        <!-- Notes & General Conditions -->
+        <div class="notes-sec">
+            <div style="font-weight:800; color:#0f172a; text-transform:uppercase; font-size:9.8px; margin-bottom:3px;">General Terms &amp; Notes:</div>
+            <?php if (!empty($comp['po_print_notes_status']) && $comp['po_print_notes_status'] === 'Yes' && !empty($comp['po_print_notes'])) { ?>
+                <div><?php echo $comp['po_print_notes']; ?></div>
+            <?php } else { ?>
+                <ol style="margin:0; padding-left:16px;">
+                    <li>Please mention the P.O. number and date on all your invoices and future correspondence.</li>
+                    <li>Material will be checked as per our quality standards at our works.</li>
+                    <li>Attach Material Test Certificate (MTC) / Inspection Report with every dispatch where applicable.</li>
+                    <li>Please ensure safe packing so there is no transit damage to the material.</li>
+                </ol>
+            <?php } ?>
+        </div>
+
+        <!-- Signatures -->
+        <div class="sig-grid">
+            <div class="sig-cell">
+                <div style="color:#475569; font-size:9.8px;">Supplier Acceptance</div>
+                <div style="height:38px;"></div>
+                <div class="sig-line">Sign &amp; Stamp</div>
+            </div>
+            <div class="sig-cell" style="text-align:right;">
+                <div style="font-weight:800; color:#0f172a; font-size:10.5px;">For <?php echo htmlspecialchars($com_name); ?></div>
+                <div style="height:38px;"></div>
+                <div class="sig-line" style="text-align:center;">Authorised Signatory</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 </body>
 </html>
