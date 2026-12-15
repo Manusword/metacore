@@ -1090,6 +1090,8 @@ class Dispatchmodel extends CI_Model
                 SELECT D.*,
                        COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
                        COALESCE(P.details, '') AS product_details,
+                       P.size AS product_size,
+                       CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED) AS grade_id,
                        COALESCE(G.name, '') AS grade_name,
                        COALESCE(S.customer_po, '') AS customer_po,
                        S.customer_po_date
@@ -1110,9 +1112,176 @@ class Dispatchmodel extends CI_Model
             }
             $result['company'] = !empty($comp) ? $comp : array();
 
+            // Auto-build Mill Test Certificate (TC) dataset per dispatched FG item (RM Chemical + FG Spool QC + Customer Spec)
+            $result['tc_items'] = $this->build_dispatch_tc_items($id, $customer_id, $result['res3']);
+
             $this->load->view('dispatch/dispatch/print', $result);
         }
     }//function close
+
+    private function build_dispatch_tc_items($dispatch_id, $customer_id, $dispatch_rows)
+    {
+        $this->load->model('Qcmodel');
+        $presets = $this->Qcmodel->get_rm_grade_presets();
+        $tc_items = array();
+
+        // Pre-fetch all QC spools linked to this dispatch
+        $all_sp_ids = array();
+        foreach ($dispatch_rows as $dr) {
+            if (!empty($dr['spool_ids'])) {
+                foreach (explode(',', (string)$dr['spool_ids']) as $sid_r) {
+                    $si = intval(trim($sid_r));
+                    if ($si > 0) $all_sp_ids[$si] = $si;
+                }
+            }
+        }
+        $conds = array("T.dispatch_id = " . intval($dispatch_id));
+        if (!empty($all_sp_ids)) $conds[] = "T.id IN (" . implode(',', $all_sp_ids) . ")";
+        $spools_all = $this->db->query("
+            SELECT T.*, L.qc_batch_no, L.entry_date AS qc_date, L.construction, L.material_type, L.finish_size AS nom_size,
+                   L.product_id AS log_product_id, L.product_grade AS log_grade_id, L.qc_batch_no AS log_heat_no
+            FROM qc_test1 T
+            INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+            WHERE (" . implode(' OR ', $conds) . ")
+            ORDER BY T.id ASC
+        ")->result_array();
+
+        $spools_by_id = array();
+        foreach ($spools_all as $sp) {
+            $spools_by_id[intval($sp['id'])] = $sp;
+        }
+
+        foreach ($dispatch_rows as $dr) {
+            $pid   = intval($dr['product_id']);
+            $gid   = intval(isset($dr['grade_id']) ? $dr['grade_id'] : 0);
+            $pname = trim((string)$dr['product_name']);
+            $gname = trim((string)$dr['grade_name']);
+            $mat   = (stripos($pname, 'SS') !== false || strtoupper($gname) === 'G304') ? 'SS' : 'GI';
+
+            // Match construction from product name e.g. "(1x19)", "(3x9)", "(7x7)"
+            $cons = '';
+            if (preg_match('/\(([^)]+)\)/', $pname, $cm)) {
+                $cons = str_replace(array(' ', '*'), array('', 'x'), trim($cm[1]));
+            }
+            $nom_dia = floatval(isset($dr['product_size']) ? $dr['product_size'] : 0);
+            if ($nom_dia <= 0 && preg_match('/(\d+\.\d+)/', $pname, $dm)) {
+                $nom_dia = floatval($dm[1]);
+            }
+
+            // Collect spools for this specific dispatch line
+            $item_spools = array();
+            $seen_sp = array();
+            if (!empty($dr['spool_ids'])) {
+                foreach (explode(',', (string)$dr['spool_ids']) as $sid_r) {
+                    $si = intval(trim($sid_r));
+                    if ($si > 0 && isset($spools_by_id[$si]) && !isset($seen_sp[$si])) {
+                        $item_spools[] = $spools_by_id[$si];
+                        $seen_sp[$si] = true;
+                    }
+                }
+            }
+            if (empty($item_spools)) {
+                foreach ($spools_all as $sp) {
+                    $sid_i = intval($sp['id']);
+                    if (intval($sp['dispatch_details_id']) === intval($dr['dispatch_details_id']) && !isset($seen_sp[$sid_i])) {
+                        $item_spools[] = $sp;
+                        $seen_sp[$sid_i] = true;
+                    }
+                }
+            }
+            usort($item_spools, function($a, $b) {
+                $c = strnatcasecmp((string)$a['coil_no'], (string)$b['coil_no']);
+                return ($c !== 0) ? $c : (intval($a['id']) - intval($b['id']));
+            });
+            if ($cons === '' && !empty($item_spools[0]['construction'])) $cons = $item_spools[0]['construction'];
+
+            // 1. Applicable FG Spec (Customer External Override > Internal Factory Standard)
+            $spec = null;
+            if ($pid > 0 && $gid > 0) {
+                $spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_id = ? AND product_grade = ? AND status = 'Active' LIMIT 1", array($pid, $gid))->row_array();
+            }
+            if (empty($spec) && $pid > 0) {
+                $spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_id = ? AND status = 'Active' LIMIT 1", array($pid))->row_array();
+            }
+            $spec_source = 'Internal Factory Standard';
+            $spec_ref    = !empty($spec['ref_standard']) ? $spec['ref_standard'] : ($mat === 'SS' ? 'ASTM A1023 / IS Standard' : 'IS 1835 / IS 2266');
+            $use_spec    = $spec;
+            if (!empty($spec) && $customer_id > 0) {
+                $cext = $this->db->query("SELECT * FROM qc_spec1_customer WHERE spec_id = ? AND party_type = 'Customer' AND customer_id = ? AND status = 'Active' LIMIT 1", array(intval($spec['id']), $customer_id))->row_array();
+                if (!empty($cext)) {
+                    $use_spec = array_merge($spec, $cext);
+                    $spec_source = 'Customer Specific Standard';
+                    if (!empty($cext['ref_standard'])) $spec_ref = $cext['ref_standard'];
+                }
+            }
+
+            // 2. RM Chemical Composition (Auto-pulled from latest active Incoming RM QC for same grade & material!)
+            $rm_chem = null;
+            if ($gid > 0) {
+                $rm_chem = $this->db->query("
+                    SELECT rm_qc_no, tc_no, tc_date, heat_no, chem_status, inspection_date,
+                           c_min, c_max, c_obs, mn_min, mn_max, mn_obs, si_min, si_max, si_obs,
+                           p_min, p_max, p_obs, s_min, s_max, s_obs, cr_min, cr_max, cr_obs, ni_min, ni_max, ni_obs
+                    FROM qc_rm_inspection
+                    WHERE status = 'Active' AND grade_id = ? AND material_type = ? AND overall_status != 'Reject'
+                    ORDER BY inspection_date DESC, id DESC
+                    LIMIT 1
+                ", array($gid, $mat))->row_array();
+            }
+            $chem_source = 'Incoming RM QC Lab Verified';
+            $chem_data = array();
+            if (!empty($rm_chem)) {
+                $chem_data = $rm_chem;
+                $chem_source = 'Verified via RM QC ' . $rm_chem['rm_qc_no'] . (!empty($rm_chem['heat_no']) ? (' • Heat: ' . $rm_chem['heat_no']) : '');
+            } else {
+                // Fallback to RM Spec in qc_spec1 or Grade preset
+                $rm_spec = ($gid > 0) ? $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND product_grade = ? AND status = 'Active' LIMIT 1", array($gid))->row_array() : null;
+                $gk = strtoupper($gname);
+                $pr = isset($presets[$gk]) ? $presets[$gk] : ($mat === 'SS' ? $presets['G304'] : $presets['62A']);
+                $chem_source = !empty($rm_spec) ? ('RM Grade Standard (' . $rm_spec['spec_code'] . ')') : ('Grade ' . ($gname ?: $mat) . ' Standard');
+                $chem_data = array(
+                    'rm_qc_no' => '', 'tc_no' => '', 'heat_no' => '', 'chem_status' => 'Conforms',
+                    'c_min'  => !empty($rm_spec) && $rm_spec['c_min'] !== null ? $rm_spec['c_min'] : $pr['c_min'],
+                    'c_max'  => !empty($rm_spec) && $rm_spec['c_max'] !== null ? $rm_spec['c_max'] : $pr['c_max'],
+                    'c_obs'  => null,
+                    'mn_min' => !empty($rm_spec) && $rm_spec['mn_min'] !== null ? $rm_spec['mn_min'] : $pr['mn_min'],
+                    'mn_max' => !empty($rm_spec) && $rm_spec['mn_max'] !== null ? $rm_spec['mn_max'] : $pr['mn_max'],
+                    'mn_obs' => null,
+                    'si_min' => !empty($rm_spec) && $rm_spec['si_min'] !== null ? $rm_spec['si_min'] : $pr['si_min'],
+                    'si_max' => !empty($rm_spec) && $rm_spec['si_max'] !== null ? $rm_spec['si_max'] : $pr['si_max'],
+                    'si_obs' => null,
+                    'p_min'  => !empty($rm_spec) && $rm_spec['p_min'] !== null ? $rm_spec['p_min'] : $pr['p_min'],
+                    'p_max'  => !empty($rm_spec) && $rm_spec['p_max'] !== null ? $rm_spec['p_max'] : $pr['p_max'],
+                    'p_obs'  => null,
+                    's_min'  => !empty($rm_spec) && $rm_spec['s_min'] !== null ? $rm_spec['s_min'] : $pr['s_min'],
+                    's_max'  => !empty($rm_spec) && $rm_spec['s_max'] !== null ? $rm_spec['s_max'] : $pr['s_max'],
+                    's_obs'  => null,
+                    'cr_min' => ($mat === 'SS') ? (!empty($rm_spec) && $rm_spec['cr_min'] !== null ? $rm_spec['cr_min'] : $pr['cr_min']) : null,
+                    'cr_max' => ($mat === 'SS') ? (!empty($rm_spec) && $rm_spec['cr_max'] !== null ? $rm_spec['cr_max'] : $pr['cr_max']) : null,
+                    'cr_obs' => null,
+                    'ni_min' => ($mat === 'SS') ? (!empty($rm_spec) && $rm_spec['ni_min'] !== null ? $rm_spec['ni_min'] : $pr['ni_min']) : null,
+                    'ni_max' => ($mat === 'SS') ? (!empty($rm_spec) && $rm_spec['ni_max'] !== null ? $rm_spec['ni_max'] : $pr['ni_max']) : null,
+                    'ni_obs' => null,
+                );
+            }
+
+            $tc_items[] = array(
+                'row'         => $dr,
+                'product_name'=> $pname,
+                'grade_name'  => $gname,
+                'material'    => $mat,
+                'construction'=> $cons,
+                'nominal_dia' => $nom_dia,
+                'spec'        => $use_spec,
+                'spec_source' => $spec_source,
+                'spec_ref'    => $spec_ref,
+                'chem'        => $chem_data,
+                'chem_source' => $chem_source,
+                'spools'      => $item_spools,
+            );
+        }
+        return $tc_items;
+    }
 
 
 

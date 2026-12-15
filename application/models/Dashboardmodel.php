@@ -515,4 +515,510 @@ class Dashboardmodel extends CI_Model
             'active_employees' => intval($emp_row['cnt'])
         );
     }
+
+    // 6. UNIFIED PURCHASE RETURN & SALES RETURN COMMAND DASHBOARD (Stuck Items & Action Radar)
+    public function get_returns_control_dashboard()
+    {
+        $today_ts = strtotime(date('Y-m-d'));
+        $days_since = function($dt) use ($today_ts) {
+            if (empty($dt) || $dt === '0000-00-00') return 0;
+            $t = strtotime($dt);
+            if (!$t) return 0;
+            return max(0, (int)floor(($today_ts - $t) / 86400));
+        };
+
+        $action_queue = array();
+
+        // ---------------- A. PURCHASE SIDE ----------------
+        // A1. RM Invoices stuck in Incoming QC Hold (received at gate, not inspected yet)
+        $pending_qc_rm = $this->db->query("
+            SELECT D.details_id, D.product_invoice_entry_id AS invoice_id, D.product_id, D.net AS qty, D.price AS rate, D.amount,
+                   I.invoice_no, I.invoice_date, I.product_invoice_save_date AS gate_date, I.gate_pass_no, I.supplier_id,
+                   COALESCE(S.name, CONCAT('Supplier #', I.supplier_id)) AS supplier_name,
+                   COALESCE(P.name, CONCAT('RM #', D.product_id)) AS product_name
+            FROM product_invoice_entry_details D
+            INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            LEFT JOIN supplier S ON S.id = I.supplier_id
+            LEFT JOIN product P ON P.product_id = D.product_id
+            WHERE I.status = 'Active'
+              AND D.qc_check = 1
+              AND NOT EXISTS (
+                  SELECT 1 FROM qc_rm_inspection Q
+                  WHERE Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+              )
+            ORDER BY I.invoice_date ASC, D.details_id ASC
+        ")->result_array();
+
+        $p_qc_kg = 0.0; $p_qc_val = 0.0;
+        foreach ($pending_qc_rm as &$pq) {
+            $pq['age_days'] = $days_since($pq['gate_date'] ?: $pq['invoice_date']);
+            $p_qc_kg  += floatval($pq['qty']);
+            $p_qc_val += floatval($pq['amount']);
+            $action_queue[] = array(
+                'side'          => 'Purchase',
+                'severity'      => $pq['age_days'] >= 3 ? 'critical' : 'high',
+                'stage_label'   => 'RM QC Hold (Not in Store)',
+                'ref_no'        => 'Inv ' . $pq['invoice_no'],
+                'party_name'    => $pq['supplier_name'],
+                'item_summary'  => $pq['product_name'],
+                'qty_kg'        => floatval($pq['qty']),
+                'amount'        => floatval($pq['amount']),
+                'location_text' => 'Incoming QC Hold Gate' . ($pq['gate_pass_no'] ? (' • GP: ' . $pq['gate_pass_no']) : ''),
+                'payment_text'  => 'Invoice Active (Store Blocked until QC)',
+                'pending_since' => $pq['gate_date'] ?: $pq['invoice_date'],
+                'age_days'      => $pq['age_days'],
+                'action_label'  => 'Inspect RM QC',
+                'action_route'  => 'Qc/rm_qc_add/0/' . intval($pq['details_id']),
+            );
+        }
+        unset($pq);
+
+        // A2. Rejected RM Coils (At Factory Quarantine, In Transit, Returned, Pending Settlement)
+        $this->load->model('Qcmodel');
+        $rej_coils = $this->Qcmodel->get_rejected_rm_list(array('return_status' => 'All'));
+
+        $p_at_fac_cnt = 0; $p_at_fac_kg = 0.0; $p_at_fac_val = 0.0;
+        $p_trans_cnt  = 0; $p_trans_kg  = 0.0;
+        $p_ret_cnt    = 0; $p_ret_kg    = 0.0; $p_ret_val    = 0.0;
+        $p_pend_set_cnt = 0; $p_pend_set_val = 0.0; $p_settled_val = 0.0;
+        $sup_map = array();
+
+        foreach ($rej_coils as &$rc) {
+            $w   = floatval($rc['coil_weight']);
+            $val = floatval($rc['calc_total']);
+            $rs  = $rc['return_status'];
+            $st  = !empty($rc['settlement_status']) ? $rc['settlement_status'] : 'Pending';
+            $res = !empty($rc['supplier_resolution']) ? $rc['supplier_resolution'] : 'Debit Note / Adjust Payable';
+            $age = $days_since(($rs === 'Returned' || $rs === 'In Transit') ? ($rc['return_date'] ?: $rc['inspection_date']) : $rc['inspection_date']);
+            $rc['age_days'] = $age;
+
+            $sn = $rc['supplier_name'];
+            if (!isset($sup_map[$sn])) $sup_map[$sn] = array('name' => $sn, 'coils' => 0, 'kg' => 0.0, 'val' => 0.0, 'pending_kg' => 0.0, 'pending_val' => 0.0);
+            $sup_map[$sn]['coils']++;
+            $sup_map[$sn]['kg']  += $w;
+            $sup_map[$sn]['val'] += $val;
+
+            if ($rs === 'Returned') {
+                $p_ret_cnt++; $p_ret_kg += $w; $p_ret_val += $val;
+            } elseif ($rs === 'In Transit') {
+                $p_trans_cnt++; $p_trans_kg += $w;
+                $sup_map[$sn]['pending_kg'] += $w;
+            } else {
+                $p_at_fac_cnt++; $p_at_fac_kg += $w; $p_at_fac_val += $val;
+                $sup_map[$sn]['pending_kg'] += $w;
+            }
+
+            if ($st === 'Pending') {
+                $p_pend_set_cnt++; $p_pend_set_val += $val;
+                $sup_map[$sn]['pending_val'] += $val;
+            } else {
+                $p_settled_val += $val;
+            }
+
+            // Add stuck items to Action Radar
+            if ($rs !== 'Returned' && $rs !== 'In Transit') {
+                $action_queue[] = array(
+                    'side'          => 'Purchase',
+                    'severity'      => 'critical',
+                    'stage_label'   => 'Rejected RM At Factory (Return Pending)',
+                    'ref_no'        => $rc['rm_qc_no'] . ' • ' . $rc['coil_no'],
+                    'party_name'    => $rc['supplier_name'],
+                    'item_summary'  => $rc['product_name'] . ($rc['grade_name'] ? ' (' . $rc['grade_name'] . ')' : ''),
+                    'qty_kg'        => $w,
+                    'amount'        => $val,
+                    'location_text' => 'Factory Reject Quarantine (Held out of Store)',
+                    'payment_text'  => 'No Debit Note posted yet',
+                    'pending_since' => $rc['inspection_date'],
+                    'age_days'      => $age,
+                    'action_label'  => 'Dispatch Return & DN',
+                    'action_route'  => 'Qc/rm_reject_list',
+                );
+            } elseif ($rs === 'In Transit') {
+                $action_queue[] = array(
+                    'side'          => 'Purchase',
+                    'severity'      => 'high',
+                    'stage_label'   => 'RM Return In Transit to Supplier',
+                    'ref_no'        => $rc['rm_qc_no'] . ' • ' . $rc['coil_no'],
+                    'party_name'    => $rc['supplier_name'],
+                    'item_summary'  => $rc['product_name'],
+                    'qty_kg'        => $w,
+                    'amount'        => $val,
+                    'location_text' => 'In Transit • RGP: ' . ($rc['return_challan_no'] ?: '-'),
+                    'payment_text'  => $st . ($rc['dn_voucher_no'] ? (' • ' . $rc['dn_voucher_no']) : ' • Acc DN Pending'),
+                    'pending_since' => $rc['return_date'] ?: $rc['inspection_date'],
+                    'age_days'      => $age,
+                    'action_label'  => 'Confirm Delivery / Settle',
+                    'action_route'  => 'Qc/rm_reject_list',
+                );
+            } elseif ($st === 'Pending') {
+                $need_lbl = ($res === 'Replacement from Supplier')
+                    ? 'Replacement Material Pending'
+                    : (($res === 'Refund from Supplier') ? 'Supplier Refund Pending' : 'Debit Note Voucher Pending');
+                $action_queue[] = array(
+                    'side'          => 'Purchase',
+                    'severity'      => 'high',
+                    'stage_label'   => 'Purchase Return: ' . $need_lbl,
+                    'ref_no'        => $rc['rm_qc_no'] . ' • ' . $rc['coil_no'],
+                    'party_name'    => $rc['supplier_name'],
+                    'item_summary'  => $rc['product_name'],
+                    'qty_kg'        => $w,
+                    'amount'        => $val,
+                    'location_text' => 'Returned to Supplier (RGP: ' . ($rc['return_challan_no'] ?: '-') . ')',
+                    'payment_text'  => $res . ($rc['dn_voucher_no'] ? (' • ' . $rc['dn_voucher_no']) : ' • No Acc Voucher'),
+                    'pending_since' => $rc['return_date'] ?: $rc['inspection_date'],
+                    'age_days'      => $age,
+                    'action_label'  => 'Settle / Post DN',
+                    'action_route'  => 'Qc/rm_reject_list',
+                );
+            }
+        }
+        unset($rc);
+
+        // A3. Active Deviation RM Coils (On Watch)
+        $dev_coils = $this->db->query("
+            SELECT C.id, C.coil_no, C.coil_weight, C.deviation_note, Q.rm_qc_no, Q.invoice_no, Q.inspection_date,
+                   COALESCE(S.name,'Supplier') AS supplier_name,
+                   COALESCE(P.name, CONCAT('RM #', Q.product_id)) AS product_name
+            FROM qc_rm_inspection_coils C
+            INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+            LEFT JOIN supplier S ON S.id = Q.supplier_id
+            LEFT JOIN product P ON P.product_id = Q.product_id
+            WHERE Q.status = 'Active' AND C.qc_decision = 'Deviation'
+            ORDER BY Q.inspection_date DESC
+        ")->result_array();
+        $dev_kg = 0.0;
+        foreach ($dev_coils as $dc) $dev_kg += floatval($dc['coil_weight']);
+
+        // A4. Cancelled / Returned Purchase Invoices + Active invoices missing Purchase Voucher
+        $cancelled_invs = $this->db->query("
+            SELECT I.product_invoice_entry_id, I.invoice_no, I.invoice_date, I.grandtotal, I.status, I.voucher_id, I.update_date,
+                   COALESCE(S.name,'Supplier') AS supplier_name
+            FROM product_invoice_entry I
+            LEFT JOIN supplier S ON S.id = I.supplier_id
+            WHERE I.status IN ('Cancelled', 'Returned')
+            ORDER BY I.product_invoice_entry_id DESC
+            LIMIT 25
+        ")->result_array();
+        $canc_inv_val = 0.0;
+        foreach ($cancelled_invs as $ci) $canc_inv_val += floatval($ci['grandtotal']);
+
+        $missing_v_invs = $this->db->query("
+            SELECT I.product_invoice_entry_id, I.invoice_no, I.invoice_date, I.grandtotal,
+                   COALESCE(S.name,'Supplier') AS supplier_name
+            FROM product_invoice_entry I
+            LEFT JOIN supplier S ON S.id = I.supplier_id
+            WHERE I.status = 'Active' AND (I.voucher_id IS NULL OR I.voucher_id = 0) AND CAST(I.grandtotal AS DECIMAL(14,2)) > 0
+        ")->result_array();
+        foreach ($missing_v_invs as $mv) {
+            $action_queue[] = array(
+                'side'          => 'Purchase',
+                'severity'      => 'medium',
+                'stage_label'   => 'Purchase Invoice Missing Acc Voucher',
+                'ref_no'        => 'Inv ' . $mv['invoice_no'],
+                'party_name'    => $mv['supplier_name'],
+                'item_summary'  => 'Supplier Payable not posted in Accounts',
+                'qty_kg'        => 0,
+                'amount'        => floatval($mv['grandtotal']),
+                'location_text' => 'Invoice Active in PO Register',
+                'payment_text'  => 'Ledger Sync Pending',
+                'pending_since' => $mv['invoice_date'],
+                'age_days'      => $days_since($mv['invoice_date']),
+                'action_label'  => 'Open Invoice List',
+                'action_route'  => 'Po/invoice_list',
+            );
+        }
+
+        // ---------------- B. SALES SIDE ----------------
+        $this->load->model('Salesreturnmodel');
+        $sr_data = $this->Salesreturnmodel->get_sales_return_list(array());
+        $srns = isset($sr_data['rows']) ? $sr_data['rows'] : array();
+        $sr_sum = isset($sr_data['summary']) ? $sr_data['summary'] : array();
+
+        $s_at_cust_cnt = 0; $s_at_cust_kg = 0.0;
+        $s_trans_cnt   = 0; $s_trans_kg   = 0.0;
+        $s_quar_cnt    = 0; $s_quar_kg    = 0.0;
+        $s_cn_pend_cnt = 0; $s_cn_pend_val = 0.0;
+        $s_ref_pend_cnt = 0; $s_ref_pend_val = 0.0;
+        $s_repl_pend_cnt = 0;
+        $s_total_kg = 0.0; $s_total_val = 0.0;
+        $cust_map = array();
+        $quarantine_items = array();
+
+        foreach ($srns as &$sr) {
+            $q   = floatval($sr['total_return_qty']);
+            $val = floatval($sr['grand_total']);
+            $ms  = $sr['material_status'];
+            $rt  = $sr['resolution_type'];
+            $ps  = $sr['payment_status'];
+            $age = $days_since($sr['return_date']);
+            $sr['age_days'] = $age;
+            $s_total_kg  += $q;
+            $s_total_val += $val;
+
+            $cn = $sr['customer_name'];
+            if (!isset($cust_map[$cn])) $cust_map[$cn] = array('name' => $cn, 'srns' => 0, 'kg' => 0.0, 'val' => 0.0, 'open_kg' => 0.0);
+            $cust_map[$cn]['srns']++;
+            $cust_map[$cn]['kg']  += $q;
+            $cust_map[$cn]['val'] += $val;
+
+            // Compute Quarantine pending qty for this SRN
+            $sr_q_pend = 0.0;
+            $items_lbl = array();
+            if (!empty($sr['items'])) {
+                foreach ($sr['items'] as $it) {
+                    $items_lbl[] = $it['product_name'] . ($it['grade_name'] ? ' (' . $it['grade_name'] . ')' : '');
+                    $rem_q = max(0, round(floatval($it['return_qty']) - floatval($it['restocked_qty']) - floatval($it['rework_qty']) - floatval($it['scrap_qty']), 2));
+                    if ($ms === 'Received at Factory' && $rem_q > 0.01) {
+                        $sr_q_pend += $rem_q;
+                        $quarantine_items[] = array(
+                            'srn_id'       => intval($sr['id']),
+                            'srn_no'       => $sr['srn_no'],
+                            'customer'     => $sr['customer_name'],
+                            'received_dt'  => $sr['received_date'] ?: $sr['return_date'],
+                            'age_days'     => $days_since($sr['received_date'] ?: $sr['return_date']),
+                            'product_name' => $it['product_name'],
+                            'grade_name'   => $it['grade_name'],
+                            'spool_nos'    => $it['returned_spool_nos'],
+                            'defect'       => trim($it['defect_category'] . ($it['defect_details'] ? ': ' . $it['defect_details'] : '')),
+                            'pending_qty'  => $rem_q,
+                        );
+                    }
+                }
+            }
+            $sr['quarantine_pending_qty'] = $sr_q_pend;
+            $item_str = !empty($items_lbl) ? implode(', ', array_slice(array_unique($items_lbl), 0, 2)) : 'Wire Rope / Strand';
+
+            if ($ms === 'At Customer End') {
+                $s_at_cust_cnt++; $s_at_cust_kg += $q;
+                $cust_map[$cn]['open_kg'] += $q;
+                $action_queue[] = array(
+                    'side'          => 'Sales',
+                    'severity'      => 'critical',
+                    'stage_label'   => 'Rejected FG At Customer (Pickup Pending)',
+                    'ref_no'        => $sr['srn_no'] . ' (Inv #' . $sr['dispatch_no'] . ')',
+                    'party_name'    => $sr['customer_name'],
+                    'item_summary'  => $item_str,
+                    'qty_kg'        => $q,
+                    'amount'        => $val,
+                    'location_text' => 'Still at Customer Site' . ($sr['pickup_vehicle_no'] ? (' • Veh: ' . $sr['pickup_vehicle_no']) : ''),
+                    'payment_text'  => $rt . ' • ' . $ps . ($sr['credit_note_no'] ? (' • ' . $sr['credit_note_no']) : ''),
+                    'pending_since' => $sr['pickup_requested_date'] ?: $sr['return_date'],
+                    'age_days'      => $age,
+                    'action_label'  => 'Arrange Pickup / Receive',
+                    'action_route'  => 'Dispatch/sales_return_list',
+                );
+            } elseif ($ms === 'In Transit') {
+                $s_trans_cnt++; $s_trans_kg += $q;
+                $cust_map[$cn]['open_kg'] += $q;
+                $action_queue[] = array(
+                    'side'          => 'Sales',
+                    'severity'      => 'high',
+                    'stage_label'   => 'Returned FG In Transit (Factory Receipt Pending)',
+                    'ref_no'        => $sr['srn_no'],
+                    'party_name'    => $sr['customer_name'],
+                    'item_summary'  => $item_str,
+                    'qty_kg'        => $q,
+                    'amount'        => $val,
+                    'location_text' => 'In Transit' . ($sr['pickup_vehicle_no'] ? (' • ' . $sr['pickup_vehicle_no']) : ''),
+                    'payment_text'  => $rt . ' • ' . $ps,
+                    'pending_since' => $sr['return_date'],
+                    'age_days'      => $age,
+                    'action_label'  => 'Mark Factory Received',
+                    'action_route'  => 'Dispatch/sales_return_list',
+                );
+            } elseif ($sr_q_pend > 0.01) {
+                $s_quar_cnt++; $s_quar_kg += $sr_q_pend;
+                $cust_map[$cn]['open_kg'] += $sr_q_pend;
+                $action_queue[] = array(
+                    'side'          => 'Sales',
+                    'severity'      => 'high',
+                    'stage_label'   => 'FG Quarantine (Restock / Rework / Scrap Pending)',
+                    'ref_no'        => $sr['srn_no'],
+                    'party_name'    => $sr['customer_name'],
+                    'item_summary'  => $item_str,
+                    'qty_kg'        => $sr_q_pend,
+                    'amount'        => $val,
+                    'location_text' => 'Factory Returned FG Quarantine (Separate from Good FG)',
+                    'payment_text'  => $sr['credit_note_no'] ? ('CN: ' . $sr['credit_note_no']) : $rt,
+                    'pending_since' => $sr['received_date'] ?: $sr['return_date'],
+                    'age_days'      => $days_since($sr['received_date'] ?: $sr['return_date']),
+                    'action_label'  => 'Decide Restock/Rework/Scrap',
+                    'action_route'  => 'Dispatch/sales_return_list',
+                );
+            }
+
+            // Settlement checks on Sales Return
+            if ($rt === 'Credit Note / Refund') {
+                if (empty($sr['credit_note_no']) && intval($sr['credit_note_voucher_id']) === 0) {
+                    $s_cn_pend_cnt++; $s_cn_pend_val += $val;
+                    $action_queue[] = array(
+                        'side'          => 'Sales',
+                        'severity'      => 'high',
+                        'stage_label'   => 'Sales Return: Credit Note Not Issued',
+                        'ref_no'        => $sr['srn_no'],
+                        'party_name'    => $sr['customer_name'],
+                        'item_summary'  => $item_str,
+                        'qty_kg'        => $q,
+                        'amount'        => $val,
+                        'location_text' => $ms,
+                        'payment_text'  => 'Invoice ' . $ps . ' • Customer Ledger Not Credited Yet',
+                        'pending_since' => $sr['return_date'],
+                        'age_days'      => $age,
+                        'action_label'  => 'Issue Credit Note',
+                        'action_route'  => 'Dispatch/sales_return_list',
+                    );
+                } elseif ($ps === 'Paid' && floatval($sr['refund_amount']) <= 0 && stripos((string)$sr['settlement_mode'], 'Adjust') === false) {
+                    $s_ref_pend_cnt++; $s_ref_pend_val += $val;
+                    $action_queue[] = array(
+                        'side'          => 'Sales',
+                        'severity'      => 'medium',
+                        'stage_label'   => 'Paid Invoice: Customer Refund / Adjustment Pending',
+                        'ref_no'        => $sr['srn_no'] . ' • ' . $sr['credit_note_no'],
+                        'party_name'    => $sr['customer_name'],
+                        'item_summary'  => $item_str,
+                        'qty_kg'        => $q,
+                        'amount'        => $val,
+                        'location_text' => $ms,
+                        'payment_text'  => 'CN Issued • Paid Invoice awaiting Bank Refund or Next-Bill Adjustment',
+                        'pending_since' => $sr['credit_note_date'] ?: $sr['return_date'],
+                        'age_days'      => $age,
+                        'action_label'  => 'Record Refund',
+                        'action_route'  => 'Dispatch/sales_return_list',
+                    );
+                }
+            } elseif ($rt === 'Replacement' && intval($sr['replacement_schedule_id']) === 0) {
+                $s_repl_pend_cnt++;
+                $action_queue[] = array(
+                    'side'          => 'Sales',
+                    'severity'      => 'high',
+                    'stage_label'   => 'Sales Return: Replacement Order Not Created',
+                    'ref_no'        => $sr['srn_no'],
+                    'party_name'    => $sr['customer_name'],
+                    'item_summary'  => $item_str,
+                    'qty_kg'        => $q,
+                    'amount'        => $val,
+                    'location_text' => $ms,
+                    'payment_text'  => 'Replacement requested • No Urgent Order queued yet',
+                    'pending_since' => $sr['return_date'],
+                    'age_days'      => $age,
+                    'action_label'  => 'Create Replacement Order',
+                    'action_route'  => 'Dispatch/sales_return_list',
+                );
+            }
+        }
+        unset($sr);
+
+        // ---------------- C. RGP (RETURNABLE GATE PASS OUTSIDE FACTORY) ----------------
+        $rgp_dash = array(
+            'open_rows' => array(), 'open_cnt' => 0, 'overdue_cnt' => 0, 'machine_cnt' => 0,
+            'outside_qty' => 0.0, 'outside_val' => 0.0, 'returned_cnt' => 0, 'nrgp_cnt' => 0
+        );
+        if ($this->db->table_exists('gate_pass')) {
+            $this->load->model('Gatepassmodel');
+            $rgp_dash = $this->Gatepassmodel->get_open_rgps_for_dashboard();
+            foreach ($rgp_dash['open_rows'] as $rg) {
+                $it_names = array();
+                foreach ($rg['items'] as $gi) {
+                    $it_names[] = $gi['item_name'] . ' (' . number_format(max(0, floatval($gi['qty']) - floatval($gi['returned_qty'])), 1) . ' ' . $gi['unit'] . ')';
+                }
+                $it_txt = !empty($it_names) ? implode(', ', array_slice($it_names, 0, 2)) : $rg['purpose_category'];
+                $loc_txt = 'At ' . $rg['party_type'] . ': ' . $rg['party_name'] . ' (' . $rg['purpose_category'] . ')';
+                if (!empty($rg['machine_name'])) {
+                    $loc_txt .= ' • M/C: ' . $rg['machine_name'];
+                }
+                $due_txt = !empty($rg['expected_return_date'])
+                    ? ('Due: ' . date('d M Y', strtotime($rg['expected_return_date'])) . ($rg['is_overdue'] ? (' (Overdue ' . intval($rg['overdue_days']) . 'd!)') : ''))
+                    : 'No Expected Date Set';
+                $action_queue[] = array(
+                    'side'          => 'RGP',
+                    'severity'      => $rg['is_overdue'] ? 'critical' : 'high',
+                    'stage_label'   => $rg['is_overdue']
+                        ? ('RGP OVERDUE (' . intval($rg['overdue_days']) . 'd) — Return Pending')
+                        : ($rg['return_status'] === 'Partial Returned' ? 'RGP Partial Returned (Balance Out)' : 'RGP Out — Return Pending'),
+                    'ref_no'        => $rg['pass_no'] . (intval($rg['breakdown_id']) > 0 ? (' • BD #' . intval($rg['breakdown_id'])) : ''),
+                    'party_name'    => $rg['party_name'],
+                    'item_summary'  => $it_txt,
+                    'qty_kg'        => floatval($rg['pending_qty']),
+                    'amount'        => floatval($rg['total_approx_value']),
+                    'location_text' => $loc_txt,
+                    'payment_text'  => $due_txt,
+                    'pending_since' => $rg['pass_date'],
+                    'age_days'      => intval($rg['days_out']),
+                    'action_label'  => 'Receive RGP Return',
+                    'action_route'  => 'Gatepass/list_all',
+                );
+            }
+        }
+
+        // Sort Action Queue by severity (critical -> high -> medium) then age DESC
+        $sev_rank = array('critical' => 1, 'high' => 2, 'medium' => 3);
+        usort($action_queue, function($a, $b) use ($sev_rank) {
+            $ra = isset($sev_rank[$a['severity']]) ? $sev_rank[$a['severity']] : 9;
+            $rb = isset($sev_rank[$b['severity']]) ? $sev_rank[$b['severity']] : 9;
+            if ($ra !== $rb) return $ra - $rb;
+            return intval($b['age_days']) - intval($a['age_days']);
+        });
+
+        $sup_list = array_values($sup_map);
+        usort($sup_list, function($a, $b) { return $b['val'] <=> $a['val']; });
+        $cust_list = array_values($cust_map);
+        usort($cust_list, function($a, $b) { return $b['val'] <=> $a['val']; });
+
+        return array(
+            'generated_at' => date('d M Y, h:i A'),
+            'action_queue' => $action_queue,
+            'purchase'     => array(
+                'pending_qc_rm'        => $pending_qc_rm,
+                'pending_qc_cnt'       => count($pending_qc_rm),
+                'pending_qc_kg'        => round($p_qc_kg, 2),
+                'pending_qc_val'       => round($p_qc_val, 2),
+                'rejected_coils'       => $rej_coils,
+                'at_factory_cnt'       => $p_at_fac_cnt,
+                'at_factory_kg'        => round($p_at_fac_kg, 2),
+                'at_factory_val'       => round($p_at_fac_val, 2),
+                'in_transit_cnt'       => $p_trans_cnt,
+                'in_transit_kg'        => round($p_trans_kg, 2),
+                'returned_cnt'         => $p_ret_cnt,
+                'returned_kg'          => round($p_ret_kg, 2),
+                'returned_val'         => round($p_ret_val, 2),
+                'pending_settle_cnt'   => $p_pend_set_cnt,
+                'pending_settle_val'   => round($p_pend_set_val, 2),
+                'settled_val'          => round($p_settled_val, 2),
+                'deviation_coils'      => $dev_coils,
+                'deviation_cnt'        => count($dev_coils),
+                'deviation_kg'         => round($dev_kg, 2),
+                'cancelled_invoices'   => $cancelled_invs,
+                'cancelled_inv_cnt'    => count($cancelled_invs),
+                'cancelled_inv_val'    => round($canc_inv_val, 2),
+                'missing_voucher_cnt'  => count($missing_v_invs),
+                'by_supplier'          => $sup_list,
+            ),
+            'sales'        => array(
+                'srns'                 => $srns,
+                'summary'              => $sr_sum,
+                'total_srns'           => count($srns),
+                'total_ret_kg'         => round($s_total_kg, 2),
+                'total_ret_val'        => round($s_total_val, 2),
+                'at_customer_cnt'      => $s_at_cust_cnt,
+                'at_customer_kg'       => round($s_at_cust_kg, 2),
+                'in_transit_cnt'       => $s_trans_cnt,
+                'in_transit_kg'        => round($s_trans_kg, 2),
+                'quarantine_items'     => $quarantine_items,
+                'quarantine_pend_cnt'  => $s_quar_cnt,
+                'quarantine_pend_kg'   => round($s_quar_kg, 2),
+                'restocked_kg'         => floatval(isset($sr_sum['restocked_kg']) ? $sr_sum['restocked_kg'] : 0),
+                'rework_kg'            => floatval(isset($sr_sum['rework_kg']) ? $sr_sum['rework_kg'] : 0),
+                'scrap_kg'             => floatval(isset($sr_sum['scrap_kg']) ? $sr_sum['scrap_kg'] : 0),
+                'cn_pending_cnt'       => $s_cn_pend_cnt,
+                'cn_pending_val'       => round($s_cn_pend_val, 2),
+                'refund_pending_cnt'   => $s_ref_pend_cnt,
+                'refund_pending_val'   => round($s_ref_pend_val, 2),
+                'repl_pending_cnt'     => $s_repl_pend_cnt,
+                'total_cn_val'         => floatval(isset($sr_sum['credit_note_val']) ? $sr_sum['credit_note_val'] : 0),
+                'total_refund_val'     => floatval(isset($sr_sum['refund_val']) ? $sr_sum['refund_val'] : 0),
+                'by_customer'          => $cust_list,
+            ),
+            'rgp'          => $rgp_dash,
+        );
+    }
 }

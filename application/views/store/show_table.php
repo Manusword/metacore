@@ -1,6 +1,7 @@
 <?php
 $history_map = isset($history_map) && is_array($history_map) ? $history_map : array();
 $lot_map = isset($lot_map) && is_array($lot_map) ? $lot_map : array();
+$rm_qc_map = isset($rm_qc_map) && is_array($rm_qc_map) ? $rm_qc_map : array();
 
 $total_items = is_array($res2) ? count($res2) : 0;
 $total_qty_sum = 0.0;
@@ -146,7 +147,7 @@ if (!empty($res2)) {
         border: 1px solid var(--erp-border) !important;
         padding: 6px 8px !important;
         font-size: 0.8rem;
-        color: #e5e7eb;
+        color: var(--erp-text) !important;
     }
     .st-table > tfoot > tr > th,
     .st-table > tfoot > tr > td {
@@ -176,20 +177,45 @@ if (!empty($res2)) {
     .st-type-fg { background-color: #059669; color: #ffffff; }
     .st-type-other { background-color: #52525b; color: #ffffff; }
     .st-ledger-btn {
-        background-color: var(--erp-surface-3);
-        color: #ffffff !important;
-        border: 1px solid #5c677d;
+        background-color: var(--erp-surface-2) !important;
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important;
         border-radius: 5px;
         padding: 4px 9px;
         font-size: 0.76rem;
-        font-weight: 600;
+        font-weight: 700;
         cursor: pointer;
         white-space: nowrap;
+        transition: all 0.15s ease;
     }
     .st-ledger-btn:hover, .st-ledger-btn.active {
-        background-color: #e37209;
-        border-color: #e37209;
+        background-color: #e37209 !important;
+        border-color: #e37209 !important;
+        color: #ffffff !important;
     }
+    .st-qc-mini {
+        display: inline-block; padding: 1px 5px; border-radius: 4px;
+        font-size: 0.68rem; font-weight: 800; line-height: 1.3; margin: 1px;
+    }
+    .st-qc-pass { background: rgba(22,163,74,0.14); color: #15803d; }
+    .st-qc-dev  { background: rgba(217,119,6,0.16); color: #b45309; }
+    .st-qc-fail { background: rgba(220,38,38,0.14); color: #b91c1c; }
+    .st-qc-ret  { background: rgba(15,118,110,0.14); color: #0f766e; border: 1px solid rgba(15,118,110,0.3); }
+    .st-qc-hold { background: rgba(227,114,9,0.15); color: #c25e00; }
+    html[data-theme="dark"] .st-qc-pass { color: #4ade80; }
+    html[data-theme="dark"] .st-qc-dev  { color: #fbbf24; }
+    html[data-theme="dark"] .st-qc-fail { color: #f87171; }
+    html[data-theme="dark"] .st-qc-ret  { color: #2dd4bf; }
+    html[data-theme="dark"] .st-qc-hold { color: #fb923c; }
+    .st-task-ret { background-color: rgba(15,118,110,0.18); color: #0f766e; border: 1px solid rgba(15,118,110,0.4); }
+    html[data-theme="dark"] .st-task-ret { color: #2dd4bf; }
+    .st-act-link {
+        display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 5px;
+        font-size: 0.74rem; font-weight: 700; text-decoration: none !important;
+        background-color: var(--erp-surface-2) !important; color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important;
+    }
+    .st-act-link:hover { border-color: #e37209 !important; color: #e37209 !important; }
     .st-task-add { background-color: rgba(34,197,94,0.2); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.4); }
     .st-task-sub { background-color: rgba(239,68,68,0.2); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.4); }
     .st-task-new { background-color: rgba(56,189,248,0.2); color: var(--erp-cyan-bright); border: 1px solid rgba(56,189,248,0.4); }
@@ -241,7 +267,7 @@ if (!empty($res2)) {
         Showing <strong style="color: var(--erp-text-strong);"><?php echo $total_items; ?></strong> store item<?php echo $total_items == 1 ? '' : 's'; ?>
         <span style="margin-left: 8px; color: var(--erp-text-muted);">(Click KPI cards above to quick-filter, or click <strong>Ledger ▾</strong> to view movement history)</span>
     </div>
-    <button type="button" id="st_toggle_all_ledgers" class="btn btn-sm btn-outline-light" data-expanded="0">
+    <button type="button" id="st_toggle_all_ledgers" class="st-ledger-btn" data-expanded="0">
         Expand All Ledgers
     </button>
 </div>
@@ -341,6 +367,8 @@ if (!empty($res2)) {
 
                 $hist_rows = isset($history_map[$pid]) ? $history_map[$pid] : array();
                 $lot_rows = isset($lot_map[$pid]) ? $lot_map[$pid] : array();
+                $qc_info = isset($rm_qc_map[$pid]) ? $rm_qc_map[$pid] : null;
+                $has_qc = (!empty($qc_info) && ($qc_info['qc_invoiced'] > 0 || $qc_info['qc_pending'] > 0));
                 $last_upd = (!empty($r['last_updated']) && $r['last_updated'] !== '0000-00-00 00:00:00') ? date('d-m-Y', strtotime($r['last_updated'])) : '-';
                 ?>
                 <tr class="st-main-row">
@@ -398,8 +426,17 @@ if (!empty($res2)) {
                     </td>
 
                     <td class="text-center" style="font-size: 0.76rem; white-space: nowrap;">
-                        <span style="color: var(--erp-green); font-weight: 600;">In: <?php echo number_format($in_q, 1); ?></span><br>
+                        <span style="color: var(--erp-green); font-weight: 600;"><?php echo $has_qc ? 'Inv In' : 'In'; ?>: <?php echo number_format($in_q, 1); ?></span><br>
                         <span style="color: var(--erp-amber); font-weight: 600;">Out: <?php echo number_format($out_q, 1); ?></span>
+                        <?php if ($has_qc): ?>
+                            <div style="margin-top:3px;">
+                                <?php if ($qc_info['qc_pass'] > 0): ?><span class="st-qc-mini st-qc-pass">Pass: <?php echo number_format($qc_info['qc_pass'], 0); ?></span><?php endif; ?>
+                                <?php if ($qc_info['qc_dev'] > 0): ?><span class="st-qc-mini st-qc-dev">Dev: <?php echo number_format($qc_info['qc_dev'], 0); ?></span><?php endif; ?>
+                                <?php if (!empty($qc_info['qc_returned']) && $qc_info['qc_returned'] > 0): ?><span class="st-qc-mini st-qc-ret" title="<?php echo htmlspecialchars($qc_info['return_refs']); ?>">Ret: <?php echo number_format($qc_info['qc_returned'], 0); ?> ✓</span><?php endif; ?>
+                                <?php if (!empty($qc_info['qc_pending_return']) && $qc_info['qc_pending_return'] > 0): ?><span class="st-qc-mini st-qc-fail">Fail: <?php echo number_format($qc_info['qc_pending_return'], 0); ?></span><?php endif; ?>
+                                <?php if ($qc_info['qc_pending'] > 0): ?><span class="st-qc-mini st-qc-hold">QC Hold: <?php echo number_format($qc_info['qc_pending'], 0); ?></span><?php endif; ?>
+                            </div>
+                        <?php endif; ?>
                     </td>
 
                     <td class="text-right" style="white-space: nowrap;">
@@ -454,10 +491,44 @@ if (!empty($res2)) {
                                         <?php endforeach; endif; ?>
                                     </tbody>
                                 </table>
+                                <?php if ($has_qc): ?>
+                                    <div class="mt-2 p-2" style="background: var(--erp-surface-2); border: 1px solid var(--erp-border-strong); border-radius: 6px; font-size: 0.76rem;">
+                                        <div style="font-weight: 800; color: #e37209; text-transform: uppercase; font-size: 0.7rem; margin-bottom: 4px;">
+                                            Incoming RM QC Stock Reconciliation
+                                        </div>
+                                        <div style="display:flex; flex-wrap:wrap; gap:5px; align-items:center;">
+                                            <span><strong>Invoiced:</strong> <?php echo number_format($in_q, 2); ?></span>
+                                            <span>=</span>
+                                            <span class="st-qc-mini st-qc-pass">Pass: <?php echo number_format($qc_info['qc_pass'], 2); ?></span>
+                                            <span class="st-qc-mini st-qc-dev">Dev: <?php echo number_format($qc_info['qc_dev'], 2); ?></span>
+                                            <span style="font-weight:700; color:#16a34a;">&rarr; Store: <?php echo number_format($qc_info['qc_posted'], 2); ?></span>
+                                        </div>
+                                        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:4px;">
+                                            <?php if (!empty($qc_info['qc_returned']) && $qc_info['qc_returned'] > 0): ?>
+                                                <span class="st-qc-mini st-qc-ret">
+                                                    Returned to Supplier: <?php echo number_format($qc_info['qc_returned'], 2); ?> Kg ✓
+                                                    <?php echo !empty($qc_info['return_refs']) ? (' (' . htmlspecialchars($qc_info['return_refs']) . ')') : ''; ?>
+                                                </span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($qc_info['qc_pending_return']) && $qc_info['qc_pending_return'] > 0): ?>
+                                                <span class="st-qc-mini st-qc-fail">QC Fail (Pending Return): <?php echo number_format($qc_info['qc_pending_return'], 2); ?> (NOT in Store)</span>
+                                            <?php endif; ?>
+                                            <?php if ($qc_info['qc_pending'] > 0): ?>
+                                                <span class="st-qc-mini st-qc-hold">Pending Incoming QC: <?php echo number_format($qc_info['qc_pending'], 2); ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
                                 <div class="mt-2 d-flex flex-wrap" style="gap: 6px;">
-                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Store/issue_request" class="btn btn-sm btn-outline-light" style="font-size:0.74rem; padding:3px 8px;">Issue Stock</a>
-                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Po/add" class="btn btn-sm btn-primary" style="font-size:0.74rem; padding:3px 8px; background-color:#e37209; border-color:#e37209; color:#ffffff !important;">Create PO</a>
-                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Store/list_stock_update" class="btn btn-sm btn-outline-warning" style="font-size:0.74rem; padding:3px 8px;">Manual Adjust</a>
+                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Store/issue_request" class="st-act-link">Issue Stock</a>
+                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Po/add" class="btn btn-sm btn-primary" style="font-size:0.74rem; padding:4px 9px; background-color:#e37209; border-color:#e37209; color:#ffffff !important; font-weight:700;">Create PO</a>
+                                    <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Store/list_stock_update" class="st-act-link">Manual Adjust</a>
+                                    <?php if ($has_qc): ?>
+                                        <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Qc/rm_qc_list" class="st-act-link">RM QC Report</a>
+                                        <?php if ($qc_info['qc_fail'] > 0): ?>
+                                            <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/home?Qc/rm_reject_list" class="st-act-link" style="color:#dc2626 !important; border-color:rgba(220,38,38,0.4) !important;">Rejected Return</a>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
@@ -480,7 +551,7 @@ if (!empty($res2)) {
                                             <tr><td colspan="5" class="text-center" style="color: var(--erp-text-muted);">No recent movement history recorded.</td></tr>
                                         <?php else: foreach ($hist_rows as $hr):
                                             $tk = strtoupper(trim($hr['task_status']));
-                                            $tk_cls = ($tk === 'ADD') ? 'st-task-add' : (($tk === 'SUB') ? 'st-task-sub' : (($tk === 'NEW') ? 'st-task-new' : 'st-task-upd'));
+                                            $tk_cls = ($tk === 'ADD') ? 'st-task-add' : (($tk === 'SUB') ? 'st-task-sub' : (($tk === 'RETURN') ? 'st-task-ret' : (($tk === 'NEW') ? 'st-task-new' : 'st-task-upd')));
                                         ?>
                                             <tr>
                                                 <td style="white-space:nowrap;"><?php echo (!empty($hr['save_date']) && $hr['save_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($hr['save_date'])) : '-'; ?></td>

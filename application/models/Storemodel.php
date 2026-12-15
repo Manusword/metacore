@@ -524,6 +524,89 @@ class Storemodel extends CI_Model
         return $map;
     }//function close
 
+    // Batch fetch Incoming RM QC reconciliation (Pass / Deviation / Fail-Reject / Pending QC) keyed by product_id
+    public function get_rm_qc_stock_reconciliation_map($product_ids)
+    {
+        $map = array();
+        if (empty($product_ids) || !is_array($product_ids)) return $map;
+        $clean = array();
+        foreach ($product_ids as $pid) {
+            $pid = (int)$pid;
+            if ($pid > 0) $clean[] = $pid;
+        }
+        if (empty($clean)) return $map;
+        $id_list = implode(',', array_unique($clean));
+
+        // 1. Inspected RM QC totals
+        $qrows = $this->db->query("
+            SELECT product_id,
+                   COALESCE(SUM(invoiced_qty), 0) AS qc_invoiced,
+                   COALESCE(SUM(pass_qty), 0) AS qc_pass,
+                   COALESCE(SUM(deviation_qty), 0) AS qc_dev,
+                   COALESCE(SUM(reject_qty), 0) AS qc_fail,
+                   COALESCE(SUM(posted_store_qty), 0) AS qc_posted
+            FROM qc_rm_inspection
+            WHERE status = 'Active' AND product_id IN ($id_list)
+            GROUP BY product_id
+        ")->result_array();
+        foreach ($qrows as $qr) {
+            $pid = (int)$qr['product_id'];
+            $map[$pid] = array(
+                'qc_invoiced'       => floatval($qr['qc_invoiced']),
+                'qc_pass'           => floatval($qr['qc_pass']),
+                'qc_dev'            => floatval($qr['qc_dev']),
+                'qc_fail'           => floatval($qr['qc_fail']),
+                'qc_posted'         => floatval($qr['qc_posted']),
+                'qc_returned'       => 0.0,
+                'qc_pending_return' => floatval($qr['qc_fail']),
+                'return_refs'       => '',
+                'qc_pending'        => 0.0,
+            );
+        }
+
+        // 1b. Returned vs Pending-Return rejected coil breakdown
+        $rrows = $this->db->query("
+            SELECT Q.product_id,
+                   COALESCE(SUM(CASE WHEN C.return_status = 'Returned' THEN C.coil_weight ELSE 0 END), 0) AS returned_qty,
+                   COALESCE(SUM(CASE WHEN C.return_status != 'Returned' THEN C.coil_weight ELSE 0 END), 0) AS pend_ret_qty,
+                   GROUP_CONCAT(DISTINCT CASE WHEN C.return_status = 'Returned' THEN CONCAT(
+                       IF(C.return_challan_no != '', CONCAT('RGP:', C.return_challan_no), ''),
+                       IF(C.debit_note_no != '', CONCAT(IF(C.return_challan_no != '', ' / ', ''), 'DN:', C.debit_note_no), '')
+                   ) END SEPARATOR ', ') AS ret_refs
+            FROM qc_rm_inspection_coils C
+            INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+            WHERE Q.status = 'Active' AND C.qc_decision = 'Reject' AND Q.product_id IN ($id_list)
+            GROUP BY Q.product_id
+        ")->result_array();
+        foreach ($rrows as $rr) {
+            $pid = (int)$rr['product_id'];
+            if (!isset($map[$pid])) {
+                $map[$pid] = array('qc_invoiced'=>0.0,'qc_pass'=>0.0,'qc_dev'=>0.0,'qc_fail'=>0.0,'qc_posted'=>0.0,'qc_returned'=>0.0,'qc_pending_return'=>0.0,'return_refs'=>'','qc_pending'=>0.0);
+            }
+            $map[$pid]['qc_returned']       = floatval($rr['returned_qty']);
+            $map[$pid]['qc_pending_return'] = floatval($rr['pend_ret_qty']);
+            $map[$pid]['return_refs']       = trim((string)$rr['ret_refs'], ' ,');
+        }
+
+        // 2. Pending RM QC (invoiced with qc_check=1, not yet inspected in qc_rm_inspection)
+        $prows = $this->db->query("
+            SELECT D.product_id, COALESCE(SUM(CAST(D.net AS DECIMAL(12,2))), 0) AS pending_qty
+            FROM product_invoice_entry_details D
+            INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+            WHERE I.status = 'Active' AND D.qc_check = 1 AND Q.id IS NULL AND D.product_id IN ($id_list)
+            GROUP BY D.product_id
+        ")->result_array();
+        foreach ($prows as $pr) {
+            $pid = (int)$pr['product_id'];
+            if (!isset($map[$pid])) {
+                $map[$pid] = array('qc_invoiced'=>0.0,'qc_pass'=>0.0,'qc_dev'=>0.0,'qc_fail'=>0.0,'qc_posted'=>0.0,'qc_returned'=>0.0,'qc_pending_return'=>0.0,'return_refs'=>'','qc_pending'=>0.0);
+            }
+            $map[$pid]['qc_pending'] = floatval($pr['pending_qty']);
+        }
+        return $map;
+    }
+
 
 
     //stock search with category and product name ------------------------WITH OUT GROUP BY

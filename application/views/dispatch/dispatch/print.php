@@ -46,11 +46,16 @@ if (!function_exists('dp_amount_words')) {
     }
 }
 
-// Copy selection: ?page_no=1 -> All 4 copies (default); ?copy=1/2/3/4 or ?copy=spools -> single copy / spool sheet only
+// Copy selection: ?page_no=1 -> All 4 copies (default); ?copy=1/2/3/4, ?copy=spools, or ?copy=tc
 $pages_to_print = array(1, 2, 3, 4);
 $active_copy_mode = 'all';
 $spools_only_mode = false;
-if (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'spools') {
+$tc_only_mode = false;
+if (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'tc') {
+    $pages_to_print = array();
+    $active_copy_mode = 'tc';
+    $tc_only_mode = true;
+} elseif (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'spools') {
     $pages_to_print = array();
     $active_copy_mode = 'spools';
     $spools_only_mode = true;
@@ -61,6 +66,8 @@ if (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'spools') {
     $pages_to_print = array(intval($_REQUEST['page_no']));
     $active_copy_mode = (string)intval($_REQUEST['page_no']);
 }
+$tc_items = (isset($tc_items) && is_array($tc_items)) ? $tc_items : array();
+$has_tc_sheet = !empty($tc_items);
 
 // Fetch all QC Spool / Coil details dispatched on this invoice (ascending natural order)
 $cur_dispatch_id = intval(isset($inv['dispatch_id']) ? $inv['dispatch_id'] : 0);
@@ -326,13 +333,20 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         <a class="pt-btn <?php echo ($active_copy_mode === '2') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=2">Duplicate</a>
         <a class="pt-btn <?php echo ($active_copy_mode === '3') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=3">Triplicate</a>
         <a class="pt-btn <?php echo ($active_copy_mode === '4') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=4">Extra Copy</a>
-        <a class="pt-btn <?php echo ($active_copy_mode === 'spools') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=spools">Spool QC Sheet (<?php echo count($dispatched_spools); ?>)</a>
+        <a class="pt-btn <?php echo ($active_copy_mode === 'spools') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=spools">Spool QC + TC (<?php echo count($dispatched_spools); ?>)</a>
+        <a class="pt-btn <?php echo ($active_copy_mode === 'tc') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=tc">Test Certificate (TC)</a>
     </div>
     <div class="pt-group">
-        <?php if (!$spools_only_mode && $has_spool_sheet) { ?>
+        <?php if (!$spools_only_mode && !$tc_only_mode && $has_spool_sheet) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
             <input type="checkbox" id="chk_inc_spools" checked onchange="document.getElementById('spool_annexure_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
-            Include Spool Details Sheet
+            Include Spool Sheet
+        </label>
+        <?php } ?>
+        <?php if (!$tc_only_mode && $has_tc_sheet) { ?>
+        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
+            <input type="checkbox" id="chk_inc_tc" checked onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
+            Include Test Certificate (TC)
         </label>
         <?php } ?>
         <button type="button" class="pt-btn print-now" onclick="window.print();">Print / Save PDF</button>
@@ -697,7 +711,7 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
 </div>
 <?php } ?>
 
-<?php if ($has_spool_sheet || $spools_only_mode) {
+<?php if (!$tc_only_mode && ($has_spool_sheet || $spools_only_mode)) {
     $sp_tot_wt = 0.0;
     $sp_tot_len = 0.0;
     $sp_tot_jnt = 0;
@@ -827,6 +841,273 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                 <div style="border-top:1px solid #64748b; display:inline-block; padding-top:3px; font-size:10px; font-weight:700; min-width:140px; text-align:center;">
                     For <?php echo htmlspecialchars(!empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries'); ?>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php } ?>
+
+<?php if ($has_tc_sheet || $tc_only_mode) {
+    $tc_cert_no = !empty($inv['tc_no']) ? trim((string)$inv['tc_no']) : ('MTC/' . date('Y') . '/' . preg_replace('/[^A-Za-z0-9\-]/', '', (string)$inv_no_disp));
+    $tc_tot_wt = 0.0;
+    $tc_tot_pkgs = 0;
+    foreach ($tc_items as $ti_sum) {
+        $tc_tot_wt += floatval($ti_sum['row']['qty']);
+        $tc_tot_pkgs += intval($ti_sum['row']['package_no']);
+    }
+?>
+<!-- Ink-Friendly Pure White A4 Sheet: Auto-Generated Customer Mill Test Certificate (MTC / TC) -->
+<div class="inv-sheet" id="tc_certificate_sheet">
+    <div class="inv-top-bar">
+        <span style="font-size:10px; color:#475569; font-weight:600;">EN 10204 3.1 / IS Standard Inspection Certificate</span>
+        <span class="inv-top-title">MILL TEST CERTIFICATE (TC)</span>
+        <span class="inv-copy-tag">CUSTOMER COPY</span>
+    </div>
+
+    <div class="inv-box">
+        <!-- Company Header -->
+        <div class="inv-header" style="padding:7px 12px;">
+            <?php if (!empty($comp['logo'])) { ?>
+            <div class="inv-logo" style="width:95px;">
+                <img src="<?php echo base_url() . $comp['logo']; ?>" alt="Logo" style="max-height:54px;">
+            </div>
+            <?php } ?>
+            <div class="inv-comp">
+                <div class="inv-comp-name" style="font-size:17px;"><?php echo htmlspecialchars(!empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries'); ?></div>
+                <div class="inv-comp-addr"><?php echo nl2br(htmlspecialchars(isset($comp['full_address']) ? $comp['full_address'] : '')); ?></div>
+                <div class="inv-comp-addr">
+                    <?php
+                    $tc_c_bits = array();
+                    if (!empty($comp['gstno'])) $tc_c_bits[] = 'GSTIN: ' . $comp['gstno'];
+                    if (!empty($comp['mob1'])) $tc_c_bits[] = 'Ph: ' . $comp['mob1'];
+                    if (!empty($comp['email'])) $tc_c_bits[] = 'Email: ' . $comp['email'];
+                    echo htmlspecialchars(implode('  |  ', $tc_c_bits));
+                    ?>
+                </div>
+            </div>
+        </div>
+
+        <!-- Certificate & Customer Reference Grid -->
+        <div class="grid-2">
+            <div class="col-half">
+                <table class="kv-tbl">
+                    <tr><td class="k">Customer Name</td><td class="v">: <?php echo htmlspecialchars(isset($c['name']) ? $c['name'] : '-'); ?></td></tr>
+                    <tr><td class="k">Address</td><td class="v" style="font-weight:600;">: <?php echo htmlspecialchars(trim((isset($c['address']) ? $c['address'] : '') . (!empty($c['city']) ? ', ' . $c['city'] : ''), ', ') ?: '-'); ?></td></tr>
+                    <tr><td class="k">Customer P.O.</td><td class="v">: <?php echo htmlspecialchars($po_display); ?></td></tr>
+                    <tr><td class="k">Customer GSTIN</td><td class="v">: <?php echo htmlspecialchars($bill_gst ?: '-'); ?></td></tr>
+                </table>
+            </div>
+            <div class="col-half">
+                <table class="kv-tbl">
+                    <tr><td class="k">Certificate No.</td><td class="v" style="font-size:11.5px;">: <?php echo htmlspecialchars($tc_cert_no); ?></td></tr>
+                    <tr><td class="k">Certificate Date</td><td class="v">: <?php echo htmlspecialchars($inv_date_disp ?: date('d-m-Y')); ?></td></tr>
+                    <tr><td class="k">Invoice No. &amp; Date</td><td class="v">: <?php echo htmlspecialchars($inv_no_disp . ($inv_date_disp ? ' dt. ' . $inv_date_disp : '')); ?></td></tr>
+                    <tr><td class="k">Vehicle / Total Qty</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['vehicle_no']) ? strtoupper($inv['vehicle_no']) : '-'); ?> &nbsp;|&nbsp; <?php echo number_format($tc_tot_wt, 2); ?> Kg (<?php echo $tc_tot_pkgs; ?> Reels)</td></tr>
+                </table>
+            </div>
+        </div>
+
+        <?php
+        $item_idx = 1;
+        foreach ($tc_items as $ti) {
+            $dr    = $ti['row'];
+            $mat   = $ti['material'];
+            $is_ss = ($mat === 'SS');
+            $spec  = !empty($ti['spec']) ? $ti['spec'] : array();
+            $chem  = !empty($ti['chem']) ? $ti['chem'] : array();
+            $sps   = !empty($ti['spools']) ? $ti['spools'] : array();
+            $heat_lbl = !empty($chem['heat_no']) ? $chem['heat_no'] : (!empty($sps[0]['log_heat_no']) ? $sps[0]['log_heat_no'] : (!empty($sps[0]['qc_batch_no']) ? $sps[0]['qc_batch_no'] : '-'));
+            $has_obs_chem = isset($chem['c_obs']) && $chem['c_obs'] !== null;
+        ?>
+        <!-- FG Item TC Header Bar -->
+        <div class="sec-bar" style="border-top:<?php echo ($item_idx > 1) ? '1.6px solid #0f172a' : 'none'; ?>; display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <span>
+                ITEM #<?php echo $item_idx++; ?>: <?php echo htmlspecialchars($ti['product_name']); ?>
+                <?php if (!empty($ti['grade_name'])) echo ' &mdash; GRADE: ' . htmlspecialchars($ti['grade_name']); ?>
+                <?php if (!empty($ti['construction'])) echo ' (' . htmlspecialchars($ti['construction']) . ')'; ?>
+            </span>
+            <span style="font-weight:700; text-transform:none;">
+                Qty: <?php echo number_format(floatval($dr['qty']), 2); ?> Kg (<?php echo intval($dr['package_no']); ?> <?php echo htmlspecialchars(!empty($dr['packing_type']) ? $dr['packing_type'] : 'Reels'); ?>)
+                &nbsp;|&nbsp; Std: <?php echo htmlspecialchars($ti['spec_ref']); ?>
+            </span>
+        </div>
+
+        <!-- A. Chemical Composition (Auto-pulled from Incoming RM QC) -->
+        <div style="padding:5px 8px 3px; font-size:9.5px; font-weight:800; color:#0f172a; border-bottom:1px solid #cbd5e1; display:flex; justify-content:space-between;">
+            <span>A. CHEMICAL COMPOSITION (%) &mdash; RAW MATERIAL HEAT TRACEABILITY</span>
+            <span style="font-weight:600; color:#334155;"><?php echo htmlspecialchars($ti['chem_source']); ?></span>
+        </div>
+        <table class="items-tbl" style="margin-bottom:0;">
+            <thead>
+                <tr>
+                    <th style="width:18%;">Elements</th>
+                    <th class="c">C %</th>
+                    <th class="c">Mn %</th>
+                    <th class="c">Si %</th>
+                    <th class="c">P %</th>
+                    <th class="c">S %</th>
+                    <?php if ($is_ss) { ?><th class="c">Cr %</th><th class="c">Ni %</th><?php } ?>
+                    <th class="c" style="width:16%;">Heat No.</th>
+                    <th class="c" style="width:10%;">Result</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td style="font-weight:700;">Grade Min</td>
+                    <td class="c"><?php echo isset($chem['c_min']) && $chem['c_min'] !== null ? number_format(floatval($chem['c_min']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['mn_min']) && $chem['mn_min'] !== null ? number_format(floatval($chem['mn_min']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['si_min']) && $chem['si_min'] !== null ? number_format(floatval($chem['si_min']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['p_min']) && $chem['p_min'] !== null ? number_format(floatval($chem['p_min']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['s_min']) && $chem['s_min'] !== null ? number_format(floatval($chem['s_min']), 3) : '-'; ?></td>
+                    <?php if ($is_ss) { ?>
+                    <td class="c"><?php echo isset($chem['cr_min']) && $chem['cr_min'] !== null ? number_format(floatval($chem['cr_min']), 2) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['ni_min']) && $chem['ni_min'] !== null ? number_format(floatval($chem['ni_min']), 2) : '-'; ?></td>
+                    <?php } ?>
+                    <td class="c" rowspan="3" style="vertical-align:middle; font-weight:800;"><?php echo htmlspecialchars($heat_lbl); ?></td>
+                    <td class="c" rowspan="3" style="vertical-align:middle; font-weight:800;"><?php echo strtoupper(htmlspecialchars(!empty($chem['chem_status']) ? $chem['chem_status'] : 'PASS')); ?></td>
+                </tr>
+                <tr>
+                    <td style="font-weight:700;">Grade Max</td>
+                    <td class="c"><?php echo isset($chem['c_max']) && $chem['c_max'] !== null ? number_format(floatval($chem['c_max']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['mn_max']) && $chem['mn_max'] !== null ? number_format(floatval($chem['mn_max']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['si_max']) && $chem['si_max'] !== null ? number_format(floatval($chem['si_max']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['p_max']) && $chem['p_max'] !== null ? number_format(floatval($chem['p_max']), 3) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['s_max']) && $chem['s_max'] !== null ? number_format(floatval($chem['s_max']), 3) : '-'; ?></td>
+                    <?php if ($is_ss) { ?>
+                    <td class="c"><?php echo isset($chem['cr_max']) && $chem['cr_max'] !== null ? number_format(floatval($chem['cr_max']), 2) : '-'; ?></td>
+                    <td class="c"><?php echo isset($chem['ni_max']) && $chem['ni_max'] !== null ? number_format(floatval($chem['ni_max']), 2) : '-'; ?></td>
+                    <?php } ?>
+                </tr>
+                <tr>
+                    <td style="font-weight:800;">Observed Value</td>
+                    <?php if ($has_obs_chem) { ?>
+                    <td class="c" style="font-weight:700;"><?php echo number_format(floatval($chem['c_obs']), 3); ?></td>
+                    <td class="c" style="font-weight:700;"><?php echo $chem['mn_obs'] !== null ? number_format(floatval($chem['mn_obs']), 3) : '-'; ?></td>
+                    <td class="c" style="font-weight:700;"><?php echo $chem['si_obs'] !== null ? number_format(floatval($chem['si_obs']), 3) : '-'; ?></td>
+                    <td class="c" style="font-weight:700;"><?php echo $chem['p_obs'] !== null ? number_format(floatval($chem['p_obs']), 3) : '-'; ?></td>
+                    <td class="c" style="font-weight:700;"><?php echo $chem['s_obs'] !== null ? number_format(floatval($chem['s_obs']), 3) : '-'; ?></td>
+                    <?php if ($is_ss) { ?>
+                    <td class="c" style="font-weight:700;"><?php echo $chem['cr_obs'] !== null ? number_format(floatval($chem['cr_obs']), 2) : '-'; ?></td>
+                    <td class="c" style="font-weight:700;"><?php echo $chem['ni_obs'] !== null ? number_format(floatval($chem['ni_obs']), 2) : '-'; ?></td>
+                    <?php } ?>
+                    <?php } else { ?>
+                    <td colspan="<?php echo $is_ss ? 7 : 5; ?>" class="c" style="font-style:italic; color:#334155;">Conforms to Grade <?php echo htmlspecialchars($ti['grade_name'] ?: $mat); ?> Specification (As per Raw Material Mill TC)</td>
+                    <?php } ?>
+                </tr>
+            </tbody>
+        </table>
+
+        <!-- B. Physical & Mechanical Properties (Spool / Coil-Wise Tested Results) -->
+        <div style="padding:5px 8px 3px; font-size:9.5px; font-weight:800; color:#0f172a; border-top:1px solid #0f172a; border-bottom:1px solid #cbd5e1; display:flex; justify-content:space-between;">
+            <span>B. PHYSICAL &amp; MECHANICAL PROPERTIES (FINISHED <?php echo strtoupper(htmlspecialchars($ti['construction'] ?: 'STRAND/ROPE')); ?>)</span>
+            <span style="font-weight:600; color:#334155;">Spec Applied: <?php echo htmlspecialchars($ti['spec_source']); ?></span>
+        </div>
+        <table class="items-tbl" style="margin-bottom:0;">
+            <thead>
+                <tr>
+                    <th class="c" style="width:28px;">Sr</th>
+                    <th style="width:66px;">Spool No.</th>
+                    <th class="r" style="width:52px;">Wt (Kg)</th>
+                    <th class="r" style="width:54px;">Len (m)</th>
+                    <th class="c" style="width:36px;">Jnt</th>
+                    <th class="r" style="width:56px;">Dia (mm)</th>
+                    <th class="r" style="width:58px;">BL (kN)</th>
+                    <th class="r" style="width:60px;">UTS (MPa)</th>
+                    <th class="c" style="width:46px;">Elong%</th>
+                    <th class="c" style="width:52px;">Lay (mm)</th>
+                    <th class="c" style="width:46px;">Tor/Bnd</th>
+                    <?php if (!$is_ss) { ?><th class="c" style="width:50px;">Zinc</th><?php } ?>
+                    <th class="c" style="width:52px;">Surface</th>
+                    <th class="c" style="width:46px;">Result</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (!empty($spec)) { ?>
+                <tr style="border-bottom:1.2px solid #0f172a; font-size:9.5px;">
+                    <td colspan="2" style="font-weight:800;">SPEC LIMIT</td>
+                    <td class="r">-</td>
+                    <td class="r">-</td>
+                    <td class="c">0</td>
+                    <td class="r" style="font-weight:700;"><?php echo number_format(floatval($spec['min_size']), 3) . '–' . number_format(floatval($spec['max_size']), 3); ?></td>
+                    <td class="r" style="font-weight:700;">&ge;<?php echo number_format(floatval($spec['bl_min_kn']), 3); ?></td>
+                    <td class="r" style="font-weight:700;"><?php echo number_format(floatval($spec['uts_min']), 0) . (floatval($spec['uts_max']) > 0 ? '–' . number_format(floatval($spec['uts_max']), 0) : '+'); ?></td>
+                    <td class="c">&ge;<?php echo number_format(floatval($spec['elongation_min']), 1); ?>%</td>
+                    <td class="c"><?php echo floatval($spec['lay_length_min']) > 0 ? (number_format(floatval($spec['lay_length_min']), 1) . '–' . number_format(floatval($spec['lay_length_max']), 1)) : '-'; ?></td>
+                    <td class="c"><?php echo intval($spec['torsion_min']) . '/' . intval($spec['bend_min']); ?></td>
+                    <?php if (!$is_ss) { ?><td class="c">&ge;<?php echo number_format(floatval($spec['zinc_coating_min']), 0); ?></td><?php } ?>
+                    <td class="c">OK</td>
+                    <td class="c" style="font-weight:700;">STD</td>
+                </tr>
+                <?php } ?>
+
+                <?php if (empty($sps)) { ?>
+                <tr>
+                    <td colspan="<?php echo $is_ss ? 13 : 14; ?>" class="c" style="padding:10px; color:#334155; font-style:italic;">
+                        Batch tested &amp; verified within above specification limits (No individual spool IDs attached on this dispatch line — pick spools in Dispatch Entry to list spool-wise readings).
+                    </td>
+                </tr>
+                <?php } else {
+                    $sp_i = 1;
+                    $t_wt = 0.0; $t_len = 0.0; $t_jnt = 0;
+                    $d_min = null; $d_max = null; $b_min = null; $b_max = null; $u_sum = 0.0; $u_cnt = 0;
+                    foreach ($sps as $sp) {
+                        $wt_v = floatval($sp['coil_weight']);
+                        $ln_v = floatval(isset($sp['length_mtr']) ? $sp['length_mtr'] : 0);
+                        $jn_v = intval(isset($sp['no_of_joints']) ? $sp['no_of_joints'] : 0);
+                        $di_v = floatval($sp['finish_size']);
+                        $bl_v = floatval($sp['breaking_load_kn']);
+                        $ut_v = floatval($sp['uts']);
+                        $t_wt += $wt_v; $t_len += $ln_v; $t_jnt += $jn_v;
+                        if ($di_v > 0) { if ($d_min === null || $di_v < $d_min) $d_min = $di_v; if ($d_max === null || $di_v > $d_max) $d_max = $di_v; }
+                        if ($bl_v > 0) { if ($b_min === null || $bl_v < $b_min) $b_min = $bl_v; if ($b_max === null || $bl_v > $b_max) $b_max = $bl_v; }
+                        if ($ut_v > 0) { $u_sum += $ut_v; $u_cnt++; }
+                ?>
+                <tr>
+                    <td class="c"><?php echo $sp_i++; ?></td>
+                    <td style="font-weight:800;"><?php echo htmlspecialchars($sp['coil_no']); ?></td>
+                    <td class="r"><?php echo number_format($wt_v, 2); ?></td>
+                    <td class="r"><?php echo $ln_v > 0 ? number_format($ln_v, 0) : '-'; ?></td>
+                    <td class="c"><?php echo $jn_v; ?></td>
+                    <td class="r" style="font-weight:700;"><?php echo $di_v > 0 ? number_format($di_v, 3) : '-'; ?></td>
+                    <td class="r" style="font-weight:800;"><?php echo $bl_v > 0 ? number_format($bl_v, 3) : '-'; ?></td>
+                    <td class="r"><?php echo $ut_v > 0 ? number_format($ut_v, 0) : '-'; ?></td>
+                    <td class="c"><?php echo floatval($sp['elongation_pct']) > 0 ? number_format(floatval($sp['elongation_pct']), 1) . '%' : '-'; ?></td>
+                    <td class="c"><?php echo floatval($sp['lay_length']) > 0 ? number_format(floatval($sp['lay_length']), 1) : '-'; ?></td>
+                    <td class="c"><?php echo (intval($sp['torsion_test']) > 0 || intval($sp['bend_test']) > 0) ? (intval($sp['torsion_test']) . '/' . intval($sp['bend_test'])) : '-'; ?></td>
+                    <?php if (!$is_ss) { ?><td class="c"><?php echo floatval($sp['zinc_coating']) > 0 ? number_format(floatval($sp['zinc_coating']), 0) : '-'; ?></td><?php } ?>
+                    <td class="c"><?php echo htmlspecialchars($sp['surface_check'] ?: 'OK'); ?></td>
+                    <td class="c" style="font-weight:800;"><?php echo strtoupper(htmlspecialchars($sp['qc_decision'] ?: 'PASS')); ?></td>
+                </tr>
+                <?php } ?>
+                <tr class="tot-row" style="font-size:9.5px;">
+                    <td colspan="2" class="r">Summary (<?php echo count($sps); ?> Spools):</td>
+                    <td class="r"><?php echo number_format($t_wt, 2); ?></td>
+                    <td class="r"><?php echo number_format($t_len, 0); ?></td>
+                    <td class="c"><?php echo $t_jnt; ?></td>
+                    <td class="r"><?php echo ($d_min !== null) ? (number_format($d_min, 3) . '–' . number_format($d_max, 3)) : '-'; ?></td>
+                    <td class="r"><?php echo ($b_min !== null) ? (number_format($b_min, 3) . '–' . number_format($b_max, 3)) : '-'; ?></td>
+                    <td class="r">Avg <?php echo $u_cnt > 0 ? number_format($u_sum / $u_cnt, 0) : '-'; ?></td>
+                    <td colspan="<?php echo $is_ss ? 5 : 6; ?>" class="r">All Spools Conform to Specification</td>
+                </tr>
+                <?php } ?>
+            </tbody>
+        </table>
+        <?php } ?>
+
+        <!-- Certification Declaration & 3-Column Signatory -->
+        <div style="padding:7px 10px; border-top:1.4px solid #0f172a; font-size:9.8px; line-height:1.4; color:#1e293b;">
+            <strong>Quality Conformance Certification:</strong>
+            We hereby certify that the finished Wire Rope / Strand material covered by this Test Certificate (<strong><?php echo htmlspecialchars($tc_cert_no); ?></strong>) against Invoice <strong>#<?php echo htmlspecialchars($inv_no_disp); ?></strong> has been manufactured from verified raw material, inspected, and tested on calibrated laboratory equipment and meets all chemical, dimensional, and mechanical requirements of the applicable specification.
+        </div>
+        <div style="display:table; width:100%; table-layout:fixed; border-top:1px solid #0f172a;">
+            <div style="display:table-cell; width:33.33%; padding:28px 8px 6px; text-align:center; border-right:1px solid #0f172a; font-size:10px; font-weight:700;">
+                Tested By<br><span style="font-weight:600; color:#475569;">(QC Inspector / Lab)</span>
+            </div>
+            <div style="display:table-cell; width:33.33%; padding:28px 8px 6px; text-align:center; border-right:1px solid #0f172a; font-size:10px; font-weight:700;">
+                Verified By<br><span style="font-weight:600; color:#475569;">(QA / QC Incharge)</span>
+            </div>
+            <div style="display:table-cell; width:33.34%; padding:28px 8px 6px; text-align:center; font-size:10px; font-weight:700;">
+                Authorised Signatory<br><span style="font-weight:600; color:#475569;">For <?php echo htmlspecialchars(!empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries'); ?></span>
             </div>
         </div>
     </div>

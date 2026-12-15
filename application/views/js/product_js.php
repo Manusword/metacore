@@ -518,12 +518,21 @@ $(document).ready(function(e) {
 		}
 	};
 
+	window.setStoreProductTypeTab = function(btn, pt) {
+		$('.st-pt-tab').removeClass('active');
+		$(btn).addClass('active');
+		$('#st_product_type').val(pt).trigger('change');
+		runStoreStockSearch();
+	};
+
 	$('#store_product_search').off('click').on('click', function(){
 		runStoreStockSearch();
 	});
 
 	$('#store_product_reset').off('click').on('click', function(){
 		$('#st_product_type').val('').trigger('change');
+		$('.st-pt-tab').removeClass('active');
+		$('.st-pt-tab[data-pt=""]').addClass('active');
 		$('#cat').val('');
 		$('#st_product_select').val('');
 		$('#name2_').val('');
@@ -534,6 +543,8 @@ $(document).ready(function(e) {
 
 	$('#st_product_type').off('change.stCatFilter').on('change.stCatFilter', function() {
 		var selectedType = $(this).val();
+		$('.st-pt-tab').removeClass('active');
+		$('.st-pt-tab[data-pt="' + selectedType + '"]').addClass('active');
 		var $catSelect = $('#cat');
 		$catSelect.val('');
 		$catSelect.find('option').each(function() {

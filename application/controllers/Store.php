@@ -133,8 +133,17 @@ class Store extends CI_Controller {
 		if(isset($_REQUEST['search1']))
 		{
 			if(!empty($_REQUEST['product_type'])){
-				$pt = $this->db->escape_str(trim($_REQUEST['product_type']));
-				$where .= " and P.product_type = '$pt' ";
+				$pt_raw = trim($_REQUEST['product_type']);
+				$pt = $this->db->escape_str($pt_raw);
+				if (strtoupper($pt_raw) === 'RM') {
+					$where .= " and P.product_type IN ('RM','Raw Material') ";
+				} elseif (strtoupper($pt_raw) === 'FG') {
+					$where .= " and P.product_type IN ('FG','Finished Goods') ";
+				} elseif (strtolower($pt_raw) === 'other') {
+					$where .= " and (P.product_type = 'Other' OR P.product_type = '' OR P.product_type IS NULL) ";
+				} else {
+					$where .= " and P.product_type = '$pt' ";
+				}
 			}
 			if(!empty($_REQUEST['cat'])){
 				$cat = $this->db->escape_str(trim($_REQUEST['cat']));
@@ -167,6 +176,7 @@ class Store extends CI_Controller {
 			foreach ($result['res2'] as $row) { $pids[] = $row['product_id']; }
 			$result['history_map'] = $this->Storemodel->get_store_stock_history_map($pids);
 			$result['lot_map'] = $this->Storemodel->get_store_lot_breakdown_map($pids);
+			$result['rm_qc_map'] = $this->Storemodel->get_rm_qc_stock_reconciliation_map($pids);
 			$this->load->view('store/show_table',$result);
 		}
 		else
@@ -177,6 +187,18 @@ class Store extends CI_Controller {
 			foreach ($result['res2'] as $row) { $pids[] = $row['product_id']; }
 			$result['history_map'] = $this->Storemodel->get_store_stock_history_map($pids);
 			$result['lot_map'] = $this->Storemodel->get_store_lot_breakdown_map($pids);
+			$result['rm_qc_map'] = $this->Storemodel->get_rm_qc_stock_reconciliation_map($pids);
+
+			// Product-type SKU counts for quick tabs
+			$pt_counts = array('All' => count($result['res2']), 'RM' => 0, 'Consumable' => 0, 'FG' => 0, 'Other' => 0);
+			foreach ($result['res2'] as $row) {
+				$pt = strtoupper(trim(isset($row['product_type']) ? (string)$row['product_type'] : ''));
+				if ($pt === 'RM' || $pt === 'RAW MATERIAL') $pt_counts['RM']++;
+				elseif ($pt === 'CONSUMABLE') $pt_counts['Consumable']++;
+				elseif ($pt === 'FG' || $pt === 'FINISHED GOODS') $pt_counts['FG']++;
+				else $pt_counts['Other']++;
+			}
+			$result['pt_counts'] = $pt_counts;
 			$this->load->view('store/show',$result);
 		}
 	}//function close
@@ -720,6 +742,8 @@ class Store extends CI_Controller {
 		{
 			$where = " AND A.stock_dept = 'FG' ORDER BY CAST(COALESCE(NULLIF(P.size,''), NULLIF(A.size,''), '0') AS DECIMAL(10,3)) ASC, A.stock_id DESC ";
 			$result['res2'] = $this->Storemodel->get_all_stock_with_search($where);
+			$this->load->model('Salesreturnmodel');
+			$result['quarantine_items'] = $this->Salesreturnmodel->get_quarantine_items(false);
 			$this->load->view('stock/show',$result);
 		}
 	}//function close

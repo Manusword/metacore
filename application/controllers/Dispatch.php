@@ -1135,6 +1135,10 @@ class Dispatch extends CI_Controller {
 			$result['product1'] = $product;
 			$result['res2'] = $this->Dispatchmodel->dispatch_serach_query($where);
 			$result['details_map'] = $this->build_dispatch_details_map($result['res2'], $product);
+			$this->load->model('Salesreturnmodel');
+			$dids_ret = array();
+			foreach ($result['res2'] as $rr) $dids_ret[] = intval($rr['dispatch_id']);
+			$result['return_map'] = $this->Salesreturnmodel->get_dispatch_return_summary_map($dids_ret);
 			$this->load->view('dispatch/dispatch/show_table', $result);
 		} else {
 			// Default initial view: This Month so recent dispatches are visible immediately
@@ -1144,6 +1148,10 @@ class Dispatch extends CI_Controller {
 			$result['product1'] = 0;
 			$result['res2'] = $this->Dispatchmodel->dispatch_serach_query($where);
 			$result['details_map'] = $this->build_dispatch_details_map($result['res2'], 0);
+			$this->load->model('Salesreturnmodel');
+			$dids_ret = array();
+			foreach ($result['res2'] as $rr) $dids_ret[] = intval($rr['dispatch_id']);
+			$result['return_map'] = $this->Salesreturnmodel->get_dispatch_return_summary_map($dids_ret);
 			$this->load->view('dispatch/dispatch/show', $result);
 		}
 	}//function close
@@ -1814,5 +1822,443 @@ class Dispatch extends CI_Controller {
 	
 	
 	
+
+	// =========================================================================
+	// CUSTOMER SALES RETURN, PICKUP/RECEIPT, CREDIT NOTE/REFUND & FG QUARANTINE
+	// =========================================================================
+
+	public function sales_return_add($id = '', $dispatch_id = '')
+	{
+		$edit_id = intval($id !== '' ? $id : $this->uri->segment(3));
+		$prefill_disp = intval($dispatch_id !== '' ? $dispatch_id : ($this->uri->segment(4) ?: $this->input->get('dispatch_id')));
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['standalone'])) {
+			$seg = ($edit_id > 0 || $prefill_disp > 0) ? ('/' . $edit_id . ($prefill_disp > 0 ? '/' . $prefill_disp : '')) : '';
+			redirect('Welcome/home?Dispatch/sales_return_add' . $seg);
+			return;
+		}
+		$this->load->model('Salesreturnmodel');
+		$srn = ($edit_id > 0) ? $this->Salesreturnmodel->get_sales_return_full($edit_id) : null;
+		if (!empty($srn['header']['dispatch_id'])) $prefill_disp = intval($srn['header']['dispatch_id']);
+
+		$result = array(
+			'edit_id'          => $edit_id,
+			'prefill_disp_id'  => $prefill_disp,
+			'srn'              => $srn,
+			'dispatches'       => $this->Salesreturnmodel->get_active_dispatches_for_return(),
+			'bank_ledgers'     => $this->db->query("SELECT id, name FROM acc_ledgers WHERE group_id IN (12, 13) AND name IS NOT NULL ORDER BY id ASC")->result_array(),
+		);
+		$this->load->view('dispatch/sales_return/entry', $result);
+	}
+
+	public function get_dispatch_return_context()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Salesreturnmodel');
+		$did = intval($this->input->get_post('dispatch_id'));
+		$excl = intval($this->input->get_post('exclude_srn_id'));
+		$ctx = $this->Salesreturnmodel->get_dispatch_return_context($did, $excl);
+		if (empty($ctx)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Dispatch Invoice not found.'));
+			return;
+		}
+		echo json_encode(array('status' => 'success', 'data' => $ctx));
+	}
+
+	public function sales_return_save()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Salesreturnmodel');
+		$now = date('Y-m-d H:i:s');
+		$user = (string)$this->session->userdata('login_emp_id');
+
+		$id          = intval($this->input->post('id'));
+		$dispatch_id = intval($this->input->post('dispatch_id'));
+		if ($dispatch_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select a Customer Sales Invoice first.'));
+			return;
+		}
+
+		$ctx = $this->Salesreturnmodel->get_dispatch_return_context($dispatch_id, $id);
+		if (empty($ctx)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Selected Dispatch Invoice not found.'));
+			return;
+		}
+		$disp = $ctx['dispatch'];
+
+		$dd_ids     = $this->input->post('item_dd_id');
+		$prod_ids   = $this->input->post('item_product_id');
+		$grade_ids  = $this->input->post('item_grade_id');
+		$prod_names = $this->input->post('item_product_name');
+		$grade_nms  = $this->input->post('item_grade_name');
+		$hsns       = $this->input->post('item_hsn');
+		$disp_qtys  = $this->input->post('item_dispatched_qty');
+		$ret_qtys   = $this->input->post('item_return_qty');
+		$units      = $this->input->post('item_unit');
+		$rates      = $this->input->post('item_rate');
+		$sp_ids     = $this->input->post('item_spool_ids');
+		$sp_nos     = $this->input->post('item_spool_nos');
+		$def_cats   = $this->input->post('item_defect_category');
+		$def_dets   = $this->input->post('item_defect_details');
+
+		$mat_status = trim((string)$this->input->post('material_status'));
+		if (!in_array($mat_status, array('At Customer End', 'In Transit', 'Received at Factory'), true)) {
+			$mat_status = 'At Customer End';
+		}
+		$init_disp_stat = ($mat_status === 'Received at Factory') ? 'Pending Action' : 'Not Received';
+
+		$save_items = array();
+		$tot_ret_qty = 0.0;
+		$taxable = 0.0;
+		$total_inv_qty = 0.0;
+		$returned_line_cnt = 0;
+
+		if (is_array($dd_ids)) {
+			foreach ($dd_ids as $i => $ddid_raw) {
+				$dq = floatval(isset($disp_qtys[$i]) ? $disp_qtys[$i] : 0);
+				$total_inv_qty += $dq;
+				$rq = round(floatval(isset($ret_qtys[$i]) ? $ret_qtys[$i] : 0), 2);
+				if ($rq <= 0) continue;
+				$returned_line_cnt++;
+				$rt = round(floatval(isset($rates[$i]) ? $rates[$i] : 0), 2);
+				$amt = round($rq * $rt, 2);
+				$tot_ret_qty += $rq;
+				$taxable += $amt;
+
+				$save_items[] = array(
+					'dispatch_details_id' => intval($ddid_raw),
+					'product_id'          => intval(isset($prod_ids[$i]) ? $prod_ids[$i] : 0),
+					'grade_id'            => intval(isset($grade_ids[$i]) ? $grade_ids[$i] : 0),
+					'product_name'        => trim((string)(isset($prod_names[$i]) ? $prod_names[$i] : '')),
+					'grade_name'          => trim((string)(isset($grade_nms[$i]) ? $grade_nms[$i] : '')),
+					'hsn'                 => trim((string)(isset($hsns[$i]) ? $hsns[$i] : '7312')) ?: '7312',
+					'dispatched_qty'      => $dq,
+					'return_qty'          => $rq,
+					'unit_name'           => trim((string)(isset($units[$i]) ? $units[$i] : 'Kgs')) ?: 'Kgs',
+					'rate'                => $rt,
+					'amount'              => $amt,
+					'returned_spool_ids'  => trim((string)(isset($sp_ids[$i]) ? $sp_ids[$i] : '')),
+					'returned_spool_nos'  => trim((string)(isset($sp_nos[$i]) ? $sp_nos[$i] : '')),
+					'defect_category'     => trim((string)(isset($def_cats[$i]) ? $def_cats[$i] : 'Quality Defect')),
+					'defect_details'      => trim((string)(isset($def_dets[$i]) ? $def_dets[$i] : '')),
+					'disposition_status'  => $init_disp_stat,
+				);
+			}
+		}
+
+		if (empty($save_items)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter Return Qty (or tick Spools) for at least one item.'));
+			return;
+		}
+
+		// Determine Return Scope automatically
+		if ($total_inv_qty > 0 && abs($tot_ret_qty - $total_inv_qty) < 0.05) {
+			$return_scope = 'Full Invoice';
+		} elseif ($returned_line_cnt === 1 && abs($save_items[0]['return_qty'] - $save_items[0]['dispatched_qty']) < 0.05) {
+			$return_scope = 'Specific Item(s)';
+		} else {
+			$return_scope = 'Partial / Spool-Wise';
+		}
+
+		// Proportional GST from original invoice
+		$cgst_p = floatval(isset($disp['cgst_per']) ? $disp['cgst_per'] : 0);
+		$sgst_p = floatval(isset($disp['sgst_per']) ? $disp['sgst_per'] : 0);
+		$igst_p = floatval(isset($disp['igst_per']) ? $disp['igst_per'] : 0);
+		$cgst_v = round($taxable * $cgst_p / 100, 2);
+		$sgst_v = round($taxable * $sgst_p / 100, 2);
+		$igst_v = round($taxable * $igst_p / 100, 2);
+		$grand  = round($taxable + $cgst_v + $sgst_v + $igst_v, 2);
+
+		$res_type = ($this->input->post('resolution_type') === 'Replacement') ? 'Replacement' : 'Credit Note / Refund';
+		$pay_stat = trim((string)$this->input->post('payment_status'));
+		if (!in_array($pay_stat, array('Unpaid', 'Partial Paid', 'Paid'), true)) $pay_stat = 'Unpaid';
+
+		$srn_no = trim((string)$this->input->post('srn_no'));
+		if ($srn_no === '') $srn_no = $this->Salesreturnmodel->generate_srn_no();
+
+		$ret_date = trim((string)$this->input->post('return_date')) ?: date('Y-m-d');
+		$pick_dt  = trim((string)$this->input->post('pickup_requested_date'));
+		$rec_dt   = trim((string)$this->input->post('received_date'));
+		if ($mat_status === 'Received at Factory' && $rec_dt === '') $rec_dt = $ret_date;
+
+		$hdr = array(
+			'srn_no'                => $srn_no,
+			'return_date'           => $ret_date,
+			'dispatch_id'           => $dispatch_id,
+			'dispatch_no'           => (string)$disp['bill_no_display'],
+			'customer_id'           => intval($disp['customer_id']),
+			'return_scope'          => $return_scope,
+			'material_status'       => $mat_status,
+			'pickup_requested_date' => ($pick_dt !== '') ? $pick_dt : NULL,
+			'pickup_vehicle_no'     => strtoupper(trim((string)$this->input->post('pickup_vehicle_no'))),
+			'pickup_transporter'    => trim((string)$this->input->post('pickup_transporter')),
+			'pickup_lr_no'          => trim((string)$this->input->post('pickup_lr_no')),
+			'received_date'         => ($rec_dt !== '') ? $rec_dt : NULL,
+			'received_gate_pass'    => trim((string)$this->input->post('received_gate_pass')),
+			'received_net_wt'       => ($mat_status === 'Received at Factory') ? (floatval($this->input->post('received_net_wt')) > 0 ? floatval($this->input->post('received_net_wt')) : $tot_ret_qty) : 0,
+			'received_remarks'      => trim((string)$this->input->post('received_remarks')),
+			'resolution_type'       => $res_type,
+			'payment_status'        => $pay_stat,
+			'total_return_qty'      => round($tot_ret_qty, 2),
+			'taxable_amount'        => round($taxable, 2),
+			'cgst_per'              => $cgst_p, 'cgst_val' => $cgst_v,
+			'sgst_per'              => $sgst_p, 'sgst_val' => $sgst_v,
+			'igst_per'              => $igst_p, 'igst_val' => $igst_v,
+			'grand_total'           => $grand,
+			'overall_defect'        => trim((string)$this->input->post('overall_defect')) ?: $save_items[0]['defect_category'],
+			'remarks'               => trim((string)$this->input->post('remarks')),
+			'status'                => 'Active',
+		);
+
+		$old_srn = ($id > 0) ? $this->db->get_where('sales_return', array('id' => $id))->row_array() : null;
+		$old_items_by_dd = array();
+		if ($id > 0) {
+			$oits = $this->db->get_where('sales_return_items', array('srn_id' => $id))->result_array();
+			foreach ($oits as $oi) {
+				$old_items_by_dd[intval($oi['dispatch_details_id'])] = $oi;
+			}
+			// Guard: do not allow shrinking return_qty below already-disposed Quarantine qty
+			foreach ($save_items as &$si) {
+				$ddk = intval($si['dispatch_details_id']);
+				if (isset($old_items_by_dd[$ddk])) {
+					$oi = $old_items_by_dd[$ddk];
+					$used = round(floatval($oi['restocked_qty']) + floatval($oi['rework_qty']) + floatval($oi['scrap_qty']), 2);
+					if ($si['return_qty'] < $used - 0.01) {
+						echo json_encode(array('status' => 'error', 'message' => 'Cannot reduce Return Qty for ' . $si['product_name'] . ' below ' . number_format($used, 2) . ' Kg already processed in Quarantine (Restock/Rework/Scrap).'));
+						return;
+					}
+					$si['restocked_qty']              = floatval($oi['restocked_qty']);
+					$si['rework_qty']                 = floatval($oi['rework_qty']);
+					$si['rework_target_product_id']   = intval($oi['rework_target_product_id']);
+					$si['rework_target_product_name'] = (string)$oi['rework_target_product_name'];
+					$si['scrap_qty']                  = floatval($oi['scrap_qty']);
+					$si['scrap_rate']                 = floatval($oi['scrap_rate']);
+					$si['scrap_value']                = floatval($oi['scrap_value']);
+					$si['disposition_date']           = $oi['disposition_date'];
+					$si['disposition_remarks']        = $oi['disposition_remarks'];
+					if ($mat_status === 'Received at Factory') {
+						$rem_new = round($si['return_qty'] - $used, 2);
+						if ($used <= 0.01) $si['disposition_status'] = 'Pending Action';
+						elseif ($rem_new > 0.01) $si['disposition_status'] = 'Partial Action';
+						else $si['disposition_status'] = $oi['disposition_status'] ?: 'Closed';
+					}
+				}
+			}
+			unset($si);
+		}
+
+		$this->db->trans_start();
+		if ($id > 0) {
+			$hdr['update_by'] = $user;
+			$hdr['update_date'] = $now;
+			$this->db->where('id', $id)->update('sales_return', $hdr);
+			$srn_id = $id;
+			$this->db->where('srn_id', $srn_id)->delete('sales_return_items');
+		} else {
+			$hdr['settlement_mode'] = 'Pending';
+			$hdr['save_by'] = $user;
+			$hdr['save_date'] = $now;
+			$this->db->insert('sales_return', $hdr);
+			$srn_id = $this->db->insert_id();
+		}
+		foreach ($save_items as $si) {
+			$si['srn_id'] = $srn_id;
+			$this->db->insert('sales_return_items', $si);
+		}
+		$this->db->trans_complete();
+
+		$extra_msgs = array();
+		// If Editing an SRN that ALREADY has a Credit Note Voucher, re-sync its voucher amount (or remove if switched to Replacement)
+		if ($id > 0 && !empty($old_srn) && intval($old_srn['credit_note_voucher_id']) > 0) {
+			$cn_vid = intval($old_srn['credit_note_voucher_id']);
+			if ($res_type === 'Credit Note / Refund') {
+				$this->db->where('id', $cn_vid)->update('acc_vouchers', array(
+					'date' => $ret_date,
+					'total_amount' => $grand,
+					'narration' => 'Sales Return Credit Note ' . $old_srn['credit_note_no'] . ' | SRN: ' . $srn_no . ' | Against Inv: ' . $disp['bill_no_display'] . ' (' . $pay_stat . ')',
+				));
+				$this->db->where('voucher_id', $cn_vid)->update('acc_voucher_entries', array('amount' => $grand));
+				$smode_upd = (floatval($old_srn['refund_amount']) > 0) ? 'Refund Paid' : (($pay_stat === 'Paid') ? 'Adjust in Next Bill' : 'Credit Note Adjusted');
+				$this->db->where('id', $srn_id)->update('sales_return', array('settlement_mode' => $smode_upd));
+				$extra_msgs[] = 'Credit Note ' . $old_srn['credit_note_no'] . ' & Accounts Voucher auto-updated to ₹' . number_format($grand, 2) . '.';
+			} else {
+				$this->db->where('voucher_id', $cn_vid)->delete('acc_voucher_entries');
+				$this->db->where('id', $cn_vid)->delete('acc_vouchers');
+				$this->db->where('id', $srn_id)->update('sales_return', array('credit_note_no' => '', 'credit_note_date' => NULL, 'credit_note_voucher_id' => 0, 'settlement_mode' => (intval($old_srn['replacement_schedule_id']) > 0 ? 'Replacement Issued' : 'Pending')));
+				$extra_msgs[] = 'Previous Credit Note voucher reversed (switched to Replacement).';
+			}
+		} elseif ($res_type === 'Credit Note / Refund' && intval($this->input->post('auto_issue_cn')) === 1) {
+			$cnr = $this->Salesreturnmodel->post_credit_note_voucher($srn_id, $ret_date);
+			if (!empty($cnr['message'])) $extra_msgs[] = $cnr['message'];
+		}
+		// Auto-create Urgent Replacement Order if checked
+		if ($res_type === 'Replacement' && intval($this->input->post('auto_create_replacement')) === 1 && (empty($old_srn) || intval($old_srn['replacement_schedule_id']) <= 0)) {
+			$rpr = $this->Salesreturnmodel->create_replacement_schedule($srn_id);
+			if (!empty($rpr['message'])) $extra_msgs[] = $rpr['message'];
+		}
+
+		$msg = 'Sales Return ' . $srn_no . ($id > 0 ? ' updated' : ' saved') . ' (' . $return_scope . ': ' . number_format($tot_ret_qty, 2) . ' Kg | ₹' . number_format($grand, 2) . ' | ' . $mat_status . ').';
+		if (!empty($extra_msgs)) $msg .= "\n" . implode("\n", $extra_msgs);
+		echo json_encode(array('status' => 'success', 'id' => $srn_id, 'srn_no' => $srn_no, 'message' => $msg));
+	}
+
+	public function sales_return_list()
+	{
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Dispatch/sales_return_list');
+			return;
+		}
+		$this->load->model('Salesreturnmodel');
+		$filters = array(
+			'customer_id'     => intval($this->input->get_post('customer_id')),
+			'material_status' => trim((string)$this->input->get_post('material_status')) ?: 'All',
+			'resolution_type' => trim((string)$this->input->get_post('resolution_type')) ?: 'All',
+			'q'               => trim((string)$this->input->get_post('q')),
+		);
+		$rep = $this->Salesreturnmodel->get_sales_return_list($filters);
+		$result['returns'] = $rep['returns'];
+		$result['summary'] = $rep['summary'];
+		$result['quarantine'] = $this->Salesreturnmodel->get_quarantine_items(false);
+		$result['filters'] = $filters;
+
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('dispatch/sales_return/show_table', $result);
+		} else {
+			$result['customers'] = $this->db->query("SELECT id, name FROM customer WHERE status='Active' ORDER BY name ASC")->result_array();
+			$result['fg_products'] = $this->db->query("SELECT product_id, name FROM product WHERE status='Active' AND product_type IN ('FG','Finished Goods') ORDER BY name ASC")->result_array();
+			$result['bank_ledgers'] = $this->db->query("SELECT id, name FROM acc_ledgers WHERE group_id IN (12, 13) AND name IS NOT NULL ORDER BY id ASC")->result_array();
+			$this->load->view('dispatch/sales_return/show', $result);
+		}
+	}
+
+	public function sales_return_update_receipt()
+	{
+		header('Content-Type: application/json');
+		$srn_id = intval($this->input->post('srn_id'));
+		$status = trim((string)$this->input->post('material_status'));
+		if ($srn_id <= 0 || !in_array($status, array('At Customer End', 'In Transit', 'Received at Factory'), true)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid Sales Return or status.'));
+			return;
+		}
+		$upd = array(
+			'material_status'    => $status,
+			'pickup_vehicle_no'  => strtoupper(trim((string)$this->input->post('pickup_vehicle_no'))),
+			'pickup_transporter' => trim((string)$this->input->post('pickup_transporter')),
+			'pickup_lr_no'       => trim((string)$this->input->post('pickup_lr_no')),
+			'update_by'          => (string)$this->session->userdata('login_emp_id'),
+			'update_date'        => date('Y-m-d H:i:s'),
+		);
+		if ($status === 'Received at Factory') {
+			$upd['received_date']      = trim((string)$this->input->post('received_date')) ?: date('Y-m-d');
+			$upd['received_gate_pass'] = trim((string)$this->input->post('received_gate_pass'));
+			$upd['received_net_wt']    = floatval($this->input->post('received_net_wt'));
+			$upd['received_remarks']   = trim((string)$this->input->post('received_remarks'));
+		}
+		$this->db->where('id', $srn_id)->update('sales_return', $upd);
+
+		if ($status === 'Received at Factory') {
+			// Move all Not Received items into Returned FG Quarantine (Pending Action)
+			$this->db->where('srn_id', $srn_id)->where('disposition_status', 'Not Received')
+				->update('sales_return_items', array('disposition_status' => 'Pending Action'));
+			echo json_encode(array('status' => 'success', 'message' => 'Material marked RECEIVED AT FACTORY! Items are now visible in Returned FG Quarantine (separate from Good FG).'));
+		} else {
+			echo json_encode(array('status' => 'success', 'message' => 'Material pickup / transit status updated to "' . $status . '".'));
+		}
+	}
+
+	public function sales_return_issue_cn()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Salesreturnmodel');
+		$srn_id = intval($this->input->post('srn_id'));
+		$res = $this->Salesreturnmodel->post_credit_note_voucher($srn_id, trim((string)$this->input->post('cn_date')));
+		echo json_encode($res);
+	}
+
+	public function sales_return_record_refund()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Salesreturnmodel');
+		$res = $this->Salesreturnmodel->post_refund_voucher(
+			intval($this->input->post('srn_id')),
+			floatval($this->input->post('refund_amount')),
+			trim((string)$this->input->post('refund_date')),
+			trim((string)$this->input->post('refund_mode')) ?: 'NEFT/RTGS',
+			trim((string)$this->input->post('refund_ref_no')),
+			intval($this->input->post('refund_ledger_id'))
+		);
+		echo json_encode($res);
+	}
+
+	public function sales_return_create_replacement()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Salesreturnmodel');
+		$res = $this->Salesreturnmodel->create_replacement_schedule(intval($this->input->post('srn_id')));
+		echo json_encode($res);
+	}
+
+	public function sales_return_disposition()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Salesreturnmodel');
+		$res = $this->Salesreturnmodel->apply_quarantine_disposition(
+			intval($this->input->post('item_id')),
+			trim((string)$this->input->post('action')),
+			floatval($this->input->post('qty')),
+			array(
+				'target_product_id' => intval($this->input->post('target_product_id')),
+				'scrap_rate'        => floatval($this->input->post('scrap_rate')),
+				'remarks'           => trim((string)$this->input->post('remarks')),
+			)
+		);
+		echo json_encode($res);
+	}
+
+	public function sales_return_delete()
+	{
+		header('Content-Type: application/json');
+		$id = intval($this->input->post('id'));
+		$srn = $this->db->get_where('sales_return', array('id' => $id))->row_array();
+		if (empty($srn)) { echo json_encode(array('status' => 'error', 'message' => 'Sales Return not found.')); return; }
+
+		// Prevent delete if Quarantine disposition already moved stock
+		$acted = $this->db->query("SELECT COUNT(*) AS cnt FROM sales_return_items WHERE srn_id = ? AND (restocked_qty > 0 OR rework_qty > 0 OR scrap_qty > 0)", array($id))->row_array();
+		if (intval($acted['cnt']) > 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Cannot delete: Quarantine FG disposition (Restock/Rework/Scrap) has already been processed for this return.'));
+			return;
+		}
+		if (intval($srn['credit_note_voucher_id']) > 0) {
+			$this->db->where('voucher_id', intval($srn['credit_note_voucher_id']))->delete('acc_voucher_entries');
+			$this->db->where('id', intval($srn['credit_note_voucher_id']))->delete('acc_vouchers');
+		}
+		if (intval($srn['refund_voucher_id']) > 0) {
+			$this->db->where('voucher_id', intval($srn['refund_voucher_id']))->delete('acc_voucher_entries');
+			$this->db->where('id', intval($srn['refund_voucher_id']))->delete('acc_vouchers');
+		}
+		$this->db->where('srn_id', $id)->delete('sales_return_items');
+		$this->db->where('id', $id)->delete('sales_return');
+		echo json_encode(array('status' => 'success', 'message' => 'Sales Return deleted & any linked vouchers reversed.'));
+	}
+
+	public function sales_return_print($id = '')
+	{
+		$srn_id = intval($id !== '' ? $id : $this->uri->segment(3));
+		$this->load->model('Salesreturnmodel');
+		$full = $this->Salesreturnmodel->get_sales_return_full($srn_id);
+		if (empty($full)) {
+			show_error('Sales Return not found.', 404);
+			return;
+		}
+		$comp_id = intval($this->session->userdata('company_id'));
+		$comp = ($comp_id > 0) ? $this->db->get_where('company', array('company_id' => $comp_id))->row_array() : array();
+		if (empty($comp)) {
+			$comp = $this->db->order_by('prime_company', 'DESC')->order_by('company_id', 'ASC')->get_where('company', array('status' => 'Active'))->row_array();
+		}
+		$this->load->view('dispatch/sales_return/print', array(
+			'company' => !empty($comp) ? $comp : array(),
+			'hdr'     => $full['header'],
+			'items'   => $full['items'],
+		));
+	}
 
 }//close class

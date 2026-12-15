@@ -1,5 +1,11 @@
 <?php
 $recent_moves = (isset($recent_moves) && is_array($recent_moves)) ? $recent_moves : array();
+$quarantine_items = (isset($quarantine_items) && is_array($quarantine_items)) ? $quarantine_items : array();
+$q_pend_kg = 0.0; $q_pend_cnt = 0;
+foreach ($quarantine_items as $qi) {
+    $rq = floatval($qi['remaining_quarantine_qty']);
+    if ($rq > 0.01) { $q_pend_kg += $rq; $q_pend_cnt++; }
+}
 ?>
 
 <style>
@@ -88,16 +94,19 @@ $recent_moves = (isset($recent_moves) && is_array($recent_moves)) ? $recent_move
         </div>
     </div>
 
-    <!-- 3-Tab Dept Selector -->
+    <!-- 4-Tab Dept Selector (FG, WIP, All, Returned FG Quarantine) -->
     <div class="stk-tabs">
         <button type="button" class="stk-tab-btn active" id="stk_tab_FG" onclick="changeDept('FG')">
             <i class="i-Yes mr-1"></i> Finished Goods (FG Ready Stock)
         </button>
         <button type="button" class="stk-tab-btn" id="stk_tab_WIP" onclick="changeDept('WIP')">
-            <i class="i-Loading-3 mr-1"></i> Work In Progress (WIP — On Floor / Machines)
+            <i class="i-Loading-3 mr-1"></i> Work In Progress (WIP — On Floor)
         </button>
         <button type="button" class="stk-tab-btn" id="stk_tab_ALL" onclick="changeDept('ALL')">
-            <i class="i-Library mr-1"></i> All Stock (FG + WIP Combined)
+            <i class="i-Library mr-1"></i> All Stock (FG + WIP)
+        </button>
+        <button type="button" class="stk-tab-btn" id="stk_tab_RET" onclick="changeDept('RET')" style="border-color:rgba(220,38,38,0.45);">
+            <i class="i-Repeat-2 mr-1"></i> Returned FG Quarantine (<?php echo $q_pend_cnt; ?> | <?php echo number_format($q_pend_kg, 0); ?> Kg)
         </button>
     </div>
 
@@ -164,6 +173,55 @@ $recent_moves = (isset($recent_moves) && is_array($recent_moves)) ? $recent_move
         <div id="table_show">
             <?php $this->load->view('stock/show_table', array('res2' => $res2)); ?>
         </div>
+        <div id="stk_quarantine_panel" style="display:none;">
+            <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap:8px;">
+                <div style="font-size:12px;color:var(--erp-text-muted);">
+                    Customer-returned FG items physically received at factory are kept <strong>separate from Saleable FG</strong> with their reported defect (kami) until QC takes Restock / Rework / Scrap action.
+                </div>
+                <a class="stk-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_list'; ?>">
+                    Manage Quarantine Actions (Restock / Rework / Scrap) &rarr;
+                </a>
+            </div>
+            <div class="table-responsive">
+                <table class="stk-mv-tbl">
+                    <thead>
+                        <tr>
+                            <th>SRN / Orig Invoice</th>
+                            <th>Customer</th>
+                            <th>FG Product &amp; Grade</th>
+                            <th>Spool Nos.</th>
+                            <th>Reported Defect / Kami</th>
+                            <th class="text-right">Rec. Wt (Kg)</th>
+                            <th class="text-right">Quarantine Rem.</th>
+                            <th>Disposition Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($quarantine_items)) { ?>
+                            <tr><td colspan="8" class="text-center" style="padding:24px;color:var(--erp-text-muted);">No customer-returned FG items currently in Quarantine.</td></tr>
+                        <?php } else { foreach ($quarantine_items as $q) { $rq = floatval($q['remaining_quarantine_qty']); ?>
+                            <tr>
+                                <td><strong><?php echo htmlspecialchars($q['srn_no']); ?></strong><div style="font-size:11px;color:var(--erp-text-muted);">Inv #<?php echo htmlspecialchars($q['dispatch_no']); ?> &bull; Rec: <?php echo !empty($q['received_date']) ? date('d-m-Y', strtotime($q['received_date'])) : '-'; ?></div></td>
+                                <td><strong><?php echo htmlspecialchars($q['customer_name']); ?></strong></td>
+                                <td><strong><?php echo htmlspecialchars($q['product_name']); ?></strong><?php if (!empty($q['grade_name'])) echo ' <span style="color:#e37209;font-weight:700;">(' . htmlspecialchars($q['grade_name']) . ')</span>'; ?></td>
+                                <td><?php echo htmlspecialchars($q['returned_spool_nos'] ?: '-'); ?></td>
+                                <td><strong style="color:#dc2626;"><?php echo htmlspecialchars($q['defect_category']); ?></strong><?php if (!empty($q['defect_details'])) echo '<div style="font-size:11px;color:var(--erp-text-muted);">' . htmlspecialchars($q['defect_details']) . '</div>'; ?></td>
+                                <td class="text-right" style="font-weight:700;"><?php echo number_format(floatval($q['return_qty']), 2); ?></td>
+                                <td class="text-right" style="font-weight:900;color:<?php echo $rq > 0.01 ? '#e37209' : '#16a34a'; ?>;"><?php echo number_format($rq, 2); ?> Kg</td>
+                                <td>
+                                    <strong><?php echo htmlspecialchars($q['disposition_status']); ?></strong>
+                                    <div style="font-size:10.5px;color:var(--erp-text-muted);">
+                                        <?php if (floatval($q['restocked_qty']) > 0) echo 'FG:' . number_format(floatval($q['restocked_qty']), 1) . ' '; ?>
+                                        <?php if (floatval($q['rework_qty']) > 0) echo 'Rework:' . number_format(floatval($q['rework_qty']), 1) . ' '; ?>
+                                        <?php if (floatval($q['scrap_qty']) > 0) echo 'Scrap:' . number_format(floatval($q['scrap_qty']), 1); ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php } } ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 
     <!-- Recent Stock Movement Audit Log -->
@@ -227,6 +285,15 @@ $recent_moves = (isset($recent_moves) && is_array($recent_moves)) ? $recent_move
         $('#dept').val(deptName);
         $('.stk-tab-btn').removeClass('active');
         $('#stk_tab_' + deptName).addClass('active');
+
+        if (deptName === 'RET') {
+            $('#report_title').html('<i class="i-Repeat-2 mr-1"></i> Returned / Rejected FG Quarantine (Separate from Saleable FG)');
+            $('#table_show').hide();
+            $('#stk_quarantine_panel').show();
+            return;
+        }
+        $('#stk_quarantine_panel').hide();
+        $('#table_show').show();
 
         if (deptName === 'WIP') {
             $('#report_title').html('<i class="i-Folder-Archive mr-1"></i> Work In Progress (WIP — On Floor / Machines) Stock');

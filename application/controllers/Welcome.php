@@ -234,6 +234,13 @@ class Welcome extends CI_Controller {
 		$this->load->view('main/dashboard/dispatch', $result);
 	}//function close
 
+	public function returns_dashboard()
+	{
+		$this->load->model('Dashboardmodel');
+		$result['dash'] = $this->Dashboardmodel->get_returns_control_dashboard();
+		$this->load->view('main/dashboard/returns_control', $result);
+	}//function close
+
 	public function energy_dashboard()
 	{
 		$result['data']= '';

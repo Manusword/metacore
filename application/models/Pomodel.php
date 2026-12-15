@@ -580,6 +580,78 @@ class Pomodel extends CI_Model
         return $map;
     }//function close
 
+    // Batch fetch Incoming RM QC & Supplier Material Return breakdown keyed by invoice_id and details_id
+    public function get_invoice_rm_qc_map($invoice_ids)
+    {
+        $res = array('by_invoice' => array(), 'by_detail' => array());
+        if (empty($invoice_ids) || !is_array($invoice_ids)) return $res;
+        $clean = array();
+        foreach ($invoice_ids as $iid) {
+            $iid = (int)$iid;
+            if ($iid > 0) $clean[] = $iid;
+        }
+        if (empty($clean)) return $res;
+        $id_list = implode(',', array_unique($clean));
+
+        $rows = $this->db->query("
+            SELECT Q.id AS rm_qc_id, Q.rm_qc_no, Q.invoice_id, Q.invoice_details_id, Q.unit_rate,
+                   Q.pass_qty, Q.deviation_qty, Q.reject_qty, Q.posted_store_qty,
+                   COALESCE(SUM(CASE WHEN C.qc_decision = 'Reject' AND C.return_status = 'Returned' THEN C.coil_weight ELSE 0 END), 0) AS returned_qty,
+                   COALESCE(SUM(CASE WHEN C.qc_decision = 'Reject' AND C.return_status != 'Returned' THEN C.coil_weight ELSE 0 END), 0) AS pending_return_qty,
+                   MAX(CASE WHEN C.return_status = 'Returned' THEN C.return_date END) AS last_return_date,
+                   GROUP_CONCAT(DISTINCT CASE WHEN C.qc_decision = 'Reject' AND C.return_status = 'Returned' THEN CONCAT(
+                       IF(C.return_challan_no != '', CONCAT('RGP:', C.return_challan_no), ''),
+                       IF(C.debit_note_no != '', CONCAT(IF(C.return_challan_no != '', ' / ', ''), 'DN:', C.debit_note_no), '')
+                   ) END SEPARATOR ', ') AS return_refs
+            FROM qc_rm_inspection Q
+            LEFT JOIN qc_rm_inspection_coils C ON C.rm_qc_id = Q.id
+            WHERE Q.status = 'Active' AND Q.invoice_id IN ($id_list)
+            GROUP BY Q.id
+        ")->result_array();
+
+        foreach ($rows as $r) {
+            $iid = (int)$r['invoice_id'];
+            $did = (int)$r['invoice_details_id'];
+            $ret_q = floatval($r['returned_qty']);
+            $ret_amt = round($ret_q * floatval($r['unit_rate']), 2);
+            $refs = trim((string)$r['return_refs'], ' ,');
+
+            $res['by_detail'][$did] = array(
+                'rm_qc_id'           => (int)$r['rm_qc_id'],
+                'rm_qc_no'           => $r['rm_qc_no'],
+                'pass_qty'           => floatval($r['pass_qty']),
+                'dev_qty'            => floatval($r['deviation_qty']),
+                'fail_qty'           => floatval($r['reject_qty']),
+                'returned_qty'       => $ret_q,
+                'returned_amt'       => $ret_amt,
+                'pending_return_qty' => floatval($r['pending_return_qty']),
+                'return_refs'        => $refs,
+                'last_return_date'   => $r['last_return_date'],
+            );
+
+            if (!isset($res['by_invoice'][$iid])) {
+                $res['by_invoice'][$iid] = array(
+                    'pass_qty' => 0.0, 'dev_qty' => 0.0, 'fail_qty' => 0.0,
+                    'returned_qty' => 0.0, 'returned_amt' => 0.0, 'pending_return_qty' => 0.0,
+                    'refs_arr' => array(), 'return_refs' => ''
+                );
+            }
+            $res['by_invoice'][$iid]['pass_qty']           += floatval($r['pass_qty']);
+            $res['by_invoice'][$iid]['dev_qty']            += floatval($r['deviation_qty']);
+            $res['by_invoice'][$iid]['fail_qty']           += floatval($r['reject_qty']);
+            $res['by_invoice'][$iid]['returned_qty']       += $ret_q;
+            $res['by_invoice'][$iid]['returned_amt']       += $ret_amt;
+            $res['by_invoice'][$iid]['pending_return_qty'] += floatval($r['pending_return_qty']);
+            if ($refs !== '') $res['by_invoice'][$iid]['refs_arr'][] = $refs;
+        }
+
+        foreach ($res['by_invoice'] as $iid => $v) {
+            $res['by_invoice'][$iid]['return_refs'] = implode(', ', array_unique($v['refs_arr']));
+            unset($res['by_invoice'][$iid]['refs_arr']);
+        }
+        return $res;
+    }
+
 
     //po invoice product search
     function product_group_by_rate($search)

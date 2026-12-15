@@ -47,6 +47,8 @@ class Qc extends CI_Controller
 		$result['fg_products'] = $this->db->query("SELECT product_id, name, size, product_type, hsn_code FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods') ORDER BY CAST(size AS DECIMAL(10,3)) ASC, name ASC")->result_array();
 		$result['rm_products'] = $this->db->query("SELECT product_id, name, size, product_type, hsn_code FROM product WHERE status = 'Active' AND product_type IN ('RM','Raw Material') ORDER BY name ASC")->result_array();
 		$result['customers'] = $this->db->query("SELECT id, name, city FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
+		$result['suppliers'] = $this->db->query("SELECT id, name, city FROM supplier WHERE status = 'Active' ORDER BY name ASC")->result_array();
+		$result['rm_grade_presets'] = $this->Qcmodel->get_rm_grade_presets();
 		$this->load->view('qc/entry', $result);
 	} //function close
 
@@ -81,8 +83,10 @@ class Qc extends CI_Controller
 		}
 		$this->load->model('Qcmodel');
 		$filters = array(
+			'product_type'  => trim((string)$this->input->get_post('product_type')),
 			'standard_type' => trim((string)$this->input->get_post('standard_type')),
 			'customer_id'   => intval($this->input->get_post('customer_id')),
+			'supplier_id'   => intval($this->input->get_post('supplier_id')),
 			'product_id'    => intval($this->input->get_post('product_id')),
 			'material_type' => trim((string)$this->input->get_post('material_type')),
 			'product_grade' => intval($this->input->get_post('product_grade')),
@@ -97,8 +101,9 @@ class Qc extends CI_Controller
 		} else {
 			$result['summary'] = $this->Qcmodel->get_spec1_summary();
 			$result['grade'] = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY name ASC")->result_array();
-			$result['fg_products'] = $this->db->query("SELECT product_id, name, size FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods','RM','Raw Material') ORDER BY product_type ASC, name ASC")->result_array();
+			$result['fg_products'] = $this->db->query("SELECT product_id, name, size, product_type FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods','RM','Raw Material') ORDER BY product_type ASC, name ASC")->result_array();
 			$result['customers'] = $this->db->query("SELECT id, name FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
+			$result['suppliers'] = $this->db->query("SELECT id, name FROM supplier WHERE status = 'Active' ORDER BY name ASC")->result_array();
 			$this->load->view('qc/show', $result);
 		}
 	} //function close
@@ -152,11 +157,17 @@ class Qc extends CI_Controller
 		$elongation_max   = round(floatval($this->input->post('elongation_max')), 2);
 		$torsion_min      = intval($this->input->post('torsion_min'));
 		$bend_min         = intval($this->input->post('bend_min'));
+		$ra_min           = round(floatval($this->input->post('ra_min')), 2);
 		$zinc_coating_min = round(floatval($this->input->post('zinc_coating_min')), 2);
 		$surface_finish   = trim((string)$this->input->post('surface_finish')) ?: 'Bright / Clean';
 		$lubrication      = trim((string)$this->input->post('lubrication')) ?: 'Dry / Light Oil';
 		$remarks          = trim((string)$this->input->post('remarks'));
 		$status           = ($this->input->post('status') === 'Inactive') ? 'Inactive' : 'Active';
+
+		$nchem = function($k) {
+			$v = trim((string)$this->input->post($k));
+			return ($v === '') ? NULL : round(floatval($v), 3);
+		};
 
 		$prod_type_str = 'FG';
 		if ($product_id > 0) {
@@ -218,8 +229,10 @@ class Qc extends CI_Controller
 			if ($bl_max_kn > 0 && $bl_max_kgf <= 0) $bl_max_kgf = round($bl_max_kn * 101.97162, 2);
 		}
 
-		// Parse & validate External Customer Standard rows
+		// Parse & validate External Customer / Supplier Standard rows
+		$party_types    = $this->input->post('cust_party_type');
 		$cust_ids       = $this->input->post('cust_customer_id');
+		$sup_ids        = $this->input->post('cust_supplier_id');
 		$cust_refs      = $this->input->post('cust_ref_standard');
 		$cust_min_sz    = $this->input->post('cust_min_size');
 		$cust_max_sz    = $this->input->post('cust_max_size');
@@ -234,73 +247,88 @@ class Qc extends CI_Controller
 		$cust_bl_min_kg = $this->input->post('cust_bl_min_kgf');
 		$cust_bl_max_kg = $this->input->post('cust_bl_max_kgf');
 		$cust_zinc      = $this->input->post('cust_zinc_min');
+		$cust_torsion   = $this->input->post('cust_torsion_min');
+		$cust_bend      = $this->input->post('cust_bend_min');
+		$cust_ra        = $this->input->post('cust_ra_min');
 		$cust_remarks   = $this->input->post('cust_remarks');
 
 		$clean_cust_rows = array();
-		$seen_cust = array();
-		if (is_array($cust_ids)) {
-			foreach ($cust_ids as $idx => $cid_raw) {
-				$cid = intval($cid_raw);
+		$seen_party = array();
+		$row_count = is_array($cust_ids) ? count($cust_ids) : (is_array($sup_ids) ? count($sup_ids) : 0);
+		for ($idx = 0; $idx < $row_count; $idx++) {
+			$ptype = (is_array($party_types) && isset($party_types[$idx]) && $party_types[$idx] === 'Supplier') ? 'Supplier' : 'Customer';
+			$cid = (is_array($cust_ids) && isset($cust_ids[$idx])) ? intval($cust_ids[$idx]) : 0;
+			$sid = (is_array($sup_ids) && isset($sup_ids[$idx])) ? intval($sup_ids[$idx]) : 0;
+			if ($ptype === 'Supplier') {
+				if ($sid <= 0) continue;
+				$cid = 0;
+				$pkey = 'S:' . $sid;
+			} else {
 				if ($cid <= 0) continue;
-				if (isset($seen_cust[$cid])) {
-					echo json_encode(array('status' => 'error', 'message' => 'Same customer cannot be added twice for the same Product & Grade.'));
-					return;
-				}
-				$seen_cust[$cid] = true;
-
-				$c_umin = round(floatval(isset($cust_uts_min[$idx]) ? $cust_uts_min[$idx] : 0), 2);
-				$c_umax = round(floatval(isset($cust_uts_max[$idx]) ? $cust_uts_max[$idx] : 0), 2);
-				$c_kmin = round(floatval(isset($cust_bl_min_kn[$idx]) ? $cust_bl_min_kn[$idx] : 0), 3);
-				$c_kmax = round(floatval(isset($cust_bl_max_kn[$idx]) ? $cust_bl_max_kn[$idx] : 0), 3);
-				$c_gmin = round(floatval(isset($cust_bl_min_kg[$idx]) ? $cust_bl_min_kg[$idx] : 0), 2);
-				$c_gmax = round(floatval(isset($cust_bl_max_kg[$idx]) ? $cust_bl_max_kg[$idx] : 0), 2);
-
-				if ($metallic_area > 0) {
-					if ($c_umin > 0 && $c_kmin <= 0) $c_kmin = round(($c_umin * $metallic_area) / 1000, 3);
-					elseif ($c_kmin > 0 && $c_umin <= 0) $c_umin = round(($c_kmin * 1000) / $metallic_area, 2);
-					if ($c_kmin > 0 && $c_gmin <= 0) $c_gmin = round($c_kmin * 101.97162, 2);
-
-					if ($c_umax > 0 && $c_kmax <= 0) $c_kmax = round(($c_umax * $metallic_area) / 1000, 3);
-					elseif ($c_kmax > 0 && $c_umax <= 0) $c_umax = round(($c_kmax * 1000) / $metallic_area, 2);
-					if ($c_kmax > 0 && $c_gmax <= 0) $c_gmax = round($c_kmax * 101.97162, 2);
-				}
-
-				$c_msz = round(floatval(isset($cust_min_sz[$idx]) ? $cust_min_sz[$idx] : $min_size), 3);
-				$c_xsz = round(floatval(isset($cust_max_sz[$idx]) ? $cust_max_sz[$idx] : $max_size), 3);
-
-				$clean_cust_rows[] = array(
-					'customer_id'      => $cid,
-					'ref_standard'     => trim((string)(isset($cust_refs[$idx]) ? $cust_refs[$idx] : '')),
-					'min_tole'         => max(0, round($size - $c_msz, 3)),
-					'min_size'         => $c_msz,
-					'max_tole'         => max(0, round($c_xsz - $size, 3)),
-					'max_size'         => $c_xsz,
-					'ovality_max'      => round(floatval(isset($cust_oval[$idx]) ? $cust_oval[$idx] : $ovality_max), 3),
-					'lay_length_min'   => round(floatval(isset($cust_lay_min[$idx]) ? $cust_lay_min[$idx] : $lay_length_min), 2),
-					'lay_length_max'   => round(floatval(isset($cust_lay_max[$idx]) ? $cust_lay_max[$idx] : $lay_length_max), 2),
-					'lay_direction'    => trim((string)(isset($cust_lay_dir[$idx]) ? $cust_lay_dir[$idx] : $lay_direction)) ?: $lay_direction,
-					'uts_min'          => $c_umin,
-					'uts_max'          => $c_umax,
-					'bl_min_kn'        => $c_kmin,
-					'bl_max_kn'        => $c_kmax,
-					'bl_min_kgf'       => $c_gmin,
-					'bl_max_kgf'       => $c_gmax,
-					'elongation_min'   => $elongation_min,
-					'elongation_max'   => $elongation_max,
-					'torsion_min'      => $torsion_min,
-					'bend_min'         => $bend_min,
-					'zinc_coating_min' => round(floatval(isset($cust_zinc[$idx]) ? $cust_zinc[$idx] : $zinc_coating_min), 2),
-					'surface_finish'   => $surface_finish,
-					'lubrication'      => $lubrication,
-					'remarks'          => trim((string)(isset($cust_remarks[$idx]) ? $cust_remarks[$idx] : '')),
-					'status'           => 'Active'
-				);
+				$sid = 0;
+				$pkey = 'C:' . $cid;
 			}
+			if (isset($seen_party[$pkey])) {
+				echo json_encode(array('status' => 'error', 'message' => 'Same ' . $ptype . ' cannot be added twice for the same Product & Grade.'));
+				return;
+			}
+			$seen_party[$pkey] = true;
+
+			$c_umin = round(floatval(isset($cust_uts_min[$idx]) ? $cust_uts_min[$idx] : 0), 2);
+			$c_umax = round(floatval(isset($cust_uts_max[$idx]) ? $cust_uts_max[$idx] : 0), 2);
+			$c_kmin = round(floatval(isset($cust_bl_min_kn[$idx]) ? $cust_bl_min_kn[$idx] : 0), 3);
+			$c_kmax = round(floatval(isset($cust_bl_max_kn[$idx]) ? $cust_bl_max_kn[$idx] : 0), 3);
+			$c_gmin = round(floatval(isset($cust_bl_min_kg[$idx]) ? $cust_bl_min_kg[$idx] : 0), 2);
+			$c_gmax = round(floatval(isset($cust_bl_max_kg[$idx]) ? $cust_bl_max_kg[$idx] : 0), 2);
+
+			if ($metallic_area > 0) {
+				if ($c_umin > 0 && $c_kmin <= 0) $c_kmin = round(($c_umin * $metallic_area) / 1000, 3);
+				elseif ($c_kmin > 0 && $c_umin <= 0) $c_umin = round(($c_kmin * 1000) / $metallic_area, 2);
+				if ($c_kmin > 0 && $c_gmin <= 0) $c_gmin = round($c_kmin * 101.97162, 2);
+
+				if ($c_umax > 0 && $c_kmax <= 0) $c_kmax = round(($c_umax * $metallic_area) / 1000, 3);
+				elseif ($c_kmax > 0 && $c_umax <= 0) $c_umax = round(($c_kmax * 1000) / $metallic_area, 2);
+				if ($c_kmax > 0 && $c_gmax <= 0) $c_gmax = round($c_kmax * 101.97162, 2);
+			}
+
+			$c_msz = round(floatval(isset($cust_min_sz[$idx]) ? $cust_min_sz[$idx] : $min_size), 3);
+			$c_xsz = round(floatval(isset($cust_max_sz[$idx]) ? $cust_max_sz[$idx] : $max_size), 3);
+
+			$clean_cust_rows[] = array(
+				'party_type'       => $ptype,
+				'customer_id'      => $cid,
+				'supplier_id'      => $sid,
+				'ref_standard'     => trim((string)(isset($cust_refs[$idx]) ? $cust_refs[$idx] : '')),
+				'min_tole'         => max(0, round($size - $c_msz, 3)),
+				'min_size'         => $c_msz,
+				'max_tole'         => max(0, round($c_xsz - $size, 3)),
+				'max_size'         => $c_xsz,
+				'ovality_max'      => round(floatval(isset($cust_oval[$idx]) ? $cust_oval[$idx] : $ovality_max), 3),
+				'lay_length_min'   => round(floatval(isset($cust_lay_min[$idx]) ? $cust_lay_min[$idx] : $lay_length_min), 2),
+				'lay_length_max'   => round(floatval(isset($cust_lay_max[$idx]) ? $cust_lay_max[$idx] : $lay_length_max), 2),
+				'lay_direction'    => trim((string)(isset($cust_lay_dir[$idx]) ? $cust_lay_dir[$idx] : $lay_direction)) ?: $lay_direction,
+				'uts_min'          => $c_umin,
+				'uts_max'          => $c_umax,
+				'bl_min_kn'        => $c_kmin,
+				'bl_max_kn'        => $c_kmax,
+				'bl_min_kgf'       => $c_gmin,
+				'bl_max_kgf'       => $c_gmax,
+				'elongation_min'   => $elongation_min,
+				'elongation_max'   => $elongation_max,
+				'torsion_min'      => (isset($cust_torsion[$idx]) && $cust_torsion[$idx] !== '') ? intval($cust_torsion[$idx]) : $torsion_min,
+				'bend_min'         => (isset($cust_bend[$idx]) && $cust_bend[$idx] !== '') ? intval($cust_bend[$idx]) : $bend_min,
+				'ra_min'           => (isset($cust_ra[$idx]) && $cust_ra[$idx] !== '') ? round(floatval($cust_ra[$idx]), 2) : $ra_min,
+				'zinc_coating_min' => round(floatval(isset($cust_zinc[$idx]) ? $cust_zinc[$idx] : $zinc_coating_min), 2),
+				'surface_finish'   => $surface_finish,
+				'lubrication'      => $lubrication,
+				'remarks'          => trim((string)(isset($cust_remarks[$idx]) ? $cust_remarks[$idx] : '')),
+				'status'           => 'Active'
+			);
 		}
 
 		$spec_code = trim((string)$this->input->post('spec_code'));
 		if ($spec_code === '') {
-			$spec_code = $this->Qcmodel->generate_spec_code('Internal', $material_type);
+			$spec_code = $this->Qcmodel->generate_spec_code('Internal', $material_type, $prod_type_str);
 		}
 
 		$data = array(
@@ -340,6 +368,21 @@ class Qc extends CI_Controller
 			'elongation_max'   => $elongation_max,
 			'torsion_min'      => $torsion_min,
 			'bend_min'         => $bend_min,
+			'ra_min'           => $ra_min,
+			'c_min'            => $nchem('c_min'),
+			'c_max'            => $nchem('c_max'),
+			'mn_min'           => $nchem('mn_min'),
+			'mn_max'           => $nchem('mn_max'),
+			'si_min'           => $nchem('si_min'),
+			'si_max'           => $nchem('si_max'),
+			'p_min'            => $nchem('p_min'),
+			'p_max'            => $nchem('p_max'),
+			's_min'            => $nchem('s_min'),
+			's_max'            => $nchem('s_max'),
+			'cr_min'           => $nchem('cr_min'),
+			'cr_max'           => $nchem('cr_max'),
+			'ni_min'           => $nchem('ni_min'),
+			'ni_max'           => $nchem('ni_max'),
 			'zinc_coating_min' => $zinc_coating_min,
 			'surface_finish'   => $surface_finish,
 			'lubrication'      => $lubrication,
@@ -761,6 +804,618 @@ class Qc extends CI_Controller
 		if ($id <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid Spool Test ID')); return; }
 		$this->Qcmodel->delete_qc_coil($id);
 		echo json_encode(array('status' => 'success', 'message' => 'Spool test record deleted.'));
+	}
+
+	// =========================================================================
+	// INCOMING RAW MATERIAL (RM) QC INSPECTION, STORE GATE & REJECT RETURN
+	// =========================================================================
+
+	public function rm_qc_add($id = '', $inv_det_id = '')
+	{
+		$edit_id = intval($id !== '' ? $id : $this->uri->segment(3));
+		$prefill_det_id = intval($inv_det_id !== '' ? $inv_det_id : ($this->uri->segment(4) ?: $this->input->get('invoice_details_id')));
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['standalone'])) {
+			$seg = ($edit_id > 0 || $prefill_det_id > 0) ? ('/' . $edit_id . ($prefill_det_id > 0 ? '/' . $prefill_det_id : '')) : '';
+			redirect('Welcome/home?Qc/rm_qc_add' . $seg);
+			return;
+		}
+		$this->load->model('Qcmodel');
+		if ($edit_id <= 0 && $prefill_det_id > 0) {
+			$ex = $this->db->select('id')->get_where('qc_rm_inspection', array('invoice_details_id' => $prefill_det_id, 'status' => 'Active'))->row_array();
+			if (!empty($ex)) $edit_id = intval($ex['id']);
+		}
+		$full = ($edit_id > 0) ? $this->Qcmodel->get_rm_qc_full($edit_id) : null;
+		$inc_det = !empty($full['header']['invoice_details_id']) ? intval($full['header']['invoice_details_id']) : $prefill_det_id;
+
+		$result = array(
+			'edit_id'          => $edit_id,
+			'prefill_det_id'   => $prefill_det_id,
+			'rm_qc'            => $full,
+			'pending_invoices' => $this->Qcmodel->get_pending_rm_invoices_for_qc($inc_det),
+			'grade_presets'    => $this->Qcmodel->get_rm_grade_presets(),
+		);
+		$this->load->view('qc/rm/entry', $result);
+	}
+
+	public function get_rm_invoice_context()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$det_id = intval($this->input->get_post('invoice_details_id'));
+		$ctx = $this->Qcmodel->get_rm_invoice_context($det_id);
+		if (empty($ctx)) {
+			echo json_encode(array('status' => 'error', 'message' => 'RM invoice item not found.'));
+			return;
+		}
+		echo json_encode(array('status' => 'success', 'data' => $ctx));
+	}
+
+	public function rm_qc_save()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$today = date('Y-m-d H:i:s');
+		$user = (string)$this->session->userdata('login_emp_id');
+
+		$id         = intval($this->input->post('id'));
+		$inv_det_id = intval($this->input->post('invoice_details_id'));
+		if ($inv_det_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select a Pending RM Purchase Invoice item.'));
+			return;
+		}
+		$ctx = $this->Qcmodel->get_rm_invoice_context($inv_det_id);
+		if (empty($ctx)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Selected RM invoice line not found.'));
+			return;
+		}
+		$inv = $ctx['invoice'];
+
+		$rm_qc_no = trim((string)$this->input->post('rm_qc_no'));
+		if ($rm_qc_no === '') $rm_qc_no = $this->Qcmodel->generate_rm_qc_no();
+
+		$nval = function($k) {
+			$v = trim((string)$this->input->post($k));
+			return ($v === '') ? NULL : floatval($v);
+		};
+
+		$c_nos    = $this->input->post('coil_no');
+		$c_heats  = $this->input->post('coil_heat');
+		$c_wts    = $this->input->post('coil_weight');
+		$c_dias   = $this->input->post('coil_dia');
+		$c_ovals  = $this->input->post('coil_ovality');
+		$c_bls    = $this->input->post('coil_bl_kgf');
+		$c_utsk   = $this->input->post('coil_uts_kgf');
+		$c_utsm   = $this->input->post('coil_uts_mpa');
+		$c_tors   = $this->input->post('coil_torsion');
+		$c_ras    = $this->input->post('coil_ra');
+		$c_zns    = $this->input->post('coil_zinc');
+		$c_bends  = $this->input->post('coil_bend');
+		$c_elongs = $this->input->post('coil_elong');
+		$c_wraps  = $this->input->post('coil_wrap');
+		$c_surfs  = $this->input->post('coil_surface');
+		$c_decs   = $this->input->post('coil_decision');
+		$c_rems   = $this->input->post('coil_remarks');
+
+		$coils_save = array();
+		if (is_array($c_nos)) {
+			foreach ($c_nos as $i => $cn_raw) {
+				$cn = trim((string)$cn_raw);
+				$wt = round(floatval(isset($c_wts[$i]) ? $c_wts[$i] : 0), 2);
+				$dia = round(floatval(isset($c_dias[$i]) ? $c_dias[$i] : 0), 3);
+				if ($cn === '' && $wt <= 0 && $dia <= 0) continue;
+				if ($cn === '') $cn = 'RM-C' . str_pad($i + 1, 2, '0', STR_PAD_LEFT);
+
+				$utsk = round(floatval(isset($c_utsk[$i]) ? $c_utsk[$i] : 0), 2);
+				$utsm = round(floatval(isset($c_utsm[$i]) ? $c_utsm[$i] : 0), 2);
+				$blkg = round(floatval(isset($c_bls[$i]) ? $c_bls[$i] : 0), 2);
+				if ($utsk > 0 && $utsm <= 0) $utsm = round($utsk * 9.80665, 2);
+				elseif ($utsm > 0 && $utsk <= 0) $utsk = round($utsm / 9.80665, 2);
+
+				$dec = trim((string)(isset($c_decs[$i]) ? $c_decs[$i] : 'Pass'));
+				if (!in_array($dec, array('Pass', 'Deviation', 'Reject'), true)) $dec = 'Pass';
+
+				$rem_txt = trim((string)(isset($c_rems[$i]) ? $c_rems[$i] : ''));
+				$coils_save[] = array(
+					'coil_no'           => $cn,
+					'heat_no'           => trim((string)(isset($c_heats[$i]) ? $c_heats[$i] : $this->input->post('heat_no'))),
+					'coil_weight'       => $wt,
+					'obs_dia'           => $dia,
+					'ovality'           => round(floatval(isset($c_ovals[$i]) ? $c_ovals[$i] : 0), 3),
+					'breaking_load_kgf' => $blkg,
+					'uts_kgf_mm2'       => $utsk,
+					'uts_mpa'           => $utsm,
+					'torsion_turns'     => intval(isset($c_tors[$i]) ? $c_tors[$i] : 0),
+					'ra_per'            => round(floatval(isset($c_ras[$i]) ? $c_ras[$i] : 0), 2),
+					'zinc_coating'      => round(floatval(isset($c_zns[$i]) ? $c_zns[$i] : 0), 2),
+					'bend_test'         => intval(isset($c_bends[$i]) ? $c_bends[$i] : 0),
+					'elongation_pct'    => round(floatval(isset($c_elongs[$i]) ? $c_elongs[$i] : 0), 2),
+					'wrap_test'         => trim((string)(isset($c_wraps[$i]) ? $c_wraps[$i] : 'OK')) ?: 'OK',
+					'surface'           => trim((string)(isset($c_surfs[$i]) ? $c_surfs[$i] : 'Bright OK')) ?: 'Bright OK',
+					'qc_decision'       => $dec,
+					'was_deviation'     => ($dec === 'Deviation') ? 1 : 0,
+					'deviation_note'    => ($dec === 'Deviation') ? $rem_txt : '',
+					'reject_reason'     => ($dec === 'Reject') ? ($rem_txt ?: 'Failed Incoming RM QC') : '',
+					'remarks'           => $rem_txt,
+					'return_status'     => ($dec === 'Reject') ? 'Pending Return' : 'None',
+				);
+			}
+		}
+
+		if (empty($coils_save)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter at least one RM Coil / Bobbin reading with weight.'));
+			return;
+		}
+
+		$tc_date_raw = trim((string)$this->input->post('tc_date'));
+		$hdr = array(
+			'rm_qc_no'           => $rm_qc_no,
+			'invoice_id'         => intval($inv['invoice_id']),
+			'invoice_details_id' => $inv_det_id,
+			'supplier_id'        => intval($inv['supplier_id']),
+			'po_id'              => intval($inv['poid']),
+			'product_id'         => intval($inv['product_id']),
+			'grade_id'           => intval($ctx['grade_id']),
+			'material_type'      => $ctx['material_type'],
+			'nominal_dia'        => floatval($ctx['nominal_dia']),
+			'invoice_no'         => (string)$inv['invoice_no'],
+			'invoice_date'       => $inv['invoice_date'] ?: NULL,
+			'vehicle_no'         => (string)$inv['vehicle_no'],
+			'inspection_date'    => trim((string)$this->input->post('inspection_date')) ?: date('Y-m-d'),
+			'inspector_name'     => trim((string)$this->input->post('inspector_name')),
+			'tc_no'              => trim((string)$this->input->post('tc_no')),
+			'tc_date'            => ($tc_date_raw !== '') ? $tc_date_raw : NULL,
+			'heat_no'            => trim((string)$this->input->post('heat_no')),
+			'c_min' => $nval('c_min'), 'c_max' => $nval('c_max'), 'c_obs' => $nval('c_obs'),
+			'mn_min'=> $nval('mn_min'),'mn_max'=> $nval('mn_max'),'mn_obs'=> $nval('mn_obs'),
+			'si_min'=> $nval('si_min'),'si_max'=> $nval('si_max'),'si_obs'=> $nval('si_obs'),
+			'p_min' => $nval('p_min'), 'p_max' => $nval('p_max'), 'p_obs' => $nval('p_obs'),
+			's_min' => $nval('s_min'), 's_max' => $nval('s_max'), 's_obs' => $nval('s_obs'),
+			'cr_min'=> $nval('cr_min'),'cr_max'=> $nval('cr_max'),'cr_obs'=> $nval('cr_obs'),
+			'ni_min'=> $nval('ni_min'),'ni_max'=> $nval('ni_max'),'ni_obs'=> $nval('ni_obs'),
+			'chem_status'        => trim((string)$this->input->post('chem_status')) ?: 'Pass',
+			'dia_min'            => $nval('dia_min'),
+			'dia_max'            => $nval('dia_max'),
+			'uts_min_kgf'        => $nval('uts_min_kgf'),
+			'uts_max_kgf'        => $nval('uts_max_kgf'),
+			'torsion_min'        => $nval('torsion_min'),
+			'ra_min'             => $nval('ra_min'),
+			'zinc_min'           => $nval('zinc_min'),
+			'bend_min'           => $nval('bend_min'),
+			'elong_min'          => $nval('elong_min'),
+			'invoiced_qty'       => floatval($inv['net']),
+			'unit_rate'          => floatval($inv['price']),
+			'remarks'            => trim((string)$this->input->post('remarks')),
+			'status'             => 'Active',
+		);
+
+		$this->db->trans_start();
+		if ($id > 0) {
+			$hdr['update_by'] = $user;
+			$hdr['update_date'] = $today;
+			$this->db->where('id', $id)->update('qc_rm_inspection', $hdr);
+			$rm_qc_id = $id;
+		} else {
+			$hdr['save_by'] = $user;
+			$hdr['save_date'] = $today;
+			$this->db->insert('qc_rm_inspection', $hdr);
+			$rm_qc_id = $this->db->insert_id();
+		}
+
+		// Preserve existing return, Debit Note & settlement tracking per coil_no on Edit
+		$prev_by_coil = array();
+		if ($id > 0) {
+			$prev_coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => $rm_qc_id))->result_array();
+			foreach ($prev_coils as $pc) {
+				$prev_by_coil[strtolower(trim((string)$pc['coil_no']))] = $pc;
+			}
+		}
+		$this->db->where('rm_qc_id', $rm_qc_id)->delete('qc_rm_inspection_coils');
+		$preserve_cols = array(
+			'return_status','return_date','return_challan_no','debit_note_no','return_vehicle_no','return_remarks',
+			'supplier_resolution','supplier_payment_status','settlement_status',
+			'return_taxable_amt','return_gst_per','return_gst_amt','return_total_amt','debit_note_voucher_id',
+			'supplier_refund_amt','supplier_refund_date','supplier_refund_mode','supplier_refund_ref','supplier_refund_voucher_id',
+			'replacement_ref','replacement_date','po_reopened'
+		);
+		foreach ($coils_save as $cs) {
+			$cs['rm_qc_id'] = $rm_qc_id;
+			$ck = strtolower(trim((string)$cs['coil_no']));
+			if ($cs['qc_decision'] === 'Reject' && isset($prev_by_coil[$ck]) && $prev_by_coil[$ck]['return_status'] !== 'None') {
+				foreach ($preserve_cols as $col) {
+					if (array_key_exists($col, $prev_by_coil[$ck])) $cs[$col] = $prev_by_coil[$ck][$col];
+				}
+			}
+			$this->db->insert('qc_rm_inspection_coils', $cs);
+		}
+		$this->Qcmodel->sync_rm_qc_to_store($rm_qc_id);
+		$this->db->trans_complete();
+
+		$updated = $this->db->get_where('qc_rm_inspection', array('id' => $rm_qc_id))->row_array();
+		$msg = 'RM QC ' . $rm_qc_no . ' saved! Store Stock Updated: ' . number_format(floatval($updated['posted_store_qty']), 2) . ' Kg'
+			. ' (Pass: ' . number_format(floatval($updated['pass_qty']), 1) . ' Kg, Dev: ' . number_format(floatval($updated['deviation_qty']), 1) . ' Kg, Reject: ' . number_format(floatval($updated['reject_qty']), 1) . ' Kg).';
+		echo json_encode(array('status' => 'success', 'id' => $rm_qc_id, 'message' => $msg));
+	}
+
+	public function rm_qc_list()
+	{
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Qc/rm_qc_list');
+			return;
+		}
+		$this->load->model('Qcmodel');
+		$from_date = trim((string)$this->input->get_post('from_date'));
+		$to_date   = trim((string)$this->input->get_post('to_date'));
+		$filters = array(
+			'from_date'   => $from_date,
+			'to_date'     => $to_date,
+			'supplier_id' => intval($this->input->get_post('supplier_id')),
+			'product_id'  => intval($this->input->get_post('product_id')),
+			'decision'    => trim((string)$this->input->get_post('decision')),
+			'q'           => trim((string)$this->input->get_post('q')),
+		);
+		$data = $this->Qcmodel->get_rm_qc_list($filters);
+		$result['batches'] = $data['batches'];
+		$result['summary'] = $data['summary'];
+		$result['filters'] = $filters;
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('qc/rm/show_table', $result);
+		} else {
+			$result['suppliers'] = $this->db->query("SELECT id, name FROM supplier WHERE status='Active' ORDER BY name ASC")->result_array();
+			$result['rm_products'] = $this->db->query("SELECT product_id, name FROM product WHERE status='Active' AND product_type IN ('RM','Raw Material') ORDER BY name ASC")->result_array();
+			$result['pending_cnt'] = count($this->Qcmodel->get_pending_rm_invoices_for_qc(0));
+			$this->load->view('qc/rm/show', $result);
+		}
+	}
+
+	// Later Failure Action: Convert a Deviation RM coil into Reject (reverses store stock & moves to Rejected RM Return report!)
+	public function rm_fail_deviation_coil()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$coil_id = intval($this->input->post('coil_id'));
+		$reason  = trim((string)$this->input->post('reason')) ?: 'Failed during shop-floor run (was under Deviation)';
+		$coil = $this->db->get_where('qc_rm_inspection_coils', array('id' => $coil_id))->row_array();
+		if (empty($coil)) {
+			echo json_encode(array('status' => 'error', 'message' => 'RM Coil record not found.'));
+			return;
+		}
+		$this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array(
+			'qc_decision'   => 'Reject',
+			'was_deviation' => 1,
+			'reject_reason' => $reason,
+			'return_status' => 'Pending Return',
+		));
+		$this->Qcmodel->sync_rm_qc_to_store(intval($coil['rm_qc_id']));
+		echo json_encode(array('status' => 'success', 'message' => 'Coil ' . $coil['coil_no'] . ' marked REJECTED! Weight (' . $coil['coil_weight'] . ' Kg) reversed from Store & moved to Rejected RM Return report.'));
+	}
+
+	public function rm_qc_delete()
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Qcmodel');
+		$this->load->model('account/Account_model', 'Acc');
+		$id = intval($this->input->post('id'));
+		$hdr = $this->db->get_where('qc_rm_inspection', array('id' => $id))->row_array();
+		if (empty($hdr)) { echo json_encode(array('status' => 'error', 'message' => 'Record not found.')); return; }
+		// Delete any Debit Note / Refund vouchers linked to rejected coils of this batch
+		$coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => $id))->result_array();
+		foreach ($coils as $c) {
+			$this->Acc->delete_purchase_return_vouchers(intval($c['id']));
+		}
+		// Reverse any posted store qty first
+		$this->db->where('rm_qc_id', $id)->delete('qc_rm_inspection_coils');
+		$this->Qcmodel->sync_rm_qc_to_store($id);
+		$this->db->where('id', $id)->delete('qc_rm_inspection');
+		echo json_encode(array('status' => 'success', 'message' => 'Incoming RM QC deleted, store stock & linked Debit Note vouchers reversed.'));
+	}
+
+	// Dedicated Rejected RM & Material Return Report
+	public function rm_reject_list()
+	{
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Qc/rm_reject_list');
+			return;
+		}
+		$this->load->model('Qcmodel');
+		$filters = array(
+			'supplier_id'   => intval($this->input->get_post('supplier_id')),
+			'return_status' => trim((string)$this->input->get_post('return_status')) ?: 'All',
+			'q'             => trim((string)$this->input->get_post('q')),
+		);
+		$result['rows'] = $this->Qcmodel->get_rejected_rm_list($filters);
+		$result['filters'] = $filters;
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('qc/rm/reject_table', $result);
+		} else {
+			$result['suppliers'] = $this->db->query("SELECT id, name FROM supplier WHERE status='Active' ORDER BY name ASC")->result_array();
+			$result['cash_bank_ledgers'] = $this->db->query("
+				SELECT L.id, L.name, G.name AS group_name
+				FROM acc_ledgers L
+				INNER JOIN acc_groups G ON G.id = L.group_id
+				WHERE L.group_id IN (12, 13) OR L.id IN (1, 2)
+				ORDER BY L.id ASC
+			")->result_array();
+			$this->load->view('qc/rm/reject_show', $result);
+		}
+	}
+
+	// Mark Rejected RM Coil as In Transit or Returned to Supplier + Auto-Post Debit Note Voucher & Optional PO Re-open
+	public function rm_mark_return()
+	{
+		header('Content-Type: application/json');
+		$coil_id = intval($this->input->post('coil_id'));
+		if ($coil_id <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid coil ID.')); return; }
+
+		$cinfo = $this->db->query("
+			SELECT C.*, Q.product_id, Q.grade_id, Q.supplier_id, Q.rm_qc_no, Q.invoice_no, Q.invoice_id,
+			       Q.invoice_details_id, Q.unit_rate,
+			       COALESCE(D.itemcgst, 0) AS inv_cgst_per,
+			       COALESCE(D.itemsgst, 0) AS inv_sgst_per,
+			       COALESCE(D.itemigst, 0) AS inv_igst_per,
+			       COALESCE(D.poid, 0) AS inv_poid
+			FROM qc_rm_inspection_coils C
+			INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+			LEFT JOIN product_invoice_entry_details D ON D.details_id = Q.invoice_details_id
+			WHERE C.id = ? LIMIT 1
+		", array($coil_id))->row_array();
+
+		if (empty($cinfo)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Rejected RM Coil not found.'));
+			return;
+		}
+
+		$ret_status = trim((string)$this->input->post('return_status'));
+		if (!in_array($ret_status, array('In Transit', 'Returned'), true)) $ret_status = 'Returned';
+
+		$ret_date = trim((string)$this->input->post('return_date')) ?: date('Y-m-d');
+		$challan  = trim((string)$this->input->post('return_challan_no'));
+		$dn_no    = trim((string)$this->input->post('debit_note_no'));
+		$veh_no   = strtoupper(trim((string)$this->input->post('return_vehicle_no')));
+		$rem      = trim((string)$this->input->post('return_remarks'));
+
+		$resolution = trim((string)$this->input->post('supplier_resolution'));
+		if (!in_array($resolution, array('Debit Note / Adjust Payable', 'Refund from Supplier', 'Replacement from Supplier'), true)) {
+			$resolution = 'Debit Note / Adjust Payable';
+		}
+		$pay_status = trim((string)$this->input->post('supplier_payment_status'));
+		if (!in_array($pay_status, array('Unpaid', 'Partial Paid', 'Paid'), true)) {
+			$pay_status = 'Unpaid';
+		}
+		$post_dn    = intval($this->input->post('post_debit_note')) === 1;
+		$reopen_po  = intval($this->input->post('reopen_po_qty')) === 1;
+
+		// Auto-generate Debit Note No if posting Debit Note & left blank
+		if ($post_dn && $dn_no === '' && $resolution !== 'Replacement from Supplier') {
+			$pref = 'DN-' . date('Ym') . '-';
+			$cnt_r = $this->db->query("SELECT COUNT(*) AS cnt FROM qc_rm_inspection_coils WHERE debit_note_no LIKE ?", array($pref . '%'))->row_array();
+			$dn_no = $pref . str_pad(intval($cnt_r['cnt']) + 1, 3, '0', STR_PAD_LEFT);
+		}
+
+		$wt      = floatval($cinfo['coil_weight']);
+		$rate    = floatval($cinfo['unit_rate']);
+		$taxable = round($wt * $rate, 2);
+		$gst_per = floatval($cinfo['inv_igst_per']) > 0
+			? floatval($cinfo['inv_igst_per'])
+			: (floatval($cinfo['inv_cgst_per']) + floatval($cinfo['inv_sgst_per']));
+		$gst_amt = round($taxable * ($gst_per / 100), 2);
+		$tot_amt = round($taxable + $gst_amt, 2);
+
+		$this->load->model('account/Account_model', 'Acc');
+
+		// Determine settlement status & sync Debit Note voucher
+		$settlement = $cinfo['settlement_status'] ?: 'Pending';
+		$dn_msg = '';
+
+		if ($resolution === 'Replacement from Supplier') {
+			// If previously had a Debit Note voucher, reverse it since supplier is sending replacement material
+			if (intval($cinfo['debit_note_voucher_id']) > 0 && !$post_dn) {
+				$this->Acc->delete_purchase_return_vouchers($coil_id);
+			}
+			if ($settlement !== 'Replacement Received') $settlement = 'Pending';
+		} else {
+			if ($post_dn && $tot_amt > 0) {
+				$narr = 'Purchase Return Debit Note ' . ($dn_no ?: ('Coil ' . $cinfo['coil_no']))
+					. ' | Inv: ' . $cinfo['invoice_no'] . ' | QC: ' . $cinfo['rm_qc_no']
+					. ' (' . number_format($wt, 2) . ' Kg + GST ' . $gst_per . '%)';
+				$vres = $this->Acc->sync_purchase_return_debit_note(
+					$coil_id, intval($cinfo['supplier_id']), $ret_date, $dn_no, $tot_amt, $narr
+				);
+				if (!empty($vres['status']) && $vres['status'] === 'success') {
+					$dn_msg = ' | Debit Note Voucher synced (₹' . number_format($tot_amt, 2) . ' Dr Supplier)';
+					if ($resolution === 'Debit Note / Adjust Payable') {
+						$settlement = 'Adjusted in Ledger';
+					} elseif ($settlement !== 'Refund Received') {
+						$settlement = 'Pending';
+					}
+				}
+			} elseif (intval($cinfo['debit_note_voucher_id']) > 0 && $resolution === 'Debit Note / Adjust Payable') {
+				$settlement = 'Adjusted in Ledger';
+			}
+		}
+
+		// Optional: Re-open PO received qty once when Replacement is requested
+		$po_reopened = intval($cinfo['po_reopened']);
+		if ($reopen_po && $po_reopened === 0 && intval($cinfo['inv_poid']) > 0) {
+			$this->load->model('Pomodel');
+			$this->Pomodel->min_recieve_qty_amount(intval($cinfo['inv_poid']), $wt, $taxable);
+			$po_reopened = 1;
+			$dn_msg .= ' | PO Pending Qty re-opened (+' . number_format($wt, 2) . ' Kg)';
+		}
+
+		$was_returned = ($cinfo['return_status'] === 'Returned' || $cinfo['return_status'] === 'In Transit');
+
+		$this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array(
+			'return_status'           => $ret_status,
+			'return_date'             => $ret_date,
+			'return_challan_no'       => $challan,
+			'debit_note_no'           => $dn_no,
+			'return_vehicle_no'       => $veh_no,
+			'return_remarks'          => $rem,
+			'supplier_resolution'     => $resolution,
+			'supplier_payment_status' => $pay_status,
+			'settlement_status'       => $settlement,
+			'return_taxable_amt'      => $taxable,
+			'return_gst_per'          => $gst_per,
+			'return_gst_amt'          => $gst_amt,
+			'return_total_amt'        => $tot_amt,
+			'po_reopened'             => $po_reopened,
+		));
+
+		// Log Return event once in product_stock_his so Store Stock Ledger shows the material return clearly
+		if (!$was_returned && intval($cinfo['product_id']) > 0) {
+			$pid = intval($cinfo['product_id']);
+			$st = $this->db->select('product_stock_id, recive_stock_level, recive_stock_level_cost, pkg')
+				->get_where('product_stock', array('product_id' => $pid, 'status' => '0'))->row_array();
+			$comment = 'RM Return: ' . $cinfo['coil_no'] . ' (' . number_format($wt, 2) . ' Kg)'
+				. ($challan !== '' ? (' | RGP: ' . $challan) : '')
+				. ($dn_no !== '' ? (' | DN: ' . $dn_no) : '');
+			$comment = substr($comment, 0, 100);
+			$user = (string)$this->session->userdata('login_emp_id');
+			$this->db->insert('product_stock_his', array(
+				'product_stock_id'        => !empty($st) ? intval($st['product_stock_id']) : 0,
+				'task_status'             => 'RETURN',
+				'comment_status'          => $comment,
+				'product_id'              => $pid,
+				'lotno'                   => '',
+				'product_grade_id'        => (string)intval($cinfo['grade_id']),
+				'recive_stock_level'      => !empty($st) ? intval($st['recive_stock_level']) : 0,
+				'recive_stock_level_cost' => !empty($st) ? intval($st['recive_stock_level_cost']) : 0,
+				'pkg'                     => !empty($st) ? (string)$st['pkg'] : '0',
+				'status'                  => 0,
+				'save_by'                 => $user,
+				'save_date'               => $ret_date,
+				'update_by'               => $user,
+				'update_date'             => date('Y-m-d H:i:s'),
+			));
+		}
+
+		echo json_encode(array(
+			'status'  => 'success',
+			'message' => 'Supplier Return (' . $ret_status . ') saved for ' . $cinfo['coil_no'] . $dn_msg . '.'
+		));
+	}
+
+	// Record Supplier Cash / Bank Refund Received against a Returned RM Coil
+	public function rm_record_supplier_refund()
+	{
+		header('Content-Type: application/json');
+		$coil_id  = intval($this->input->post('coil_id'));
+		$bank_id  = intval($this->input->post('bank_ledger_id'));
+		$amt      = round(floatval($this->input->post('supplier_refund_amt')), 2);
+		$ref_date = trim((string)$this->input->post('supplier_refund_date')) ?: date('Y-m-d');
+		$mode     = trim((string)$this->input->post('supplier_refund_mode')) ?: 'NEFT / Bank';
+		$ref_no   = trim((string)$this->input->post('supplier_refund_ref'));
+
+		if ($coil_id <= 0 || $amt <= 0 || $bank_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter valid refund amount and select Cash/Bank account.'));
+			return;
+		}
+		$cinfo = $this->db->query("
+			SELECT C.*, Q.supplier_id, Q.rm_qc_no, Q.invoice_no
+			FROM qc_rm_inspection_coils C
+			INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+			WHERE C.id = ? LIMIT 1
+		", array($coil_id))->row_array();
+		if (empty($cinfo)) {
+			echo json_encode(array('status' => 'error', 'message' => 'RM Coil record not found.'));
+			return;
+		}
+
+		$this->load->model('account/Account_model', 'Acc');
+		$narr = 'Supplier Refund Received (' . $mode . ($ref_no ? ' Ref: ' . $ref_no : '') . ') for Returned RM Coil ' . $cinfo['coil_no'] . ' | Inv: ' . $cinfo['invoice_no'];
+		$vres = $this->Acc->post_supplier_refund_receipt($coil_id, intval($cinfo['supplier_id']), $bank_id, $ref_date, $amt, $narr);
+		if (empty($vres['status']) || $vres['status'] !== 'success') {
+			echo json_encode(array('status' => 'error', 'message' => !empty($vres['message']) ? $vres['message'] : 'Failed to post Receipt voucher.'));
+			return;
+		}
+
+		$this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array(
+			'supplier_refund_amt'  => $amt,
+			'supplier_refund_date' => $ref_date,
+			'supplier_refund_mode' => $mode,
+			'supplier_refund_ref'  => $ref_no,
+			'settlement_status'    => 'Refund Received',
+			'return_status'        => 'Returned',
+		));
+		echo json_encode(array('status' => 'success', 'message' => 'Supplier Refund ₹' . number_format($amt, 2) . ' recorded & Receipt Voucher posted in Accounts!'));
+	}
+
+	// Mark Replacement Material Received from Supplier against a Returned RM Coil
+	public function rm_mark_replacement_received()
+	{
+		header('Content-Type: application/json');
+		$coil_id  = intval($this->input->post('coil_id'));
+		$rep_ref  = trim((string)$this->input->post('replacement_ref'));
+		$rep_date = trim((string)$this->input->post('replacement_date')) ?: date('Y-m-d');
+		if ($coil_id <= 0 || $rep_ref === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter Replacement Invoice / Challan / Gate Pass reference.'));
+			return;
+		}
+		$this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array(
+			'replacement_ref'   => $rep_ref,
+			'replacement_date'  => $rep_date,
+			'settlement_status' => 'Replacement Received',
+			'return_status'     => 'Returned',
+		));
+		echo json_encode(array('status' => 'success', 'message' => 'Replacement Material Received marked (' . $rep_ref . '). Case settled!'));
+	}
+
+	// Printable Rejected RM Material Return Challan / Debit Note + Incoming QC Test Report
+	public function rm_return_print($coil_id = '')
+	{
+		$cid_coil = intval($coil_id !== '' ? $coil_id : $this->uri->segment(3));
+		if ($cid_coil <= 0) {
+			show_error('Invalid Rejected RM Coil ID.', 404);
+			return;
+		}
+
+		$row = $this->db->query("
+			SELECT C.*,
+			       Q.rm_qc_no, Q.invoice_id, Q.invoice_details_id, Q.supplier_id, Q.po_id, Q.product_id, Q.grade_id,
+			       Q.material_type, Q.nominal_dia, Q.invoice_no, Q.invoice_date, Q.vehicle_no AS orig_vehicle_no,
+			       Q.inspection_date, Q.inspector_name, Q.tc_no, Q.tc_date, Q.heat_no AS hdr_heat_no,
+			       Q.c_min, Q.c_max, Q.c_obs, Q.mn_min, Q.mn_max, Q.mn_obs, Q.si_min, Q.si_max, Q.si_obs,
+			       Q.p_min, Q.p_max, Q.p_obs, Q.s_min, Q.s_max, Q.s_obs, Q.cr_min, Q.cr_max, Q.cr_obs, Q.ni_min, Q.ni_max, Q.ni_obs,
+			       Q.chem_status, Q.dia_min, Q.dia_max, Q.uts_min_kgf, Q.uts_max_kgf, Q.torsion_min, Q.ra_min, Q.zinc_min, Q.bend_min, Q.elong_min,
+			       Q.invoiced_qty, Q.unit_rate, Q.remarks AS qc_remarks,
+			       COALESCE(P.name, CONCAT('RM #', Q.product_id)) AS product_name, P.hsn_code AS prod_hsn,
+			       COALESCE(G.name, '') AS grade_name,
+			       S.name AS supplier_name, S.address AS supplier_addr, S.city AS supplier_city, S.state AS supplier_state, S.zip AS supplier_zip,
+			       S.gst_no AS supplier_gst, S.con_name1 AS supplier_contact, S.con_mob1 AS supplier_mob, S.email AS supplier_email,
+			       I.gate_pass_no, I.po_ref_no, I.product_invoice_save_no,
+			       D.hsn AS inv_hsn, D.itemsgst, D.itemcgst, D.itemigst, D.poid AS po_det_id,
+			       PED.po_no AS linked_po_no, PED.po_date AS linked_po_date, PED.qunt AS po_qty
+			FROM qc_rm_inspection_coils C
+			INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+			LEFT JOIN product P ON P.product_id = Q.product_id
+			LEFT JOIN product_grade G ON G.id = Q.grade_id
+			LEFT JOIN supplier S ON S.id = Q.supplier_id
+			LEFT JOIN product_invoice_entry I ON I.product_invoice_entry_id = Q.invoice_id
+			LEFT JOIN product_invoice_entry_details D ON D.details_id = Q.invoice_details_id
+			LEFT JOIN po_entry_details PED ON PED.po_entry_details_id = COALESCE(NULLIF(D.poid, 0), Q.po_id)
+			WHERE C.id = ?
+			LIMIT 1
+		", array($cid_coil))->row_array();
+
+		if (empty($row)) {
+			show_error('Rejected RM Coil record not found.', 404);
+			return;
+		}
+
+		$comp_id = intval($this->session->userdata('company_id'));
+		$comp = array();
+		if ($comp_id > 0) {
+			$comp = $this->db->get_where('company', array('company_id' => $comp_id))->row_array();
+		}
+		if (empty($comp)) {
+			$comp = $this->db->order_by('prime_company', 'DESC')->order_by('company_id', 'ASC')->get_where('company', array('status' => 'Active'))->row_array();
+		}
+
+		$result = array(
+			'company' => !empty($comp) ? $comp : array(),
+			'r'       => $row,
+		);
+		$this->load->view('qc/rm/return_print', $result);
 	}
 
 

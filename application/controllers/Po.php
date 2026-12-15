@@ -1265,22 +1265,21 @@ class Po extends CI_Controller {
 						//item repeated or not
 						if($row_notrepeat!=1){$randam_no=$i+1;}else{$randam_no=0;}
 						
-						//row matrial or not
+						// Raw Material (RM) QC Gate: RM goes to Incoming RM QC before entering Store Stock!
 						$out7 = $this->Productmodel->get_product_data_with_id($row_goods);
-						//$is_it_row_mat = $out7[0]['row_mat_puc']; // if yes than it will go to qulatity 
-						$is_it_row_mat =0;
-						if($is_it_row_mat != 1) // or qc check == 0
+						$pt_chk = !empty($out7[0]['product_type']) ? strtolower(trim((string)$out7[0]['product_type'])) : '';
+						$is_it_row_mat = ($pt_chk === 'rm' || $pt_chk === 'raw material' || (!empty($out7[0]['row_mat_puc']) && intval($out7[0]['row_mat_puc']) === 1)) ? 1 : 0;
+
+						// Always update PO received qty so PO reflects gate receipt
+						if(!empty($row_poid))
 						{
-							//it is not raw matrial than update stock or po
-							//---update stock and balance
+							$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
+						}
+						// Non-RM items (Consumable/Other/Spares) enter Store Stock immediately; RM waits for Incoming RM QC Pass/Deviation!
+						if($is_it_row_mat != 1)
+						{
 							$data7 = array($row_goods,'','',$row_net,$row_amount,$row_package,0);
 							$this->Storemodel->update_stock("ADD","Invoice Entry $product_invoice_entry_id",$data7);
-							//---update PO
-							if(!empty($row_poid))
-							{
-								$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
-							}
-							
 						}
 						if(!empty($row_poid)){$poid_save = $row_poid; }else{$poid_save = '';}
 						if(!empty($row_totalqty)){$totalqty_save = $row_totalqty; }else{$totalqty_save = '';}
@@ -1335,23 +1334,44 @@ class Po extends CI_Controller {
 		{
 			$old_invoice = $this->db->get_where('product_invoice_entry', array('product_invoice_entry_id' => $id))->row_array();
 			if (!empty($old_invoice) && $old_invoice['status'] == 'Active' && ($status == 'Cancelled' || $status == 'Returned')) {
-				// 1. Revert Stock and PO received qty/amt
+				// 1. Revert Stock, RM QC, Coil Debit Note/Refund Vouchers and PO received qty/amt
+				$this->load->model('account/Account_model', 'Acc');
 				$details = $this->db->get_where('product_invoice_entry_details', array('product_invoice_entry_id' => $id))->result_array();
 				foreach ($details as $det) {
-					if ($det['qc_check'] != 1) { // Same check as normal update
-						// Subtract from raw material stock (SUB)
+					$already_reopened_qty = 0.0;
+					$already_reopened_amt = 0.0;
+					if ($det['qc_check'] != 1) {
+						// Non-RM: Subtract directly from store stock
 						$data7 = array($det['product_id'], '', '', $det['net'], $det['amount'], $det['package'], 0);
 						$this->Storemodel->update_stock("SUB", "Invoice Cancelled/Returned $id", $data7);
-						
-						// Subtract from PO received qty
-						if (!empty($det['poid'])) {
-							$this->Pomodel->min_recieve_qty_amount($det['poid'], $det['net'], $det['amount']);
+					} else {
+						// RM: Reverse posted store qty, cancel RM QC batch (even if posted_store_qty=0) & clean coil vouchers
+						$rmqs = $this->db->get_where('qc_rm_inspection', array('invoice_details_id' => intval($det['details_id']), 'status' => 'Active'))->result_array();
+						foreach ($rmqs as $rmq) {
+							if (floatval($rmq['posted_store_qty']) > 0) {
+								$data7 = array($det['product_id'], '', (string)intval($rmq['grade_id']), floatval($rmq['posted_store_qty']), floatval($rmq['posted_store_amt']), 0, 0);
+								$this->Storemodel->update_stock("SUB", "RM Invoice Cancelled $id", $data7);
+							}
+							$coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => intval($rmq['id'])))->result_array();
+							foreach ($coils as $c) {
+								$this->Acc->delete_purchase_return_vouchers(intval($c['id']));
+								if (intval($c['po_reopened']) === 1) {
+									$already_reopened_qty += floatval($c['coil_weight']);
+									$already_reopened_amt += round(floatval($c['coil_weight']) * floatval($rmq['unit_rate']), 2);
+								}
+							}
+							$this->db->where('id', intval($rmq['id']))->update('qc_rm_inspection', array('posted_store_qty' => 0, 'posted_store_amt' => 0, 'status' => 'Cancelled'));
 						}
+					}
+					// Subtract from PO received qty (minus any coil already reopened)
+					$po_sub_qty = max(0, round(floatval($det['net']) - $already_reopened_qty, 2));
+					$po_sub_amt = max(0, round(floatval($det['amount']) - $already_reopened_amt, 2));
+					if (!empty($det['poid']) && $po_sub_qty > 0) {
+						$this->Pomodel->min_recieve_qty_amount($det['poid'], $po_sub_qty, $po_sub_amt);
 					}
 				}
 				
-				// 2. Delete Accounts Voucher
-				$this->load->model('account/Account_model', 'Acc');
+				// 2. Delete Purchase Accounts Voucher
 				$this->Acc->delete_invoice_voucher($id);
 
 				// 3. Update invoice header status
@@ -1512,21 +1532,18 @@ class Po extends CI_Controller {
 								//item repeated or not
 								if($row_notrepeat!=1){$randam_no=$i+1;}else{$randam_no=0;}
 								
-								//row matrial or not
+								// Raw Material (RM) QC Gate
 								$out7 = $this->Productmodel->get_product_data_with_id($row_goods);
-								$is_it_row_mat = $out7[0]['row_mat_puc']; // if yes than it will go to qulatity 
-								if($is_it_row_mat != 1) // or qc check == 0
+								$pt_chk = !empty($out7[0]['product_type']) ? strtolower(trim((string)$out7[0]['product_type'])) : '';
+								$is_it_row_mat = ($pt_chk === 'rm' || $pt_chk === 'raw material' || (!empty($out7[0]['row_mat_puc']) && intval($out7[0]['row_mat_puc']) === 1)) ? 1 : 0;
+								if(!empty($row_poid))
 								{
-									//it is not raw matrial than update stock or po
-									//---update stock and balance
+									$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
+								}
+								if($is_it_row_mat != 1)
+								{
 									$data7 = array($row_goods,'','',$row_net,$row_amount,$row_package,0);
 									$this->Storemodel->update_stock("ADD","Invoice Entry $product_invoice_entry_id",$data7);
-									//---update PO
-									if(!empty($row_poid))
-									{
-										$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
-									}
-									
 								}
 								
 								$data2=array();
@@ -1590,8 +1607,12 @@ class Po extends CI_Controller {
 			$where = "";
 			$status_filter = isset($_REQUEST['status']) ? trim($_REQUEST['status']) : 'Active';
 			if ($status_filter !== '' && $status_filter !== 'All') {
-				$st = $this->db->escape_str($status_filter);
-				$where .= " and A.status = '$st' ";
+				if ($status_filter === 'Returned') {
+					$where .= " and (A.status = 'Returned' OR EXISTS (SELECT 1 FROM qc_rm_inspection Q INNER JOIN qc_rm_inspection_coils C ON C.rm_qc_id = Q.id WHERE Q.invoice_id = A.product_invoice_entry_id AND Q.status = 'Active' AND C.qc_decision = 'Reject' AND C.return_status = 'Returned')) ";
+				} else {
+					$st = $this->db->escape_str($status_filter);
+					$where .= " and A.status = '$st' ";
+				}
 			}
 			if(!empty($_REQUEST['supplier'])){
 				$supplier = $this->db->escape_str(trim($_REQUEST['supplier']));
@@ -1608,6 +1629,19 @@ class Po extends CI_Controller {
 			if(!empty($_REQUEST['gate_pass'])){
 				$gate_pass = $this->db->escape_like_str(trim($_REQUEST['gate_pass']));
 				$where .= " and A.gate_pass_no LIKE '%$gate_pass%' ";
+			}
+			if(!empty($_REQUEST['product_type'])){
+				$pt_raw = trim($_REQUEST['product_type']);
+				$pt_esc = $this->db->escape_str($pt_raw);
+				if (strtoupper($pt_raw) === 'RM') {
+					$where .= " and EXISTS (SELECT 1 FROM product_invoice_entry_details D INNER JOIN product P ON P.product_id = D.product_id WHERE D.product_invoice_entry_id = A.product_invoice_entry_id AND P.product_type IN ('RM','Raw Material')) ";
+				} elseif (strtoupper($pt_raw) === 'FG') {
+					$where .= " and EXISTS (SELECT 1 FROM product_invoice_entry_details D INNER JOIN product P ON P.product_id = D.product_id WHERE D.product_invoice_entry_id = A.product_invoice_entry_id AND P.product_type IN ('FG','Finished Goods')) ";
+				} elseif (strtolower($pt_raw) === 'other') {
+					$where .= " and EXISTS (SELECT 1 FROM product_invoice_entry_details D INNER JOIN product P ON P.product_id = D.product_id WHERE D.product_invoice_entry_id = A.product_invoice_entry_id AND (P.product_type = 'Other' OR P.product_type = '' OR P.product_type IS NULL)) ";
+				} else {
+					$where .= " and EXISTS (SELECT 1 FROM product_invoice_entry_details D INNER JOIN product P ON P.product_id = D.product_id WHERE D.product_invoice_entry_id = A.product_invoice_entry_id AND P.product_type = '$pt_esc') ";
+				}
 			}
 			if(!empty($_REQUEST['product_id'])){
 				$pid = (int)$_REQUEST['product_id'];
@@ -1629,6 +1663,7 @@ class Po extends CI_Controller {
 			$inv_ids = array();
 			foreach ($result['res2'] as $row) { $inv_ids[] = $row['product_invoice_entry_id']; }
 			$result['items_map'] = $this->Pomodel->get_invoice_items_map($inv_ids);
+			$result['inv_qc_map'] = $this->Pomodel->get_invoice_rm_qc_map($inv_ids);
 			$this->load->view('po/invoice/show_table',$result);
 		}
 		else
@@ -1642,30 +1677,66 @@ class Po extends CI_Controller {
 			$inv_ids = array();
 			foreach ($result['res2'] as $row) { $inv_ids[] = $row['product_invoice_entry_id']; }
 			$result['items_map'] = $this->Pomodel->get_invoice_items_map($inv_ids);
+			$result['inv_qc_map'] = $this->Pomodel->get_invoice_rm_qc_map($inv_ids);
+			// Product-type invoice counts for quick tabs
+			$pt_counts = array('All' => 0, 'RM' => 0, 'Consumable' => 0, 'Other' => 0, 'FG' => 0);
+			$pt_rows = $this->db->query("
+				SELECT CASE
+						 WHEN P.product_type IN ('RM','Raw Material') THEN 'RM'
+						 WHEN P.product_type = 'Consumable' THEN 'Consumable'
+						 WHEN P.product_type IN ('FG','Finished Goods') THEN 'FG'
+						 ELSE 'Other'
+					   END AS pt_bucket,
+					   COUNT(DISTINCT A.product_invoice_entry_id) AS cnt
+				FROM product_invoice_entry A
+				INNER JOIN product_invoice_entry_details D ON D.product_invoice_entry_id = A.product_invoice_entry_id
+				INNER JOIN product P ON P.product_id = D.product_id
+				WHERE A.status = 'Active'
+				GROUP BY pt_bucket
+			")->result_array();
+			foreach ($pt_rows as $pr) {
+				if (isset($pt_counts[$pr['pt_bucket']])) $pt_counts[$pr['pt_bucket']] = intval($pr['cnt']);
+			}
+			$all_cnt_row = $this->db->query("SELECT COUNT(*) AS cnt FROM product_invoice_entry WHERE status = 'Active'")->row_array();
+			$pt_counts['All'] = intval(isset($all_cnt_row['cnt']) ? $all_cnt_row['cnt'] : 0);
+			$result['pt_counts'] = $pt_counts;
 			$this->load->view('po/invoice/show',$result);
 		}
 	}//function close
 
-	public function invoice_receive_print()
+	public function invoice_receive_print($id = '')
 	{
-		if(strlen($this->uri->segment(3)) > 0)
+		$inv_id = intval($id !== '' ? $id : $this->uri->segment(3));
+		if ($inv_id > 0)
 		{
-			$id = $this->uri->segment(3);
-			$where=" product_invoice_entry_id='$id' ";
-			
-			$data2=array('print_status'=>'1');
-			$this->Mymodel->update('product_invoice_entry',$data2,$where);
+			$this->db->where('product_invoice_entry_id', $inv_id)->update('product_invoice_entry', array('print_status' => 1));
 
-			$result['res2']=$this->Mymodel->select_where('product_invoice_entry',$where);
-			
-			$where=" and A.product_invoice_entry_id='$id' ";
-			$this->load->model('Invoice_model');
-			$result['res3']=$this->Invoice_model->product_group_by_rate($where);
-			
-			$supplier_id=$result['res2'][0]['supplier_id'];
-			$where=" id='$supplier_id' ";
-			$result['supplier']=$this->Mymodel->select_where('supplier',$where);
-			$this->load->view('invoice/invoice_receive_print',$result);
+			$inv_rows = $this->db->get_where('product_invoice_entry', array('product_invoice_entry_id' => $inv_id))->result_array();
+			if (empty($inv_rows)) {
+				show_error('Purchase Invoice not found.', 404);
+				return;
+			}
+
+			$cid = intval($this->session->userdata('company_id'));
+			$comp = array();
+			if ($cid > 0) {
+				$comp = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+			}
+			if (empty($comp)) {
+				$comp = $this->db->order_by('prime_company', 'DESC')->order_by('company_id', 'ASC')->get_where('company', array('status' => 'Active'))->row_array();
+			}
+
+			$items_map = $this->Pomodel->get_invoice_items_map(array($inv_id));
+			$qc_map    = $this->Pomodel->get_invoice_rm_qc_map(array($inv_id));
+
+			$supplier_id = intval($inv_rows[0]['supplier_id']);
+			$result['company']  = !empty($comp) ? $comp : array();
+			$result['res2']     = $inv_rows;
+			$result['items']    = isset($items_map[$inv_id]) ? $items_map[$inv_id] : array();
+			$result['inv_qc']   = isset($qc_map['by_invoice'][$inv_id]) ? $qc_map['by_invoice'][$inv_id] : null;
+			$result['det_qc']   = isset($qc_map['by_detail']) ? $qc_map['by_detail'] : array();
+			$result['supplier'] = $this->db->get_where('supplier', array('id' => $supplier_id))->result_array();
+			$this->load->view('invoice/invoice_receive_print', $result);
 		}
 		else
 		{

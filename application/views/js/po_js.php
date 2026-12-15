@@ -1202,11 +1202,19 @@ $(document).ready(function(e) {
 
 
 		
+	window.setInvProductTypeTab = function(btn, pt) {
+		$('.inv-pt-tab').removeClass('active');
+		$(btn).addClass('active');
+		$('#inv_filter_product_type').val(pt);
+		runPoInvoiceSearch();
+	};
+
 	//-----------------------------------------------search
 	function runPoInvoiceSearch() {
 		var search_date1=$('#search_date1').val() || '';
 		var search_date2=$('#search_date2').val() || '';
 		var supplier=$('#supplier').val() || '';
+		var product_type=$('#inv_filter_product_type').val() || '';
 		var product_id=$('#inv_filter_product').val() || '';
 		var product_text=$.trim($('#inv_filter_product_text').val() || '');
 		var invoice_no=$.trim($('#invoice_no').val() || '');
@@ -1221,6 +1229,7 @@ $(document).ready(function(e) {
 				search_date1:search_date1,
 				search_date2:search_date2,
 				supplier:supplier,
+				product_type:product_type,
 				product_id:product_id,
 				product_text:product_text,
 				invoice_no:invoice_no,
@@ -1245,6 +1254,9 @@ $(document).ready(function(e) {
 		$('#search_date1').val('');
 		$('#search_date2').val('');
 		$('#supplier').val('');
+		$('#inv_filter_product_type').val('');
+		$('.inv-pt-tab').removeClass('active');
+		$('.inv-pt-tab[data-pt=""]').addClass('active');
 		$('#inv_filter_product').val('');
 		$('#inv_filter_product_text').val('');
 		$('#invoice_no').val('');

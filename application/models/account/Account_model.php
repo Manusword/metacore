@@ -77,8 +77,12 @@ class Account_model extends CI_Model {
         // 1. Generate unique voucher number
         $prefix = strtoupper(substr($type, 0, 3));
         $count_sql = "SELECT COUNT(*) as cnt FROM acc_vouchers WHERE type = ?";
-        $cnt = $this->db->query($count_sql, [$type])->row()->cnt + 1;
+        $cnt = intval($this->db->query($count_sql, [$type])->row()->cnt) + 1;
         $voucher_no = $prefix . '-' . str_pad($cnt, 4, '0', STR_PAD_LEFT);
+        while ($this->db->query("SELECT id FROM acc_vouchers WHERE voucher_no = ?", [$voucher_no])->num_rows() > 0) {
+            $cnt++;
+            $voucher_no = $prefix . '-' . str_pad($cnt, 4, '0', STR_PAD_LEFT);
+        }
 
         // 2. Validate debits = credits
         $total_dr = 0;
@@ -910,11 +914,130 @@ class Account_model extends CI_Model {
         $query = $this->db->query("SELECT voucher_id FROM product_invoice_entry WHERE product_invoice_entry_id = ?", array($invoice_id));
         $res = $query->result_array();
         if (!empty($res) && !empty($res[0]['voucher_id'])) {
-            $voucher_id = $res[0]['voucher_id'];
+            $voucher_id = intval($res[0]['voucher_id']);
             $old = $this->db->get_where('acc_vouchers', ['id' => $voucher_id])->row_array();
             $this->db->query("DELETE FROM acc_voucher_entries WHERE voucher_id = ?", array($voucher_id));
             $this->db->query("DELETE FROM acc_vouchers WHERE id = ?", array($voucher_id));
+            $this->db->where('product_invoice_entry_id', $invoice_id)->update('product_invoice_entry', array('voucher_id' => null));
             $this->log_audit('DELETE', 'acc_vouchers', $voucher_id, $old, null);
+        }
+    }
+
+    // ---------------------------------------------------- Supplier Ledger Helpers (Purchase Returns & Refunds)
+    public function ensure_supplier_ledger($supplier_id) {
+        $supplier_id = intval($supplier_id);
+        if ($supplier_id <= 0) return 0;
+        $ledger = $this->db->get_where('acc_ledgers', array('supplier_id' => $supplier_id))->row_array();
+        if (!empty($ledger)) return intval($ledger['id']);
+        $this->db->insert('acc_ledgers', array(
+            'name' => null, 'group_id' => 8, 'opening_balance' => 0.00,
+            'opening_type' => 'Cr', 'description' => 'Auto-created supplier account',
+            'customer_id' => null, 'supplier_id' => $supplier_id
+        ));
+        return intval($this->db->insert_id());
+    }
+
+    public function get_supplier_ledger_balance($supplier_id) {
+        $supplier_id = intval($supplier_id);
+        if ($supplier_id <= 0) return array('ledger_id' => 0, 'payable' => 0.0, 'dr_total' => 0.0, 'cr_total' => 0.0);
+        $led = $this->db->get_where('acc_ledgers', array('supplier_id' => $supplier_id))->row_array();
+        if (empty($led)) return array('ledger_id' => 0, 'payable' => 0.0, 'dr_total' => 0.0, 'cr_total' => 0.0);
+        $lid = intval($led['id']);
+        $op = floatval($led['opening_balance']) * ($led['opening_type'] === 'Cr' ? 1 : -1);
+        $agg = $this->db->query("
+            SELECT COALESCE(SUM(CASE WHEN E.entry_type='Dr' THEN E.amount ELSE 0 END),0) AS dr_sum,
+                   COALESCE(SUM(CASE WHEN E.entry_type='Cr' THEN E.amount ELSE 0 END),0) AS cr_sum
+            FROM acc_voucher_entries E
+            INNER JOIN acc_vouchers V ON V.id = E.voucher_id
+            WHERE E.ledger_id = ? AND COALESCE(V.status,'Active') != 'Cancelled'
+        ", array($lid))->row_array();
+        $dr = floatval($agg['dr_sum']);
+        $cr = floatval($agg['cr_sum']);
+        // Positive payable = Cr > Dr (We owe Supplier); <= 0 means Paid / Advance to Supplier
+        return array(
+            'ledger_id' => $lid,
+            'dr_total'  => round($dr, 2),
+            'cr_total'  => round($cr, 2),
+            'payable'   => round($op + $cr - $dr, 2),
+        );
+    }
+
+    // Post or update Debit Note Journal Voucher for Purchase Return (Dr Supplier Ledger, Cr Purchase Account #5)
+    public function sync_purchase_return_debit_note($coil_id, $supplier_id, $date, $dn_no, $amount, $narration = '') {
+        $coil_id = intval($coil_id);
+        $amount  = round(floatval($amount), 2);
+        if ($coil_id <= 0 || $amount <= 0) return array('status' => 'error', 'message' => 'Invalid debit note amount.');
+
+        $sup_ledger_id = $this->ensure_supplier_ledger($supplier_id);
+        if ($sup_ledger_id <= 0) return array('status' => 'error', 'message' => 'Supplier ledger missing.');
+
+        $entries = array(
+            array('ledger_id' => $sup_ledger_id, 'type' => 'Dr', 'amount' => $amount),
+            array('ledger_id' => 5, 'type' => 'Cr', 'amount' => $amount),
+        );
+        if ($narration === '') {
+            $narration = 'Purchase Return Debit Note ' . $dn_no;
+        }
+
+        $coil = $this->db->get_where('qc_rm_inspection_coils', array('id' => $coil_id))->row_array();
+        $existing_vid = !empty($coil) ? intval($coil['debit_note_voucher_id']) : 0;
+
+        if ($existing_vid > 0 && $this->db->get_where('acc_vouchers', array('id' => $existing_vid))->num_rows() > 0) {
+            $ok = $this->update_voucher($existing_vid, $date, $narration, $amount, $entries);
+            return array('status' => $ok ? 'success' : 'error', 'voucher_id' => $existing_vid);
+        } else {
+            $res = $this->save_voucher($date, 'Journal', $narration, $entries);
+            if ($res['status'] === 'success' && !empty($res['voucher_id'])) {
+                $this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array('debit_note_voucher_id' => intval($res['voucher_id'])));
+            }
+            return $res;
+        }
+    }
+
+    // Delete Debit Note & Supplier Refund vouchers linked to a returned RM coil
+    public function delete_purchase_return_vouchers($coil_id) {
+        $coil_id = intval($coil_id);
+        $coil = $this->db->get_where('qc_rm_inspection_coils', array('id' => $coil_id))->row_array();
+        if (empty($coil)) return;
+        foreach (array('debit_note_voucher_id', 'supplier_refund_voucher_id') as $col) {
+            $vid = intval($coil[$col]);
+            if ($vid > 0) {
+                $old = $this->db->get_where('acc_vouchers', array('id' => $vid))->row_array();
+                $this->db->where('voucher_id', $vid)->delete('acc_voucher_entries');
+                $this->db->where('id', $vid)->delete('acc_vouchers');
+                if (!empty($old)) $this->log_audit('DELETE', 'acc_vouchers', $vid, $old, null);
+            }
+        }
+        $this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array(
+            'debit_note_voucher_id'      => 0,
+            'supplier_refund_voucher_id' => 0,
+        ));
+    }
+
+    // Post Supplier Refund Receipt Voucher (Dr Cash/Bank Ledger, Cr Supplier Ledger)
+    public function post_supplier_refund_receipt($coil_id, $supplier_id, $bank_cash_ledger_id, $date, $amount, $narration = '') {
+        $coil_id = intval($coil_id);
+        $amount  = round(floatval($amount), 2);
+        $bank_id = intval($bank_cash_ledger_id);
+        if ($coil_id <= 0 || $amount <= 0 || $bank_id <= 0) {
+            return array('status' => 'error', 'message' => 'Valid Bank/Cash ledger and refund amount required.');
+        }
+        $sup_ledger_id = $this->ensure_supplier_ledger($supplier_id);
+        $entries = array(
+            array('ledger_id' => $bank_id, 'type' => 'Dr', 'amount' => $amount),
+            array('ledger_id' => $sup_ledger_id, 'type' => 'Cr', 'amount' => $amount),
+        );
+        $coil = $this->db->get_where('qc_rm_inspection_coils', array('id' => $coil_id))->row_array();
+        $existing_vid = !empty($coil) ? intval($coil['supplier_refund_voucher_id']) : 0;
+        if ($existing_vid > 0 && $this->db->get_where('acc_vouchers', array('id' => $existing_vid))->num_rows() > 0) {
+            $ok = $this->update_voucher($existing_vid, $date, $narration, $amount, $entries);
+            return array('status' => $ok ? 'success' : 'error', 'voucher_id' => $existing_vid);
+        } else {
+            $res = $this->save_voucher($date, 'Receipt', $narration, $entries);
+            if ($res['status'] === 'success' && !empty($res['voucher_id'])) {
+                $this->db->where('id', $coil_id)->update('qc_rm_inspection_coils', array('supplier_refund_voucher_id' => intval($res['voucher_id'])));
+            }
+            return $res;
         }
     }
 

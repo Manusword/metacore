@@ -27,26 +27,58 @@
         font-weight: 600;
         margin-bottom: 5px;
     }
+    .inv-btn-neutral {
+        display: inline-flex; align-items: center; gap: 5px;
+        background-color: var(--erp-surface-2) !important;
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important;
+        border-radius: 6px; padding: 5px 11px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+        text-decoration: none !important;
+    }
+    .inv-btn-neutral:hover { border-color: #e37209 !important; color: #e37209 !important; }
+    .inv-pt-tabs {
+        display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px;
+        padding-bottom: 10px; border-bottom: 1px solid var(--erp-border);
+    }
+    .inv-pt-tab {
+        padding: 6px 13px; border-radius: 8px; font-size: 12px; font-weight: 800; cursor: pointer;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2);
+        color: var(--erp-text-strong); transition: all 0.15s;
+    }
+    .inv-pt-tab:hover { border-color: #e37209; color: #e37209; }
+    .inv-pt-tab.active { background: #e37209; border-color: #e37209; color: #ffffff !important; }
 </style>
+
+<?php $pt_counts = isset($pt_counts) ? $pt_counts : array('All'=>0,'RM'=>0,'Consumable'=>0,'Other'=>0,'FG'=>0); ?>
 
 <!-- ============ Body content start ============= -->
 <div class="main-content">
     <div class="inv-list-header">
         <h1>Purchase Invoice Report</h1>
         <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-            <button type="button" onClick="fun_export_xls()" class="btn btn-outline-light btn-sm">
-                <i class="nav-icon i-File-Excel mr-1"></i> Export Excel
+            <button type="button" onClick="fun_export_xls()" class="inv-btn-neutral">
+                <i class="nav-icon i-File-Excel"></i> Export Excel
             </button>
-            <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add_invoice" class="btn btn-outline-light btn-sm">
+            <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add_invoice" class="inv-btn-neutral">
                 + Direct Invoice
             </a>
-            <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add_invoice2" class="btn btn-primary btn-sm" style="background-color: #e37209; border-color: #e37209; color: #ffffff !important;">
+            <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add_invoice2" class="btn btn-primary btn-sm" style="background-color: #e37209; border-color: #e37209; color: #ffffff !important; font-weight:700;">
                 + Invoice Against PO
             </a>
         </div>
     </div>
 
     <div class="inv-filter-card">
+        <div class="inv-pt-tabs">
+            <button type="button" class="inv-pt-tab active" data-pt="" onclick="setInvProductTypeTab(this, '')">All Invoices (<?php echo intval($pt_counts['All']); ?>)</button>
+            <button type="button" class="inv-pt-tab" data-pt="RM" onclick="setInvProductTypeTab(this, 'RM')">Raw Material / RM (<?php echo intval($pt_counts['RM']); ?>)</button>
+            <button type="button" class="inv-pt-tab" data-pt="Consumable" onclick="setInvProductTypeTab(this, 'Consumable')">Consumable (<?php echo intval($pt_counts['Consumable']); ?>)</button>
+            <button type="button" class="inv-pt-tab" data-pt="Other" onclick="setInvProductTypeTab(this, 'Other')">Other (<?php echo intval($pt_counts['Other']); ?>)</button>
+            <?php if (!empty($pt_counts['FG'])): ?>
+                <button type="button" class="inv-pt-tab" data-pt="FG" onclick="setInvProductTypeTab(this, 'FG')">FG (<?php echo intval($pt_counts['FG']); ?>)</button>
+            <?php endif; ?>
+            <input type="hidden" id="inv_filter_product_type" value="">
+        </div>
         <div class="form-row align-items-end">
             <div class="col-md-2 form-group">
                 <label for="search_date1">From Date</label>
@@ -135,6 +167,7 @@
                         <?php $this->load->view('po/invoice/show_table', array(
                             'res2' => $res2,
                             'items_map' => isset($items_map) ? $items_map : array(),
+                            'inv_qc_map' => isset($inv_qc_map) ? $inv_qc_map : array('by_invoice'=>array(),'by_detail'=>array()),
                             'filter_product_id' => isset($filter_product_id) ? $filter_product_id : '',
                             'filter_product_text' => isset($filter_product_text) ? $filter_product_text : ''
                         ));?>

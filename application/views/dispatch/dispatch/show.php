@@ -209,7 +209,7 @@
 
     <!-- Live KPI + Table Output -->
     <div id="table_show">
-        <?php $this->load->view('dispatch/dispatch/show_table', array('res2' => $res2, 'details_map' => $details_map, 'product1' => $product1)); ?>
+        <?php $this->load->view('dispatch/dispatch/show_table', array('res2' => $res2, 'details_map' => $details_map, 'return_map' => isset($return_map) ? $return_map : array(), 'product1' => $product1)); ?>
     </div>
 </div>
 

@@ -1,11 +1,16 @@
 <?php
     $items_map = isset($items_map) && is_array($items_map) ? $items_map : array();
+    $inv_qc_map = isset($inv_qc_map) && is_array($inv_qc_map) ? $inv_qc_map : array('by_invoice'=>array(),'by_detail'=>array());
+    $qc_by_inv = isset($inv_qc_map['by_invoice']) ? $inv_qc_map['by_invoice'] : array();
+    $qc_by_det = isset($inv_qc_map['by_detail']) ? $inv_qc_map['by_detail'] : array();
     $filter_pid = isset($filter_product_id) ? (int)$filter_product_id : 0;
     $filter_ptxt = isset($filter_product_text) ? strtolower(trim($filter_product_text)) : '';
     $auto_expand = ($filter_pid > 0 || $filter_ptxt !== '');
 
     $inv_count = is_array($res2) ? count($res2) : 0;
     $sum_qty = 0.00;
+    $sum_returned_qty = 0.00;
+    $sum_returned_amt = 0.00;
     $sum_taxable = 0.00;
     $sum_ffc = 0.00;
     $sum_gst = 0.00;
@@ -29,6 +34,10 @@
             $iid = $row_k['product_invoice_entry_id'];
             if (isset($items_map[$iid])) {
                 $total_line_items += count($items_map[$iid]);
+            }
+            if (isset($qc_by_inv[$iid])) {
+                $sum_returned_qty += floatval($qc_by_inv[$iid]['returned_qty']);
+                $sum_returned_amt += floatval($qc_by_inv[$iid]['returned_amt']);
             }
         }
     }
@@ -113,21 +122,21 @@
         font-size: 0.88rem;
     }
     .inv-items-toggle-btn {
-        background-color: var(--erp-surface-3);
-        color: #ffffff !important;
-        border: 1px solid #5c677d;
+        background-color: var(--erp-surface-2) !important;
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important;
         border-radius: 5px;
         padding: 4px 10px;
         font-size: 0.78rem;
-        font-weight: 600;
+        font-weight: 700;
         cursor: pointer;
         white-space: nowrap;
         transition: all 0.15s ease;
     }
     .inv-items-toggle-btn:hover,
     .inv-items-toggle-btn.active {
-        background-color: #e37209;
-        border-color: #e37209;
+        background-color: #e37209 !important;
+        border-color: #e37209 !important;
         color: #ffffff !important;
     }
     .inv-items-detail-row > td {
@@ -155,9 +164,23 @@
         border: 1px solid var(--erp-border) !important;
         padding: 6px 8px !important;
         font-size: 0.81rem;
-        color: #e5e7eb;
+        color: var(--erp-text) !important;
         vertical-align: middle;
     }
+    .inv-qc-b {
+        display: inline-block; padding: 2px 6px; border-radius: 4px;
+        font-size: 0.69rem; font-weight: 800; line-height: 1.3; margin: 1px; white-space: nowrap;
+    }
+    .inv-qc-ret  { background: rgba(15,118,110,0.14); color: #0f766e; border: 1px solid rgba(15,118,110,0.35); }
+    .inv-qc-fail { background: rgba(220,38,38,0.14); color: #b91c1c; border: 1px solid rgba(220,38,38,0.35); }
+    .inv-qc-pass { background: rgba(22,163,74,0.14); color: #15803d; }
+    .inv-qc-dev  { background: rgba(217,119,6,0.16); color: #b45309; }
+    .inv-qc-hold { background: rgba(227,114,9,0.15); color: #c25e00; }
+    html[data-theme="dark"] .inv-qc-ret  { color: #2dd4bf; }
+    html[data-theme="dark"] .inv-qc-fail { color: #f87171; }
+    html[data-theme="dark"] .inv-qc-pass { color: #4ade80; }
+    html[data-theme="dark"] .inv-qc-dev  { color: #fbbf24; }
+    html[data-theme="dark"] .inv-qc-hold { color: #fb923c; }
     .inv-subtable tr.inv-item-matched td {
         background-color: rgba(227, 114, 9, 0.18) !important;
     }
@@ -204,6 +227,9 @@
     <div class="inv-kpi-box" style="border-left-color: #22c55e;">
         <div class="inv-kpi-label">Grand Total</div>
         <div class="inv-kpi-val" style="color: var(--erp-green);">₹<?php echo number_format($sum_grand, 2); ?></div>
+        <?php if ($sum_returned_qty > 0): ?>
+            <div class="inv-kpi-sub" style="color:#0f766e; font-weight:700;">Returned RM: <?php echo number_format($sum_returned_qty, 2); ?> Kg (₹<?php echo number_format($sum_returned_amt, 0); ?>)</div>
+        <?php endif; ?>
     </div>
 </div>
 
@@ -216,7 +242,7 @@
         <?php endif; ?>
     </div>
     <div>
-        <button type="button" id="inv_toggle_all_items" class="btn btn-sm btn-outline-light" data-expanded="<?php echo $auto_expand ? '1' : '0'; ?>">
+        <button type="button" id="inv_toggle_all_items" class="inv-items-toggle-btn" data-expanded="<?php echo $auto_expand ? '1' : '0'; ?>">
             <?php echo $auto_expand ? 'Collapse All Items' : 'Expand All Items'; ?>
         </button>
     </div>
@@ -277,11 +303,26 @@
                 $status_cls = ($status === 'Active') ? 'inv-pill-active' : (($status === 'Cancelled') ? 'inv-pill-cancel' : 'inv-pill-return');
                 $due_raw = (!empty($r['due_date']) && $r['due_date'] !== '0000-00-00') ? $r['due_date'] : '';
                 $is_overdue = ($due_raw !== '' && $status === 'Active' && $due_raw < $today_ymd);
+                $inv_qc = isset($qc_by_inv[$inv_id]) ? $qc_by_inv[$inv_id] : null;
+                $inv_ret_qty = !empty($inv_qc) ? floatval($inv_qc['returned_qty']) : 0.0;
+                $inv_ret_amt = !empty($inv_qc) ? floatval($inv_qc['returned_amt']) : 0.0;
+                $inv_pend_ret = !empty($inv_qc) ? floatval($inv_qc['pending_return_qty']) : 0.0;
+                $inv_ret_refs = !empty($inv_qc['return_refs']) ? $inv_qc['return_refs'] : '';
                 ?>
                 <tr class="inv-main-row">
                     <td class="text-center" style="color: var(--erp-text-muted);">
                         <div><?php echo $i; ?>.</div>
                         <span class="inv-pill <?php echo $status_cls; ?>" style="margin-top: 3px;"><?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php if ($inv_ret_qty > 0): ?>
+                            <div style="margin-top:3px;">
+                                <span class="inv-qc-b inv-qc-ret" title="<?php echo htmlspecialchars($inv_ret_refs); ?>">Returned: <?php echo number_format($inv_ret_qty, 0); ?> Kg ✓</span>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($inv_pend_ret > 0): ?>
+                            <div style="margin-top:3px;">
+                                <span class="inv-qc-b inv-qc-fail">Fail: <?php echo number_format($inv_pend_ret, 0); ?> Kg</span>
+                            </div>
+                        <?php endif; ?>
                     </td>
 
                     <td style="white-space: nowrap;">
@@ -345,6 +386,9 @@
 
                     <td class="text-right" style="color: var(--erp-cyan-bright); font-weight: 600; white-space: nowrap;">
                         <?php echo number_format($row_qty, 2); ?>
+                        <?php if ($inv_ret_qty > 0): ?>
+                            <div style="font-size:0.71rem; color:#0f766e; font-weight:800;">Ret: -<?php echo number_format($inv_ret_qty, 2); ?></div>
+                        <?php endif; ?>
                     </td>
 
                     <td class="text-right" style="white-space: nowrap;">
@@ -371,6 +415,9 @@
 
                     <td class="text-right font-weight-bold" style="color: var(--erp-green); white-space: nowrap;">
                         ₹<?php echo number_format($row_grand, 2); ?>
+                        <?php if ($inv_ret_amt > 0): ?>
+                            <div style="font-size:0.71rem; color:#0f766e; font-weight:800;" title="<?php echo htmlspecialchars($inv_ret_refs); ?>">DN/Ret: -₹<?php echo number_format($inv_ret_amt, 0); ?></div>
+                        <?php endif; ?>
                     </td>
 
                     <td class="text-center" style="white-space: nowrap;">
@@ -410,6 +457,7 @@
                                         <th class="text-right">Amount (₹)</th>
                                         <th class="text-center">GST %</th>
                                         <th class="text-right">GST Amt (₹)</th>
+                                        <th class="text-center">QC / Return Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -457,6 +505,26 @@
                                                 ?>
                                             </td>
                                             <td class="text-right" style="color: var(--erp-amber);">₹<?php echo number_format(floatval($it['itemgstrs']), 2); ?></td>
+                                            <td class="text-center" style="white-space: nowrap;">
+                                                <?php
+                                                $did_it = intval($it['details_id']);
+                                                $dq = isset($qc_by_det[$did_it]) ? $qc_by_det[$did_it] : null;
+                                                if (!empty($dq)) {
+                                                    if ($dq['pass_qty'] > 0) echo '<span class="inv-qc-b inv-qc-pass">Pass: ' . number_format($dq['pass_qty'], 0) . '</span> ';
+                                                    if ($dq['dev_qty'] > 0) echo '<span class="inv-qc-b inv-qc-dev">Dev: ' . number_format($dq['dev_qty'], 0) . '</span> ';
+                                                    if ($dq['returned_qty'] > 0) {
+                                                        echo '<span class="inv-qc-b inv-qc-ret" title="' . htmlspecialchars($dq['return_refs']) . '">Returned: ' . number_format($dq['returned_qty'], 0) . ' Kg ✓' . ($dq['return_refs'] ? ' (' . htmlspecialchars($dq['return_refs']) . ')' : '') . '</span> ';
+                                                    }
+                                                    if ($dq['pending_return_qty'] > 0) {
+                                                        echo '<span class="inv-qc-b inv-qc-fail">Fail (Pend. Ret): ' . number_format($dq['pending_return_qty'], 0) . ' Kg</span>';
+                                                    }
+                                                } elseif (intval($it['qc_check']) === 1) {
+                                                    echo '<a href="' . base_url() . 'index.php/Welcome/home?Qc/rm_qc_add/0/' . $did_it . '" class="inv-qc-b inv-qc-hold" style="text-decoration:none;">Pending RM QC &rarr;</a>';
+                                                } else {
+                                                    echo '<span style="font-size:0.72rem; color:var(--erp-text-muted);">Direct Store</span>';
+                                                }
+                                                ?>
+                                            </td>
                                         </tr>
                                         <?php
                                         $j++;

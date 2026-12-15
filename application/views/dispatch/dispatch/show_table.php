@@ -1,6 +1,7 @@
 <?php
 $rows = (isset($res2) && is_array($res2)) ? $res2 : array();
 $dmap = (isset($details_map) && is_array($details_map)) ? $details_map : array();
+$rmap = (isset($return_map) && is_array($return_map)) ? $return_map : array();
 
 $kpi_total_bills = count($rows);
 $kpi_active_bills = 0;
@@ -190,6 +191,11 @@ foreach ($rows as $r) {
                             </div>
                         <?php } ?>
                     </td>
+                    <?php
+                        $row_ret = isset($rmap[$did]) ? $rmap[$did] : null;
+                        $ret_qty_v = !empty($row_ret) ? floatval($row_ret['returned_qty']) : 0.0;
+                        $ret_amt_v = !empty($row_ret) ? floatval($row_ret['returned_amt']) : 0.0;
+                    ?>
                     <td>
                         <button type="button" class="dl-item-toggle" onclick="toggleDlItems(<?php echo $did; ?>, this);">
                             <span><?php echo count($items); ?> Item<?php echo (count($items) !== 1) ? 's' : ''; ?></span>
@@ -202,6 +208,13 @@ foreach ($rows as $r) {
                             <?php if ($row_gross > 0) echo 'Gross: ' . number_format($row_gross, 1) . ' Kg &bull; '; ?>
                             <?php echo $row_reels; ?> Reel/Pkg
                         </div>
+                        <?php if ($ret_qty_v > 0) { ?>
+                            <div style="margin-top:3px;">
+                                <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_list'; ?>" style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;background:rgba(220,38,38,0.14);color:#dc2626;border:1px solid rgba(220,38,38,0.35);text-decoration:none;" title="<?php echo htmlspecialchars($row_ret['srn_nos']); ?>">
+                                    Returned: <?php echo number_format($ret_qty_v, 1); ?> Kg
+                                </a>
+                            </div>
+                        <?php } ?>
                     </td>
                     <td class="text-right" style="white-space:nowrap;">
                         <div style="font-weight:700; color:var(--erp-text-strong);">₹<?php echo number_format(floatval($r['total']), 2); ?></div>
@@ -226,6 +239,9 @@ foreach ($rows as $r) {
                         <div style="font-size:13.5px; font-weight:800; color:<?php echo $is_cancel ? 'var(--erp-red)' : 'var(--erp-green)'; ?>; <?php echo $is_cancel ? 'text-decoration:line-through;' : ''; ?>">
                             ₹<?php echo number_format(floatval($r['grandtotal2']), 2); ?>
                         </div>
+                        <?php if ($ret_amt_v > 0) { ?>
+                            <div style="font-size:10.5px; font-weight:800; color:#dc2626;">Ret: -₹<?php echo number_format($ret_amt_v, 0); ?></div>
+                        <?php } ?>
                     </td>
                     <td class="text-center" style="white-space:nowrap;">
                         <div class="d-flex justify-content-center flex-wrap" style="gap:4px;">
@@ -236,6 +252,9 @@ foreach ($rows as $r) {
                                 <i class="nav-icon i-Billing"></i> Print
                             </a>
                             <?php if ($cancel_st === 0) { ?>
+                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(227,114,9,0.45);color:#e37209 !important;" title="Record Customer Sales Return (Full / Partial / Spool)">
+                                &#8617; Return
+                            </a>
                             <button type="button" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" class="dl-act-btn cancel" title="Cancel Bill &amp; Revert Stock">
                                 &times; Cancel
                             </button>

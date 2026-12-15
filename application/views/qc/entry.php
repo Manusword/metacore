@@ -42,11 +42,16 @@ $v_elong_min      = isset($r['elongation_min']) ? $r['elongation_min'] : '1.50';
 $v_elong_max      = isset($r['elongation_max']) ? $r['elongation_max'] : '4.50';
 $v_torsion_min    = isset($r['torsion_min']) ? $r['torsion_min'] : '20';
 $v_bend_min       = isset($r['bend_min']) ? $r['bend_min'] : '10';
+$v_ra_min         = isset($r['ra_min']) ? $r['ra_min'] : '40.00';
 $v_zinc_min       = isset($r['zinc_coating_min']) ? $r['zinc_coating_min'] : '40.00';
 $v_surface        = isset($r['surface_finish']) ? $r['surface_finish'] : 'Bright / Clean';
 $v_lube           = isset($r['lubrication']) ? $r['lubrication'] : 'Dry / Light Oil';
 $v_remarks        = isset($r['remarks']) ? $r['remarks'] : '';
 $v_status         = isset($r['status']) ? $r['status'] : 'Active';
+$v_prod_type      = isset($r['product_type']) ? strtoupper($r['product_type']) : 'FG';
+$is_rm_spec       = in_array($v_prod_type, array('RM', 'RAW MATERIAL'), true);
+$suppliers        = isset($suppliers) ? $suppliers : array();
+$rm_grade_presets = isset($rm_grade_presets) ? $rm_grade_presets : array();
 ?>
 <style>
     .qcs-wrap { color: var(--erp-text); padding-bottom: 28px; }
@@ -430,15 +435,16 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
                 <div class="col-lg-2 col-md-4 mb-2">
                     <label>Elongation Min–Max (%)</label>
                     <div class="d-flex" style="gap:5px;">
-                        <input type="number" step="0.1" class="form-control" name="elongation_min" value="<?php echo htmlspecialchars($v_elong_min); ?>">
-                        <input type="number" step="0.1" class="form-control" name="elongation_max" value="<?php echo htmlspecialchars($v_elong_max); ?>">
+                        <input type="number" step="0.1" class="form-control" name="elongation_min" id="qcs_elong_min" value="<?php echo htmlspecialchars($v_elong_min); ?>">
+                        <input type="number" step="0.1" class="form-control" name="elongation_max" id="qcs_elong_max" value="<?php echo htmlspecialchars($v_elong_max); ?>">
                     </div>
                 </div>
-                <div class="col-lg-2 col-md-4 mb-2">
-                    <label>Torsion / Bend Min</label>
+                <div class="col-lg-3 col-md-4 mb-2">
+                    <label>Torsion / Bend / %RA Min</label>
                     <div class="d-flex" style="gap:5px;">
-                        <input type="number" step="1" class="form-control" name="torsion_min" value="<?php echo htmlspecialchars($v_torsion_min); ?>" title="Torsion Turns">
-                        <input type="number" step="1" class="form-control" name="bend_min" value="<?php echo htmlspecialchars($v_bend_min); ?>" title="Reverse Bends">
+                        <input type="number" step="1" class="form-control" name="torsion_min" id="qcs_torsion_min" value="<?php echo htmlspecialchars($v_torsion_min); ?>" title="Torsion Turns">
+                        <input type="number" step="1" class="form-control" name="bend_min" id="qcs_bend_min" value="<?php echo htmlspecialchars($v_bend_min); ?>" title="Reverse Bends">
+                        <input type="number" step="0.5" class="form-control" name="ra_min" id="qcs_ra_min" value="<?php echo htmlspecialchars($v_ra_min); ?>" placeholder="%RA" title="% Reduction of Area Min (RM)">
                     </div>
                 </div>
                 <div class="col-lg-2 col-md-4 mb-2">
@@ -448,30 +454,75 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
                         <input type="text" class="form-control" name="lubrication" value="<?php echo htmlspecialchars($v_lube); ?>" placeholder="Lube">
                     </div>
                 </div>
-                <div class="col-lg-3 col-md-6 mb-2">
-                    <label>Internal Reference Standard</label>
-                    <input type="text" class="form-control" name="ref_standard" id="qcs_ref_standard" value="<?php echo htmlspecialchars($v_ref_standard); ?>" placeholder="IS 1835 / IS 2266 / ASTM A1023">
+                <div class="col-lg-2 col-md-6 mb-2">
+                    <label>Internal Ref. Standard</label>
+                    <input type="text" class="form-control" name="ref_standard" id="qcs_ref_standard" value="<?php echo htmlspecialchars($v_ref_standard); ?>" placeholder="IS 1835 / ASTM">
                 </div>
                 <div class="col-lg-3 col-md-6 mb-2">
                     <label>Internal Remarks</label>
                     <input type="text" class="form-control" name="remarks" id="qcs_remarks" value="<?php echo htmlspecialchars($v_remarks); ?>" placeholder="Factory QC notes">
                 </div>
             </div>
+
+            <!-- RM Chemical Composition Spec (Auto-shown for RM Wire, toggleable anytime) -->
+            <div id="qcs_chem_wrap" style="margin-top:12px; padding:12px 14px; border-radius:10px; background:var(--erp-surface-2); border:1px solid var(--erp-border); <?php echo $is_rm_spec ? '' : 'display:none;'; ?>">
+                <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap:8px;">
+                    <span style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:var(--erp-text-strong);">
+                        RM Chemical Composition Limits (TC Grade Min–Max %)
+                    </span>
+                    <button type="button" class="qcs-btn" style="padding:3px 10px; font-size:11px;" onclick="fillRmChemFromGrade()">Auto-Fill Grade TC Preset</button>
+                </div>
+                <div class="table-responsive">
+                    <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                        <thead>
+                            <tr style="color:var(--erp-text-muted); font-size:10.5px; text-transform:uppercase;">
+                                <th style="padding:4px 6px; text-align:left;">Limit</th>
+                                <th style="padding:4px; text-align:center;">C %</th>
+                                <th style="padding:4px; text-align:center;">Mn %</th>
+                                <th style="padding:4px; text-align:center;">Si %</th>
+                                <th style="padding:4px; text-align:center;">P %</th>
+                                <th style="padding:4px; text-align:center;">S %</th>
+                                <th style="padding:4px; text-align:center;">Cr % (SS)</th>
+                                <th style="padding:4px; text-align:center;">Ni % (SS)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td style="font-weight:700; padding:4px 6px;">Grade Min</td>
+                                <?php foreach (array('c','mn','si','p','s','cr','ni') as $el): ?>
+                                    <td style="padding:3px;"><input type="number" step="0.001" class="form-control text-center" style="height:30px;padding:2px 4px;" name="<?php echo $el; ?>_min" id="qcs_<?php echo $el; ?>_min" value="<?php echo (isset($r[$el.'_min']) && $r[$el.'_min'] !== null) ? htmlspecialchars($r[$el.'_min']) : ''; ?>"></td>
+                                <?php endforeach; ?>
+                            </tr>
+                            <tr>
+                                <td style="font-weight:700; padding:4px 6px;">Grade Max</td>
+                                <?php foreach (array('c','mn','si','p','s','cr','ni') as $el): ?>
+                                    <td style="padding:3px;"><input type="number" step="0.001" class="form-control text-center" style="height:30px;padding:2px 4px;" name="<?php echo $el; ?>_max" id="qcs_<?php echo $el; ?>_max" value="<?php echo (isset($r[$el.'_max']) && $r[$el.'_max'] !== null) ? htmlspecialchars($r[$el.'_max']) : ''; ?>"></td>
+                                <?php endforeach; ?>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
         </div>
 
-        <!-- SECTION 3: MULTIPLE EXTERNAL CUSTOMER STANDARDS (Same Product & Grade) -->
+        <!-- SECTION 3: MULTIPLE EXTERNAL CUSTOMER / SUPPLIER STANDARDS (Same Product & Grade) -->
         <div class="qcs-card" style="border-top: 3px solid #e37209;">
             <div class="qcs-sec accent">
-                <span>3. External Customer-Specific Standards (<span id="cust_rows_cnt"><?php echo count($customer_specs); ?></span> Customer(s) Added)</span>
-                <button type="button" class="qcs-btn green" onclick="addCustomerSpecRow(null, true)">
-                    <i class="i-Add"></i> + Add Customer Standard
-                </button>
+                <span>3. External Standards — Customer &amp; Supplier Overrides (<span id="cust_rows_cnt"><?php echo count($customer_specs); ?></span> Added)</span>
+                <div class="d-flex flex-wrap" style="gap:6px;">
+                    <button type="button" class="qcs-btn green" onclick="addCustomerSpecRow(null, true, 'Customer')">
+                        <i class="i-Add"></i> + Customer Standard
+                    </button>
+                    <button type="button" class="qcs-btn primary" onclick="addCustomerSpecRow(null, true, 'Supplier')">
+                        <i class="i-Add"></i> + Supplier Standard (RM)
+                    </button>
+                </div>
             </div>
 
             <div id="qcs_cust_container"></div>
 
             <div class="cust-empty-box" id="qcs_cust_empty" style="<?php echo !empty($customer_specs) ? 'display:none;' : ''; ?>">
-                No customer-specific external standards added for this Product &amp; Grade yet. Click <b>+ Add Customer Standard</b> above to add one or more customers with their own Dia, Lay, UTS &amp; Breaking Load requirements.
+                No external Customer or Supplier standards added for this Product &amp; Grade yet. Click <b>+ Customer Standard</b> (for FG / customer-mandated RM) or <b>+ Supplier Standard (RM)</b> (for incoming wire mill overrides) above.
             </div>
 
             <div class="d-flex flex-wrap justify-content-end mt-3" style="gap:10px; padding-top:12px; border-top:1px solid var(--erp-border);">
@@ -487,6 +538,8 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
 <script>
     var qcsAreaMode = 'nominal';
     var qcsCustomersList = <?php echo json_encode($customers); ?>;
+    var qcsSuppliersList = <?php echo json_encode($suppliers); ?>;
+    var qcsRmPresets = <?php echo json_encode($rm_grade_presets); ?>;
     var qcsInitialCustSpecs = <?php echo json_encode($customer_specs); ?>;
     var qcsCustRowIdx = 0;
 
@@ -580,8 +633,57 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
             $('#qcs_construction').val('1x1');
             onConstructionChange(true);
         }
-        recalcDimAndArea();
+
+        // Toggle RM Chemical Panel & auto-select grade + RM tolerance/presets
+        if (ptype === 'RM') {
+            $('#qcs_chem_wrap').show();
+            $('#qcs_min_tole').val('0.015');
+            $('#qcs_max_tole').val('0.015');
+            $('#qcs_ovality_max').val('0.010');
+            // Auto-match grade token from RM product name (G304, 38B, 51A, 52A, 52B, 62A, 62B)
+            var matchedG = false;
+            $('#qcs_product_grade option').each(function(){
+                var gn = ($(this).data('gname') || '').toString().toUpperCase();
+                if (gn.length >= 2 && new RegExp('\\b' + gn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(pname)) {
+                    $('#qcs_product_grade').val($(this).val());
+                    matchedG = true;
+                }
+            });
+            recalcDimAndArea();
+            fillRmChemFromGrade(true);
+        } else {
+            $('#qcs_chem_wrap').hide();
+            recalcDimAndArea();
+        }
         checkProductGradeExists();
+    }
+
+    function fillRmChemFromGrade(alsoMech) {
+        var gname = ($('#qcs_product_grade option:selected').data('gname') || '').toString().toUpperCase();
+        var mat = $('#qcs_material_type').val();
+        var p = qcsRmPresets[gname] || (mat === 'SS' ? qcsRmPresets['G304'] : qcsRmPresets['62A']);
+        if (!p) return;
+        ['c','mn','si','p','s'].forEach(function(k){
+            $('#qcs_' + k + '_min').val(p[k + '_min']);
+            $('#qcs_' + k + '_max').val(p[k + '_max']);
+        });
+        if (mat === 'SS') {
+            $('#qcs_cr_min').val(p.cr_min); $('#qcs_cr_max').val(p.cr_max);
+            $('#qcs_ni_min').val(p.ni_min); $('#qcs_ni_max').val(p.ni_max);
+        } else {
+            $('#qcs_cr_min').val(''); $('#qcs_cr_max').val('');
+            $('#qcs_ni_min').val(''); $('#qcs_ni_max').val('');
+        }
+        if (alsoMech) {
+            if (p.uts_min) { $('#qcs_uts_min').val((p.uts_min * 9.80665).toFixed(0)); syncFromUts('min'); }
+            if (p.uts_max) { $('#qcs_uts_max').val((p.uts_max * 9.80665).toFixed(0)); syncFromUts('max'); }
+            $('#qcs_torsion_min').val(p.torsion || 20);
+            $('#qcs_bend_min').val(p.bend || 10);
+            $('#qcs_ra_min').val(p.ra || 40);
+            $('#qcs_zinc_min').val(mat === 'SS' ? 0 : (p.zinc || 45));
+            $('#qcs_elong_min').val(p.elong || 1.5);
+            $('#qcs_ref_standard').val(mat === 'SS' ? 'ASTM A580 / Internal RM Std' : 'IS 1835 / Internal RM Std');
+        }
     }
 
     function onConstructionChange(fromProduct) {
@@ -760,13 +862,33 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
         return html;
     }
 
-    function addCustomerSpecRow(data, copyInternal) {
+    function buildSupOptionsHtml(selectedId) {
+        var html = '<option value="0">-- Select Supplier --</option>';
+        for (var i = 0; i < qcsSuppliersList.length; i++) {
+            var s = qcsSuppliersList[i];
+            var sel = (parseInt(selectedId, 10) === parseInt(s.id, 10)) ? ' selected' : '';
+            var lbl = s.name + (s.city ? ' (' + s.city + ')' : '');
+            html += '<option value="' + s.id + '"' + sel + '>' + $('<div>').text(lbl).html() + '</option>';
+        }
+        return html;
+    }
+
+    function toggleExtPartyType(r, ptype) {
+        $('#c_cust_wrap_' + r).toggle(ptype !== 'Supplier');
+        $('#c_sup_wrap_' + r).toggle(ptype === 'Supplier');
+        $('#c_badge_' + r).text((ptype === 'Supplier' ? 'Supplier External RM Standard #' : 'Customer External Standard #') + r);
+    }
+
+    function addCustomerSpecRow(data, copyInternal, defaultPartyType) {
         qcsCustRowIdx++;
         var r = qcsCustRowIdx;
         var d = data || {};
+        var ptype = d.party_type || defaultPartyType || (($('#qcs_product_id option:selected').data('ptype') === 'RM') ? 'Supplier' : 'Customer');
         if (!data && copyInternal) {
             d = {
+                party_type: ptype,
                 customer_id: 0,
+                supplier_id: 0,
                 ref_standard: '',
                 min_size: $('#qcs_min_size').val() || '',
                 max_size: $('#qcs_max_size').val() || '',
@@ -781,27 +903,44 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
                 bl_min_kgf: $('#qcs_bl_min_kgf').val() || '',
                 bl_max_kgf: $('#qcs_bl_max_kgf').val() || '',
                 zinc_coating_min: $('#qcs_zinc_min').val() || '',
+                torsion_min: $('#qcs_torsion_min').val() || '',
+                bend_min: $('#qcs_bend_min').val() || '',
+                ra_min: $('#qcs_ra_min').val() || '',
                 remarks: ''
             };
         }
         var ldir = d.lay_direction || 'RH (Z)';
+        var isSup = (ptype === 'Supplier');
         var html = '' +
-        '<div class="cust-spec-row" id="cust_row_' + r + '" data-ridx="' + r + '">' +
+        '<div class="cust-spec-row" id="cust_row_' + r + '" data-ridx="' + r + '" style="border-left-color:' + (isSup ? '#16a34a' : '#e37209') + ';">' +
             '<div class="cust-row-head">' +
-                '<span class="cust-row-badge">Customer External Standard #' + r + '</span>' +
+                '<span class="cust-row-badge" id="c_badge_' + r + '">' + (isSup ? 'Supplier External RM Standard #' : 'Customer External Standard #') + r + '</span>' +
                 '<div class="d-flex" style="gap:6px;">' +
                     '<button type="button" class="qcs-btn cyan" style="padding:4px 10px; font-size:11px;" onclick="copyInternalToRow(' + r + ')">Copy Internal Values</button>' +
                     '<button type="button" class="qcs-btn danger" style="padding:4px 10px; font-size:11px;" onclick="removeCustRow(' + r + ')">Remove</button>' +
                 '</div>' +
             '</div>' +
             '<div class="row">' +
-                '<div class="col-lg-3 col-md-6 mb-2">' +
-                    '<label>Customer *</label>' +
-                    '<select class="form-control" name="cust_customer_id[]">' + buildCustOptionsHtml(d.customer_id || 0) + '</select>' +
+                '<div class="col-lg-2 col-md-4 mb-2">' +
+                    '<label>Party Type *</label>' +
+                    '<select class="form-control" name="cust_party_type[]" onchange="toggleExtPartyType(' + r + ', this.value)">' +
+                        '<option value="Customer"' + (!isSup ? ' selected' : '') + '>Customer</option>' +
+                        '<option value="Supplier"' + (isSup ? ' selected' : '') + '>Supplier (RM)</option>' +
+                    '</select>' +
                 '</div>' +
-                '<div class="col-lg-3 col-md-6 mb-2">' +
-                    '<label>Customer Spec / Drawing Ref</label>' +
-                    '<input type="text" class="form-control" name="cust_ref_standard[]" value="' + $('<div>').text(d.ref_standard || '').html() + '" placeholder="e.g. Spec Rev-02 / Drg #">' +
+                '<div class="col-lg-3 col-md-8 mb-2">' +
+                    '<div id="c_cust_wrap_' + r + '" style="' + (isSup ? 'display:none;' : '') + '">' +
+                        '<label>Customer *</label>' +
+                        '<select class="form-control" name="cust_customer_id[]">' + buildCustOptionsHtml(d.customer_id || 0) + '</select>' +
+                    '</div>' +
+                    '<div id="c_sup_wrap_' + r + '" style="' + (isSup ? '' : 'display:none;') + '">' +
+                        '<label>RM Supplier *</label>' +
+                        '<select class="form-control" name="cust_supplier_id[]">' + buildSupOptionsHtml(d.supplier_id || 0) + '</select>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="col-lg-2 col-md-4 mb-2">' +
+                    '<label>Spec / TC Ref</label>' +
+                    '<input type="text" class="form-control" name="cust_ref_standard[]" value="' + $('<div>').text(d.ref_standard || '').html() + '" placeholder="Spec / Mill Std">' +
                 '</div>' +
                 '<div class="col-lg-2 col-md-4 mb-2">' +
                     '<label>Dia Min–Max (mm)</label>' +
@@ -810,52 +949,45 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
                         '<input type="number" step="0.001" class="form-control" id="c_max_sz_' + r + '" name="cust_max_size[]" value="' + (d.max_size || '') + '" placeholder="Max">' +
                     '</div>' +
                 '</div>' +
-                '<div class="col-lg-2 col-md-4 mb-2">' +
-                    '<label>Lay Min–Max (mm)</label>' +
+                '<div class="col-lg-3 col-md-4 mb-2">' +
+                    '<label>Torsion / Bend / %RA / Zinc</label>' +
                     '<div class="d-flex" style="gap:4px;">' +
-                        '<input type="number" step="0.1" class="form-control" id="c_lay_min_' + r + '" name="cust_lay_min[]" value="' + (d.lay_length_min || '') + '" placeholder="Min">' +
-                        '<input type="number" step="0.1" class="form-control" id="c_lay_max_' + r + '" name="cust_lay_max[]" value="' + (d.lay_length_max || '') + '" placeholder="Max">' +
-                    '</div>' +
-                '</div>' +
-                '<div class="col-lg-2 col-md-4 mb-2">' +
-                    '<label>Lay Dir. / Zinc Min</label>' +
-                    '<div class="d-flex" style="gap:4px;">' +
-                        '<select class="form-control" id="c_lay_dir_' + r + '" name="cust_lay_direction[]" style="width:54%;">' +
-                            '<option value="RH (Z)"' + (ldir === 'RH (Z)' ? ' selected' : '') + '>RH (Z)</option>' +
-                            '<option value="LH (S)"' + (ldir === 'LH (S)' ? ' selected' : '') + '>LH (S)</option>' +
-                            '<option value="RHL"' + (ldir === 'RHL' ? ' selected' : '') + '>RHL</option>' +
-                            '<option value="LHL"' + (ldir === 'LHL' ? ' selected' : '') + '>LHL</option>' +
-                        '</select>' +
-                        '<input type="number" step="0.5" class="form-control" id="c_zinc_' + r + '" name="cust_zinc_min[]" value="' + (d.zinc_coating_min || '') + '" placeholder="Zn" style="width:46%;">' +
+                        '<input type="number" step="1" class="form-control" id="c_tor_' + r + '" name="cust_torsion_min[]" value="' + (d.torsion_min || '') + '" placeholder="Tor" title="Torsion Min">' +
+                        '<input type="number" step="1" class="form-control" id="c_bend_' + r + '" name="cust_bend_min[]" value="' + (d.bend_min || '') + '" placeholder="Bnd" title="Bend Min">' +
+                        '<input type="number" step="0.5" class="form-control" id="c_ra_' + r + '" name="cust_ra_min[]" value="' + (d.ra_min || '') + '" placeholder="RA%" title="%RA Min">' +
+                        '<input type="number" step="0.5" class="form-control" id="c_zinc_' + r + '" name="cust_zinc_min[]" value="' + (d.zinc_coating_min || '') + '" placeholder="Zn" title="Zinc Min g/m2">' +
                         '<input type="hidden" id="c_oval_' + r + '" name="cust_ovality_max[]" value="' + (d.ovality_max || '') + '">' +
+                        '<input type="hidden" id="c_lay_min_' + r + '" name="cust_lay_min[]" value="' + (d.lay_length_min || '') + '">' +
+                        '<input type="hidden" id="c_lay_max_' + r + '" name="cust_lay_max[]" value="' + (d.lay_length_max || '') + '">' +
+                        '<input type="hidden" id="c_lay_dir_' + r + '" name="cust_lay_direction[]" value="' + ldir + '">' +
                     '</div>' +
                 '</div>' +
             '</div>' +
             '<div class="row mt-1">' +
                 '<div class="col-lg-3 col-md-4 mb-2">' +
-                    '<label style="color:var(--erp-text-strong);">Customer UTS Min–Max (MPa)</label>' +
+                    '<label style="color:var(--erp-text-strong);">UTS Min–Max (MPa)</label>' +
                     '<div class="d-flex" style="gap:4px;">' +
                         '<input type="number" step="0.1" class="form-control" id="c_uts_min_' + r + '" name="cust_uts_min[]" value="' + (d.uts_min || '') + '" placeholder="Min MPa" oninput="syncCustRow(' + r + ',\'uts\',\'min\')">' +
                         '<input type="number" step="0.1" class="form-control" id="c_uts_max_' + r + '" name="cust_uts_max[]" value="' + (d.uts_max || '') + '" placeholder="Max MPa" oninput="syncCustRow(' + r + ',\'uts\',\'max\')">' +
                     '</div>' +
                 '</div>' +
                 '<div class="col-lg-3 col-md-4 mb-2">' +
-                    '<label style="color:var(--erp-accent-text);">Customer BL Min–Max (kN)</label>' +
+                    '<label style="color:var(--erp-accent-text);">BL Min–Max (kN)</label>' +
                     '<div class="d-flex" style="gap:4px;">' +
                         '<input type="number" step="0.001" class="form-control" id="c_bl_min_kn_' + r + '" name="cust_bl_min_kn[]" value="' + (d.bl_min_kn || '') + '" placeholder="Min kN" oninput="syncCustRow(' + r + ',\'kn\',\'min\')">' +
                         '<input type="number" step="0.001" class="form-control" id="c_bl_max_kn_' + r + '" name="cust_bl_max_kn[]" value="' + (d.bl_max_kn || '') + '" placeholder="Max kN" oninput="syncCustRow(' + r + ',\'kn\',\'max\')">' +
                     '</div>' +
                 '</div>' +
                 '<div class="col-lg-3 col-md-4 mb-2">' +
-                    '<label style="color:var(--erp-green);">Customer BL Min–Max (kgf)</label>' +
+                    '<label style="color:var(--erp-green);">BL Min–Max (kgf)</label>' +
                     '<div class="d-flex" style="gap:4px;">' +
                         '<input type="number" step="0.1" class="form-control" id="c_bl_min_kgf_' + r + '" name="cust_bl_min_kgf[]" value="' + (d.bl_min_kgf || '') + '" placeholder="Min kgf" oninput="syncCustRow(' + r + ',\'kgf\',\'min\')">' +
                         '<input type="number" step="0.1" class="form-control" id="c_bl_max_kgf_' + r + '" name="cust_bl_max_kgf[]" value="' + (d.bl_max_kgf || '') + '" placeholder="Max kgf" oninput="syncCustRow(' + r + ',\'kgf\',\'max\')">' +
                     '</div>' +
                 '</div>' +
                 '<div class="col-lg-3 col-md-12 mb-2">' +
-                    '<label>Customer Specific Remarks</label>' +
-                    '<input type="text" class="form-control" name="cust_remarks[]" value="' + $('<div>').text(d.remarks || '').html() + '" placeholder="Special test / MTC / packing notes">' +
+                    '<label>External Specific Remarks</label>' +
+                    '<input type="text" class="form-control" name="cust_remarks[]" value="' + $('<div>').text(d.remarks || '').html() + '" placeholder="Special test / MTC / agreement notes">' +
                 '</div>' +
             '</div>' +
         '</div>';
@@ -871,6 +1003,9 @@ $v_status         = isset($r['status']) ? $r['status'] : 'Active';
         $('#c_lay_max_' + r).val($('#qcs_lay_max').val());
         $('#c_lay_dir_' + r).val($('#qcs_lay_direction').val());
         $('#c_zinc_' + r).val($('#qcs_zinc_min').val());
+        $('#c_tor_' + r).val($('#qcs_torsion_min').val());
+        $('#c_bend_' + r).val($('#qcs_bend_min').val());
+        $('#c_ra_' + r).val($('#qcs_ra_min').val());
         $('#c_uts_min_' + r).val($('#qcs_uts_min').val());
         $('#c_uts_max_' + r).val($('#qcs_uts_max').val());
         $('#c_bl_min_kn_' + r).val($('#qcs_bl_min_kn').val());

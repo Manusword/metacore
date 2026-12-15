@@ -66,11 +66,16 @@ class Qcmodel extends CI_Model
     {
         $spec_id = intval($spec_id);
         return $this->db->query("
-            SELECT C.*, CUST.name AS customer_name, CUST.city AS customer_city
+            SELECT C.*,
+                   CUST.name AS customer_name, CUST.city AS customer_city,
+                   SUP.name AS supplier_name, SUP.city AS supplier_city,
+                   CASE WHEN C.party_type = 'Supplier' THEN COALESCE(SUP.name, CONCAT('Supplier #', C.supplier_id))
+                        ELSE COALESCE(CUST.name, CONCAT('Cust #', C.customer_id)) END AS party_name
             FROM qc_spec1_customer C
             LEFT JOIN customer CUST ON CUST.id = C.customer_id
+            LEFT JOIN supplier SUP ON SUP.id = C.supplier_id
             WHERE C.spec_id = ?
-            ORDER BY CUST.name ASC, C.id ASC
+            ORDER BY FIELD(C.party_type, 'Supplier', 'Customer'), party_name ASC, C.id ASC
         ", array($spec_id))->result_array();
     }
 
@@ -89,6 +94,14 @@ class Qcmodel extends CI_Model
         $where = array();
         $params = array();
 
+        if (!empty($filters['product_type'])) {
+            $pt = strtoupper($filters['product_type']);
+            if ($pt === 'RM') {
+                $where[] = "A.product_type IN ('RM','Raw Material')";
+            } elseif ($pt === 'FG') {
+                $where[] = "(A.product_type IN ('FG','Finished Goods') OR A.product_type = '' OR A.product_type IS NULL)";
+            }
+        }
         if (!empty($filters['standard_type'])) {
             if ($filters['standard_type'] === 'External') {
                 $where[] = "EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id)";
@@ -97,8 +110,12 @@ class Qcmodel extends CI_Model
             }
         }
         if (!empty($filters['customer_id'])) {
-            $where[] = "EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id AND CX.customer_id = ?)";
+            $where[] = "EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id AND CX.party_type = 'Customer' AND CX.customer_id = ?)";
             $params[] = intval($filters['customer_id']);
+        }
+        if (!empty($filters['supplier_id'])) {
+            $where[] = "EXISTS (SELECT 1 FROM qc_spec1_customer CX WHERE CX.spec_id = A.id AND CX.party_type = 'Supplier' AND CX.supplier_id = ?)";
+            $params[] = intval($filters['supplier_id']);
         }
         if (!empty($filters['product_id'])) {
             $where[] = "A.product_id = ?";
@@ -118,8 +135,8 @@ class Qcmodel extends CI_Model
         }
         if (!empty($filters['q'])) {
             $like = '%' . trim($filters['q']) . '%';
-            $where[] = "(A.spec_code LIKE ? OR A.product_name LIKE ? OR P.name LIKE ? OR A.construction LIKE ? OR G.name LIKE ? OR A.ref_standard LIKE ? OR A.remarks LIKE ? OR EXISTS (SELECT 1 FROM qc_spec1_customer CX LEFT JOIN customer CUST ON CUST.id = CX.customer_id WHERE CX.spec_id = A.id AND (CUST.name LIKE ? OR CX.ref_standard LIKE ?)))";
-            for ($k = 0; $k < 9; $k++) $params[] = $like;
+            $where[] = "(A.spec_code LIKE ? OR A.product_name LIKE ? OR P.name LIKE ? OR A.construction LIKE ? OR G.name LIKE ? OR A.ref_standard LIKE ? OR A.remarks LIKE ? OR EXISTS (SELECT 1 FROM qc_spec1_customer CX LEFT JOIN customer CUST ON CUST.id = CX.customer_id LEFT JOIN supplier SUP ON SUP.id = CX.supplier_id WHERE CX.spec_id = A.id AND (CUST.name LIKE ? OR SUP.name LIKE ? OR CX.ref_standard LIKE ?)))";
+            for ($k = 0; $k < 10; $k++) $params[] = $like;
         }
 
         $wsql = empty($where) ? '1=1' : implode(' AND ', $where);
@@ -129,7 +146,7 @@ class Qcmodel extends CI_Model
                 LEFT JOIN product_grade G ON G.id = A.product_grade
                 LEFT JOIN product P ON P.product_id = A.product_id
                 WHERE $wsql
-                ORDER BY A.size ASC, A.material_type ASC, G.name ASC, A.id DESC";
+                ORDER BY FIELD(A.product_type, 'FG', 'Finished Goods', 'RM', 'Raw Material'), A.size ASC, A.material_type ASC, G.name ASC, A.id DESC";
         $rows = $this->db->query($sql, $params)->result_array();
 
         if (!empty($rows)) {
@@ -137,11 +154,14 @@ class Qcmodel extends CI_Model
             foreach ($rows as $rw) $ids[] = intval($rw['id']);
             $id_list = implode(',', $ids);
             $c_rows = $this->db->query("
-                SELECT C.*, CUST.name AS customer_name
+                SELECT C.*, CUST.name AS customer_name, SUP.name AS supplier_name,
+                       CASE WHEN C.party_type = 'Supplier' THEN COALESCE(SUP.name, CONCAT('Supplier #', C.supplier_id))
+                            ELSE COALESCE(CUST.name, CONCAT('Cust #', C.customer_id)) END AS party_name
                 FROM qc_spec1_customer C
                 LEFT JOIN customer CUST ON CUST.id = C.customer_id
+                LEFT JOIN supplier SUP ON SUP.id = C.supplier_id
                 WHERE C.spec_id IN ($id_list)
-                ORDER BY CUST.name ASC, C.id ASC
+                ORDER BY FIELD(C.party_type, 'Supplier', 'Customer'), party_name ASC, C.id ASC
             ")->result_array();
             $by_spec = array();
             foreach ($c_rows as $cr) {
@@ -162,6 +182,8 @@ class Qcmodel extends CI_Model
     {
         $row = $this->db->query("
             SELECT COUNT(*) AS total_cnt,
+                   SUM(CASE WHEN product_type IN ('RM','Raw Material') THEN 1 ELSE 0 END) AS rm_cnt,
+                   SUM(CASE WHEN product_type NOT IN ('RM','Raw Material') THEN 1 ELSE 0 END) AS fg_cnt,
                    SUM(CASE WHEN material_type = 'SS' THEN 1 ELSE 0 END) AS ss_cnt,
                    SUM(CASE WHEN material_type = 'GI' THEN 1 ELSE 0 END) AS gi_cnt
             FROM qc_spec1
@@ -169,24 +191,31 @@ class Qcmodel extends CI_Model
         ")->row_array();
         $crow = $this->db->query("
             SELECT COUNT(*) AS external_cnt,
-                   COUNT(DISTINCT customer_id) AS customer_cnt
+                   SUM(CASE WHEN party_type = 'Supplier' THEN 1 ELSE 0 END) AS supplier_ext_cnt,
+                   SUM(CASE WHEN party_type = 'Customer' THEN 1 ELSE 0 END) AS customer_ext_cnt,
+                   COUNT(DISTINCT CASE WHEN party_type = 'Customer' AND customer_id > 0 THEN customer_id END) AS customer_cnt,
+                   COUNT(DISTINCT CASE WHEN party_type = 'Supplier' AND supplier_id > 0 THEN supplier_id END) AS supplier_cnt
             FROM qc_spec1_customer
             WHERE status = 'Active'
         ")->row_array();
         return array(
-            'total_cnt'    => intval(isset($row['total_cnt']) ? $row['total_cnt'] : 0),
-            'internal_cnt' => intval(isset($row['total_cnt']) ? $row['total_cnt'] : 0),
-            'external_cnt' => intval(isset($crow['external_cnt']) ? $crow['external_cnt'] : 0),
-            'customer_cnt' => intval(isset($crow['customer_cnt']) ? $crow['customer_cnt'] : 0),
-            'ss_cnt'       => intval(isset($row['ss_cnt']) ? $row['ss_cnt'] : 0),
-            'gi_cnt'       => intval(isset($row['gi_cnt']) ? $row['gi_cnt'] : 0),
+            'total_cnt'        => intval(isset($row['total_cnt']) ? $row['total_cnt'] : 0),
+            'fg_cnt'           => intval(isset($row['fg_cnt']) ? $row['fg_cnt'] : 0),
+            'rm_cnt'           => intval(isset($row['rm_cnt']) ? $row['rm_cnt'] : 0),
+            'internal_cnt'     => intval(isset($row['total_cnt']) ? $row['total_cnt'] : 0),
+            'external_cnt'     => intval(isset($crow['external_cnt']) ? $crow['external_cnt'] : 0),
+            'customer_cnt'     => intval(isset($crow['customer_cnt']) ? $crow['customer_cnt'] : 0),
+            'supplier_cnt'     => intval(isset($crow['supplier_cnt']) ? $crow['supplier_cnt'] : 0),
+            'ss_cnt'           => intval(isset($row['ss_cnt']) ? $row['ss_cnt'] : 0),
+            'gi_cnt'           => intval(isset($row['gi_cnt']) ? $row['gi_cnt'] : 0),
         );
     }
 
-    public function generate_spec_code($standard_type = 'Internal', $material_type = 'GI')
+    public function generate_spec_code($standard_type = 'Internal', $material_type = 'GI', $prod_type = 'FG')
     {
         $p2 = (strtoupper($material_type) === 'SS') ? 'SS' : 'GI';
-        $prefix = 'SPEC-' . $p2 . '-';
+        $is_rm = in_array(strtoupper($prod_type), array('RM', 'RAW MATERIAL'), true);
+        $prefix = ($is_rm ? 'SPEC-RM-' : 'SPEC-') . $p2 . '-';
         $row = $this->db->query("SELECT COUNT(*) AS cnt FROM qc_spec1 WHERE spec_code LIKE ?", array($prefix . '%'))->row_array();
         $num = intval(isset($row['cnt']) ? $row['cnt'] : 0) + 1;
         while ($this->db->query("SELECT id FROM qc_spec1 WHERE spec_code = ?", array($prefix . str_pad($num, 3, '0', STR_PAD_LEFT)))->num_rows() > 0) {
@@ -748,6 +777,389 @@ class Qcmodel extends CI_Model
             'total_weight_kg' => floatval($cnts['wt']),
         ));
         return true;
+    }
+
+    // =========================================================================
+    // INCOMING RAW MATERIAL (RM) QC + STORE GATING + DEVIATION & REJECT RETURN
+    // =========================================================================
+
+    public function get_rm_grade_presets()
+    {
+        return array(
+            'G304' => array('mat'=>'SS','c_min'=>0.00,'c_max'=>0.08,'mn_min'=>0.00,'mn_max'=>2.00,'si_min'=>0.00,'si_max'=>1.00,'p_min'=>0.00,'p_max'=>0.045,'s_min'=>0.00,'s_max'=>0.030,'cr_min'=>18.00,'cr_max'=>20.00,'ni_min'=>8.00,'ni_max'=>10.50,'uts_min'=>155,'uts_max'=>195,'torsion'=>20,'ra'=>40,'zinc'=>0,'bend'=>10,'elong'=>1.8),
+            '38B'  => array('mat'=>'GI','c_min'=>0.35,'c_max'=>0.42,'mn_min'=>0.50,'mn_max'=>0.80,'si_min'=>0.15,'si_max'=>0.35,'p_min'=>0.00,'p_max'=>0.040,'s_min'=>0.00,'s_max'=>0.040,'cr_min'=>0,'cr_max'=>0,'ni_min'=>0,'ni_max'=>0,'uts_min'=>145,'uts_max'=>175,'torsion'=>22,'ra'=>45,'zinc'=>40,'bend'=>12,'elong'=>2.0),
+            '51A'  => array('mat'=>'GI','c_min'=>0.48,'c_max'=>0.55,'mn_min'=>0.50,'mn_max'=>0.80,'si_min'=>0.15,'si_max'=>0.35,'p_min'=>0.00,'p_max'=>0.035,'s_min'=>0.00,'s_max'=>0.035,'cr_min'=>0,'cr_max'=>0,'ni_min'=>0,'ni_max'=>0,'uts_min'=>160,'uts_max'=>190,'torsion'=>20,'ra'=>42,'zinc'=>45,'bend'=>11,'elong'=>1.8),
+            '52A'  => array('mat'=>'GI','c_min'=>0.50,'c_max'=>0.57,'mn_min'=>0.50,'mn_max'=>0.80,'si_min'=>0.15,'si_max'=>0.35,'p_min'=>0.00,'p_max'=>0.035,'s_min'=>0.00,'s_max'=>0.035,'cr_min'=>0,'cr_max'=>0,'ni_min'=>0,'ni_max'=>0,'uts_min'=>165,'uts_max'=>195,'torsion'=>20,'ra'=>42,'zinc'=>45,'bend'=>10,'elong'=>1.8),
+            '52B'  => array('mat'=>'GI','c_min'=>0.50,'c_max'=>0.57,'mn_min'=>0.60,'mn_max'=>0.90,'si_min'=>0.15,'si_max'=>0.35,'p_min'=>0.00,'p_max'=>0.035,'s_min'=>0.00,'s_max'=>0.035,'cr_min'=>0,'cr_max'=>0,'ni_min'=>0,'ni_max'=>0,'uts_min'=>170,'uts_max'=>200,'torsion'=>20,'ra'=>40,'zinc'=>45,'bend'=>10,'elong'=>1.7),
+            '62A'  => array('mat'=>'GI','c_min'=>0.58,'c_max'=>0.65,'mn_min'=>0.50,'mn_max'=>0.80,'si_min'=>0.15,'si_max'=>0.35,'p_min'=>0.00,'p_max'=>0.035,'s_min'=>0.00,'s_max'=>0.035,'cr_min'=>0,'cr_max'=>0,'ni_min'=>0,'ni_max'=>0,'uts_min'=>175,'uts_max'=>210,'torsion'=>18,'ra'=>40,'zinc'=>50,'bend'=>10,'elong'=>1.5),
+            '62B'  => array('mat'=>'GI','c_min'=>0.58,'c_max'=>0.65,'mn_min'=>0.60,'mn_max'=>0.90,'si_min'=>0.15,'si_max'=>0.35,'p_min'=>0.00,'p_max'=>0.035,'s_min'=>0.00,'s_max'=>0.035,'cr_min'=>0,'cr_max'=>0,'ni_min'=>0,'ni_max'=>0,'uts_min'=>180,'uts_max'=>215,'torsion'=>18,'ra'=>38,'zinc'=>55,'bend'=>9,'elong'=>1.5),
+        );
+    }
+
+    public function get_pending_rm_invoices_for_qc($include_details_id = 0)
+    {
+        $inc = intval($include_details_id);
+        $cond = ($inc > 0) ? "(Q.id IS NULL OR D.details_id = $inc)" : "Q.id IS NULL";
+        return $this->db->query("
+            SELECT D.details_id, D.product_invoice_entry_id AS invoice_id, D.product_id, D.net, D.package,
+                   D.price, D.amount, D.poid, D.lotno, D.qc_check,
+                   I.invoice_no, I.invoice_date, I.vehicle_no, I.gate_pass_no, I.po_ref_no, I.supplier_id,
+                   COALESCE(S.name, 'Supplier') AS supplier_name,
+                   COALESCE(P.name, CONCAT('RM #', D.product_id)) AS product_name,
+                   P.size AS product_size, P.product_type,
+                   Q.id AS existing_rm_qc_id, Q.rm_qc_no
+            FROM product_invoice_entry_details D
+            INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            INNER JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN supplier S ON S.id = I.supplier_id
+            LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+            WHERE I.status = 'Active'
+              AND P.product_type IN ('RM', 'Raw Material')
+              AND $cond
+            ORDER BY I.invoice_date DESC, D.details_id DESC
+            LIMIT 80
+        ")->result_array();
+    }
+
+    public function get_rm_invoice_context($details_id)
+    {
+        $details_id = intval($details_id);
+        $r = $this->db->query("
+            SELECT D.details_id, D.product_invoice_entry_id AS invoice_id, D.product_id, D.net, D.package,
+                   D.price, D.amount, D.poid, D.lotno,
+                   I.invoice_no, I.invoice_date, I.vehicle_no, I.gate_pass_no, I.po_ref_no, I.supplier_id,
+                   COALESCE(S.name, 'Supplier') AS supplier_name,
+                   COALESCE(P.name, CONCAT('RM #', D.product_id)) AS product_name,
+                   P.size AS product_size
+            FROM product_invoice_entry_details D
+            INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            INNER JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN supplier S ON S.id = I.supplier_id
+            WHERE D.details_id = ?
+            LIMIT 1
+        ", array($details_id))->row_array();
+        if (empty($r)) return null;
+
+        $this->load->model('Storemodel');
+        $gid = $this->Storemodel->resolve_grade_id_from_product(intval($r['product_id']), '', $r['product_name']);
+        $gname = '';
+        if ($gid > 0) {
+            $grow = $this->db->select('name')->get_where('product_grade', array('id' => $gid))->row_array();
+            if (!empty($grow)) $gname = trim($grow['name']);
+        }
+        $mat = (stripos($r['product_name'], 'SS') !== false || strtoupper($gname) === 'G304') ? 'SS' : 'GI';
+        $dia = floatval($r['product_size']);
+        if ($dia <= 0 && preg_match('/(\d+\.\d+)/', $r['product_name'], $dm)) $dia = floatval($dm[1]);
+
+        $presets = $this->get_rm_grade_presets();
+        $gk = strtoupper($gname);
+        $preset = isset($presets[$gk]) ? $presets[$gk] : ($mat === 'SS' ? $presets['G304'] : $presets['62A']);
+
+        // Lookup Master RM Spec from qc_spec1 (Internal + External Supplier override if configured!)
+        $db_spec = null;
+        $db_ext  = null;
+        $spec_source = 'Grade Default Preset';
+        $pid = intval($r['product_id']);
+        $sup_id = intval($r['supplier_id']);
+
+        if ($pid > 0 && $gid > 0) {
+            $db_spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND product_id = ? AND product_grade = ? AND status = 'Active' LIMIT 1", array($pid, $gid))->row_array();
+        }
+        if (empty($db_spec) && $pid > 0) {
+            $db_spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND product_id = ? AND status = 'Active' LIMIT 1", array($pid))->row_array();
+        }
+        if (empty($db_spec) && $gid > 0 && $dia > 0) {
+            $db_spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND product_grade = ? AND ABS(size - ?) < 0.01 AND status = 'Active' LIMIT 1", array($gid, $dia))->row_array();
+        }
+        if (!empty($db_spec)) {
+            $spec_source = 'Master Spec ' . $db_spec['spec_code'] . ' (Internal)';
+            if ($sup_id > 0) {
+                $db_ext = $this->db->query("SELECT C.*, S.name AS supplier_name FROM qc_spec1_customer C LEFT JOIN supplier S ON S.id = C.supplier_id WHERE C.spec_id = ? AND C.party_type = 'Supplier' AND C.supplier_id = ? AND C.status = 'Active' LIMIT 1", array(intval($db_spec['id']), $sup_id))->row_array();
+                if (!empty($db_ext)) {
+                    $spec_source = 'Master Spec ' . $db_spec['spec_code'] . ' + Supplier Override (' . ($db_ext['supplier_name'] ?: ('#' . $sup_id)) . ')';
+                }
+            }
+            // Merge DB Master RM Spec into preset (converting UTS MPa -> kgf/mm2 automatically)
+            $use = !empty($db_ext) ? $db_ext : $db_spec;
+            if (floatval($use['min_size']) > 0) $preset['dia_min'] = floatval($use['min_size']);
+            if (floatval($use['max_size']) > 0) $preset['dia_max'] = floatval($use['max_size']);
+            if (floatval($use['uts_min']) > 0)  $preset['uts_min'] = round(floatval($use['uts_min']) / 9.80665, 1);
+            if (floatval($use['uts_max']) > 0)  $preset['uts_max'] = round(floatval($use['uts_max']) / 9.80665, 1);
+            if (intval($use['torsion_min']) > 0) $preset['torsion'] = intval($use['torsion_min']);
+            if (floatval($use['ra_min']) > 0)    $preset['ra']      = floatval($use['ra_min']);
+            if (floatval($use['zinc_coating_min']) > 0 || $mat === 'SS') $preset['zinc'] = ($mat === 'SS') ? 0 : floatval($use['zinc_coating_min']);
+            if (intval($use['bend_min']) > 0)    $preset['bend']    = intval($use['bend_min']);
+            if (floatval($use['elongation_min']) > 0) $preset['elong'] = floatval($use['elongation_min']);
+
+            foreach (array('c_min','c_max','mn_min','mn_max','si_min','si_max','p_min','p_max','s_min','s_max','cr_min','cr_max','ni_min','ni_max') as $ck) {
+                if (isset($db_spec[$ck]) && $db_spec[$ck] !== null && $db_spec[$ck] !== '') {
+                    $preset[$ck] = floatval($db_spec[$ck]);
+                }
+            }
+        }
+
+        // Existing RM QC if already saved
+        $existing = $this->db->get_where('qc_rm_inspection', array('invoice_details_id' => $details_id, 'status' => 'Active'))->row_array();
+        $existing_coils = array();
+        if (!empty($existing)) {
+            $existing_coils = $this->db->order_by('id', 'ASC')->get_where('qc_rm_inspection_coils', array('rm_qc_id' => intval($existing['id'])))->result_array();
+        }
+
+        return array(
+            'invoice'        => $r,
+            'grade_id'       => $gid,
+            'grade_name'     => $gname,
+            'material_type'  => $mat,
+            'nominal_dia'    => $dia,
+            'preset'         => $preset,
+            'spec_source'    => $spec_source,
+            'db_spec'        => $db_spec,
+            'db_ext'         => $db_ext,
+            'existing'       => $existing,
+            'existing_coils' => $existing_coils
+        );
+    }
+
+    public function generate_rm_qc_no()
+    {
+        $prefix = 'RMQC-' . date('Ym') . '-';
+        $row = $this->db->query("SELECT COUNT(*) AS cnt FROM qc_rm_inspection WHERE rm_qc_no LIKE ?", array($prefix . '%'))->row_array();
+        $num = intval(isset($row['cnt']) ? $row['cnt'] : 0) + 1;
+        while ($this->db->query("SELECT id FROM qc_rm_inspection WHERE rm_qc_no = ?", array($prefix . str_pad($num, 3, '0', STR_PAD_LEFT)))->num_rows() > 0) {
+            $num++;
+        }
+        return $prefix . str_pad($num, 3, '0', STR_PAD_LEFT);
+    }
+
+    public function get_rm_qc_full($id)
+    {
+        $id = intval($id);
+        $hdr = $this->db->query("
+            SELECT Q.*, COALESCE(S.name,'Supplier') AS supplier_name,
+                   COALESCE(P.name, CONCAT('RM #', Q.product_id)) AS product_name,
+                   COALESCE(G.name, '') AS grade_name
+            FROM qc_rm_inspection Q
+            LEFT JOIN supplier S ON S.id = Q.supplier_id
+            LEFT JOIN product P ON P.product_id = Q.product_id
+            LEFT JOIN product_grade G ON G.id = Q.grade_id
+            WHERE Q.id = ?
+            LIMIT 1
+        ", array($id))->row_array();
+        if (empty($hdr)) return null;
+        $coils = $this->db->order_by('id', 'ASC')->get_where('qc_rm_inspection_coils', array('rm_qc_id' => $id))->result_array();
+        return array('header' => $hdr, 'coils' => $coils);
+    }
+
+    // Atomic Store Stock Synchronization for Incoming RM QC:
+    // Pass + Deviation => Added to Store (product_stock); Reject => Held out of Store (or reversed if previously Deviation!)
+    public function sync_rm_qc_to_store($rm_qc_id)
+    {
+        $rm_qc_id = intval($rm_qc_id);
+        $hdr = $this->db->get_where('qc_rm_inspection', array('id' => $rm_qc_id))->row_array();
+        if (empty($hdr)) return false;
+
+        $coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => $rm_qc_id))->result_array();
+        $p_cnt = 0; $p_qty = 0.0;
+        $d_cnt = 0; $d_qty = 0.0;
+        $r_cnt = 0; $r_qty = 0.0;
+
+        foreach ($coils as $c) {
+            $w = floatval($c['coil_weight']);
+            if ($c['qc_decision'] === 'Pass') { $p_cnt++; $p_qty += $w; }
+            elseif ($c['qc_decision'] === 'Deviation') { $d_cnt++; $d_qty += $w; }
+            else { $r_cnt++; $r_qty += $w; }
+        }
+
+        $target_qty = round($p_qty + $d_qty, 2);
+        $rate = floatval($hdr['unit_rate']);
+        $target_amt = round($target_qty * $rate, 2);
+
+        $old_qty = floatval($hdr['posted_store_qty']);
+        $old_amt = floatval($hdr['posted_store_amt']);
+        $delta_qty = round($target_qty - $old_qty, 2);
+        $delta_amt = round($target_amt - $old_amt, 2);
+
+        $this->load->model('Storemodel');
+        $pid = intval($hdr['product_id']);
+        $gid = intval($hdr['grade_id']) > 0 ? (string)intval($hdr['grade_id']) : '';
+
+        if ($pid > 0 && abs($delta_qty) >= 0.01) {
+            if ($delta_qty > 0) {
+                $this->Storemodel->update_stock(
+                    "ADD",
+                    "Incoming RM QC " . $hdr['rm_qc_no'] . " (Inv " . $hdr['invoice_no'] . ")",
+                    array($pid, '', $gid, $delta_qty, max(0, $delta_amt), ($p_cnt + $d_cnt), 0)
+                );
+            } else {
+                $this->Storemodel->update_stock(
+                    "SUB",
+                    "RM QC Reject/Reversal " . $hdr['rm_qc_no'],
+                    array($pid, '', $gid, abs($delta_qty), abs($delta_amt), 0, 0)
+                );
+            }
+        }
+
+        // Determine overall batch status
+        $tot = count($coils);
+        if ($tot > 0 && $r_cnt === $tot) $ov = 'Reject';
+        elseif ($d_cnt > 0 && $r_cnt === 0) $ov = 'Deviation';
+        elseif ($r_cnt > 0 && ($p_cnt > 0 || $d_cnt > 0)) $ov = 'Partial';
+        else $ov = 'Pass';
+
+        $this->db->where('id', $rm_qc_id)->update('qc_rm_inspection', array(
+            'total_coils'      => $tot,
+            'pass_coils'       => $p_cnt,
+            'pass_qty'         => round($p_qty, 2),
+            'deviation_coils'  => $d_cnt,
+            'deviation_qty'    => round($d_qty, 2),
+            'reject_coils'     => $r_cnt,
+            'reject_qty'       => round($r_qty, 2),
+            'posted_store_qty' => $target_qty,
+            'posted_store_amt' => $target_amt,
+            'overall_status'   => $ov,
+        ));
+        return true;
+    }
+
+    public function get_rm_qc_list($filters = array())
+    {
+        $where = array("Q.status = 'Active'");
+        $params = array();
+        if (!empty($filters['from_date']) && !empty($filters['to_date'])) {
+            $where[] = "Q.inspection_date BETWEEN ? AND ?";
+            $params[] = $filters['from_date'];
+            $params[] = $filters['to_date'];
+        }
+        if (!empty($filters['supplier_id'])) {
+            $where[] = "Q.supplier_id = ?";
+            $params[] = intval($filters['supplier_id']);
+        }
+        if (!empty($filters['product_id'])) {
+            $where[] = "Q.product_id = ?";
+            $params[] = intval($filters['product_id']);
+        }
+        if (!empty($filters['decision'])) {
+            $dec = $filters['decision'];
+            if ($dec === 'Deviation') {
+                $where[] = "Q.deviation_coils > 0";
+            } elseif ($dec === 'Reject') {
+                $where[] = "Q.reject_coils > 0";
+            } elseif ($dec === 'Pass') {
+                $where[] = "Q.overall_status = 'Pass'";
+            }
+        }
+        if (!empty($filters['q'])) {
+            $like = '%' . trim($filters['q']) . '%';
+            $where[] = "(Q.rm_qc_no LIKE ? OR Q.invoice_no LIKE ? OR Q.tc_no LIKE ? OR Q.heat_no LIKE ? OR S.name LIKE ? OR P.name LIKE ?)";
+            for ($k = 0; $k < 6; $k++) $params[] = $like;
+        }
+        $wsql = implode(' AND ', $where);
+        $batches = $this->db->query("
+            SELECT Q.*, COALESCE(S.name,'Supplier') AS supplier_name, S.con_mob1 AS supplier_mob,
+                   COALESCE(P.name, CONCAT('RM #', Q.product_id)) AS product_name,
+                   COALESCE(G.name, '') AS grade_name
+            FROM qc_rm_inspection Q
+            LEFT JOIN supplier S ON S.id = Q.supplier_id
+            LEFT JOIN product P ON P.product_id = Q.product_id
+            LEFT JOIN product_grade G ON G.id = Q.grade_id
+            WHERE $wsql
+            ORDER BY Q.inspection_date DESC, Q.id DESC
+        ", $params)->result_array();
+
+        $coils_by_batch = array();
+        if (!empty($batches)) {
+            $ids = array();
+            foreach ($batches as $b) $ids[] = intval($b['id']);
+            $crows = $this->db->query("SELECT * FROM qc_rm_inspection_coils WHERE rm_qc_id IN (" . implode(',', $ids) . ") ORDER BY id ASC")->result_array();
+            foreach ($crows as $cr) {
+                $rid = intval($cr['rm_qc_id']);
+                if (!isset($coils_by_batch[$rid])) $coils_by_batch[$rid] = array();
+                $coils_by_batch[$rid][] = $cr;
+            }
+        }
+
+        $sum = array('batches'=>count($batches),'pass_qty'=>0.0,'dev_qty'=>0.0,'rej_qty'=>0.0,'store_qty'=>0.0,'dev_coils'=>0,'rej_coils'=>0);
+        foreach ($batches as &$b) {
+            $b['coils'] = isset($coils_by_batch[intval($b['id'])]) ? $coils_by_batch[intval($b['id'])] : array();
+            $sum['pass_qty']  += floatval($b['pass_qty']);
+            $sum['dev_qty']   += floatval($b['deviation_qty']);
+            $sum['rej_qty']   += floatval($b['reject_qty']);
+            $sum['store_qty'] += floatval($b['posted_store_qty']);
+            $sum['dev_coils'] += intval($b['deviation_coils']);
+            $sum['rej_coils'] += intval($b['reject_coils']);
+        }
+        unset($b);
+        return array('batches' => $batches, 'summary' => $sum);
+    }
+
+    public function get_rejected_rm_list($filters = array())
+    {
+        $where = array("Q.status = 'Active'", "C.qc_decision = 'Reject'");
+        $params = array();
+        if (!empty($filters['supplier_id'])) {
+            $where[] = "Q.supplier_id = ?";
+            $params[] = intval($filters['supplier_id']);
+        }
+        if (!empty($filters['return_status']) && $filters['return_status'] !== 'All') {
+            $where[] = "C.return_status = ?";
+            $params[] = $filters['return_status'];
+        }
+        if (!empty($filters['q'])) {
+            $like = '%' . trim($filters['q']) . '%';
+            $where[] = "(Q.rm_qc_no LIKE ? OR Q.invoice_no LIKE ? OR C.coil_no LIKE ? OR C.heat_no LIKE ? OR S.name LIKE ? OR P.name LIKE ? OR C.reject_reason LIKE ?)";
+            for ($k = 0; $k < 7; $k++) $params[] = $like;
+        }
+        $wsql = implode(' AND ', $where);
+        $rows = $this->db->query("
+            SELECT C.*, Q.rm_qc_no, Q.invoice_id, Q.invoice_details_id, Q.supplier_id, Q.po_id,
+                   Q.invoice_no, Q.invoice_date, Q.inspection_date, Q.tc_no, Q.material_type, Q.unit_rate,
+                   COALESCE(S.name,'Supplier') AS supplier_name, S.con_mob1 AS supplier_mob, S.email AS supplier_email,
+                   COALESCE(P.name, CONCAT('RM #', Q.product_id)) AS product_name,
+                   COALESCE(G.name, '') AS grade_name,
+                   COALESCE(D.itemcgst, 0) AS inv_cgst_per,
+                   COALESCE(D.itemsgst, 0) AS inv_sgst_per,
+                   COALESCE(D.itemigst, 0) AS inv_igst_per,
+                   COALESCE(D.poid, 0) AS inv_poid,
+                   COALESCE(I.grandtotal, 0) AS inv_grandtotal,
+                   COALESCE(I.status, 'Active') AS inv_status,
+                   COALESCE(VN.voucher_no, '') AS dn_voucher_no,
+                   COALESCE(VR.voucher_no, '') AS refund_voucher_no
+            FROM qc_rm_inspection_coils C
+            INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+            LEFT JOIN supplier S ON S.id = Q.supplier_id
+            LEFT JOIN product P ON P.product_id = Q.product_id
+            LEFT JOIN product_grade G ON G.id = Q.grade_id
+            LEFT JOIN product_invoice_entry I ON I.product_invoice_entry_id = Q.invoice_id
+            LEFT JOIN product_invoice_entry_details D ON D.details_id = Q.invoice_details_id
+            LEFT JOIN acc_vouchers VN ON VN.id = C.debit_note_voucher_id
+            LEFT JOIN acc_vouchers VR ON VR.id = C.supplier_refund_voucher_id
+            WHERE $wsql
+            ORDER BY FIELD(C.return_status, 'Pending Return', 'In Transit', 'None', 'Returned'), Q.inspection_date DESC, C.id DESC
+        ", $params)->result_array();
+
+        // Attach live supplier ledger payable balance so UI knows Unpaid vs Paid immediately
+        if (!empty($rows)) {
+            $this->load->model('account/Account_model', 'Acc');
+            $sup_cache = array();
+            foreach ($rows as &$r) {
+                $sid = intval($r['supplier_id']);
+                if (!isset($sup_cache[$sid])) {
+                    $sup_cache[$sid] = $this->Acc->get_supplier_ledger_balance($sid);
+                }
+                $r['supplier_payable'] = $sup_cache[$sid]['payable'];
+                $gst_per = floatval($r['return_gst_per']) > 0
+                    ? floatval($r['return_gst_per'])
+                    : (floatval($r['inv_igst_per']) > 0 ? floatval($r['inv_igst_per']) : (floatval($r['inv_cgst_per']) + floatval($r['inv_sgst_per'])));
+                $taxable = floatval($r['return_taxable_amt']) > 0 ? floatval($r['return_taxable_amt']) : round(floatval($r['coil_weight']) * floatval($r['unit_rate']), 2);
+                $gst_amt = floatval($r['return_gst_amt']) > 0 ? floatval($r['return_gst_amt']) : round($taxable * ($gst_per / 100), 2);
+                $r['calc_taxable'] = $taxable;
+                $r['calc_gst_per'] = $gst_per;
+                $r['calc_gst_amt'] = $gst_amt;
+                $r['calc_total']   = floatval($r['return_total_amt']) > 0 ? floatval($r['return_total_amt']) : round($taxable + $gst_amt, 2);
+            }
+            unset($r);
+        }
+        return $rows;
     }
 
 

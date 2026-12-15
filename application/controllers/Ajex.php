@@ -6222,95 +6222,106 @@ class Ajex extends CI_Controller {
 		}//funtion close
 
 
-		//----------------------------------Deleting invoice bill
+		//----------------------------------Deleting / Cancelling purchase invoice bill (RM-QC & Accounts safe)
 		public function invoice_delete1()
 		{
-			
 			if(isset($_REQUEST['dispatch_id']))
 			{
-				$product_invoice_entry_id=$_REQUEST['dispatch_id'];
-				$query=" SELECT details_id,product_id,net,package,amount,poid FROM product_invoice_entry_details WHERE  product_invoice_entry_id='$product_invoice_entry_id' ";
-				$res2=$this->Mymodel->query1($query);
+				$product_invoice_entry_id = intval($_REQUEST['dispatch_id']);
+				$inv_hdr = $this->db->get_where('product_invoice_entry', array('product_invoice_entry_id' => $product_invoice_entry_id))->row_array();
+				if (empty($inv_hdr)) {
+					echo "Invoice not found.";
+					return;
+				}
+				if ($inv_hdr['status'] !== 'Active' && isset($_REQUEST['action_type']) && $_REQUEST['action_type'] == 'Cancel') {
+					echo "Invoice is already " . $inv_hdr['status'] . ".";
+					return;
+				}
+
+				$this->load->model('account/Account_model', 'Acc');
+				$res2 = $this->db->get_where('product_invoice_entry_details', array('product_invoice_entry_id' => $product_invoice_entry_id))->result_array();
 				if(!empty($res2))
 				{
 					foreach($res2 as $r)
 					{
-						$customer_schedule_details_id = $r['poid'];
-						$qty = $r['net'];
-						$total_amt = $r['amount'];
-						
-						$data7 = array($r['product_id'], '', '', $qty, $total_amt, $r['package'], 0);
-						$this->Storemodel->update_stock("SUB", "Invoice Deletion/Cancellation $product_invoice_entry_id", $data7);
-						
-						//----------min in po_entry_details 
-						$query=" SELECT rev_qunt,rev_amount,stage, qunt as order_qty FROM po_entry_details WHERE  po_entry_details_id='$customer_schedule_details_id' ";
-						$out=$this->Mymodel->query1($query);
-						if(!empty($out))
-						{
-							//qty min
-							$total_qty_send = $out[0]['rev_qunt'];
-							$current_qty = round($total_qty_send-$qty,2);
-							
-							//amt min
-							$total_amt_send = $out[0]['rev_amount'];
-							$current_amt = round($total_amt_send-$total_amt,2);
-							
-							//stage 
-							if($current_qty >= $out[0]['order_qty'])
-							{
-								$stage=1;
+						$po_det_id = intval($r['poid']);
+						$qty       = floatval($r['net']);
+						$total_amt = floatval($r['amount']);
+						$already_reopened_qty = 0.0;
+						$already_reopened_amt = 0.0;
+
+						if (intval($r['qc_check']) != 1) {
+							// Non-RM: reverse full qty from store stock
+							$data7 = array($r['product_id'], '', '', $qty, $total_amt, $r['package'], 0);
+							$this->Storemodel->update_stock("SUB", "Invoice Cancellation $product_invoice_entry_id", $data7);
+						} else {
+							// RM: reverse ONLY posted_store_qty + cancel RM QC batch + clean coil Debit Note/Refund vouchers
+							$rmqs = $this->db->get_where('qc_rm_inspection', array('invoice_details_id' => intval($r['details_id']), 'status' => 'Active'))->result_array();
+							foreach ($rmqs as $rmq) {
+								if (floatval($rmq['posted_store_qty']) > 0) {
+									$data7 = array($r['product_id'], '', (string)intval($rmq['grade_id']), floatval($rmq['posted_store_qty']), floatval($rmq['posted_store_amt']), 0, 0);
+									$this->Storemodel->update_stock("SUB", "RM Invoice Cancelled #$product_invoice_entry_id", $data7);
+								}
+								$coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => intval($rmq['id'])))->result_array();
+								foreach ($coils as $c) {
+									$this->Acc->delete_purchase_return_vouchers(intval($c['id']));
+									if (intval($c['po_reopened']) === 1) {
+										$already_reopened_qty += floatval($c['coil_weight']);
+										$already_reopened_amt += round(floatval($c['coil_weight']) * floatval($rmq['unit_rate']), 2);
+									}
+								}
+								$this->db->where('id', intval($rmq['id']))->update('qc_rm_inspection', array(
+									'posted_store_qty' => 0,
+									'posted_store_amt' => 0,
+									'status'           => 'Cancelled',
+								));
 							}
-							else
-							{
-								$stage=0;
-							}
-							
-							
-							//update customer_schedule_details
-							$data=array(
-										'rev_qunt'=>"$current_qty",
-										'rev_amount'=>"$current_amt",
-										'stage'=>"$stage",
-										);
-							$where=array('po_entry_details_id'=>"$customer_schedule_details_id");   
-							$this->Mymodel->update('po_entry_details',$data,$where);	
-							
 						}
-						else
+
+						// Revert PO received qty & amt (avoiding double subtraction for already-reopened coils)
+						$po_sub_qty = max(0, round($qty - $already_reopened_qty, 2));
+						$po_sub_amt = max(0, round($total_amt - $already_reopened_amt, 2));
+						if ($po_det_id > 0 && $po_sub_qty > 0)
 						{
-							echo "No Schedule Found";
-						}//if(!empty($out))
-						
-						
+							$out = $this->db->query("SELECT rev_qunt, rev_amount, stage, qunt AS order_qty FROM po_entry_details WHERE po_entry_details_id = ?", array($po_det_id))->row_array();
+							if(!empty($out))
+							{
+								$current_qty = max(0, round(floatval($out['rev_qunt']) - $po_sub_qty, 2));
+								$current_amt = max(0, round(floatval($out['rev_amount']) - $po_sub_amt, 2));
+								$stage = ($current_qty >= floatval($out['order_qty']) && floatval($out['order_qty']) > 0) ? 1 : 0;
+								$this->db->where('po_entry_details_id', $po_det_id)->update('po_entry_details', array(
+									'rev_qunt'   => $current_qty,
+									'rev_amount' => $current_amt,
+									'stage'      => $stage,
+								));
+							}
+						}
 					}//foreach
-					//-------deleting invoice voucher
-					$this->load->model('account/Account_model', 'Acc');
+
+					// Delete Purchase Invoice Accounting Voucher & clear voucher_id
 					$this->Acc->delete_invoice_voucher($product_invoice_entry_id);
-					
+
 					if (isset($_REQUEST['action_type']) && $_REQUEST['action_type'] == 'Cancel') {
-						$this->Mymodel->update('product_invoice_entry', array('status' => 'Cancelled'), array('product_invoice_entry_id' => $product_invoice_entry_id));
+						$this->Mymodel->update('product_invoice_entry', array(
+							'status'      => 'Cancelled',
+							'update_by'   => (string)$this->session->userdata('login_emp_id'),
+							'update_date' => date('Y-m-d H:i:s'),
+						), array('product_invoice_entry_id' => $product_invoice_entry_id));
 					} else {
-						//-------deteting invoice
-						$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
-						$this->Mymodel->deletedata('product_invoice_entry',$where9);
-						
-						$where9=" product_invoice_entry_id='$product_invoice_entry_id' ";
-						$this->Mymodel->deletedata('product_invoice_entry_details',$where9);
+						$this->db->where('product_invoice_entry_id', $product_invoice_entry_id)->delete('product_invoice_entry');
+						$this->db->where('product_invoice_entry_id', $product_invoice_entry_id)->delete('product_invoice_entry_details');
 					}
-					
+
 					echo "Save";
-					
-					
-				}//if(!empty($res2))
+				}
 				else
 				{
-					echo " Invoice id not found.";
+					echo "Invoice items not found.";
 				}
-				
-			}//dispatch_id
+			}
 			else
 			{
-				echo " Enter invoice Id.";
+				echo "Enter invoice Id.";
 			}
 
 		}//function close

@@ -1,5 +1,6 @@
 <?php
-$sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'external_cnt'=>0,'ss_cnt'=>0,'gi_cnt'=>0,'customer_cnt'=>0);
+$sum = isset($summary) ? $summary : array('total_cnt'=>0,'fg_cnt'=>0,'rm_cnt'=>0,'internal_cnt'=>0,'external_cnt'=>0,'ss_cnt'=>0,'gi_cnt'=>0,'customer_cnt'=>0,'supplier_cnt'=>0);
+$suppliers = isset($suppliers) ? $suppliers : array();
 ?>
 <style>
     .qcl-wrap { color: var(--erp-text); padding-bottom: 24px; }
@@ -58,11 +59,17 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
     .qcl-tbl tbody tr:hover td { background: var(--erp-row-hover); }
 
     .qcl-b { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
-    .qcl-b.int { background: var(--erp-cyan-soft);   color: var(--erp-cyan); }
+    .qcl-b.int { background: rgba(71,85,105,0.12); color: var(--erp-text-strong); border: 1px solid var(--erp-border-strong); }
     .qcl-b.ext { background: var(--erp-accent-soft); color: var(--erp-accent-text); }
-    .qcl-b.ss  { background: var(--erp-purple-soft); color: var(--erp-purple); }
+    .qcl-b.fg  { background: rgba(227,114,9,0.13); color: #c25e00; }
+    .qcl-b.rm  { background: rgba(22,163,74,0.13); color: #15803d; }
+    html[data-theme="dark"] .qcl-b.fg { color: #fb923c; }
+    html[data-theme="dark"] .qcl-b.rm { color: #4ade80; }
+    .qcl-b.ss  { background: rgba(71,85,105,0.14); color: var(--erp-text-strong); }
     .qcl-b.gi  { background: var(--erp-green-soft);  color: var(--erp-green); }
     .qcl-b.off { background: var(--erp-red-soft);    color: var(--erp-red); }
+    .qcl-tab-btn { padding: 6px 13px; border-radius: 8px; font-size: 12px; font-weight: 800; border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text-strong); cursor: pointer; }
+    .qcl-tab-btn.active { background: #e37209; border-color: #e37209; color: #fff; }
 
     .qcl-act {
         display: inline-flex; align-items: center; justify-content: center;
@@ -83,8 +90,8 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
 <div class="main-content qcl-wrap">
     <div class="qcl-hero">
         <div>
-            <h3><i class="i-Check text-primary"></i> Wire Rope &amp; Strand — QC Specification Standards</h3>
-            <p>Master library of Internal Factory Standards &amp; Customer-Specific External Standards (Dia, Construction, UTS &amp; Breaking Load)</p>
+            <h3><i class="i-Check text-primary"></i> QC Specification Standards — FG (Rope/Strand) &amp; RM (Incoming Wire)</h3>
+            <p>Master library of Internal Factory Standards + External Customer &amp; Supplier Standards (Dia, Chemical TC, UTS, Breaking Load, Torsion, %RA &amp; Zinc)</p>
         </div>
         <div class="d-flex flex-wrap" style="gap:8px;">
             <button type="button" class="qcl-btn" onclick="exportQcSpecExcel()"><i class="i-File-Excel"></i> Export Excel</button>
@@ -97,43 +104,51 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
         <div class="qcl-kpi">
             <div class="kl">Total Active Specs</div>
             <div class="kv"><?php echo intval($sum['total_cnt']); ?></div>
-            <div class="ks">Internal + External combined</div>
+            <div class="ks"><?php echo intval($sum['fg_cnt']); ?> FG &bull; <?php echo intval($sum['rm_cnt']); ?> RM Wire</div>
         </div>
-        <div class="qcl-kpi cyan">
-            <div class="kl">Internal Standards</div>
-            <div class="kv" style="color:var(--erp-cyan);"><?php echo intval($sum['internal_cnt']); ?></div>
-            <div class="ks">Default company / IS specs</div>
-        </div>
-        <div class="qcl-kpi amber">
-            <div class="kl">External (Customer)</div>
-            <div class="kv" style="color:var(--erp-accent-text);"><?php echo intval($sum['external_cnt']); ?></div>
-            <div class="ks">Across <?php echo intval($sum['customer_cnt']); ?> customer(s)</div>
-        </div>
-        <div class="qcl-kpi purple">
-            <div class="kl">SS Grade Standards</div>
-            <div class="kv" style="color:var(--erp-purple);"><?php echo intval($sum['ss_cnt']); ?></div>
-            <div class="ks">Stainless Steel (G304)</div>
+        <div class="qcl-kpi" style="border-left-color:#e37209;">
+            <div class="kl">FG Rope / Strand Specs</div>
+            <div class="kv" style="color:#e37209;"><?php echo intval($sum['fg_cnt']); ?></div>
+            <div class="ks">Finished Goods Production &amp; QC</div>
         </div>
         <div class="qcl-kpi green">
-            <div class="kl">GI Grade Standards</div>
-            <div class="kv" style="color:var(--erp-green);"><?php echo intval($sum['gi_cnt']); ?></div>
-            <div class="ks">GI (38B / 51A / 52A / 62A / 62B)</div>
+            <div class="kl">RM Incoming Wire Specs</div>
+            <div class="kv" style="color:var(--erp-green);"><?php echo intval($sum['rm_cnt']); ?></div>
+            <div class="ks">0.30–0.60mm TC Chem + Mech</div>
+        </div>
+        <div class="qcl-kpi amber">
+            <div class="kl">External Overrides</div>
+            <div class="kv" style="color:var(--erp-accent-text);"><?php echo intval($sum['external_cnt']); ?></div>
+            <div class="ks"><?php echo intval($sum['customer_cnt']); ?> Cust. &bull; <?php echo intval($sum['supplier_cnt']); ?> Supp.</div>
+        </div>
+        <div class="qcl-kpi" style="border-left-color:#64748b;">
+            <div class="kl">SS vs GI Standards</div>
+            <div class="kv"><?php echo intval($sum['ss_cnt']); ?> / <?php echo intval($sum['gi_cnt']); ?></div>
+            <div class="ks">SS G304 &bull; GI 38B–62B</div>
         </div>
     </div>
 
     <!-- Filter Bar -->
     <div class="qcl-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap:8px; padding-bottom:10px; border-bottom:1px solid var(--erp-border);">
+            <div class="d-flex flex-wrap" style="gap:6px;">
+                <button type="button" class="qcl-tab-btn active" id="tab_pt_all" onclick="setSpecProductType('')">All Specs (<?php echo intval($sum['total_cnt']); ?>)</button>
+                <button type="button" class="qcl-tab-btn" id="tab_pt_fg" onclick="setSpecProductType('FG')">FG Wire Rope / Strand (<?php echo intval($sum['fg_cnt']); ?>)</button>
+                <button type="button" class="qcl-tab-btn" id="tab_pt_rm" onclick="setSpecProductType('RM')">RM Incoming Wire (<?php echo intval($sum['rm_cnt']); ?>)</button>
+            </div>
+            <input type="hidden" id="f_product_type" value="">
+        </div>
         <div class="row align-items-end">
             <div class="col-lg-2 col-md-4 mb-2">
-                <label>Customer Filter</label>
+                <label>Standard Scope</label>
                 <select class="form-control" id="f_std_type" onchange="reloadQcSpecList()">
-                    <option value="">All Product Specs</option>
-                    <option value="External">With Customer Overrides</option>
-                    <option value="InternalOnly">Internal Only (No Cust.)</option>
+                    <option value="">All (Internal + Ext.)</option>
+                    <option value="External">With External Overrides</option>
+                    <option value="InternalOnly">Internal Only</option>
                 </select>
             </div>
             <div class="col-lg-2 col-md-4 mb-2">
-                <label>Customer</label>
+                <label>Customer / Supplier</label>
                 <select class="form-control" id="f_customer_id" onchange="reloadQcSpecList()">
                     <option value="0">All Customers</option>
                     <?php foreach ($customers as $c) { ?>
@@ -142,16 +157,25 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
                 </select>
             </div>
             <div class="col-lg-2 col-md-4 mb-2">
+                <label>RM Supplier</label>
+                <select class="form-control" id="f_supplier_id" onchange="reloadQcSpecList()">
+                    <option value="0">All Suppliers</option>
+                    <?php foreach ($suppliers as $s) { ?>
+                        <option value="<?php echo intval($s['id']); ?>"><?php echo htmlspecialchars($s['name']); ?></option>
+                    <?php } ?>
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-4 mb-2">
                 <label>Product</label>
                 <select class="form-control" id="f_product_id" onchange="reloadQcSpecList()">
                     <option value="0">All Products</option>
                     <?php foreach ($fg_products as $p) { ?>
-                        <option value="<?php echo intval($p['product_id']); ?>"><?php echo htmlspecialchars($p['name']); ?></option>
+                        <option value="<?php echo intval($p['product_id']); ?>">[<?php echo htmlspecialchars($p['product_type']); ?>] <?php echo htmlspecialchars($p['name']); ?></option>
                     <?php } ?>
                 </select>
             </div>
             <div class="col-lg-1 col-md-3 mb-2">
-                <label>Material</label>
+                <label>Mat.</label>
                 <select class="form-control" id="f_material_type" onchange="reloadQcSpecList()">
                     <option value="">All</option>
                     <option value="GI">GI</option>
@@ -167,13 +191,10 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
                     <?php } ?>
                 </select>
             </div>
-            <div class="col-lg-2 col-md-4 mb-2">
-                <label>Search Spec / Construction</label>
-                <input type="text" class="form-control" id="f_q" placeholder="Code, 7x7, 1x19, IS..." onkeyup="if(event.keyCode===13) reloadQcSpecList();">
-            </div>
-            <div class="col-lg-2 col-md-4 mb-2 d-flex" style="gap:6px;">
-                <button type="button" class="qcl-btn primary" style="flex:1; justify-content:center;" onclick="reloadQcSpecList()">Filter</button>
-                <button type="button" class="qcl-btn" onclick="resetQcSpecFilters()">Reset</button>
+            <div class="col-lg-2 col-md-4 mb-2 d-flex" style="gap:5px;">
+                <input type="text" class="form-control" id="f_q" placeholder="Search..." onkeyup="if(event.keyCode===13) reloadQcSpecList();">
+                <button type="button" class="qcl-btn primary" onclick="reloadQcSpecList()">Go</button>
+                <button type="button" class="qcl-btn" onclick="resetQcSpecFilters()">&times;</button>
             </div>
         </div>
     </div>
@@ -209,11 +230,21 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
         else window.location.href = '<?php echo base_url(); ?>index.php/Welcome/home?' + route;
     }
 
+    function setSpecProductType(pt) {
+        $('#f_product_type').val(pt);
+        $('#tab_pt_all').toggleClass('active', pt === '');
+        $('#tab_pt_fg').toggleClass('active', pt === 'FG');
+        $('#tab_pt_rm').toggleClass('active', pt === 'RM');
+        reloadQcSpecList();
+    }
+
     function reloadQcSpecList() {
         $.post('<?php echo base_url() . "index.php/Qc/list_spec1"; ?>', {
             search1: 1,
+            product_type: $('#f_product_type').val(),
             standard_type: $('#f_std_type').val(),
             customer_id: $('#f_customer_id').val(),
+            supplier_id: $('#f_supplier_id').val(),
             product_id: $('#f_product_id').val(),
             material_type: $('#f_material_type').val(),
             product_grade: $('#f_product_grade').val(),
@@ -225,8 +256,12 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
     }
 
     function resetQcSpecFilters() {
+        $('#f_product_type').val('');
+        $('#tab_pt_all').addClass('active');
+        $('#tab_pt_fg, #tab_pt_rm').removeClass('active');
         $('#f_std_type').val('');
         $('#f_customer_id').val('0');
+        $('#f_supplier_id').val('0');
         $('#f_product_id').val('0');
         $('#f_material_type').val('');
         $('#f_product_grade').val('0');
@@ -245,39 +280,53 @@ $sum = isset($summary) ? $summary : array('total_cnt'=>0,'internal_cnt'=>0,'exte
             }
             var d = res.data;
             var custs = res.customers || [];
+            var isRm = (d.product_type === 'RM' || d.product_type === 'Raw Material');
             $('#qcSpecModalTitle').html(d.spec_code + ' &bull; ' + (d.fg_product_name || d.product_name) + ' (' + (d.grade_name || '-') + ')');
             var h = '<div class="mb-3 d-flex flex-wrap" style="gap:8px;">' +
-                '<span class="qcl-b int">INTERNAL + ' + custs.length + ' CUSTOMER STANDARD(S)</span>' +
+                '<span class="qcl-b ' + (isRm ? 'rm' : 'fg') + '">' + (isRm ? 'RM INCOMING WIRE' : 'FG ROPE / STRAND') + '</span>' +
+                '<span class="qcl-b int">INTERNAL + ' + custs.length + ' EXTERNAL STANDARD(S)</span>' +
                 '<span class="qcl-b ' + (d.material_type === 'SS' ? 'ss' : 'gi') + '">' + d.material_type + ' &bull; Grade: ' + (d.grade_name || '-') + '</span>' +
                 '<span class="qcl-b int">' + (d.construction || '-') + ' &bull; A = ' + parseFloat(d.metallic_area).toFixed(4) + ' mm&sup2;</span>' +
                 '</div>';
 
+            if (isRm && (d.c_max !== null || d.mn_max !== null)) {
+                h += '<div class="table-responsive mb-3"><table class="qcl-tbl">' +
+                    '<thead><tr><th>RM Chemical (TC)</th><th>C%</th><th>Mn%</th><th>Si%</th><th>P%</th><th>S%</th>' + (d.material_type === 'SS' ? '<th>Cr%</th><th>Ni%</th>' : '') + '</tr></thead><tbody>' +
+                    '<tr><td><strong>Grade Min – Max</strong></td>' +
+                    '<td>' + (d.c_min || '0') + '–' + (d.c_max || '-') + '</td>' +
+                    '<td>' + (d.mn_min || '0') + '–' + (d.mn_max || '-') + '</td>' +
+                    '<td>' + (d.si_min || '0') + '–' + (d.si_max || '-') + '</td>' +
+                    '<td>' + (d.p_min || '0') + '–' + (d.p_max || '-') + '</td>' +
+                    '<td>' + (d.s_min || '0') + '–' + (d.s_max || '-') + '</td>' +
+                    (d.material_type === 'SS' ? ('<td>' + (d.cr_min || '-') + '–' + (d.cr_max || '-') + '</td><td>' + (d.ni_min || '-') + '–' + (d.ni_max || '-') + '</td>') : '') +
+                    '</tr></tbody></table></div>';
+            }
+
             h += '<div class="table-responsive mb-3"><table class="qcl-tbl">' +
-                '<thead><tr><th>Standard / Customer</th><th>Dia Range (mm)</th><th>Lay &amp; Dir</th><th class="text-right">UTS (MPa)</th><th class="text-right">BL (kN)</th><th class="text-right">BL (kgf)</th><th>Zinc / Ref</th></tr></thead><tbody>' +
-                '<tr style="background:var(--erp-cyan-soft);">' +
-                    '<td><strong style="color:var(--erp-cyan);">INTERNAL FACTORY</strong></td>' +
+                '<thead><tr><th>Standard / Party</th><th>Dia Range (mm)</th><th>' + (isRm ? 'Tor / Bend / %RA' : 'Lay &amp; Dir') + '</th><th class="text-right">UTS (MPa / kgf/mm²)</th><th class="text-right">BL (kN / kgf)</th><th>Zinc / Ref</th></tr></thead><tbody>' +
+                '<tr style="background:var(--erp-surface-2);">' +
+                    '<td><strong>INTERNAL FACTORY</strong></td>' +
                     '<td>' + parseFloat(d.min_size).toFixed(3) + ' – ' + parseFloat(d.max_size).toFixed(3) + '</td>' +
-                    '<td>' + parseFloat(d.lay_length_min).toFixed(1) + '–' + parseFloat(d.lay_length_max).toFixed(1) + ' (' + (d.lay_direction || 'RH') + ')</td>' +
-                    '<td class="text-right"><strong>' + parseFloat(d.uts_min).toFixed(0) + (parseFloat(d.uts_max) > 0 ? '–' + parseFloat(d.uts_max).toFixed(0) : '+') + '</strong></td>' +
-                    '<td class="text-right"><strong style="color:var(--erp-accent-text);">' + parseFloat(d.bl_min_kn).toFixed(3) + '</strong></td>' +
-                    '<td class="text-right"><strong style="color:var(--erp-green);">' + parseFloat(d.bl_min_kgf).toFixed(1) + '</strong></td>' +
+                    '<td>' + (isRm ? ('T:' + d.torsion_min + ' • B:' + d.bend_min + ' • RA≥' + parseFloat(d.ra_min || 0).toFixed(0) + '%') : (parseFloat(d.lay_length_min).toFixed(1) + '–' + parseFloat(d.lay_length_max).toFixed(1) + ' (' + (d.lay_direction || 'RH') + ')')) + '</td>' +
+                    '<td class="text-right"><strong>' + parseFloat(d.uts_min).toFixed(0) + (parseFloat(d.uts_max) > 0 ? '–' + parseFloat(d.uts_max).toFixed(0) : '+') + '</strong> <small>(' + (parseFloat(d.uts_min)/9.80665).toFixed(0) + (parseFloat(d.uts_max) > 0 ? '–' + (parseFloat(d.uts_max)/9.80665).toFixed(0) : '+') + ')</small></td>' +
+                    '<td class="text-right"><strong style="color:var(--erp-accent-text);">' + parseFloat(d.bl_min_kn).toFixed(3) + ' kN</strong> / <strong style="color:var(--erp-green);">' + parseFloat(d.bl_min_kgf).toFixed(1) + ' kgf</strong></td>' +
                     '<td style="font-size:11px;">' + (d.material_type === 'GI' ? 'Zn&ge;' + parseFloat(d.zinc_coating_min).toFixed(0) + ' ' : '') + (d.ref_standard || '') + '</td>' +
                 '</tr>';
 
             for (var i = 0; i < custs.length; i++) {
                 var c = custs[i];
+                var ptTag = (c.party_type === 'Supplier') ? '<span class="qcl-b rm" style="font-size:9.5px;margin-right:4px;">SUPPLIER</span>' : '<span class="qcl-b ext" style="font-size:9.5px;margin-right:4px;">CUSTOMER</span>';
                 h += '<tr>' +
-                    '<td><strong style="color:var(--erp-accent-text);">' + (c.customer_name || ('Cust #' + c.customer_id)) + '</strong>' + (c.remarks ? '<div style="font-size:10.5px; color:var(--erp-text-muted);">' + c.remarks + '</div>' : '') + '</td>' +
+                    '<td>' + ptTag + '<strong style="color:var(--erp-text-strong);">' + (c.party_name || c.customer_name || c.supplier_name || '-') + '</strong>' + (c.remarks ? '<div style="font-size:10.5px; color:var(--erp-text-muted);">' + c.remarks + '</div>' : '') + '</td>' +
                     '<td>' + parseFloat(c.min_size).toFixed(3) + ' – ' + parseFloat(c.max_size).toFixed(3) + '</td>' +
-                    '<td>' + parseFloat(c.lay_length_min).toFixed(1) + '–' + parseFloat(c.lay_length_max).toFixed(1) + ' (' + (c.lay_direction || 'RH') + ')</td>' +
-                    '<td class="text-right"><strong>' + parseFloat(c.uts_min).toFixed(0) + (parseFloat(c.uts_max) > 0 ? '–' + parseFloat(c.uts_max).toFixed(0) : '+') + '</strong></td>' +
-                    '<td class="text-right"><strong style="color:var(--erp-accent-text);">' + parseFloat(c.bl_min_kn).toFixed(3) + '</strong></td>' +
-                    '<td class="text-right"><strong style="color:var(--erp-green);">' + parseFloat(c.bl_min_kgf).toFixed(1) + '</strong></td>' +
+                    '<td>' + (isRm ? ('T:' + (c.torsion_min || d.torsion_min) + ' • B:' + (c.bend_min || d.bend_min) + ' • RA≥' + parseFloat(c.ra_min || d.ra_min || 0).toFixed(0) + '%') : (parseFloat(c.lay_length_min).toFixed(1) + '–' + parseFloat(c.lay_length_max).toFixed(1) + ' (' + (c.lay_direction || 'RH') + ')')) + '</td>' +
+                    '<td class="text-right"><strong>' + parseFloat(c.uts_min).toFixed(0) + (parseFloat(c.uts_max) > 0 ? '–' + parseFloat(c.uts_max).toFixed(0) : '+') + '</strong> <small>(' + (parseFloat(c.uts_min)/9.80665).toFixed(0) + (parseFloat(c.uts_max) > 0 ? '–' + (parseFloat(c.uts_max)/9.80665).toFixed(0) : '+') + ')</small></td>' +
+                    '<td class="text-right"><strong style="color:var(--erp-accent-text);">' + parseFloat(c.bl_min_kn).toFixed(3) + ' kN</strong> / <strong style="color:var(--erp-green);">' + parseFloat(c.bl_min_kgf).toFixed(1) + ' kgf</strong></td>' +
                     '<td style="font-size:11px;">' + (d.material_type === 'GI' && parseFloat(c.zinc_coating_min) > 0 ? 'Zn&ge;' + parseFloat(c.zinc_coating_min).toFixed(0) + ' ' : '') + (c.ref_standard || '-') + '</td>' +
                 '</tr>';
             }
             if (!custs.length) {
-                h += '<tr><td colspan="7" class="text-center" style="color:var(--erp-text-muted); font-size:11.5px;">No customer overrides configured yet. Click <b>Edit / Manage Customers</b> below to add customers.</td></tr>';
+                h += '<tr><td colspan="6" class="text-center" style="color:var(--erp-text-muted); font-size:11.5px;">No external Customer/Supplier overrides configured yet. Click <b>Edit</b> below to add.</td></tr>';
             }
             h += '</tbody></table></div>';
 
