@@ -1,246 +1,291 @@
-<style type="text/css">
-    .pl-kpi-strip {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        margin-bottom: 16px;
+<?php
+$rows = (isset($res2) && is_array($res2)) ? $res2 : array();
+$des_map   = (isset($design_by_prod) && is_array($design_by_prod)) ? $design_by_prod : array();
+$store_map = (isset($store_stock_map) && is_array($store_stock_map)) ? $store_stock_map : array();
+$fg_map    = (isset($fg_stock_map) && is_array($fg_stock_map)) ? $fg_stock_map : array();
+$wip_map   = (isset($wip_stock_map) && is_array($wip_stock_map)) ? $wip_stock_map : array();
+
+$total_count  = count($rows);
+$active_count = 0;
+$fg_count     = 0;
+$rm_count     = 0;
+$con_count    = 0;
+$fg_designed  = 0;
+
+foreach ($rows as $rs) {
+    if (($rs['status'] ?? '') === 'Active') $active_count++;
+    $pt = $rs['product_type'] ?? '';
+    if ($pt === 'FG') {
+        $fg_count++;
+        if (!empty($des_map[(int)$rs['product_id']])) $fg_designed++;
+    } elseif ($pt === 'RM') {
+        $rm_count++;
+    } elseif ($pt === 'Consumable') {
+        $con_count++;
     }
-    .pl-kpi-box {
-        background-color: var(--erp-surface);
-        border: 1px solid var(--erp-border-strong);
-        border-left: 3px solid #e37209;
-        border-radius: 6px;
-        padding: 10px 16px;
-        min-width: 130px;
-        flex: 1;
-    }
-    .pl-kpi-label {
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: var(--erp-text-muted);
-        font-weight: 600;
-    }
-    .pl-kpi-val {
-        font-size: 1.25rem;
-        font-weight: 700;
-        color: var(--erp-text-strong);
-        margin-top: 2px;
-    }
-    .product-list-table {
-        background-color: var(--erp-input-ro) !important;
-        color: var(--erp-text) !important;
-        border-collapse: collapse;
-        margin-bottom: 0;
-    }
-    .product-list-table th {
-        font-weight: 600;
-        text-transform: uppercase;
-        font-size: 0.76rem;
-        letter-spacing: 0.4px;
-        padding: 10px 10px !important;
-        border-color: var(--erp-border-strong) !important;
-        white-space: nowrap;
-        background-color: var(--erp-surface-alt) !important;
-        color: var(--erp-text-strong) !important;
-    }
-    .product-list-table td {
-        padding: 9px 10px !important;
-        vertical-align: middle !important;
-        border-color: var(--erp-border) !important;
-        font-size: 0.86rem;
-    }
-    .category-header-row td {
-        background-color: var(--erp-surface-alt) !important;
-        color: #e37209 !important;
-        font-weight: 700;
-        font-size: 0.92rem;
-        letter-spacing: 0.5px;
-        border-bottom: 2px solid #e37209 !important;
-        padding: 10px 14px !important;
-    }
-    .product-row:hover td {
-        background-color: var(--erp-row-hover) !important;
-    }
-    .pl-badge-rm { background-color: #2563eb !important; color: #ffffff !important; }
-    .pl-badge-con { background-color: #d97706 !important; color: #ffffff !important; }
-    .pl-badge-fg { background-color: #059669 !important; color: #ffffff !important; }
-    .pl-badge-other { background-color: #52525b !important; color: #ffffff !important; }
+}
+?>
+<style>
+.pl-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.pl-kpi {
+    background: var(--erp-surface-2);
+    border: 1px solid var(--erp-border);
+    border-left: 3px solid #e37209;
+    border-radius: 9px;
+    padding: 10px 13px;
+}
+.pl-kpi.green  { border-left-color: #10b981; }
+.pl-kpi.blue   { border-left-color: #3b82f6; }
+.pl-kpi.amber  { border-left-color: #f59e0b; }
+.pl-kpi.purple { border-left-color: #8b5cf6; }
+.pl-kpi-l { font-size: 10px; text-transform: uppercase; letter-spacing: 0.45px; color: var(--erp-text-muted); font-weight: 700; }
+.pl-kpi-v { font-size: 20px; font-weight: 800; color: var(--erp-text-strong); margin-top: 2px; line-height: 1.15; }
+.pl-kpi-s { font-size: 10.5px; color: var(--erp-text-muted); margin-top: 2px; }
+
+.pl-tbl-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--erp-border);
+    border-radius: 10px;
+}
+.pl-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin: 0 !important;
+    color: var(--erp-text);
+}
+.pl-tbl thead th {
+    background: var(--erp-thead-bg) !important;
+    color: var(--erp-text-strong) !important;
+    border: 1px solid var(--erp-border) !important;
+    padding: 9px 8px !important;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    white-space: nowrap;
+}
+.pl-tbl tbody td {
+    border: 1px solid var(--erp-border) !important;
+    padding: 8px 8px !important;
+    vertical-align: middle !important;
+    color: var(--erp-text) !important;
+    background: transparent !important;
+}
+.pl-tbl tbody tr.pl-row:nth-child(even) td { background: var(--erp-row-even) !important; }
+.pl-tbl tbody tr.pl-row:hover td { background: var(--erp-row-hover) !important; }
+.pl-cat-row td {
+    background: var(--erp-surface-2) !important;
+    color: var(--erp-accent-text) !important;
+    font-weight: 800;
+    font-size: 11.5px;
+    letter-spacing: 0.45px;
+    text-transform: uppercase;
+    border-bottom: 2px solid #e37209 !important;
+    padding: 8px 12px !important;
+}
+.pl-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 800; white-space: nowrap;
+}
+.pl-pill.fg     { background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.35); }
+.pl-pill.rm     { background: rgba(59, 130, 246, 0.15); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.35); }
+.pl-pill.con    { background: rgba(245, 158, 11, 0.16); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); }
+.pl-pill.other  { background: rgba(148, 163, 184, 0.18); color: var(--erp-text-muted); border: 1px solid var(--erp-border-strong); }
+.pl-pill.active { background: rgba(16, 185, 129, 0.16); color: #059669; border: 1px solid rgba(16, 185, 129, 0.35); cursor: pointer; }
+.pl-pill.inact  { background: rgba(239, 68, 68, 0.16); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.35); cursor: pointer; }
+[data-theme="dark"] .pl-pill.fg,
+[data-theme="dark"] .pl-pill.active { color: #34d399; }
+[data-theme="dark"] .pl-pill.rm     { color: #60a5fa; }
+[data-theme="dark"] .pl-pill.con    { color: #fbbf24; }
+[data-theme="dark"] .pl-pill.inact  { color: #f87171; }
+
+.pl-des-btn {
+    display: inline-flex; align-items: center; gap: 4px; margin-top: 3px;
+    padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+    background: rgba(2, 132, 199, 0.13); color: #0284c7 !important;
+    border: 1px solid rgba(2, 132, 199, 0.35); cursor: pointer; text-decoration: none !important;
+}
+.pl-des-btn:hover { background: #0284c7; color: #ffffff !important; }
+.pl-act-edit {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    background: #e37209 !important; border: 1px solid #c25e05 !important;
+    color: #ffffff !important; text-decoration: none !important; white-space: nowrap;
+}
+.pl-act-edit:hover { filter: brightness(1.08); color: #ffffff !important; }
 </style>
 
-<?php
-    $total_count = is_array($res2) ? count($res2) : 0;
-    $active_count = 0;
-    $rm_count = 0;
-    $con_count = 0;
-    $fg_count = 0;
-    if (!empty($res2)) {
-        foreach ($res2 as $row_stat) {
-            if (isset($row_stat['status']) && $row_stat['status'] === 'Active') $active_count++;
-            $pt_stat = isset($row_stat['product_type']) ? $row_stat['product_type'] : '';
-            if ($pt_stat === 'RM') $rm_count++;
-            elseif ($pt_stat === 'Consumable') $con_count++;
-            elseif ($pt_stat === 'FG') $fg_count++;
-        }
-    }
-?>
-
-<div class="pl-kpi-strip">
-    <div class="pl-kpi-box">
-        <div class="pl-kpi-label">Total Products</div>
-        <div class="pl-kpi-val"><?php echo $total_count; ?></div>
+<!-- KPI Strip -->
+<div class="pl-kpis">
+    <div class="pl-kpi">
+        <div class="pl-kpi-l">Showing Products</div>
+        <div class="pl-kpi-v"><?php echo $total_count; ?></div>
+        <div class="pl-kpi-s"><?php echo $active_count; ?> Active • <?php echo ($total_count - $active_count); ?> Inactive</div>
     </div>
-    <div class="pl-kpi-box" style="border-left-color: #22c55e;">
-        <div class="pl-kpi-label">Active</div>
-        <div class="pl-kpi-val" style="color: var(--erp-green);"><?php echo $active_count; ?></div>
+    <div class="pl-kpi green">
+        <div class="pl-kpi-l">Finished Goods (FG)</div>
+        <div class="pl-kpi-v" style="color:var(--erp-green);"><?php echo $fg_count; ?></div>
+        <div class="pl-kpi-s">BOM Designed: <b><?php echo $fg_designed; ?> / <?php echo $fg_count; ?></b></div>
     </div>
-    <div class="pl-kpi-box" style="border-left-color: #3b82f6;">
-        <div class="pl-kpi-label">Raw Material (RM)</div>
-        <div class="pl-kpi-val"><?php echo $rm_count; ?></div>
+    <div class="pl-kpi blue">
+        <div class="pl-kpi-l">Raw Material (RM)</div>
+        <div class="pl-kpi-v" style="color:#3b82f6;"><?php echo $rm_count; ?></div>
+        <div class="pl-kpi-s">0.30–0.60 mm SS &amp; GI Wires</div>
     </div>
-    <div class="pl-kpi-box" style="border-left-color: #f59e0b;">
-        <div class="pl-kpi-label">Consumable</div>
-        <div class="pl-kpi-val"><?php echo $con_count; ?></div>
-    </div>
-    <div class="pl-kpi-box" style="border-left-color: #10b981;">
-        <div class="pl-kpi-label">Finished Goods (FG)</div>
-        <div class="pl-kpi-val"><?php echo $fg_count; ?></div>
+    <div class="pl-kpi amber">
+        <div class="pl-kpi-l">Consumables &amp; Other</div>
+        <div class="pl-kpi-v" style="color:var(--erp-amber);"><?php echo $con_count + ($total_count - $fg_count - $rm_count - $con_count); ?></div>
+        <div class="pl-kpi-s"><?php echo $con_count; ?> Consumable</div>
     </div>
 </div>
 
-<div class="table-responsive">
-    <table class="table table-bordered table-sm product-list-table" id="printed_table">
+<div class="pl-tbl-wrap">
+    <table class="pl-tbl" id="printed_table">
         <thead>
             <tr>
-                <th style="width: 42px; text-align: center;">#</th>
-                <th style="width: 72px; text-align: center;">Status</th>
-                <th>Product Name &amp; Details</th>
-                <th style="text-align: center;">Type</th>
-                <th style="text-align: center;">Unit</th>
-                <th style="text-align: center;">Size</th>
-                <th style="text-align: center;">Repeated</th>
-                <th style="text-align: center;">HSN</th>
-                <th>Brand</th>
-                <th style="text-align: center;">GST (C/S/I)</th>
-                <th style="text-align: right;">Purchase Rate</th>
-                <th style="text-align: right;">Sales Rate</th>
-                <th style="text-align: center;">Levels (Min / Re / Max)</th>
-                <th style="width: 48px; text-align: center;">ID</th>
-                <th style="width: 75px; text-align: center;">Action</th>
+                <th class="text-center" style="width:40px;">#</th>
+                <th>Product Name, Details &amp; Design BOM</th>
+                <th class="text-center">Type &amp; Size</th>
+                <th class="text-right">Live Stock</th>
+                <th class="text-center">HSN &amp; GST</th>
+                <th class="text-right">Purchase / Sales Rate</th>
+                <th class="text-center">Min / Reorder / Max</th>
+                <th class="text-center">Status</th>
+                <th class="text-center">Action</th>
             </tr>
         </thead>
         <tbody>
-        <?php if (empty($res2)): ?>
+        <?php if (empty($rows)): ?>
             <tr>
-                <td colspan="15" class="text-center py-4" style="color: var(--erp-text-muted);">
-                    No products found matching your filter criteria.
+                <td colspan="9" class="text-center" style="padding:28px !important; color:var(--erp-text-muted);">
+                    No products matched your filters. Try clearing the search or switching Product Type tabs.
                 </td>
             </tr>
-        <?php else: ?>
-            <?php
-                $i = 1;
-                $current_category = null;
-                foreach($res2 as $r)
-                {
-                    $cat_name = !empty($r['cat']) ? $r['cat'] : 'Uncategorized';
-                    if ($current_category !== $cat_name) {
-                        $current_category = $cat_name;
-                        ?>
-                        <tr class="category-header-row">
-                            <td colspan="15">
-                                <?php echo strtoupper(htmlspecialchars($current_category, ENT_QUOTES, 'UTF-8')); ?>
-                            </td>
-                        </tr>
-                        <?php
-                    }
-                    ?>
-                    <tr class="product-row">
-                        <td class="text-center" style="color: var(--erp-text-muted);"><?php echo $i;?>.</td>
-                        <td class="text-center">
-                            <?php
-                            $status = isset($r['status']) ? $r['status'] : '';
-                            if ($status == 'Active') {
-                                echo '<span class="badge badge-success" style="padding: 4px 8px;">Active</span>';
-                            } elseif ($status == 'Deactive') {
-                                echo '<span class="badge badge-danger" style="padding: 4px 8px;">Inactive</span>';
-                            } elseif ($status == 'Pending') {
-                                echo '<span class="badge badge-warning text-dark" style="padding: 4px 8px;">Pending</span>';
-                            } else {
-                                echo '<span class="badge badge-secondary" style="padding: 4px 8px;">'.htmlspecialchars($status, ENT_QUOTES, 'UTF-8').'</span>';
-                            }
-                            ?>
-                        </td>
-                        <td>
-                            <div style="color: var(--erp-text-strong); font-weight: 600;"><?php if(isset($r['name'])) echo htmlspecialchars($r['name'], ENT_QUOTES, 'UTF-8');?></div>
-                            <?php if(!empty($r['details'])): ?>
-                                <div style="color: var(--erp-text-muted); font-size: 0.78rem; margin-top: 2px;"><?php echo htmlspecialchars($r['details'], ENT_QUOTES, 'UTF-8');?></div>
-                            <?php endif; ?>
-                        </td>
-                        <td class="text-center">
-                            <?php
-                            $pt = isset($r['product_type']) ? $r['product_type'] : '';
-                            if ($pt === 'RM') {
-                                echo '<span class="badge pl-badge-rm" style="padding: 4px 8px;">RM</span>';
-                            } elseif ($pt === 'Consumable') {
-                                echo '<span class="badge pl-badge-con" style="padding: 4px 8px;">Consumable</span>';
-                            } elseif ($pt === 'FG') {
-                                echo '<span class="badge pl-badge-fg" style="padding: 4px 8px;">FG</span>';
-                            } else {
-                                echo '<span class="badge pl-badge-other" style="padding: 4px 8px;">Other</span>';
-                            }
-                            ?>
-                        </td>
-                        <td class="text-center"><?php if(!empty($r['unit'])) echo htmlspecialchars($r['unit'], ENT_QUOTES, 'UTF-8'); ?></td>
-                        <td class="text-center" style="font-weight: 600; color: var(--erp-text-strong);"><?php echo (isset($r['size']) && $r['size'] !== '') ? htmlspecialchars($r['size'], ENT_QUOTES, 'UTF-8') : '-';?></td>
-                        <td class="text-center">
-                            <?php
-                            $rep = isset($r['repeated']) ? $r['repeated'] : '';
-                            if ($rep == '1') {
-                                echo '<span class="badge" style="background-color: rgba(34,197,94,0.18); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.35);">Yes</span>';
-                            } else {
-                                echo '<span class="badge" style="background-color: rgba(239,68,68,0.18); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.35);">No</span>';
-                            }
-                            ?>
-                        </td>
-                        <td class="text-center" style="font-family: monospace; color: var(--erp-text-label);"><?php echo !empty($r['hsn_code']) ? htmlspecialchars($r['hsn_code'], ENT_QUOTES, 'UTF-8') : '-';?></td>
-                        <td style="color: var(--erp-text);"><?php echo !empty($r['brand']) ? htmlspecialchars($r['brand'], ENT_QUOTES, 'UTF-8') : '-';?></td>
-                        <td class="text-center" style="font-size: 0.78rem; white-space: nowrap;">
-                            <?php
-                            $cgst = isset($r['cgst']) ? floatval($r['cgst']) : 0;
-                            $sgst = isset($r['sgst']) ? floatval($r['sgst']) : 0;
-                            $igst = isset($r['igst']) ? floatval($r['igst']) : 0;
-                            echo "<span style='color: var(--erp-green);'>C:{$cgst}%</span> / <span style='color: var(--erp-cyan-bright);'>S:{$sgst}%</span><br><span style='color: var(--erp-amber);'>I:{$igst}%</span>";
-                            ?>
-                        </td>
-                        <td class="text-right font-weight-bold" style="color: #e37209; white-space: nowrap;">
-                            <?php echo "₹" . number_format(isset($r['purchase_rate']) ? floatval($r['purchase_rate']) : 0, 2); ?>
-                        </td>
-                        <td class="text-right font-weight-bold" style="color: var(--erp-green); white-space: nowrap;">
-                            <?php echo "₹" . number_format(isset($r['sales_rate']) ? floatval($r['sales_rate']) : 0, 2); ?>
-                        </td>
-                        <td class="text-center" style="font-size: 0.78rem; white-space: nowrap; color: var(--erp-text-label);">
-                            <?php
-                            $econ = isset($r['economic']) ? floatval($r['economic']) : 0;
-                            $reord = isset($r['reorder']) ? floatval($r['reorder']) : 0;
-                            $maxl = isset($r['max_level']) ? floatval($r['max_level']) : 0;
-                            echo "{$econ} / {$reord} / {$maxl}";
-                            if (!empty($r['no_of_days'])) {
-                                echo "<br><small style='color: var(--erp-text-muted);'>{$r['no_of_days']} days</small>";
-                            }
-                            ?>
-                        </td>
-                        <td class="text-center" style="font-family: monospace; color: var(--erp-text-muted);"><?php if(isset($r['product_id'])) echo $r['product_id'];?></td>
-                        <td class="text-center">
-                            <a href="<?php echo base_url();?>index.php/Welcome/home?Product/add/<?php if(isset($r['product_id'])) echo $r['product_id']; ?>" target="_blank" class="btn btn-sm btn-warning" style="padding: 3px 10px; border-radius: 4px; color: #111111 !important; font-weight: 600;">
-                                <i class="nav-icon i-Pen-2"></i> Edit
+        <?php else:
+            $i = 1;
+            $cur_cat = null;
+            foreach ($rows as $r):
+                $pid = (int)($r['product_id'] ?? 0);
+                $pt  = trim((string)($r['product_type'] ?? 'Other'));
+                $cat_lbl = !empty($r['cat']) ? $r['cat'] : ($pt === 'FG' ? 'Finished Goods (Wire Rope & Strand)' : ($pt === 'RM' ? 'Raw Material Wires' : 'General'));
+
+                if ($cur_cat !== $cat_lbl):
+                    $cur_cat = $cat_lbl;
+        ?>
+            <tr class="pl-cat-row">
+                <td colspan="9"><?php echo htmlspecialchars($cur_cat, ENT_QUOTES, 'UTF-8'); ?></td>
+            </tr>
+        <?php endif;
+                $pt_cls = ($pt === 'FG') ? 'fg' : (($pt === 'RM') ? 'rm' : (($pt === 'Consumable') ? 'con' : 'other'));
+                $des = ($pt === 'FG' && isset($des_map[$pid])) ? $des_map[$pid] : null;
+                $st_kg  = $store_map[$pid] ?? 0.0;
+                $wip_kg = $wip_map[$pid] ?? 0.0;
+                $fg_kg  = $fg_map[$pid] ?? 0.0;
+                $cgst   = (float)($r['cgst'] ?? 0);
+                $sgst   = (float)($r['sgst'] ?? 0);
+                $igst   = (float)($r['igst'] ?? 0);
+                $prate  = (float)($r['purchase_rate'] ?? 0);
+                $srate  = (float)($r['sales_rate'] ?? 0);
+                $unit   = !empty($r['unit']) ? $r['unit'] : 'Kg';
+                $status = $r['status'] ?? 'Active';
+        ?>
+            <tr class="pl-row">
+                <td class="text-center" style="color:var(--erp-text-muted); font-weight:700;"><?php echo $i++; ?></td>
+                <td style="min-width:220px;">
+                    <div style="font-weight:800; color:var(--erp-text-strong); font-size:12.5px;">
+                        <?php echo htmlspecialchars($r['name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>
+                        <span style="font-size:10.5px; color:var(--erp-text-muted); font-weight:600; margin-left:4px;">#<?php echo $pid; ?></span>
+                    </div>
+                    <?php if (!empty($r['details']) || !empty($r['brand'])): ?>
+                        <div style="font-size:11px; color:var(--erp-text-muted); margin-top:2px;">
+                            <?php echo htmlspecialchars(trim(($r['details'] ?? '') . (!empty($r['brand']) ? ' • Brand: ' . $r['brand'] : '')), ENT_QUOTES, 'UTF-8'); ?>
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($pt === 'FG'): ?>
+                        <?php if (!empty($des)): ?>
+                            <button type="button" class="pl-des-btn"
+                                    onclick="openProductDesignModal(<?php echo (int)$des['id']; ?>, '<?php echo htmlspecialchars(addslashes($des['design_code'] . ' • ' . ($r['name'] ?? ''))); ?>')">
+                                🌳 <?php echo htmlspecialchars($des['design_code']); ?> (Stage <?php echo (int)$des['stage_no']; ?> • <?php echo (int)$des['total_wires']; ?>w • <?php echo number_format((float)$des['calc_wt_per_mtr_gm'], 2); ?> g/m)
+                            </button>
+                        <?php else: ?>
+                            <a href="<?php echo base_url('index.php/Welcome/home?Productdesign/add?fg_id=' . $pid); ?>" class="pl-des-btn" style="color:#d97706 !important; border-color:rgba(245,158,11,0.45); background:rgba(245,158,11,0.12);">
+                                ＋ Add Product Design
                             </a>
-                        </td>
-                    </tr>
-                    <?php
-                    $i++;
-                }
-            ?>
-        <?php endif; ?>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </td>
+                <td class="text-center" style="white-space:nowrap;">
+                    <span class="pl-pill <?php echo $pt_cls; ?>"><?php echo htmlspecialchars($pt ?: 'Other'); ?></span>
+                    <div style="font-size:11px; font-weight:700; margin-top:3px; color:var(--erp-text-strong);">
+                        <?php echo ($r['size'] !== '' && $r['size'] !== null) ? htmlspecialchars($r['size']) . ' mm' : '—'; ?>
+                        <span style="font-weight:500; color:var(--erp-text-muted);">• <?php echo htmlspecialchars($unit); ?></span>
+                    </div>
+                </td>
+                <td class="text-right" style="white-space:nowrap;">
+                    <?php if ($pt === 'FG'): ?>
+                        <div style="font-weight:800; color:<?php echo ($fg_kg > 0) ? 'var(--erp-green)' : 'var(--erp-text-muted)'; ?>;">
+                            FG: <?php echo number_format($fg_kg, 1); ?> <?php echo htmlspecialchars($unit); ?>
+                        </div>
+                        <?php if ($wip_kg > 0): ?>
+                            <div style="font-size:10.5px; color:var(--erp-cyan);">WIP: <?php echo number_format($wip_kg, 1); ?></div>
+                        <?php endif; ?>
+                    <?php else: ?>
+                        <div style="font-weight:800; color:<?php echo ($st_kg > 0) ? 'var(--erp-green)' : 'var(--erp-text-muted)'; ?>;">
+                            Store: <?php echo number_format($st_kg, 1); ?> <?php echo htmlspecialchars($unit); ?>
+                        </div>
+                        <?php if ($wip_kg != 0): ?>
+                            <div style="font-size:10.5px; color:<?php echo ($wip_kg >= 0) ? 'var(--erp-cyan)' : 'var(--erp-red)'; ?>;">
+                                WIP: <?php echo number_format($wip_kg, 1); ?>
+                            </div>
+                        <?php endif; ?>
+                    <?php endif; ?>
+                </td>
+                <td class="text-center" style="white-space:nowrap;">
+                    <div style="font-family:monospace; font-weight:700; color:var(--erp-text-strong);">
+                        <?php echo !empty($r['hsn_code']) ? htmlspecialchars($r['hsn_code']) : '—'; ?>
+                    </div>
+                    <div style="font-size:10.5px; color:var(--erp-text-muted);">
+                        <?php echo ($igst > 0) ? ("GST {$igst}% ({$cgst}+{$sgst})") : (($cgst + $sgst > 0) ? ("GST " . ($cgst + $sgst) . "%") : '0% GST'); ?>
+                    </div>
+                </td>
+                <td class="text-right" style="white-space:nowrap;">
+                    <?php if ($prate > 0): ?>
+                        <div style="font-size:11.5px; font-weight:700; color:#e37209;">Buy: ₹<?php echo number_format($prate, 2); ?></div>
+                    <?php endif; ?>
+                    <?php if ($srate > 0): ?>
+                        <div style="font-size:11.5px; font-weight:700; color:var(--erp-green);">Sale: ₹<?php echo number_format($srate, 2); ?></div>
+                    <?php endif; ?>
+                    <?php if ($prate <= 0 && $srate <= 0): ?>
+                        <span style="color:var(--erp-text-muted);">—</span>
+                    <?php endif; ?>
+                </td>
+                <td class="text-center" style="white-space:nowrap; font-size:11px; color:var(--erp-text-muted);">
+                    <?php echo (int)($r['economic'] ?? 0) . ' / ' . (int)($r['reorder'] ?? 0) . ' / ' . (int)($r['max_level'] ?? 0); ?>
+                    <?php if (!empty($r['no_of_days'])): ?>
+                        <div style="font-size:10px;">Lead: <?php echo (int)$r['no_of_days']; ?>d</div>
+                    <?php endif; ?>
+                </td>
+                <td class="text-center">
+                    <button type="button"
+                            class="pl-pill <?php echo ($status === 'Active') ? 'active' : 'inact'; ?>"
+                            onclick="toggleProductStatus(<?php echo $pid; ?>)"
+                            title="Click to toggle Active / Deactive">
+                        <?php echo ($status === 'Active') ? 'Active' : htmlspecialchars($status ?: 'Inactive'); ?>
+                    </button>
+                </td>
+                <td class="text-center" style="white-space:nowrap;">
+                    <a href="<?php echo base_url('index.php/Welcome/home?Product/add/' . $pid); ?>" class="pl-act-edit">
+                        ✏ Edit
+                    </a>
+                </td>
+            </tr>
+        <?php endforeach; endif; ?>
         </tbody>
     </table>
 </div>

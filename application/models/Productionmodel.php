@@ -2301,25 +2301,33 @@ class Productionmodel extends CI_Model
         return $query->result_array();
     }//function close
 
-    //production search 
+    //scrap search
     public function get_all_scrap_with_search($search)
     {
-        $sql="  SELECT 
+        $sql = "SELECT
                 A.*,
-                D.name as grade_name,
-                F.name as unit_name1,
-                G.name as unit_name2,
-                I.name as mc_name,
-                J.name as dept_name
-                
-                FROM scrap_entry as A 
-                LEFT JOIN product_grade as D ON D.id = A.grade 
-                LEFT JOIN unit as F ON F.unit_id = A.unit1
-                LEFT JOIN unit as G ON G.unit_id = A.unit2
-                LEFT JOIN machine_list as I ON I.mc_id = A.mc_no
-                LEFT JOIN department as J ON J.department_id = A.dept 
-                WHERE 1=1  $search 
-            ";
+                D.name AS grade_name,
+                F.name AS unit_name1,
+                G.name AS unit_name2,
+                I.name AS mc_name,
+                I.process_stage AS mc_stage,
+                J.name AS dept_name,
+                P.plan_code,
+                P.spec_label AS plan_spec,
+                PR.name AS product_name,
+                TRIM(CONCAT(COALESCE(E1.first_name,''), ' ', COALESCE(E1.last_name,''))) AS person1_name,
+                TRIM(CONCAT(COALESCE(E2.first_name,''), ' ', COALESCE(E2.last_name,''))) AS person2_name
+                FROM scrap_entry AS A
+                LEFT JOIN product_grade AS D ON D.id = A.grade
+                LEFT JOIN unit AS F ON F.unit_id = A.unit1
+                LEFT JOIN unit AS G ON G.unit_id = A.unit2
+                LEFT JOIN machine_list AS I ON I.mc_id = A.mc_no
+                LEFT JOIN department AS J ON J.department_id = A.dept
+                LEFT JOIN production_plan AS P ON P.plan_id = A.plan_id
+                LEFT JOIN product AS PR ON PR.product_id = A.product_id
+                LEFT JOIN employee AS E1 ON E1.emp_code = A.person1 AND A.person1 != ''
+                LEFT JOIN employee AS E2 ON E2.emp_code = A.person2 AND A.person2 != ''
+                WHERE 1=1 $search";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close

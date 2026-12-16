@@ -241,31 +241,112 @@ class Product extends CI_Controller {
 	
 	
 	//product->list search
+	private function _attach_product_list_enrichment(&$result)
+	{
+		$this->load->model('Productdesignmodel');
+		$desMap = $this->Productdesignmodel->get_fg_design_map();
+		$result['design_by_prod'] = $desMap['by_prod'] ?? array();
+
+		// Global counts by product_type for tabs
+		$cnt_rows = $this->db->query("
+			SELECT
+				COUNT(*) AS all_cnt,
+				SUM(CASE WHEN product_type = 'FG' THEN 1 ELSE 0 END) AS fg_cnt,
+				SUM(CASE WHEN product_type = 'RM' THEN 1 ELSE 0 END) AS rm_cnt,
+				SUM(CASE WHEN product_type = 'Consumable' THEN 1 ELSE 0 END) AS con_cnt,
+				SUM(CASE WHEN product_type NOT IN ('FG','RM','Consumable') OR product_type IS NULL OR product_type = '' THEN 1 ELSE 0 END) AS oth_cnt
+			FROM product
+			WHERE status IS NULL OR status != 'Deleted'
+		")->row_array();
+		$result['type_counts'] = $cnt_rows ?: array('all_cnt' => 0, 'fg_cnt' => 0, 'rm_cnt' => 0, 'con_cnt' => 0, 'oth_cnt' => 0);
+
+		// Live stock maps (Store + WIP + FG)
+		$store_map = array();
+		if ($this->db->table_exists('product_stock')) {
+			$srows = $this->db->query("SELECT product_id, COALESCE(SUM(recive_stock_level), 0) AS qty FROM product_stock GROUP BY product_id")->result_array();
+			foreach ($srows as $sr) $store_map[(int)$sr['product_id']] = round((float)$sr['qty'], 2);
+		}
+		$fg_map = array();
+		$wip_map = array();
+		if ($this->db->table_exists('stock')) {
+			$frows = $this->db->query("SELECT product_id, stock_dept, COALESCE(SUM(weight), 0) AS qty FROM stock WHERE product_id > 0 GROUP BY product_id, stock_dept")->result_array();
+			foreach ($frows as $fr) {
+				$pid = (int)$fr['product_id'];
+				if ($fr['stock_dept'] === 'FG') $fg_map[$pid] = round(max(0, (float)$fr['qty']), 2);
+				elseif ($fr['stock_dept'] === 'WIP') $wip_map[$pid] = round((float)$fr['qty'], 2);
+			}
+		}
+		$result['store_stock_map'] = $store_map;
+		$result['fg_stock_map']    = $fg_map;
+		$result['wip_stock_map']   = $wip_map;
+	}
+
 	public function list()
 	{
-		$result['cat2']=$this->Base->get_all_category();
-		if(isset($_REQUEST['search1']))
-		{
+		$result['cat2'] = $this->Base->get_all_category();
+		$this->_attach_product_list_enrichment($result);
+
+		if (isset($_REQUEST['search1'])) {
 			$where = "";
-			if(!empty($_REQUEST['product_type'])){$pt = $this->db->escape_str(trim($_REQUEST['product_type'])); $where.=" and A.product_type='$pt' ";}
-			if(!empty($_REQUEST['cat'])){$cat = $this->db->escape_str(trim($_REQUEST['cat'])); $where.=" and A.category_id='$cat' ";}
-			if(!empty($_REQUEST['status'])){$st = $this->db->escape_str(trim($_REQUEST['status'])); $where.=" and A.status='$st' ";}
-			if(!empty($_REQUEST['product_id'])){$product_id = $this->db->escape_str(trim($_REQUEST['product_id'])); $where.=" and A.product_id='$product_id' ";}
-			if(!empty($_REQUEST['search_text'])){
-				$txt = $this->db->escape_like_str(trim($_REQUEST['search_text']));
-				$where.=" and (A.name LIKE '%$txt%' OR A.details LIKE '%$txt%' OR A.hsn_code LIKE '%$txt%' OR A.brand LIKE '%$txt%') ";
+			if (!empty($_REQUEST['product_type'])) {
+				$pt = $this->db->escape_str(trim($_REQUEST['product_type']));
+				if ($pt === 'Other') {
+					$where .= " AND (A.product_type NOT IN ('FG','RM','Consumable') OR A.product_type IS NULL OR A.product_type = '') ";
+				} else {
+					$where .= " AND A.product_type = '$pt' ";
+				}
 			}
-			$where.=" ORDER by B.name, A.name ASC ";
+			if (!empty($_REQUEST['cat'])) {
+				$cat = $this->db->escape_str(trim($_REQUEST['cat']));
+				$where .= " AND A.category_id = '$cat' ";
+			}
+			if (!empty($_REQUEST['status'])) {
+				$st = $this->db->escape_str(trim($_REQUEST['status']));
+				$where .= " AND A.status = '$st' ";
+			}
+			if (!empty($_REQUEST['material'])) {
+				$mat = strtoupper(trim($_REQUEST['material']));
+				if ($mat === 'SS') {
+					$where .= " AND (A.name LIKE 'SS %' OR A.name LIKE '% SS' OR A.name LIKE '%SS %' OR A.details LIKE '%Stainless%') ";
+				} elseif ($mat === 'GI') {
+					$where .= " AND (A.name LIKE 'GI %' OR A.name LIKE '% GI' OR A.name LIKE '%GI %' OR A.details LIKE '%Galvanized%') ";
+				}
+			}
+			if (!empty($_REQUEST['product_id'])) {
+				$product_id = $this->db->escape_str(trim($_REQUEST['product_id']));
+				$where .= " AND A.product_id = '$product_id' ";
+			}
+			if (!empty($_REQUEST['search_text'])) {
+				$txt = $this->db->escape_like_str(trim($_REQUEST['search_text']));
+				$where .= " AND (A.name LIKE '%$txt%' OR A.details LIKE '%$txt%' OR A.hsn_code LIKE '%$txt%' OR A.brand LIKE '%$txt%' OR A.size LIKE '%$txt%') ";
+			}
+			$where .= " ORDER BY FIELD(A.product_type, 'FG', 'RM', 'Consumable', 'Other'), B.name ASC, CAST(COALESCE(NULLIF(A.size,''),'0') AS DECIMAL(10,2)) ASC, A.name ASC ";
 			$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
-			$this->load->view('product/show_table',$result);
-		}
-		else
-		{
-			$where = " ORDER by B.name, A.name ASC LIMIT 200 ";
+			$this->load->view('product/show_table', $result);
+		} else {
+			$where = " ORDER BY FIELD(A.product_type, 'FG', 'RM', 'Consumable', 'Other'), B.name ASC, CAST(COALESCE(NULLIF(A.size,''),'0') AS DECIMAL(10,2)) ASC, A.name ASC ";
 			$result['res2'] = $this->Productmodel->get_all_product_with_search($where);
-			$this->load->view('product/show',$result);
+			$this->load->view('product/show', $result);
 		}
 	}//function close
+
+	public function toggle_status()
+	{
+		$pid = intval($this->input->post('product_id'));
+		$row = $this->db->get_where('product', array('product_id' => $pid))->row_array();
+		header('Content-Type: application/json');
+		if (empty($row)) {
+			echo json_encode(array('success' => false, 'message' => 'Product not found.'));
+			return;
+		}
+		$new_st = ($row['status'] === 'Active') ? 'Deactive' : 'Active';
+		$this->db->update('product', array(
+			'status'      => $new_st,
+			'update_by'   => (string)$this->session->userdata('login_emp_id'),
+			'update_date' => date('Y-m-d H:i:s'),
+		), array('product_id' => $pid));
+		echo json_encode(array('success' => true, 'status' => $new_st, 'message' => 'Product marked ' . $new_st));
+	}
 
 
 	

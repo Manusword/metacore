@@ -7,6 +7,7 @@ $v = function($k, $def = '') use ($r) {
 };
 
 $plan_id = $v('plan_id', '');
+$design_id = $v('design_id', '0');
 $order_ref = $v('order_ref', '');
 $mc_id_csv = $v('mc_id', '');
 $selected_mcs = array_filter(explode(',', $mc_id_csv));
@@ -134,11 +135,29 @@ if (!$is_edit && !empty($pf_data)) {
 <div class="modal-body text-left" style="background-color: var(--erp-input-bg) !important; max-height: 78vh; overflow-y: auto; padding: 14px 16px;">
     <form id="ajax_plan_form">
         <input type="hidden" id="form_plan_id" value="<?php echo htmlspecialchars($plan_id); ?>">
+        <input type="hidden" id="form_design_id" value="<?php echo htmlspecialchars($design_id); ?>">
+        <input type="hidden" id="form_merge_plan_id" value="0">
         <input type="hidden" id="form_stage_spooling" value="<?php echo htmlspecialchars($stage_spooling); ?>">
         <input type="hidden" id="form_stage_stranding" value="<?php echo htmlspecialchars($stage_stranding); ?>">
         <input type="hidden" id="form_stage_closing" value="<?php echo htmlspecialchars($stage_closing); ?>">
         <input type="hidden" id="form_stage_rewinding" value="<?php echo htmlspecialchars($stage_rewinding); ?>">
         <input type="hidden" id="form_stage_qc" value="<?php echo htmlspecialchars($stage_qc); ?>">
+
+        <!-- SMART OPEN-PLAN MERGE BANNER (Auto-appears when an open/running plan exists for the same Product + Grade) -->
+        <div id="pf_open_merge_box" style="display:none; margin-bottom:12px; padding:11px 14px; border-radius:9px; background:rgba(2,132,199,0.14); border:1.5px solid rgba(56,189,248,0.65);">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                <div>
+                    <div style="font-size:12px; font-weight:800; color:var(--erp-cyan);">
+                        ⚡ Open / Running Plan Already Exists for Same Product &amp; Grade!
+                    </div>
+                    <div id="pf_open_merge_meta" style="font-size:11.5px; color:var(--erp-text); margin-top:2px;"></div>
+                </div>
+                <label style="display:inline-flex !important; align-items:center; gap:7px; margin:0 !important; padding:6px 11px; border-radius:7px; background:var(--erp-surface); border:1px solid rgba(56,189,248,0.5); cursor:pointer; font-size:11.5px !important; font-weight:800 !important; color:var(--erp-text-strong) !important;">
+                    <input type="checkbox" id="pf_merge_chk" checked onchange="toggleMergeCheckbox()" style="margin:0; width:15px; height:15px;">
+                    <span id="pf_merge_chk_lbl">Add / Merge this new order into Open Plan</span>
+                </label>
+            </div>
+        </div>
 
         <!-- Quick FG Product Presets (Loaded dynamically from product table where product_type = 'FG') -->
         <div class="pf-sec" style="padding: 10px 14px;">
@@ -178,27 +197,44 @@ if (!$is_edit && !empty($pf_data)) {
                     <option value="Make-to-Stock" <?php if ($plan_source === 'Make-to-Stock') echo 'selected'; ?>>Make-to-Stock (No Order)</option>
                 </select>
             </div>
-            <?php if (!empty($pend_ord_list)) { ?>
+            <?php $hidden_cnt = isset($hidden_planned_count) ? intval($hidden_planned_count) : 0; ?>
             <div id="pf_linked_orders_box" style="margin-bottom:10px; padding:8px 10px; background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:6px; <?php if ($plan_source === 'Make-to-Stock') echo 'display:none;'; ?>">
-                <div style="font-size:10.5px; font-weight:700; color:var(--erp-cyan); margin-bottom:5px;">
-                    Tick Customer Orders Fulfilled By This Production Batch (Optional — Multiple Customers Supported):
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
+                    <span style="font-size:10.5px; font-weight:700; color:var(--erp-cyan);">
+                        Unplanned Customer Orders Available to Link (Already-planned orders are hidden automatically):
+                    </span>
+                    <?php if ($hidden_cnt > 0) { ?>
+                        <span style="font-size:10px; font-weight:700; color:var(--erp-green); background:rgba(34,197,94,0.14); padding:2px 7px; border-radius:999px;">
+                            ✓ <?php echo $hidden_cnt; ?> already-planned order(s) hidden
+                        </span>
+                    <?php } ?>
                 </div>
-                <div style="max-height:95px; overflow-y:auto; display:grid; grid-template-columns:repeat(2, minmax(220px, 1fr)); gap:5px;">
+                <?php if (empty($pend_ord_list)) { ?>
+                    <div style="font-size:11px; color:var(--erp-text-muted); padding:4px 0;">
+                        All pending customer orders are already linked to active production plans (no unplanned orders pending).
+                    </div>
+                <?php } else { ?>
+                <div style="max-height:105px; overflow-y:auto; display:grid; grid-template-columns:repeat(2, minmax(220px, 1fr)); gap:5px;">
                     <?php foreach ($pend_ord_list as $po_line) {
                         $did_i = intval($po_line['details_id']);
                         $chk_o = in_array($did_i, $linked_dids) ? 'checked' : '';
+                        $unp_k = isset($po_line['unplanned_qty']) && floatval($po_line['unplanned_qty']) > 0 ? floatval($po_line['unplanned_qty']) : floatval($po_line['pending_qty']);
                     ?>
                         <label style="display:flex; align-items:center; gap:6px; margin:0 !important; padding:4px 7px; background:var(--erp-surface); border:1px solid var(--erp-border); border-radius:5px; cursor:pointer; font-size:11px !important;">
-                            <input type="checkbox" class="pf-ord-cb" value="<?php echo $did_i; ?>" <?php echo $chk_o; ?> style="margin:0;">
+                            <input type="checkbox" class="pf-ord-cb" value="<?php echo $did_i; ?>"
+                                   data-qty="<?php echo $unp_k; ?>"
+                                   data-pid="<?php echo intval($po_line['product_id']); ?>"
+                                   data-gid="<?php echo intval($po_line['product_grade']); ?>"
+                                   <?php echo $chk_o; ?> style="margin:0;">
                             <span>
                                 <b style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($po_line['customer_po']); ?></b>
-                                <?php echo htmlspecialchars(' — ' . $po_line['customer_name'] . ' | ' . $po_line['product_name'] . ($po_line['grade_name'] ? ' (' . $po_line['grade_name'] . ')' : '') . ' • ' . number_format($po_line['pending_qty'], 0) . ' Kg'); ?>
+                                <?php echo htmlspecialchars(' — ' . $po_line['customer_name'] . ' | ' . $po_line['product_name'] . ($po_line['grade_name'] ? ' (' . $po_line['grade_name'] . ')' : '') . ' • ' . number_format($unp_k, 0) . ' Kg'); ?>
                             </span>
                         </label>
                     <?php } ?>
                 </div>
+                <?php } ?>
             </div>
-            <?php } ?>
             <div class="form-row">
                 <div class="col-md-3 mb-2">
                     <label style="display:flex; justify-content:space-between; align-items:center;">
@@ -389,6 +425,16 @@ if (!$is_edit && !empty($pf_data)) {
                     <input type="number" class="form-control" id="form_wire_count" placeholder="19" value="<?php echo htmlspecialchars($wire_count); ?>">
                 </div>
                 <input type="hidden" id="form_grade_id" value="<?php echo htmlspecialchars($grade_id ?: 0); ?>">
+            </div>
+
+            <!-- PRODUCT DESIGN BOM BLUEPRINT (Auto-loaded from Product Design Master on product select) -->
+            <div id="pf_design_bom_box" style="display:none; margin-top:10px; padding:10px 12px; border-radius:8px; background:var(--erp-surface-2); border:1px solid rgba(16,185,129,0.45);">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:7px; padding-bottom:6px; border-bottom:1px dashed var(--erp-border);">
+                    <div id="pf_design_hdr" style="font-size:11.5px; font-weight:800; color:var(--erp-green);"></div>
+                    <a id="pf_design_link" href="#" target="_blank" style="font-size:11px; font-weight:700; color:var(--erp-cyan); text-decoration:none;">🌳 Open Full 3-Stage Tree &rarr;</a>
+                </div>
+                <div id="pf_design_stages" style="margin-bottom:7px; font-size:11px;"></div>
+                <div id="pf_design_rm_tbl" style="overflow-x:auto;"></div>
             </div>
         </div>
 
@@ -607,6 +653,7 @@ if (!$is_edit && !empty($pf_data)) {
             autoSelectMatchingRmWire(mg, curDia);
         }
         buildSpecLabel();
+        fetchPlanDesignAndOpenPlan();
     }
 
     function onRmWireSelect() {
@@ -712,6 +759,163 @@ if (!$is_edit && !empty($pf_data)) {
         calculateMinMaxSizes();
         $('#form_spec_label').val(name);
         recalcRopePhysics('preset');
+        fetchPlanDesignAndOpenPlan();
+    }
+
+    var pfLoadedDesign = null;
+    var pfLoadedOpenPlan = null;
+
+    function fetchPlanDesignAndOpenPlan() {
+        var pid = parseInt($('#outgoods_').val(), 10) || 0;
+        var gid = parseInt($('#form_grade_id').val(), 10) || 0;
+        var mg  = $('#form_material_grade').val() || '';
+        var curPlanId = parseInt($('#form_plan_id').val(), 10) || 0;
+        if (!pid) {
+            $('#pf_design_bom_box').hide();
+            $('#pf_open_merge_box').hide();
+            $('#form_merge_plan_id').val('0');
+            return;
+        }
+
+        jQuery.post("<?php echo base_url() . 'index.php/Production/check_open_plan_and_design'; ?>", {
+            out_product_id: pid,
+            grade_id: gid,
+            material_grade: mg,
+            exclude_plan_id: curPlanId
+        }, function(resp) {
+            if (!resp) return;
+
+            // 1. Handle Open / Running Plan Merge Detection (only when creating a NEW plan)
+            pfLoadedOpenPlan = resp.open_plan || null;
+            if (!curPlanId && pfLoadedOpenPlan && pfLoadedOpenPlan.plan_id) {
+                $('#pf_open_merge_box').show();
+                $('#pf_merge_chk').prop('checked', true);
+                $('#form_merge_plan_id').val(pfLoadedOpenPlan.plan_id);
+                updateMergeBannerText();
+            } else {
+                $('#pf_open_merge_box').hide();
+                $('#form_merge_plan_id').val('0');
+                $('#btn_save_plan').text(curPlanId ? 'Update Job Plan' : 'Save Job Plan');
+            }
+
+            // 2. Handle Product Design BOM Display & Auto-Fill
+            pfLoadedDesign = resp.design || null;
+            if (pfLoadedDesign && pfLoadedDesign.design) {
+                var dh = pfLoadedDesign.design;
+                $('#form_design_id').val(dh.id);
+                // Auto-fill exact engineering WT/Mtr, Pitch, Wire Count from Product Design if creating new or blank
+                if (!curPlanId || !parseFloat($('#form_wt_mt').val())) {
+                    if (parseFloat(dh.calc_wt_per_mtr_gm) > 0) $('#form_wt_mt').val(parseFloat(dh.calc_wt_per_mtr_gm).toFixed(2));
+                }
+                if (!curPlanId || !parseFloat($('#form_pitch').val())) {
+                    if (parseFloat(dh.lay_length_mm) > 0) $('#form_pitch').val(parseFloat(dh.lay_length_mm).toFixed(1));
+                }
+                if (parseInt(dh.total_wires, 10) > 0) {
+                    $('#form_wire_count').val(dh.total_wires);
+                }
+                if (pfLoadedDesign.primary_rm_id && $('#ingoods_ option[value="' + pfLoadedDesign.primary_rm_id + '"]').length) {
+                    $('#ingoods_').val(pfLoadedDesign.primary_rm_id);
+                    $('#form_input_wire_dia').val($('#ingoods_ option:selected').attr('data-name') || '');
+                }
+                renderDesignBomInPlan();
+                recalcRopePhysics('wt');
+            } else {
+                $('#form_design_id').val('0');
+                $('#pf_design_bom_box').hide();
+            }
+        }, 'json');
+    }
+
+    function toggleMergeCheckbox() {
+        var curPlanId = parseInt($('#form_plan_id').val(), 10) || 0;
+        if ($('#pf_merge_chk').is(':checked') && pfLoadedOpenPlan) {
+            $('#form_merge_plan_id').val(pfLoadedOpenPlan.plan_id);
+        } else {
+            $('#form_merge_plan_id').val('0');
+        }
+        updateMergeBannerText();
+    }
+
+    function updateMergeBannerText() {
+        if (!pfLoadedOpenPlan) return;
+        var curTgt = parseFloat(pfLoadedOpenPlan.target_qty) || 0;
+        var curDon = parseFloat(pfLoadedOpenPlan.produced_qty) || 0;
+        var addQty = parseFloat($('#form_target_qty').val()) || 0;
+        var newTot = curTgt + addQty;
+        var pcode  = pfLoadedOpenPlan.plan_code || ('P' + pfLoadedOpenPlan.plan_id);
+
+        $('#pf_open_merge_meta').html(
+            'Plan <b>' + pcode + '</b> [<b>' + pfLoadedOpenPlan.status + '</b>] — Current Target: <b>' + curTgt.toFixed(1) + ' Kg</b>, Produced: <b>' + curDon.toFixed(1) + ' Kg</b>' +
+            (pfLoadedOpenPlan.customer_name ? (' • Client: ' + pfLoadedOpenPlan.customer_name) : '') +
+            '<br>Merging adds <b>+' + addQty.toFixed(1) + ' Kg</b> &rarr; New Combined Target: <b style="color:var(--erp-green);">' + newTot.toFixed(1) + ' Kg</b>'
+        );
+        $('#pf_merge_chk_lbl').text('Merge into ' + pcode + ' (+' + addQty.toFixed(0) + ' Kg)');
+        if ($('#pf_merge_chk').is(':checked')) {
+            $('#btn_save_plan').text('Merge +' + addQty.toFixed(0) + ' Kg into ' + pcode);
+        } else {
+            $('#btn_save_plan').text('Create Separate New Plan');
+        }
+    }
+
+    function renderDesignBomInPlan() {
+        if (!pfLoadedDesign || !pfLoadedDesign.design) {
+            $('#pf_design_bom_box').hide();
+            return;
+        }
+        var dh = pfLoadedDesign.design;
+        var qtyKg = parseFloat($('#form_target_qty').val()) || 0;
+        var scrap = parseFloat(dh.scrap_allowance_pct) || 2.0;
+        var mult  = 1 + (scrap / 100);
+
+        $('#pf_design_hdr').html(
+            '🌳 Product Design Blueprint: <b>' + dh.design_code + '</b> (Stage ' + dh.stage_no + ' • ' + dh.construction + ' • ' + dh.total_wires + ' wires • ' + parseFloat(dh.calc_wt_per_mtr_gm).toFixed(2) + ' gm/m • M/C: ' + (dh.recommended_machine_type || '-') + ')'
+        );
+        $('#pf_design_link').attr('href', "<?php echo base_url() . 'index.php/Welcome/home?Productdesign/view/'; ?>" + dh.id);
+
+        // Show Stage-1 / Stage-2 intermediate strands if present
+        var subs = pfLoadedDesign.sub_stages || [];
+        if (subs.length > 0) {
+            var sHtml = '<div style="font-weight:700; color:var(--erp-accent-text); margin-bottom:3px;">Intermediate Sub-Strands Needed (Stage 1 / Stage 2):</div><div style="display:flex; flex-wrap:wrap; gap:5px;">';
+            var dTotWt = parseFloat(dh.calc_wt_per_mtr_gm) || 1;
+            subs.forEach(function(ss) {
+                var share = (parseFloat(ss.wt_per_mtr_gm) || 0) / dTotWt;
+                var reqS  = qtyKg * share * mult;
+                sHtml += '<span style="padding:3px 8px; border-radius:5px; background:var(--erp-surface); border:1px solid var(--erp-border); font-size:10.5px;">' +
+                         '<b>[S' + ss.stage_no + '] ' + ss.design_code + '</b> ' + ss.design_name + ' (' + ss.qty_per_unit + 'x)' +
+                         (qtyKg > 0 ? (' &rarr; <b style="color:var(--erp-cyan);">' + reqS.toFixed(1) + ' Kg</b>') : '') + '</span>';
+            });
+            sHtml += '</div>';
+            $('#pf_design_stages').html(sHtml).show();
+        } else {
+            $('#pf_design_stages').hide();
+        }
+
+        // Show Exploded Base RM Single Wires Table
+        var rms = pfLoadedDesign.rm_breakdown || [];
+        var tHtml = '<table style="width:100%; border-collapse:collapse; font-size:11px;">' +
+                    '<thead><tr style="background:var(--erp-surface-3);">' +
+                    '<th style="padding:4px 6px; border:1px solid var(--erp-border);">Base RM Single Wire</th>' +
+                    '<th style="padding:4px 6px; border:1px solid var(--erp-border); text-align:center;">Wires</th>' +
+                    '<th style="padding:4px 6px; border:1px solid var(--erp-border); text-align:right;">Share %</th>' +
+                    '<th style="padding:4px 6px; border:1px solid var(--erp-border); text-align:right;">Req RM (+' + scrap + '% Scrap)</th>' +
+                    '<th style="padding:4px 6px; border:1px solid var(--erp-border); text-align:right;">Store / WIP Stock</th>' +
+                    '</tr></thead><tbody>';
+        rms.forEach(function(rm) {
+            var reqKg = qtyKg * (parseFloat(rm.pct_share) / 100) * mult;
+            var stKg  = parseFloat(rm.store_stock) || 0;
+            var wipKg = parseFloat(rm.wip_stock) || 0;
+            var okClr = (stKg + wipKg >= reqKg && reqKg > 0) ? 'var(--erp-green)' : 'var(--erp-amber)';
+            tHtml += '<tr>' +
+                     '<td style="padding:4px 6px; border:1px solid var(--erp-border); font-weight:700;">' + rm.rm_name + '</td>' +
+                     '<td style="padding:4px 6px; border:1px solid var(--erp-border); text-align:center;">' + rm.total_wire_count + '</td>' +
+                     '<td style="padding:4px 6px; border:1px solid var(--erp-border); text-align:right;">' + parseFloat(rm.pct_share).toFixed(1) + '%</td>' +
+                     '<td style="padding:4px 6px; border:1px solid var(--erp-border); text-align:right; font-weight:800; color:var(--erp-accent-text);">' + reqKg.toFixed(2) + ' Kg</td>' +
+                     '<td style="padding:4px 6px; border:1px solid var(--erp-border); text-align:right; color:' + okClr + '; font-weight:700;">Store: ' + stKg.toFixed(1) + ' | WIP: ' + wipKg.toFixed(1) + ' Kg</td>' +
+                     '</tr>';
+        });
+        tHtml += '</tbody></table>';
+        $('#pf_design_rm_tbl').html(tHtml);
+        $('#pf_design_bom_box').show();
     }
 
     function autoCalcWireCount() {
@@ -730,6 +934,7 @@ if (!$is_edit && !empty($pf_data)) {
         }
         highlightMatchingMachines();
         buildSpecLabel();
+        fetchPlanDesignAndOpenPlan();
     }
 
     function highlightMatchingMachines() {
@@ -807,10 +1012,11 @@ if (!$is_edit && !empty($pf_data)) {
             } else if (source === 'wt' || source === 'preset') {
                 var m_cur = parseFloat($('#form_target_mtrs').val()) || 0;
                 var k_cur = parseFloat($('#form_target_qty').val()) || 0;
-                if (m_cur > 0) {
-                    $('#form_target_qty').val(((wt_mt * m_cur) / 1000).toFixed(2));
-                } else if (k_cur > 0) {
+                // Prefer exact Kgs when already entered/prefilled so Kg doesn't drift by 0.02 Kg through integer meters
+                if (k_cur > 0) {
                     $('#form_target_mtrs').val(((k_cur * 1000) / wt_mt).toFixed(0));
+                } else if (m_cur > 0) {
+                    $('#form_target_qty').val(((wt_mt * m_cur) / 1000).toFixed(2));
                 }
             }
         }
@@ -840,6 +1046,8 @@ if (!$is_edit && !empty($pf_data)) {
         } else {
             $('#pf_est_hrs').text('0.0 Hrs');
         }
+        if (pfLoadedDesign) renderDesignBomInPlan();
+        if (pfLoadedOpenPlan) updateMergeBannerText();
     }
 
     function toggleLinkedOrdersBox() {
@@ -873,6 +1081,9 @@ if (!$is_edit && !empty($pf_data)) {
         onCategoryOrSpecChange();
         calculateMinMaxSizes();
         recalcRopePhysics('init');
+        if (parseInt($('#outgoods_').val(), 10) > 0) {
+            fetchPlanDesignAndOpenPlan();
+        }
 
         $('#btn_save_plan').off('click.savePlan').on('click.savePlan', function() {
             var selectedMcs = [];
@@ -901,6 +1112,9 @@ if (!$is_edit && !empty($pf_data)) {
             jQuery.post("<?php echo base_url() . 'index.php/Production/plan_save'; ?>",
             {
                 plan_id: $('#form_plan_id').val(),
+                design_id: $('#form_design_id').val() || 0,
+                merge_into_plan_id: $('#form_merge_plan_id').val() || 0,
+                auto_merge_open: ($('#pf_merge_chk').length && $('#pf_merge_chk').is(':checked')) ? 1 : 0,
                 plan_source: $('#form_plan_source').val() || 'Customer Order',
                 schedule_detail_ids: linkedOrds.join(','),
                 order_ref: $('#form_order_ref').val(),
@@ -954,7 +1168,10 @@ if (!$is_edit && !empty($pf_data)) {
             },
             function(data) {
                 var resp = $.trim(data);
-                if (resp === "Save" || resp === "Update") {
+                if (resp === "Save" || resp === "Update" || resp.indexOf("Merged:") === 0) {
+                    if (resp.indexOf("Merged:") === 0 && typeof fun_message === 'function') {
+                        fun_message('success', 'Merged into Open Plan', 'New order added into ' + resp.replace('Merged:', '') + '!', 'toast-bottom-right');
+                    }
                     $('.plan-modal-lg').modal('hide');
                     location.reload();
                 } else {

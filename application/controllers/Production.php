@@ -155,9 +155,11 @@ class Production extends CI_Controller {
 
 	
 
-	//add /edit new Rope & Strand production entry (connected to Plans, Operators, Shifts & Stock)
+	//add /edit new Rope & Strand production entry (connected to Plans, Product Design BOM, Operators, Shifts & Stock)
 	public function rope_pro_add()
 	{
+		$this->load->model('Productdesignmodel');
+
 		$result['machine'] = $this->db->query("
 			SELECT mc_id, name, type, process_stage, status, no_of_bobbins, payoff_bobbin_size, max_speed
 			FROM machine_list
@@ -185,6 +187,14 @@ class Production extends CI_Controller {
 		")->result_array();
 
 		$result['grade'] = $this->Base->get_all_grade();
+		$result['all_designs'] = $this->db->query("
+			SELECT id, design_code, design_name, stage_no, stage_label, is_fg_sellable,
+			       fg_product_id, material_type, grade_id, grade_name, construction,
+			       nominal_dia_mm, total_wires, calc_wt_per_mtr_gm, lay_length_mm, recommended_machine_type
+			FROM product_design
+			WHERE status = 'Active'
+			ORDER BY stage_no ASC, material_type ASC, nominal_dia_mm ASC, design_code ASC
+		")->result_array();
 
 		if (strlen($this->uri->segment(3)) > 0) {
 			$id = (int)$this->uri->segment(3);
@@ -204,6 +214,74 @@ class Production extends CI_Controller {
 
 		$this->load->view('production/rope/entry', $result);
 	}//function close
+
+	// AJAX: Inspect Open Running Plan + Product Design BOM for an FG Product + Grade
+	public function check_open_plan_and_design()
+	{
+		$this->load->model('Productdesignmodel');
+		$out_product_id  = intval($this->input->post('out_product_id'));
+		$grade_id        = intval($this->input->post('grade_id'));
+		$material_grade  = trim((string)$this->input->post('material_grade'));
+		$exclude_plan_id = intval($this->input->post('exclude_plan_id'));
+		$explicit_did    = intval($this->input->post('design_id'));
+
+		if ($grade_id <= 0 && $material_grade !== '') {
+			$grade_id = $this->Storemodel->resolve_grade_id_from_product(0, 0, $material_grade);
+		}
+
+		// 1. Check Open / Running Plan for the exact same Product + Grade
+		$open_plan = null;
+		if ($out_product_id > 0) {
+			$this->db->select('plan_id, plan_code, status, target_qty, produced_qty, target_mtrs, customer_name, order_ref, mc_id, grade_id, due_date, priority, design_id');
+			$this->db->from('production_plan');
+			$this->db->where('out_product_id', $out_product_id);
+			if ($grade_id > 0) {
+				$this->db->where('grade_id', $grade_id);
+			}
+			$this->db->where_not_in('status', array('Completed', 'Cancelled'));
+			if ($exclude_plan_id > 0) {
+				$this->db->where('plan_id !=', $exclude_plan_id);
+			}
+			$this->db->order_by("FIELD(status, 'Running', 'Planned', 'QC Pending', 'On Hold')", '', FALSE);
+			$this->db->order_by('plan_id', 'DESC');
+			$open_plan = $this->db->limit(1)->get()->row_array();
+			if (!empty($open_plan)) {
+				$open_plan['linked_count'] = (int)$this->db->where('plan_id', (int)$open_plan['plan_id'])->count_all_results('plan_order_map');
+			}
+		}
+
+		// 2. Lookup Product Design BOM (explicit design_id OR best match for FG + Grade)
+		$design_data = null;
+		$design_row = null;
+		if ($explicit_did > 0) {
+			$design_row = $this->db->get_where('product_design', array('id' => $explicit_did))->row_array();
+		} elseif ($out_product_id > 0) {
+			$design_row = $this->Productdesignmodel->find_best_design_for_fg($out_product_id, $grade_id);
+		}
+
+		if (!empty($design_row['id'])) {
+			$exploded = $this->Productdesignmodel->explode_design((int)$design_row['id']);
+			if (!empty($exploded)) {
+				// Pick heaviest RM wire as primary in_product_id hint
+				$primary_rm_id = 0;
+				$max_wt = -1;
+				foreach (($exploded['rm_breakdown'] ?? []) as $rm) {
+					if ((float)$rm['wt_per_mtr_gm'] > $max_wt) {
+						$max_wt = (float)$rm['wt_per_mtr_gm'];
+						$primary_rm_id = (int)$rm['rm_product_id'];
+					}
+				}
+				$exploded['primary_rm_id'] = $primary_rm_id;
+				$design_data = $exploded;
+			}
+		}
+
+		header('Content-Type: application/json');
+		echo json_encode(array(
+			'open_plan' => $open_plan ?: null,
+			'design'    => $design_data ?: null,
+		));
+	}
 
 	public function get_plans_for_rope_machine()
 	{
@@ -727,17 +805,33 @@ class Production extends CI_Controller {
 		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
 		if (empty($plan)) return;
 
-		$row = $this->db->query("
-			SELECT COALESCE(SUM(total_qty),0) AS tot_kg, COALESCE(SUM(qty_in_meter),0) AS tot_m
-			FROM production_entry WHERE plan_id = $plan_id
-		")->row_array();
-		$prod_kg = floatval($row['tot_kg']);
-		$prod_m = floatval($row['tot_m']);
+		// For Finish plans, count FG output toward final produced_qty so intermediate Stage-1 WIP entries don't double-count
+		$is_finish_plan = (empty($plan['operation']) || $plan['operation'] === 'Finish');
+		if ($is_finish_plan) {
+			$row = $this->db->query("
+				SELECT
+					COALESCE(SUM(CASE WHEN stock_target = 'FG' THEN total_qty ELSE 0 END), 0) AS fg_kg,
+					COALESCE(SUM(CASE WHEN stock_target = 'FG' THEN qty_in_meter ELSE 0 END), 0) AS fg_m,
+					COALESCE(SUM(total_qty), 0) AS any_kg
+				FROM production_entry WHERE plan_id = $plan_id
+			")->row_array();
+			$prod_kg = floatval($row['fg_kg']);
+			$prod_m  = floatval($row['fg_m']);
+			$any_kg  = floatval($row['any_kg']);
+		} else {
+			$row = $this->db->query("
+				SELECT COALESCE(SUM(total_qty),0) AS tot_kg, COALESCE(SUM(qty_in_meter),0) AS tot_m
+				FROM production_entry WHERE plan_id = $plan_id
+			")->row_array();
+			$prod_kg = floatval($row['tot_kg']);
+			$prod_m  = floatval($row['tot_m']);
+			$any_kg  = $prod_kg;
+		}
 
 		$status = $plan['status'];
 		if ($prod_kg >= floatval($plan['target_qty']) && floatval($plan['target_qty']) > 0) {
 			$status = 'Completed';
-		} elseif ($prod_kg > 0) {
+		} elseif ($any_kg > 0) {
 			$status = 'Running';
 		} elseif ($status === 'Running' || $status === 'Completed') {
 			$status = 'Planned';
@@ -748,9 +842,10 @@ class Production extends CI_Controller {
 			'produced_mtrs' => $prod_m,
 			'status' => $status,
 		);
-		if ($prod_kg > 0) {
+		if ($any_kg > 0) {
 			if ($plan['item_category'] === 'Rope') {
-				$upd['stage_closing'] = ($status === 'Completed') ? 'Done' : 'In Progress';
+				$upd['stage_stranding'] = ($prod_kg > 0) ? 'Done' : 'In Progress';
+				$upd['stage_closing']   = ($status === 'Completed') ? 'Done' : ($prod_kg > 0 ? 'In Progress' : $plan['stage_closing']);
 			} else {
 				$upd['stage_stranding'] = ($status === 'Completed') ? 'Done' : 'In Progress';
 			}
@@ -763,6 +858,33 @@ class Production extends CI_Controller {
 				$this->recalculate_plan_times($mid);
 			}
 		}
+	}
+
+	// Helper: Reverse previously recorded BOM stock transactions on Edit or Delete
+	private function reverse_rope_bom_stock($old_entry, $reason_prefix)
+	{
+		$bom_json = !empty($old_entry['bom_consumption_json']) ? json_decode($old_entry['bom_consumption_json'], true) : null;
+		$edate = !empty($old_entry['entry_date']) ? $old_entry['entry_date'] : date('Y-m-d');
+		if (is_array($bom_json) && !empty($bom_json)) {
+			foreach ($bom_json as $mv) {
+				$rev_act = (isset($mv['action']) && $mv['action'] === 'ADD') ? 'SUB' : 'ADD';
+				$this->adjust_rope_stock(
+					$rev_act,
+					intval($mv['product_id'] ?? 0),
+					(string)($mv['spec_label'] ?? ''),
+					(string)($mv['size'] ?? ''),
+					intval($mv['grade_id'] ?? 0),
+					floatval($mv['qty_kg'] ?? 0),
+					intval($mv['spools'] ?? 0),
+					(string)($mv['dept'] ?? 'WIP'),
+					(string)($mv['spool_coil'] ?? 'Reel'),
+					$edate,
+					$reason_prefix
+				);
+			}
+			return true;
+		}
+		return false;
 	}
 
 	public function rope_save()
@@ -817,6 +939,12 @@ class Production extends CI_Controller {
 		$down_reason1 = trim((string)$this->input->post('down_reason1'));
 		$remarks = trim((string)$this->input->post('remarks'));
 		$stock_target = trim((string)$this->input->post('stock_target'));
+		$design_id = intval($this->input->post('design_id'));
+		$design_stage = intval($this->input->post('design_stage'));
+		$bom_stock_mode = trim((string)$this->input->post('bom_stock_mode'));
+		if (!in_array($bom_stock_mode, array('EXPLODE_RM', 'STAGE_BY_STAGE'), true)) {
+			$bom_stock_mode = 'STAGE_BY_STAGE';
+		}
 		if ($stock_target === '') {
 			$stock_target = ($operation === 'Finish' || $operation === 'Rewinding') ? 'FG' : 'WIP';
 		}
@@ -839,9 +967,25 @@ class Production extends CI_Controller {
 			$spec_label = implode(' ', $sp_parts);
 		}
 
+		$this->load->model('Productdesignmodel');
 		$plan = ($plan_id > 0) ? $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array() : array();
+		if ($design_id <= 0 && !empty($plan['design_id'])) {
+			$design_id = intval($plan['design_id']);
+		}
+		$design_exploded = ($design_id > 0) ? $this->Productdesignmodel->explode_design($design_id) : null;
+		if (!empty($design_exploded['design'])) {
+			$d_hdr = $design_exploded['design'];
+			$design_stage = intval($d_hdr['stage_no']);
+			if ($d_hdr['is_fg_sellable'] === 'No' && $stock_target === 'FG') {
+				$stock_target = 'WIP';
+			}
+		}
+
 		$in_prod_id = !empty($plan['in_product_id']) ? intval($plan['in_product_id']) : 0;
 		$out_prod_id = !empty($plan['out_product_id']) ? intval($plan['out_product_id']) : 0;
+		if (!empty($design_exploded['design']) && intval($design_exploded['design']['fg_product_id']) > 0 && $design_exploded['design']['is_fg_sellable'] === 'Yes') {
+			$out_prod_id = intval($design_exploded['design']['fg_product_id']);
+		}
 		if ($in_prod_id <= 0) {
 			$rm_match = $this->resolve_rope_product_id('RM', $input_wire_dia, $input_wire_dia, $material_grade);
 			if (!empty($rm_match['product_id'])) {
@@ -855,7 +999,7 @@ class Production extends CI_Controller {
 				$out_prod_id = intval($fg_match['product_id']);
 			}
 		}
-		$grade_id = !empty($plan['grade_id']) ? intval($plan['grade_id']) : 0;
+		$grade_id = !empty($plan['grade_id']) ? intval($plan['grade_id']) : (!empty($design_exploded['design']['grade_id']) ? intval($design_exploded['design']['grade_id']) : 0);
 		$grade_id = $this->Storemodel->resolve_grade_id_from_product($in_prod_id, $grade_id, $material_grade . ' ' . $input_wire_dia . ' ' . $spec_label);
 		$plan_code = !empty($plan['plan_code']) ? $plan['plan_code'] : ($plan_id > 0 ? 'P' . $plan_id : 'Direct');
 		$spool_coil = !empty($plan['spool_coil']) ? $plan['spool_coil'] : 'Reel';
@@ -868,16 +1012,20 @@ class Production extends CI_Controller {
 			if (!empty($old_entry)) {
 				$old_plan_id = intval($old_entry['plan_id']);
 				$old_plan = ($old_plan_id > 0) ? $this->db->get_where('production_plan', array('plan_id' => $old_plan_id))->row_array() : array();
-				$old_in_pid = !empty($old_plan['in_product_id']) ? intval($old_plan['in_product_id']) : 0;
-				$old_out_pid = !empty($old_plan['out_product_id']) ? intval($old_plan['out_product_id']) : 0;
-				$old_gid = !empty($old_plan['grade_id']) ? intval($old_plan['grade_id']) : 0;
 				$old_pcode = !empty($old_plan['plan_code']) ? $old_plan['plan_code'] : ($old_plan_id > 0 ? 'P' . $old_plan_id : 'Direct');
-				$old_wire_lbl = (!empty($old_entry['input_wire_dia']) ? $old_entry['input_wire_dia'] . ' mm Wire (' . $old_entry['material_grade'] . ')' : 'Raw Wire (' . $old_entry['material_grade'] . ')');
-				$old_consumed = floatval($old_entry['total_qty']) + floatval($old_entry['scrap_qty']);
-				$old_dest = !empty($old_entry['stock_target']) ? $old_entry['stock_target'] : 'FG';
 
-				$this->adjust_rope_stock('ADD', $old_in_pid, $old_wire_lbl, $old_entry['input_wire_dia'], $old_gid, $old_consumed, 0, 'WIP', 'Bobbin', $old_entry['entry_date'], "Edit reversal Entry #$id ($old_pcode)");
-				$this->adjust_rope_stock('SUB', $old_out_pid, $old_entry['spec_label'], $old_entry['size'], $old_gid, floatval($old_entry['total_qty']), intval($old_entry['no_of_spools']), $old_dest, $spool_coil, $old_entry['entry_date'], "Edit reversal Entry #$id ($old_pcode)");
+				$did_rev = $this->reverse_rope_bom_stock($old_entry, "Edit reversal Entry #$id ($old_pcode)");
+				if (!$did_rev) {
+					$old_in_pid = !empty($old_plan['in_product_id']) ? intval($old_plan['in_product_id']) : 0;
+					$old_out_pid = !empty($old_plan['out_product_id']) ? intval($old_plan['out_product_id']) : 0;
+					$old_gid = !empty($old_plan['grade_id']) ? intval($old_plan['grade_id']) : 0;
+					$old_wire_lbl = (!empty($old_entry['input_wire_dia']) ? $old_entry['input_wire_dia'] . ' mm Wire (' . $old_entry['material_grade'] . ')' : 'Raw Wire (' . $old_entry['material_grade'] . ')');
+					$old_consumed = floatval($old_entry['total_qty']) + floatval($old_entry['scrap_qty']);
+					$old_dest = !empty($old_entry['stock_target']) ? $old_entry['stock_target'] : 'FG';
+
+					$this->adjust_rope_stock('ADD', $old_in_pid, $old_wire_lbl, $old_entry['input_wire_dia'], $old_gid, $old_consumed, 0, 'WIP', 'Bobbin', $old_entry['entry_date'], "Edit reversal Entry #$id ($old_pcode)");
+					$this->adjust_rope_stock('SUB', $old_out_pid, $old_entry['spec_label'], $old_entry['size'], $old_gid, floatval($old_entry['total_qty']), intval($old_entry['no_of_spools']), $old_dest, $spool_coil, $old_entry['entry_date'], "Edit reversal Entry #$id ($old_pcode)");
+				}
 			}
 		}
 
@@ -886,6 +1034,9 @@ class Production extends CI_Controller {
 
 		$data = array(
 			'plan_id' => $plan_id,
+			'design_id' => $design_id,
+			'design_stage' => $design_stage,
+			'bom_stock_mode' => $bom_stock_mode,
 			'entry_date' => $entry_date,
 			'shift' => $shift1,
 			'mc_id' => $mc_no,
@@ -934,18 +1085,67 @@ class Production extends CI_Controller {
 			$resp_msg = "Save";
 		}
 
-		// Apply Stock Adjustments (WIP consumed -> FG or WIP produced)
-		$wire_lbl = '';
-		if ($in_prod_id > 0) {
-			$in_prow = $this->db->select('name')->get_where('product', array('product_id' => $in_prod_id))->row_array();
-			if (!empty($in_prow['name'])) $wire_lbl = $in_prow['name'];
+		// Apply Stock Adjustments driven by Product Design BOM (or fallback single wire)
+		$consumed_wire_kg = round($qty_in_kg + $scrap, 2);
+		$posted_moves = array();
+
+		if (!empty($design_exploded['design'])) {
+			$d_hdr = $design_exploded['design'];
+			$d_code = $d_hdr['design_code'];
+			$d_tot_wt = max(0.0001, (float)$d_hdr['calc_wt_per_mtr_gm']);
+
+			if ($bom_stock_mode === 'STAGE_BY_STAGE' && intval($d_hdr['stage_no']) > 1 && !empty($d_hdr['items'])) {
+				// Deduct each direct layer (Sub-Stage Strands from WIP + Direct RM wires from WIP)
+				foreach ($d_hdr['items'] as $ly) {
+					$share = (float)$ly['line_wt_per_mtr_gm'] / $d_tot_wt;
+					$ded_kg = round($consumed_wire_kg * $share, 2);
+					if ($ded_kg <= 0) continue;
+					if ($ly['component_source'] === 'RM') {
+						$rm_pid = intval($ly['rm_product_id']);
+						$rm_lbl = !empty($ly['rm_product_name']) ? $ly['rm_product_name'] : $ly['component_label'];
+						$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
+						$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$ly['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
+						$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
+					} else {
+						$sub_lbl = $ly['component_label'];
+						$this->adjust_rope_stock('SUB', 0, $sub_lbl, (string)$ly['wire_dia_mm'], $grade_id, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] Sub-Strand consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
+						$posted_moves[] = array('action' => 'SUB', 'product_id' => 0, 'spec_label' => $sub_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $grade_id, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
+					}
+				}
+			} elseif (!empty($design_exploded['rm_breakdown'])) {
+				// Direct Exploded Base RM Wire Deduction (exact proportional share of every base RM wire!)
+				foreach ($design_exploded['rm_breakdown'] as $rm) {
+					$ded_kg = round($consumed_wire_kg * (floatval($rm['pct_share']) / 100.0), 2);
+					if ($ded_kg <= 0) continue;
+					$rm_pid = intval($rm['rm_product_id']);
+					$rm_lbl = $rm['rm_name'];
+					$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
+					$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$rm['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed (" . $rm['pct_share'] . "%) M/C #$mc_no Entry #$entry_id ($plan_code)");
+					$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$rm['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
+				}
+			}
+
+			// Add Output (FG if sellable FG, or WIP Semi-FG Strand if Stage-1/intermediate!)
+			$out_is_semi = ($d_hdr['is_fg_sellable'] === 'No' || $stock_target === 'WIP');
+			$add_pid = $out_is_semi ? 0 : $out_prod_id;
+			$add_lbl = $out_is_semi ? ($d_code . ' — ' . $d_hdr['design_name']) : $spec_label;
+			$add_dept = $out_is_semi ? 'WIP' : $stock_target;
+			$this->adjust_rope_stock('ADD', $add_pid, $add_lbl, $size, $grade_id, $qty_in_kg, $no_of_spools, $add_dept, $spool_coil, $entry_date, "Produced [$d_code Stage {$d_hdr['stage_no']}] ($operation) Entry #$entry_id ($plan_code)");
+			$posted_moves[] = array('action' => 'ADD', 'product_id' => $add_pid, 'spec_label' => $add_lbl, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'spools' => $no_of_spools, 'dept' => $add_dept, 'spool_coil' => $spool_coil);
+
+			$this->db->update('production_entry', array('bom_consumption_json' => json_encode($posted_moves)), array('entry_id' => $entry_id));
+		} else {
+			$wire_lbl = '';
+			if ($in_prod_id > 0) {
+				$in_prow = $this->db->select('name')->get_where('product', array('product_id' => $in_prod_id))->row_array();
+				if (!empty($in_prow['name'])) $wire_lbl = $in_prow['name'];
+			}
+			if ($wire_lbl === '') {
+				$wire_lbl = ($input_wire_dia !== '' ? (is_numeric($input_wire_dia) ? $input_wire_dia . ' mm Wire (' . $material_grade . ')' : $input_wire_dia) : 'Raw Wire (' . $material_grade . ')');
+			}
+			$this->adjust_rope_stock('SUB', $in_prod_id, $wire_lbl, $input_wire_dia, $grade_id, $consumed_wire_kg, 0, 'WIP', 'Bobbin', $entry_date, "Consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
+			$this->adjust_rope_stock('ADD', $out_prod_id, $spec_label, $size, $grade_id, $qty_in_kg, $no_of_spools, $stock_target, $spool_coil, $entry_date, "Produced ($operation) Entry #$entry_id ($plan_code)");
 		}
-		if ($wire_lbl === '') {
-			$wire_lbl = ($input_wire_dia !== '' ? (is_numeric($input_wire_dia) ? $input_wire_dia . ' mm Wire (' . $material_grade . ')' : $input_wire_dia) : 'Raw Wire (' . $material_grade . ')');
-		}
-		$consumed_wire_kg = $qty_in_kg + $scrap;
-		$this->adjust_rope_stock('SUB', $in_prod_id, $wire_lbl, $input_wire_dia, $grade_id, $consumed_wire_kg, 0, 'WIP', 'Bobbin', $entry_date, "Consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
-		$this->adjust_rope_stock('ADD', $out_prod_id, $spec_label, $size, $grade_id, $qty_in_kg, $no_of_spools, $stock_target, $spool_coil, $entry_date, "Produced ($operation) Entry #$entry_id ($plan_code)");
 
 		if ($plan_id > 0) {
 			$this->sync_plan_totals_from_entries($plan_id);
@@ -1075,8 +1275,11 @@ class Production extends CI_Controller {
 		$old_consumed = floatval($old_entry['total_qty']) + floatval($old_entry['scrap_qty']);
 		$old_dest = !empty($old_entry['stock_target']) ? $old_entry['stock_target'] : 'FG';
 
-		$this->adjust_rope_stock('ADD', $old_in_pid, $old_wire_lbl, $old_entry['input_wire_dia'], $old_gid, $old_consumed, 0, 'WIP', 'Bobbin', $old_entry['entry_date'], "Deleted Entry #$entry_id reversal ($old_pcode)");
-		$this->adjust_rope_stock('SUB', $old_out_pid, $old_entry['spec_label'], $old_entry['size'], $old_gid, floatval($old_entry['total_qty']), intval($old_entry['no_of_spools']), $old_dest, $spool_coil, $old_entry['entry_date'], "Deleted Entry #$entry_id reversal ($old_pcode)");
+		$did_rev = $this->reverse_rope_bom_stock($old_entry, "Deleted Entry #$entry_id reversal ($old_pcode)");
+		if (!$did_rev) {
+			$this->adjust_rope_stock('ADD', $old_in_pid, $old_wire_lbl, $old_entry['input_wire_dia'], $old_gid, $old_consumed, 0, 'WIP', 'Bobbin', $old_entry['entry_date'], "Deleted Entry #$entry_id reversal ($old_pcode)");
+			$this->adjust_rope_stock('SUB', $old_out_pid, $old_entry['spec_label'], $old_entry['size'], $old_gid, floatval($old_entry['total_qty']), intval($old_entry['no_of_spools']), $old_dest, $spool_coil, $old_entry['entry_date'], "Deleted Entry #$entry_id reversal ($old_pcode)");
+		}
 
 		$this->db->delete('production_entry', array('entry_id' => $entry_id));
 		$this->db->delete('maint_problem', array('prod_entry_id' => $entry_id));
@@ -1165,133 +1368,234 @@ class Production extends CI_Controller {
 
 
 
-	//add /edit scrap entry
+	//add /edit scrap entry (Wire Rope & Strand Scrap Module)
 	public function add_scrap()
 	{
-		$result['dept']=$this->Base->get_scrap_dept();
-		$result['grade']=$this->Base->get_all_grade();
-		$result['unit']=$this->Base->get_all_unit();
-		if(strlen($this->uri->segment(3))>0)
-		{
-			$id = $this->uri->segment(3);
-			$result['res2']=$this->Productionmodel->get_scrap_data_with_id($id);
-		}//strlen
-		$this->load->view('production/scrap/entry',$result);
+		$result['dept']  = $this->Base->get_scrap_dept();
+		$result['grade'] = $this->Base->get_all_grade();
+		$result['unit']  = $this->Base->get_all_unit();
+		$result['machines'] = $this->db->query("
+			SELECT mc_id, name, type, process_stage, status
+			FROM machine_list
+			WHERE status IN ('Working', 'Under Maintenance') AND hide_status = 0
+			  AND process_stage NOT IN ('Utility / Auxiliary')
+			ORDER BY CAST(order_list AS UNSIGNED) ASC, mc_id ASC
+		")->result_array();
+		$result['active_plans'] = $this->db->query("
+			SELECT A.plan_id, A.plan_code, A.spec_label, A.grade_id, A.material_grade, A.size, A.out_product_id, A.in_product_id, G.name AS gname
+			FROM production_plan A
+			LEFT JOIN product_grade G ON G.id = A.grade_id
+			WHERE A.status NOT IN ('Cancelled')
+			ORDER BY A.plan_id DESC LIMIT 50
+		")->result_array();
+		$result['products'] = $this->db->query("
+			SELECT product_id, name, product_type, size
+			FROM product
+			WHERE product_type IN ('RM', 'FG') AND (status IS NULL OR status != 'Deleted')
+			ORDER BY product_type ASC, name ASC
+		")->result_array();
+		$result['employees'] = $this->db->query("
+			SELECT emp_code, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS full_name
+			FROM employee
+			WHERE emp_code != ''
+			ORDER BY first_name ASC, emp_code ASC
+		")->result_array();
+
+		if (strlen($this->uri->segment(3)) > 0) {
+			$id = intval($this->uri->segment(3));
+			$result['res2'] = $this->Productionmodel->get_scrap_data_with_id($id);
+		}
+		$this->load->view('production/scrap/entry', $result);
 	}//function close
 
-	//list search
+	private function _normalize_scrap_date($raw, $fallback)
+	{
+		$raw = trim((string)$raw);
+		if ($raw === '') return $fallback;
+		if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) return $raw;
+		if (preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $raw, $m)) return $m[3] . '-' . $m[2] . '-' . $m[1];
+		$ts = strtotime($raw);
+		return $ts ? date('Y-m-d', $ts) : $fallback;
+	}
+
+	//list search — Wire Rope & Strand Scrap Report
 	public function scrap_list()
 	{
-		$result['dept']=$this->Base->get_scrap_dept();
-		$result['grade']=$this->Base->get_all_grade();
-		$result['unit']=$this->Base->get_all_unit();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = "";
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  A.dept ='$dept'   ";}
-			if(!empty($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];$where.=" and  A.mc_no='$mc_no'   ";}
-			if(!empty($_REQUEST['grade'])){$grade=$_REQUEST['grade'];$where.=" and  A.grade='$grade'   ";}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
-			{
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.entry_date between '$search_date1' and '$search_date2'  ";
-			}
-			$where.="  ORDER by A.entry_date,J.name,I.name ASC ";
-			$result['res2'] = $this->Productionmodel->get_all_scrap_with_search($where);
-			$this->load->view('production/scrap/show_table',$result);
-		}
-		else
-		{
-			$search_date = $this->Base->add_no_of_days_in_date_ymd(date("Y-m-d"),'-1');
-			$where=" and A.entry_date = '$search_date'  ORDER by A.entry_date,J.name,I.name ASC ";
-			$result['res2']=$this->Productionmodel->get_all_scrap_with_search($where);
-			$this->load->view('production/scrap/show',$result);
-		}//search
-	}//function close
+		$result['dept']  = $this->Base->get_scrap_dept();
+		$result['grade'] = $this->Base->get_all_grade();
+		$result['unit']  = $this->Base->get_all_unit();
+		$result['machines'] = $this->db->query("
+			SELECT mc_id, name, process_stage, status
+			FROM machine_list
+			WHERE status IN ('Working', 'Under Maintenance') AND hide_status = 0
+			  AND process_stage NOT IN ('Utility / Auxiliary')
+			ORDER BY CAST(order_list AS UNSIGNED) ASC, mc_id ASC
+		")->result_array();
 
+		$d1_default = date('Y-m-01');
+		$d2_default = date('Y-m-d');
+		$d1 = $this->_normalize_scrap_date($_REQUEST['search_date1'] ?? '', $d1_default);
+		$d2 = $this->_normalize_scrap_date($_REQUEST['search_date2'] ?? '', $d2_default);
+		if ($d1 > $d2) { $tmp = $d1; $d1 = $d2; $d2 = $tmp; }
+
+		$where = " AND A.entry_date BETWEEN '$d1' AND '$d2' ";
+		$pe_where = " AND E.entry_date BETWEEN '$d1' AND '$d2' AND E.scrap_qty > 0 ";
+
+		if (!empty($_REQUEST['mc_no'])) {
+			$mc_no = intval($_REQUEST['mc_no']);
+			$where .= " AND A.mc_no = $mc_no ";
+			$pe_where .= " AND E.mc_id = $mc_no ";
+		}
+		if (!empty($_REQUEST['grade'])) {
+			$grade = intval($_REQUEST['grade']);
+			$where .= " AND A.grade = $grade ";
+		}
+		if (!empty($_REQUEST['material_type'])) {
+			$mat = $this->db->escape_str(trim($_REQUEST['material_type']));
+			$where .= " AND A.material_type = '$mat' ";
+			$pe_where .= " AND E.material_grade LIKE '$mat%' ";
+		}
+		if (!empty($_REQUEST['process_stage'])) {
+			$ps = $this->db->escape_str(trim($_REQUEST['process_stage']));
+			$where .= " AND A.process_stage = '$ps' ";
+		}
+		if (!empty($_REQUEST['scrap_category'])) {
+			$sc = $this->db->escape_str(trim($_REQUEST['scrap_category']));
+			$where .= " AND A.scrap_category = '$sc' ";
+		}
+		if (!empty($_REQUEST['disposition'])) {
+			$dp = $this->db->escape_str(trim($_REQUEST['disposition']));
+			$where .= " AND A.disposition = '$dp' ";
+		}
+		if (!empty($_REQUEST['search_text'])) {
+			$q = $this->db->escape_like_str(trim($_REQUEST['search_text']));
+			$where .= " AND (A.scrap_no LIKE '%$q%' OR A.wire_dia LIKE '%$q%' OR A.scrap_category LIKE '%$q%' OR A.remarks LIKE '%$q%' OR I.name LIKE '%$q%' OR PR.name LIKE '%$q%' OR P.plan_code LIKE '%$q%') ";
+		}
+
+		$where .= " ORDER BY A.entry_date DESC, A.scrap_id DESC ";
+		$result['search_date1'] = $d1;
+		$result['search_date2'] = $d2;
+		$result['res2'] = $this->Productionmodel->get_all_scrap_with_search($where);
+		$result['prod_run_scrap'] = $this->db->query("
+			SELECT E.entry_id, E.entry_date, E.shift, E.mc_id, E.spec_label, E.material_grade, E.operation,
+			       E.total_qty, E.scrap_qty, E.operator_id, E.remarks,
+			       M.name AS mc_name, P.plan_code,
+			       TRIM(CONCAT(COALESCE(EMP.first_name,''), ' ', COALESCE(EMP.last_name,''))) AS op_name
+			FROM production_entry E
+			LEFT JOIN machine_list M ON M.mc_id = E.mc_id
+			LEFT JOIN production_plan P ON P.plan_id = E.plan_id
+			LEFT JOIN employee EMP ON EMP.emp_code = E.operator_id
+			WHERE 1=1 $pe_where
+			ORDER BY E.entry_date DESC, E.entry_id DESC
+		")->result_array();
+
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('production/scrap/show_table', $result);
+		} else {
+			$this->load->view('production/scrap/show', $result);
+		}
+	}//function close
 
 	public function scrap_save()
 	{
-		$today=date("Y-m-d H:i:s");
-		$user_email=$this->session->userdata('login_emp_id');
-		
-		if(isset($_REQUEST['id'])){$id=$_REQUEST['id'];}
-		if(isset($_REQUEST['entry_date'])){$entry_date=$this->Base->change_date_ymd($_REQUEST['entry_date']);}else{$entry_date='';}
-		if(isset($_REQUEST['dept'])){$dept=$_REQUEST['dept'];}else{$dept='';}
-		if(isset($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];}else{$mc_no='';}
-		if(isset($_REQUEST['grade'])){$grade=$_REQUEST['grade'];}else{$grade='';}
-		
-		if(isset($_REQUEST['qty1'])){$qty1=$_REQUEST['qty1'];}else{$qty1='';}
-		if(isset($_REQUEST['person1'])){$person1=$_REQUEST['person1'];}else{$person1='';}
-		if(isset($_REQUEST['unit1'])){$unit1=$_REQUEST['unit1'];}else{$unit1='';}
-		if(isset($_REQUEST['shift_inchage1'])){$shift_inchage1=$_REQUEST['shift_inchage1'];}else{$shift_inchage1='';}
+		$today = date("Y-m-d H:i:s");
+		$user_email = (string)$this->session->userdata('login_emp_id');
+		$cid = intval($this->session->userdata('company_id')) ?: 1;
 
-		if(isset($_REQUEST['qty2'])){$qty2=$_REQUEST['qty2'];}else{$qty2='';}
-		if(isset($_REQUEST['person2'])){$person2=$_REQUEST['person2'];}else{$person2='';}
-		if(isset($_REQUEST['unit2'])){$unit2=$_REQUEST['unit2'];}else{$unit2='';}
-		if(isset($_REQUEST['shift_inchage2'])){$shift_inchage2=$_REQUEST['shift_inchage2'];}else{$shift_inchage2='';}
-		
-		$total_scrap = round($qty1+$qty2);
-		//----------------------------------------------------------------------insert
-		if(empty($_REQUEST['id']) and !empty($_REQUEST['dept']))
-		{
-			$data=array(
-						'entry_date'=>"$entry_date",
-						'dept'=>"$dept",
-						'mc_no'=>"$mc_no",
-						'grade'=>"$grade",
-						
-						'qty1'=>"$qty1",
-						'person1'=>"$person1",
-						'unit1'=>"$unit1",
-						'shift_inchage1'=>"$shift_inchage1",
-						
-						'qty2'=>"$qty2",
-						'person2'=>"$person2",
-						'unit2'=>"$unit2",
-						'shift_inchage2'=>"$shift_inchage2",
-						'total_scrap'=>"$total_scrap",
-						
-						'save_by'=>"$user_email",
-						'save_date'=>"$today",
-					);
-			$scrap_id=$this->Mymodel->insertdata_withid('scrap_entry',$data);	
-			echo "Save";
-		}//insert
-		//------------------------------------------------------------------update
-		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['dept']))
-		{
-			$data=array(
-						'entry_date'=>"$entry_date",
-						'dept'=>"$dept",
-						'mc_no'=>"$mc_no",
-						'grade'=>"$grade",
-						
-						'qty1'=>"$qty1",
-						'person1'=>"$person1",
-						'unit1'=>"$unit1",
-						'shift_inchage1'=>"$shift_inchage1",
-						
-						'qty2'=>"$qty2",
-						'person2'=>"$person2",
-						'unit2'=>"$unit2",
-						'shift_inchage2'=>"$shift_inchage2",
-						'total_scrap'=>"$total_scrap",
-						
-						'update_by'=>"$user_email",
-						'update_date'=>"$today",
-					);
-				$where=array('scrap_id'=>"$id");   
-				$this->Mymodel->update('scrap_entry',$data,$where);
-				echo "Update";
+		$id = intval($this->input->post('id'));
+		$entry_date = $this->_normalize_scrap_date($this->input->post('entry_date'), date('Y-m-d'));
+		$dept = intval($this->input->post('dept'));
+		$mc_no = intval($this->input->post('mc_no'));
+		$plan_id = intval($this->input->post('plan_id'));
+		$product_id = intval($this->input->post('product_id'));
+		$material_type = (strtoupper(trim((string)$this->input->post('material_type'))) === 'SS') ? 'SS' : 'GI';
+		$grade = intval($this->input->post('grade'));
+		$wire_dia = trim((string)$this->input->post('wire_dia'));
+		$process_stage = trim((string)$this->input->post('process_stage')) ?: 'Stranding';
+		$scrap_category = trim((string)$this->input->post('scrap_category')) ?: 'Wire Breakage';
+		$scrap_condition = trim((string)$this->input->post('scrap_condition')) ?: 'Recyclable Scrap';
+		$disposition = trim((string)$this->input->post('disposition')) ?: 'In Scrap Yard';
+
+		$qty1 = round(max(0, floatval($this->input->post('qty1'))), 2);
+		$person1 = trim((string)$this->input->post('person1'));
+		$unit1 = intval($this->input->post('unit1')) ?: 1;
+		$shift_inchage1 = trim((string)$this->input->post('shift_inchage1'));
+
+		$qty2 = round(max(0, floatval($this->input->post('qty2'))), 2);
+		$person2 = trim((string)$this->input->post('person2'));
+		$unit2 = intval($this->input->post('unit2')) ?: 1;
+		$shift_inchage2 = trim((string)$this->input->post('shift_inchage2'));
+
+		$total_scrap = round($qty1 + $qty2, 2);
+		$est_rate = round(max(0, floatval($this->input->post('est_rate'))), 2);
+		$est_value = round($total_scrap * $est_rate, 2);
+		$remarks = trim((string)$this->input->post('remarks'));
+
+		header('Content-Type: application/json');
+		if ($total_scrap <= 0) {
+			echo json_encode(array('success' => false, 'message' => 'Enter Shift A or Shift B Scrap Quantity (Kg) greater than 0.'));
+			return;
 		}
-		else
-		{
-			//exit
-			echo "Not Save. Try Again. No Data Found.";
-		}//exit
+
+		$data = array(
+			'company_id'      => $cid,
+			'entry_date'      => $entry_date,
+			'dept'            => $dept,
+			'mc_no'           => $mc_no,
+			'plan_id'         => $plan_id,
+			'product_id'      => $product_id,
+			'material_type'   => $material_type,
+			'grade'           => $grade,
+			'wire_dia'        => $wire_dia,
+			'process_stage'   => $process_stage,
+			'scrap_category'  => $scrap_category,
+			'scrap_condition' => $scrap_condition,
+			'disposition'     => $disposition,
+			'qty1'            => $qty1,
+			'person1'         => $person1,
+			'unit1'           => $unit1,
+			'shift_inchage1'  => $shift_inchage1,
+			'qty2'            => $qty2,
+			'person2'         => $person2,
+			'unit2'           => $unit2,
+			'shift_inchage2'  => $shift_inchage2,
+			'total_scrap'     => $total_scrap,
+			'est_rate'        => $est_rate,
+			'est_value'       => $est_value,
+			'remarks'         => $remarks,
+		);
+
+		if ($id > 0) {
+			$data['update_by'] = $user_email;
+			$data['update_date'] = $today;
+			$this->db->where('scrap_id', $id)->update('scrap_entry', $data);
+			echo json_encode(array('success' => true, 'scrap_id' => $id, 'message' => 'Scrap entry updated successfully!'));
+		} else {
+			$ym = date('Ym', strtotime($entry_date));
+			$prefix = 'SCR-' . $ym . '-';
+			$last = $this->db->select('scrap_no')->like('scrap_no', $prefix, 'after')->order_by('scrap_id', 'DESC')->limit(1)->get('scrap_entry')->row_array();
+			$seq = 1;
+			if (!empty($last['scrap_no']) && preg_match('/(\d+)$/', $last['scrap_no'], $sm)) $seq = intval($sm[1]) + 1;
+			$data['scrap_no'] = $prefix . str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
+			$data['save_by'] = $user_email;
+			$data['save_date'] = $today;
+			$this->db->insert('scrap_entry', $data);
+			$new_id = intval($this->db->insert_id());
+			echo json_encode(array('success' => true, 'scrap_id' => $new_id, 'scrap_no' => $data['scrap_no'], 'message' => 'Scrap entry saved: ' . $data['scrap_no']));
+		}
 	}//function close
+
+	public function scrap_delete()
+	{
+		$id = intval($this->input->post('scrap_id'));
+		header('Content-Type: application/json');
+		if ($id <= 0) {
+			echo json_encode(array('success' => false, 'message' => 'Invalid Scrap ID.'));
+			return;
+		}
+		$this->db->where('scrap_id', $id)->delete('scrap_entry');
+		echo json_encode(array('success' => true, 'message' => 'Scrap entry deleted.'));
+	}
 
 
 
@@ -1544,8 +1848,232 @@ class Production extends CI_Controller {
 			$plan_order_links[$pid_k][] = $lr;
 		}
 		$result['plan_order_links'] = $plan_order_links;
-		
+
+		// Stage-by-Stage Product Design MRP Explosion (for Tab 4 Purchase Planner)
+		$result['bom_mrp'] = $this->_build_stage_by_stage_mrp($result['plans']);
+
 		$this->load->view('production/plan/show', $result);
+	}
+
+	private function _build_stage_by_stage_mrp($active_plans)
+	{
+		$this->load->model('Productdesignmodel');
+
+		// 1. Preload all RM products for exact Grade-matched wire resolution
+		$rm_all = $this->Productdesignmodel->get_rm_wires();
+		$rm_by_mat_dia_grade = array();
+		$rm_by_id = array();
+		foreach ($rm_all as $rm) {
+			$rm_by_id[(int)$rm['product_id']] = $rm;
+			$k = strtoupper($rm['material_type']) . '_' . number_format((float)$rm['dia_mm'], 2) . '_' . strtoupper($rm['grade_name']);
+			$rm_by_mat_dia_grade[$k] = $rm;
+		}
+
+		// 2. Preload Open Pending PO Qty per RM product_id
+		$open_po_map = array();
+		if ($this->db->table_exists('po_entry_details') && $this->db->table_exists('po_entry')) {
+			$po_rows = $this->db->query("
+				SELECT D.product_id,
+				       SUM(GREATEST(0, CAST(COALESCE(NULLIF(D.qunt,''),'0') AS DECIMAL(12,2)) - CAST(COALESCE(NULLIF(D.rev_qunt,''),'0') AS DECIMAL(12,2)))) AS open_qty
+				FROM po_entry_details D
+				INNER JOIN po_entry P ON P.po_id = D.po_entry_id
+				WHERE (P.status IS NULL OR P.status NOT IN ('Cancelled','Deleted','Rejected'))
+				  AND P.stage IN ('1','2','4','5','11')
+				GROUP BY D.product_id
+			")->result_array();
+			foreach ($po_rows as $pr) {
+				$open_po_map[(int)$pr['product_id']] = round((float)$pr['open_qty'], 2);
+			}
+		}
+
+		$plan_breakdowns = array();
+		$rm_purchase_agg = array();
+		$sub_strand_agg  = array();
+		$rm_ids_seen     = array();
+
+		foreach ($active_plans as $p) {
+			$rem_fg = max(0, round(floatval($p['target_qty']) - floatval($p['produced_qty']), 2));
+			if ($rem_fg <= 0) continue;
+
+			$pcode = !empty($p['plan_code']) ? $p['plan_code'] : ('P' . $p['plan_id']);
+			$plan_grade_name = strtoupper(trim((string)($p['gname'] ?? '')));
+			if ($plan_grade_name === '' && !empty($p['material_grade'])) {
+				$parts = preg_split('/\s+/', trim((string)$p['material_grade']));
+				if (count($parts) > 1) $plan_grade_name = strtoupper(end($parts));
+			}
+
+			$did = intval($p['design_id'] ?? 0);
+			if ($did <= 0 && intval($p['out_product_id'] ?? 0) > 0) {
+				$best = $this->Productdesignmodel->find_best_design_for_fg(intval($p['out_product_id']), intval($p['grade_id'] ?? 0));
+				if (!empty($best['id'])) $did = (int)$best['id'];
+			}
+
+			$exploded = ($did > 0) ? $this->Productdesignmodel->explode_design($did) : null;
+			$plan_subs = array();
+			$plan_rms  = array();
+			$scrap_pct = 2.0;
+			$des_hdr   = null;
+
+			if (!empty($exploded['design'])) {
+				$des_hdr   = $exploded['design'];
+				$scrap_pct = (float)($des_hdr['scrap_allowance_pct'] ?? 2.0);
+				$mult      = 1.0 + ($scrap_pct / 100.0);
+				$d_tot_wt  = max(0.0001, (float)$des_hdr['calc_wt_per_mtr_gm']);
+
+				// Sub-stages (Stage 1 / Stage 2 intermediate strands)
+				foreach (($exploded['sub_stages'] ?? array()) as $ss) {
+					$share     = (float)$ss['wt_per_mtr_gm'] / $d_tot_wt;
+					$gross_sub = round($rem_fg * $share * $mult, 2);
+					$wip_sub   = (float)($ss['wip_stock'] ?? 0);
+					$plan_subs[] = array(
+						'design_id'   => (int)$ss['design_id'],
+						'design_code' => $ss['design_code'],
+						'design_name' => $ss['design_name'],
+						'stage_no'    => (int)$ss['stage_no'],
+						'construction'=> $ss['construction'],
+						'machine'     => $ss['machine_type'],
+						'qty_per_u'   => (int)$ss['qty_per_unit'],
+						'req_kg'      => $gross_sub,
+						'wip_kg'      => $wip_sub,
+					);
+
+					$sk = (int)$ss['design_id'];
+					if (!isset($sub_strand_agg[$sk])) {
+						$sub_strand_agg[$sk] = array(
+							'design_id'   => $sk,
+							'design_code' => $ss['design_code'],
+							'design_name' => $ss['design_name'],
+							'stage_no'    => (int)$ss['stage_no'],
+							'construction'=> $ss['construction'],
+							'machine'     => $ss['machine_type'],
+							'req_kg'      => 0.0,
+							'wip_kg'      => $wip_sub,
+							'plans'       => array(),
+						);
+					}
+					$sub_strand_agg[$sk]['req_kg'] = round($sub_strand_agg[$sk]['req_kg'] + $gross_sub, 2);
+					if (!in_array($pcode, $sub_strand_agg[$sk]['plans'], true)) {
+						$sub_strand_agg[$sk]['plans'][] = $pcode;
+					}
+				}
+
+				// Exploded Base RM Single Wires (Grade-adjusted to Plan's actual Grade!)
+				foreach (($exploded['rm_breakdown'] ?? array()) as $rm) {
+					$rm_pid  = (int)$rm['rm_product_id'];
+					$rm_name = $rm['rm_name'];
+					$rm_dia  = (float)$rm['wire_dia_mm'];
+					$rm_mat  = strtoupper($des_hdr['material_type']);
+
+					// If Plan has a specific Grade (e.g. 52A/52B) different from Design default grade, match exact RM wire for Plan's Grade!
+					if ($plan_grade_name !== '' && $rm_mat !== '' && $rm_dia > 0) {
+						$lookup_k = $rm_mat . '_' . number_format($rm_dia, 2) . '_' . $plan_grade_name;
+						if (isset($rm_by_mat_dia_grade[$lookup_k])) {
+							$rm_pid  = (int)$rm_by_mat_dia_grade[$lookup_k]['product_id'];
+							$rm_name = $rm_by_mat_dia_grade[$lookup_k]['name'];
+						} elseif (stripos($rm_name, $plan_grade_name) === false) {
+							$rm_pid  = 0; // No exact RM master entry for this grade yet
+							$rm_name = $rm_mat . ' ' . number_format($rm_dia, 2) . ' ' . $plan_grade_name . ' (Not in RM Master)';
+						}
+					}
+
+					$net_kg   = round($rem_fg * ((float)$rm['pct_share'] / 100.0), 2);
+					$gross_kg = round($net_kg * $mult, 2);
+
+					$plan_rms[] = array(
+						'rm_product_id' => $rm_pid,
+						'rm_name'       => $rm_name,
+						'dia_mm'        => $rm_dia,
+						'wires'         => (int)$rm['total_wire_count'],
+						'pct_share'     => (float)$rm['pct_share'],
+						'net_kg'        => $net_kg,
+						'gross_kg'      => $gross_kg,
+					);
+
+					$rk = ($rm_pid > 0) ? ('P_' . $rm_pid) : ('N_' . strtoupper($rm_name));
+					if ($rm_pid > 0) $rm_ids_seen[$rm_pid] = true;
+					if (!isset($rm_purchase_agg[$rk])) {
+						$rm_purchase_agg[$rk] = array(
+							'rm_product_id' => $rm_pid,
+							'rm_name'       => $rm_name,
+							'dia_mm'        => $rm_dia,
+							'material'      => $rm_mat . ($plan_grade_name ? ' ' . $plan_grade_name : ''),
+							'net_kg'        => 0.0,
+							'gross_kg'      => 0.0,
+							'plan_tags'     => array(),
+						);
+					}
+					$rm_purchase_agg[$rk]['net_kg']   = round($rm_purchase_agg[$rk]['net_kg'] + $net_kg, 2);
+					$rm_purchase_agg[$rk]['gross_kg'] = round($rm_purchase_agg[$rk]['gross_kg'] + $gross_kg, 2);
+					$ptag = $pcode . ' (' . ($p['spec_label'] ?: $p['out_name']) . ')';
+					if (!in_array($ptag, $rm_purchase_agg[$rk]['plan_tags'], true)) {
+						$rm_purchase_agg[$rk]['plan_tags'][] = $ptag;
+					}
+				}
+			} else {
+				// Fallback if plan has no Product Design
+				$rm_pid  = intval($p['in_product_id'] ?? 0);
+				$rm_name = !empty($p['in_name']) ? $p['in_name'] : (!empty($p['input_wire_dia']) ? $p['input_wire_dia'] : 'Unspecified RM');
+				$net_kg   = $rem_fg;
+				$gross_kg = round($rem_fg * 1.03, 2);
+				if ($rm_pid > 0) $rm_ids_seen[$rm_pid] = true;
+				$plan_rms[] = array('rm_product_id' => $rm_pid, 'rm_name' => $rm_name, 'dia_mm' => 0, 'wires' => intval($p['wire_count']), 'pct_share' => 100, 'net_kg' => $net_kg, 'gross_kg' => $gross_kg);
+
+				$rk = ($rm_pid > 0) ? ('P_' . $rm_pid) : ('N_' . strtoupper($rm_name));
+				if (!isset($rm_purchase_agg[$rk])) {
+					$rm_purchase_agg[$rk] = array(
+						'rm_product_id' => $rm_pid, 'rm_name' => $rm_name, 'dia_mm' => 0,
+						'material' => trim((string)$p['material_grade']), 'net_kg' => 0.0, 'gross_kg' => 0.0, 'plan_tags' => array()
+					);
+				}
+				$rm_purchase_agg[$rk]['net_kg']   = round($rm_purchase_agg[$rk]['net_kg'] + $net_kg, 2);
+				$rm_purchase_agg[$rk]['gross_kg'] = round($rm_purchase_agg[$rk]['gross_kg'] + $gross_kg, 2);
+				$rm_purchase_agg[$rk]['plan_tags'][] = $pcode;
+			}
+
+			$plan_breakdowns[] = array(
+				'plan_id'    => (int)$p['plan_id'],
+				'plan_code'  => $pcode,
+				'status'     => $p['status'],
+				'spec_label' => !empty($p['spec_label']) ? $p['spec_label'] : ($p['out_name'] ?: ('Plan #' . $p['plan_id'])),
+				'grade_name' => $plan_grade_name ?: trim((string)$p['material_grade']),
+				'rem_fg_kg'  => $rem_fg,
+				'scrap_pct'  => $scrap_pct,
+				'design'     => $des_hdr,
+				'sub_stages' => $plan_subs,
+				'rm_wires'   => $plan_rms,
+			);
+		}
+
+		// Attach live Store Stock, WIP Stock & Pending Open PO Qty to Consolidated RM Purchase List
+		$rm_id_list = array_keys($rm_ids_seen);
+		$store_map  = $this->Productdesignmodel->get_rm_store_stock_map($rm_id_list);
+		$wip_map    = $this->Productdesignmodel->get_rm_wip_stock_map($rm_id_list);
+
+		$rm_purchase_list = array();
+		foreach ($rm_purchase_agg as $row) {
+			$pid = (int)$row['rm_product_id'];
+			$st  = ($pid > 0 && isset($store_map[$pid])) ? max(0, (float)$store_map[$pid]) : 0.0;
+			$wp  = ($pid > 0 && isset($wip_map[$pid])) ? max(0, (float)$wip_map[$pid]) : 0.0;
+			$po  = ($pid > 0 && isset($open_po_map[$pid])) ? max(0, (float)$open_po_map[$pid]) : 0.0;
+			$buy = max(0, round($row['gross_kg'] - $st - $wp - $po, 2));
+
+			$row['store_kg']   = round($st, 2);
+			$row['wip_kg']     = round($wp, 2);
+			$row['open_po_kg'] = round($po, 2);
+			$row['to_buy_kg']  = $buy;
+			$rm_purchase_list[] = $row;
+		}
+
+		usort($rm_purchase_list, function($a, $b) {
+			if ($a['to_buy_kg'] != $b['to_buy_kg']) return ($b['to_buy_kg'] > $a['to_buy_kg']) ? 1 : -1;
+			return strcmp($a['rm_name'], $b['rm_name']);
+		});
+
+		return array(
+			'plan_breakdowns'    => $plan_breakdowns,
+			'sub_strand_summary' => array_values($sub_strand_agg),
+			'rm_purchase_list'   => $rm_purchase_list,
+		);
 	}
 
 	public function planlist()
@@ -1572,8 +2100,9 @@ class Production extends CI_Controller {
 		$result['fg_products'] = $this->db->query("SELECT product_id, name, size, hsn_code FROM product WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods') ORDER BY CAST(size AS DECIMAL(10,2)) ASC, name ASC")->result_array();
 
 		// Pending Customer Orders available to link to this Production Plan
+		// Filter OUT orders that are ALREADY fully planned in another active plan so they never repeat!
 		$ord_dash = $this->Dispatchmodel->get_order_demand_dashboard(true);
-		$result['pending_orders'] = isset($ord_dash['customer_queue']) ? $ord_dash['customer_queue'] : array();
+		$all_q = isset($ord_dash['customer_queue']) ? $ord_dash['customer_queue'] : array();
 		$result['linked_detail_ids'] = array();
 
 		if (!empty($plan_id)) {
@@ -1583,6 +2112,20 @@ class Production extends CI_Controller {
 				$result['linked_detail_ids'][] = intval($lr['schedule_details_id']);
 			}
 		}
+
+		$available_orders = array();
+		$hidden_planned_cnt = 0;
+		foreach ($all_q as $oq) {
+			$did_i = intval($oq['details_id']);
+			$belongs_here = in_array($did_i, $result['linked_detail_ids'], true);
+			if ($belongs_here || empty($oq['is_fully_planned'])) {
+				$available_orders[] = $oq;
+			} else {
+				$hidden_planned_cnt++;
+			}
+		}
+		$result['pending_orders'] = $available_orders;
+		$result['hidden_planned_count'] = $hidden_planned_cnt;
 
 		// Optional 1-click prefill from Customer Orders Command Center
 		$prefill_prod = intval($this->input->post('prefill_product_id'));
@@ -1657,6 +2200,9 @@ class Production extends CI_Controller {
 
 		$in_product_id = intval($this->input->post('in_product_id'));
 		$out_product_id = intval($this->input->post('out_product_id'));
+		$design_id = intval($this->input->post('design_id'));
+		$merge_into_plan_id = intval($this->input->post('merge_into_plan_id'));
+		$auto_merge_open = intval($this->input->post('auto_merge_open'));
 		if ($in_product_id > 0) {
 			$rm_row = $this->db->select('name')->get_where('product', array('product_id' => $in_product_id))->row_array();
 			if (!empty($rm_row['name'])) $input_wire_dia = $rm_row['name'];
@@ -1740,6 +2286,7 @@ class Production extends CI_Controller {
 			'mc_id' => $mc_id,
 			'in_product_id' => $in_product_id,
 			'out_product_id' => $out_product_id,
+			'design_id' => $design_id,
 			'size' => $size,
 			'tolerance' => $tolerance,
 			'min_size' => $min_size,
@@ -1811,9 +2358,91 @@ class Production extends CI_Controller {
 			}
 			echo "Update";
 		} else {
-			$current_month = date('Y-m');
-			$count_plans = $this->db->where("DATE_FORMAT(save_date, '%Y-%m') =", $current_month)->count_all_results('production_plan');
-			$data['plan_code'] = 'RP-' . date('M') . '-' . str_pad($count_plans + 1, 2, '0', STR_PAD_LEFT);
+			// Smart Merge: If an open / running plan already exists for the exact same Product + Grade, append into it!
+			$target_open_plan = null;
+			if ($merge_into_plan_id > 0) {
+				$cand = $this->db->get_where('production_plan', array('plan_id' => $merge_into_plan_id))->row_array();
+				if (!empty($cand) && !in_array($cand['status'], array('Completed', 'Cancelled'), true)) {
+					$target_open_plan = $cand;
+				}
+			} elseif ($auto_merge_open === 1 && $out_product_id > 0) {
+				$this->db->from('production_plan');
+				$this->db->where('out_product_id', $out_product_id);
+				if ($grade_id > 0) $this->db->where('grade_id', $grade_id);
+				$this->db->where_not_in('status', array('Completed', 'Cancelled'));
+				$this->db->order_by("FIELD(status, 'Running', 'Planned', 'QC Pending', 'On Hold')", '', FALSE);
+				$this->db->order_by('plan_id', 'DESC');
+				$target_open_plan = $this->db->limit(1)->get()->row_array();
+			}
+
+			if (!empty($target_open_plan)) {
+				$mid_plan_id = intval($target_open_plan['plan_id']);
+				$new_target_qty = round(floatval($target_open_plan['target_qty']) + $target_qty, 2);
+				$use_wt = ($wt_mt > 0) ? $wt_mt : floatval($target_open_plan['wt_mt']);
+				$new_target_mtrs = ($use_wt > 0) ? round(($new_target_qty * 1000) / $use_wt, 2) : round(floatval($target_open_plan['target_mtrs']) + $target_mtrs, 2);
+
+				// Merge customer names & PO refs cleanly without duplication
+				$merged_cust = trim((string)$target_open_plan['customer_name']);
+				if ($customer_name !== '' && stripos($merged_cust, $customer_name) === false) {
+					$merged_cust = ($merged_cust !== '') ? ($merged_cust . ' + ' . $customer_name) : $customer_name;
+				}
+				$merged_ref = trim((string)$target_open_plan['order_ref']);
+				if ($order_ref !== '' && stripos($merged_ref, $order_ref) === false) {
+					$merged_ref = ($merged_ref !== '') ? ($merged_ref . ', ' . $order_ref) : $order_ref;
+				}
+
+				// Keep higher priority & earlier due date
+				$pr_rank = array('Urgent' => 1, 'High' => 2, 'Normal' => 3, 'Low' => 4);
+				$old_pr = !empty($target_open_plan['priority']) ? $target_open_plan['priority'] : 'Normal';
+				$merged_pr = (($pr_rank[$priority] ?? 3) < ($pr_rank[$old_pr] ?? 3)) ? $priority : $old_pr;
+
+				$merged_due = $target_open_plan['due_date'];
+				if (!empty($due_date) && (empty($merged_due) || $due_date < $merged_due)) {
+					$merged_due = $due_date;
+				}
+
+				// Merge linked schedule_detail_ids (keep all existing + append new!)
+				$existing_map_rows = $this->db->select('schedule_details_id')->get_where('plan_order_map', array('plan_id' => $mid_plan_id))->result_array();
+				$existing_dids = array();
+				foreach ($existing_map_rows as $emr) {
+					$existing_dids[] = intval($emr['schedule_details_id']);
+				}
+				$all_dids = array_values(array_unique(array_merge($existing_dids, $sched_detail_ids_arr)));
+
+				$merge_upd = array(
+					'target_qty' => $new_target_qty,
+					'target_mtrs' => $new_target_mtrs,
+					'customer_name' => $merged_cust,
+					'order_ref' => $merged_ref,
+					'priority' => $merged_pr,
+					'due_date' => $merged_due,
+					'schedule_detail_ids' => implode(',', $all_dids),
+					'update_by' => $user_email,
+					'update_date' => $today,
+				);
+				if ($design_id > 0 && intval($target_open_plan['design_id']) <= 0) {
+					$merge_upd['design_id'] = $design_id;
+				}
+				$this->db->update('production_plan', $merge_upd, array('plan_id' => $mid_plan_id));
+				$this->sync_plan_order_map($mid_plan_id, $all_dids, $new_target_qty);
+
+				foreach (array_filter(explode(',', (string)$target_open_plan['mc_id'])) as $m_id) {
+					if (!empty($m_id)) $this->recalculate_plan_times($m_id);
+				}
+				echo "Merged:" . ($target_open_plan['plan_code'] ?: ('P' . $mid_plan_id));
+				return;
+			}
+
+			$prefix_code = 'RP-' . date('M') . '-';
+			$max_num = 0;
+			$existing_codes = $this->db->select('plan_code')->like('plan_code', $prefix_code, 'after')->get('production_plan')->result_array();
+			foreach ($existing_codes as $ec) {
+				if (preg_match('/(\d+)$/', (string)$ec['plan_code'], $cm)) {
+					$n = intval($cm[1]);
+					if ($n > $max_num) $max_num = $n;
+				}
+			}
+			$data['plan_code'] = $prefix_code . str_pad($max_num + 1, 2, '0', STR_PAD_LEFT);
 			
 			$new_mcs = !empty($mc_id) ? array_filter(explode(',', $mc_id)) : array();
 			if (!empty($new_mcs)) {

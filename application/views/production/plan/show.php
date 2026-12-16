@@ -452,6 +452,7 @@ if (!function_exists('rp_due_badge')) {
                                     $cb_parts = $ps['customer_names'];
                                 }
 
+                                $unp_dids = !empty($ps['unplanned_detail_ids']) ? $ps['unplanned_detail_ids'] : $ps['detail_ids'];
                                 $prefill_payload = array(
                                     'product_id' => $ps['product_id'],
                                     'grade_id' => $ps['grade_id'],
@@ -460,15 +461,25 @@ if (!function_exists('rp_due_badge')) {
                                     'priority' => $ps['top_priority'],
                                     'due_date' => $ps['earliest_due'],
                                     'packing' => $ps['packing_type'],
-                                    'detail_ids' => implode(',', $ps['detail_ids']),
+                                    'detail_ids' => implode(',', $unp_dids),
                                     'po_ref' => count($ps['customer_names']) > 1 ? ('Multi-Customer (' . count($ps['customer_names']) . ')') : (!empty($ps['customer_names'][0]) ? $ps['customer_names'][0] : '')
                                 );
+                                $has_open_p = !empty($ps['active_plans']);
                         ?>
                             <tr>
                                 <td><span class="rp-prio-<?php echo htmlspecialchars($ps['top_priority']); ?>"><?php echo htmlspecialchars($ps['top_priority']); ?></span></td>
                                 <td>
                                     <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($ps['product_name']); ?></div>
                                     <div style="font-size:11px; color:var(--erp-cyan); font-weight:700;">Grade: <?php echo htmlspecialchars($ps['grade_name'] ?: '-'); ?> &bull; <?php echo htmlspecialchars($ps['packing_type']); ?></div>
+                                    <?php if (!empty($ps['design_info'])) { ?>
+                                        <div style="margin-top:3px;">
+                                            <button type="button"
+                                                    onclick="openProductDesignModal(<?php echo intval($ps['design_info']['id']); ?>, '<?php echo htmlspecialchars(addslashes($ps['design_info']['design_code'] . ' • ' . $ps['product_name'])); ?>')"
+                                                    style="display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border-radius:5px; font-size:10.5px; font-weight:700; background:rgba(2,132,199,0.13); color:#0284c7; border:1px solid rgba(2,132,199,0.35); cursor:pointer;">
+                                                🌳 <?php echo htmlspecialchars($ps['design_info']['design_code']); ?> (Stage <?php echo intval($ps['design_info']['stage_no']); ?> • <?php echo intval($ps['design_info']['total_wires']); ?>w)
+                                            </button>
+                                        </div>
+                                    <?php } ?>
                                 </td>
                                 <td>
                                     <span class="rp-code"><?php echo intval($ps['order_count']); ?> Order(s)</span>
@@ -490,12 +501,16 @@ if (!function_exists('rp_due_badge')) {
                                 </td>
                                 <td><?php echo rp_due_badge($ps['earliest_due']); ?></td>
                                 <td class="text-center" style="white-space:nowrap;">
-                                    <button type="button" class="rp-mini-act"
-                                            style="background:#e37209; color:#ffffff !important; padding:5px 10px;"
-                                            data-toggle="modal" data-target=".plan-modal-lg"
-                                            onclick='loadPlanModalWithPrefill(<?php echo json_encode($prefill_payload); ?>)'>
-                                        + Create Plan
-                                    </button>
+                                    <?php if ($shortage <= 0 && $has_open_p) { ?>
+                                        <span style="color:var(--erp-green); font-weight:800; font-size:11px;">✓ Covered</span>
+                                    <?php } else { ?>
+                                        <button type="button" class="rp-mini-act"
+                                                style="background:<?php echo $has_open_p ? '#0284c7' : '#e37209'; ?>; color:#ffffff !important; padding:5px 10px;"
+                                                data-toggle="modal" data-target=".plan-modal-lg"
+                                                onclick='loadPlanModalWithPrefill(<?php echo json_encode($prefill_payload); ?>)'>
+                                            <?php echo $has_open_p ? '+ Add to Open Plan' : '+ Create Plan'; ?>
+                                        </button>
+                                    <?php } ?>
                                 </td>
                             </tr>
                         <?php } } ?>
@@ -550,11 +565,15 @@ if (!function_exists('rp_due_badge')) {
                                 $cq_tot_alloc += $ready;
                                 $cq_tot_need += $wait_p;
                                 $prio = $cq['priority'];
+                                $cq_is_planned = !empty($cq['is_fully_planned']);
+                                $cq_exp_plans  = !empty($cq['explicit_plans']) ? $cq['explicit_plans'] : array();
+                                $cq_open_pool  = !empty($cq['open_pool_plans']) ? $cq['open_pool_plans'] : array();
+                                $cq_unp_qty    = isset($cq['unplanned_qty']) ? floatval($cq['unplanned_qty']) : $wait_p;
                                 $one_prefill = array(
                                     'product_id' => $cq['product_id'],
                                     'grade_id' => $cq['product_grade'],
                                     'grade_name' => $cq['grade_name'],
-                                    'qty' => ($wait_p > 0) ? $wait_p : $pend,
+                                    'qty' => ($cq_unp_qty > 0) ? $cq_unp_qty : (($wait_p > 0) ? $wait_p : $pend),
                                     'priority' => $prio,
                                     'due_date' => $cq['to_date'],
                                     'customer_id' => $cq['customer_id'],
@@ -598,23 +617,33 @@ if (!function_exists('rp_due_badge')) {
                                     <?php } ?>
                                 </td>
                                 <td>
-                                    <?php if (!empty($cq['linked_plans'])) {
+                                    <?php if (!empty($cq_exp_plans)) {
                                         $pl_txt = array();
-                                        foreach ($cq['linked_plans'] as $lp) $pl_txt[] = ($lp['plan_code'] ?: ('P' . $lp['plan_id'])) . ' [' . $lp['status'] . ']';
+                                        foreach ($cq_exp_plans as $lp) $pl_txt[] = ($lp['plan_code'] ?: ('P' . $lp['plan_id'])) . ' [' . $lp['status'] . ']';
                                     ?>
-                                        <span style="color:var(--erp-cyan); font-weight:700; font-size:11px;"><?php echo htmlspecialchars(implode(', ', $pl_txt)); ?></span>
+                                        <span style="color:var(--erp-green); font-weight:800; font-size:11px;">✓ Planned: <?php echo htmlspecialchars(implode(', ', $pl_txt)); ?></span>
                                     <?php } else { ?>
                                         <span style="color:var(--erp-red); font-weight:700; font-size:11px;">Not Planned Yet</span>
+                                        <?php if (!empty($cq_open_pool)) { ?>
+                                            <div style="font-size:10px; color:var(--erp-amber); font-weight:700;">Open: <?php echo htmlspecialchars($cq_open_pool[0]['plan_code']); ?> [<?php echo htmlspecialchars($cq_open_pool[0]['status']); ?>]</div>
+                                        <?php } ?>
                                     <?php } ?>
                                 </td>
                                 <td class="text-center" style="white-space:nowrap;">
                                     <?php if ($ready > 0) { ?>
                                         <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" class="rp-mini-act rp-act-prog" style="text-decoration:none !important;">Dispatch</a>
                                     <?php } ?>
-                                    <?php if ($wait_p > 0) { ?>
-                                        <button type="button" class="rp-mini-act" style="background:#e37209; color:#fff !important;"
+                                    <?php if ($cq_is_planned && !empty($cq_exp_plans)) { ?>
+                                        <button type="button" class="rp-mini-act rp-act-edit"
                                                 data-toggle="modal" data-target=".plan-modal-lg"
-                                                onclick='loadPlanModalWithPrefill(<?php echo json_encode($one_prefill); ?>)'>+ Plan</button>
+                                                onclick="loadPlanModal(<?php echo intval($cq_exp_plans[0]['plan_id']); ?>)">View / Edit Plan</button>
+                                    <?php } elseif ($wait_p > 0) { ?>
+                                        <button type="button" class="rp-mini-act"
+                                                style="background:<?php echo !empty($cq_open_pool) ? '#0284c7' : '#e37209'; ?>; color:#fff !important;"
+                                                data-toggle="modal" data-target=".plan-modal-lg"
+                                                onclick='loadPlanModalWithPrefill(<?php echo json_encode($one_prefill); ?>)'>
+                                            <?php echo !empty($cq_open_pool) ? ('+ Add to ' . htmlspecialchars($cq_open_pool[0]['plan_code'])) : '+ Plan'; ?>
+                                        </button>
                                     <?php } ?>
                                 </td>
                             </tr>
@@ -671,6 +700,8 @@ if (!function_exists('rp_due_badge')) {
                                 } else {
                                     $cb_parts = $ps['customer_names'];
                                 }
+                                $comb_unp_dids = !empty($ps['unplanned_detail_ids']) ? $ps['unplanned_detail_ids'] : $ps['detail_ids'];
+                                $comb_has_open = !empty($ps['active_plans']);
                                 $comb_prefill = array(
                                     'product_id' => $ps['product_id'],
                                     'grade_id' => $ps['grade_id'],
@@ -679,7 +710,7 @@ if (!function_exists('rp_due_badge')) {
                                     'priority' => $ps['top_priority'],
                                     'due_date' => $ps['earliest_due'],
                                     'packing' => $ps['packing_type'],
-                                    'detail_ids' => implode(',', $ps['detail_ids']),
+                                    'detail_ids' => implode(',', $comb_unp_dids),
                                     'po_ref' => count($ps['customer_names']) > 1 ? ('Multi-Customer (' . count($ps['customer_names']) . ')') : (!empty($ps['customer_names'][0]) ? $ps['customer_names'][0] : '')
                                 );
                             ?>
@@ -704,12 +735,16 @@ if (!function_exists('rp_due_badge')) {
                                     <?php echo ($shortage > 0) ? (number_format($shortage, 1) . ' Kg') : 'Covered ✓'; ?>
                                 </td>
                                 <td class="text-center">
-                                    <button type="button" class="rp-mini-act"
-                                            style="background:#e37209; color:#ffffff !important; padding:4px 9px;"
-                                            data-toggle="modal" data-target=".plan-modal-lg"
-                                            onclick='loadPlanModalWithPrefill(<?php echo json_encode($comb_prefill); ?>)'>
-                                        + Combined Plan
-                                    </button>
+                                    <?php if ($shortage <= 0 && $comb_has_open) { ?>
+                                        <span style="color:var(--erp-green); font-weight:800; font-size:11px;">✓ Covered</span>
+                                    <?php } else { ?>
+                                        <button type="button" class="rp-mini-act"
+                                                style="background:<?php echo $comb_has_open ? '#0284c7' : '#e37209'; ?>; color:#ffffff !important; padding:4px 9px;"
+                                                data-toggle="modal" data-target=".plan-modal-lg"
+                                                onclick='loadPlanModalWithPrefill(<?php echo json_encode($comb_prefill); ?>)'>
+                                            <?php echo $comb_has_open ? '+ Add to Open Plan' : '+ Combined Plan'; ?>
+                                        </button>
+                                    <?php } ?>
                                 </td>
                             </tr>
                             <?php } ?>
@@ -1127,76 +1162,209 @@ if (!function_exists('rp_due_badge')) {
     </div>
 
     <!-- ========================================================= -->
-    <!-- TAB 3: RAW WIRE MRP & COMPLETE PLAN HISTORY               -->
+    <!-- TAB 4: STAGE-BY-STAGE PRODUCT DESIGN MRP & PLAN HISTORY   -->
     <!-- ========================================================= -->
     <div id="rp_pane_mrp" style="display:none;">
-        <!-- Raw Wire Requirement MRP -->
+        <?php
+        $mrp_plans   = isset($bom_mrp['plan_breakdowns']) ? $bom_mrp['plan_breakdowns'] : array();
+        $mrp_subs    = isset($bom_mrp['sub_strand_summary']) ? $bom_mrp['sub_strand_summary'] : array();
+        $mrp_rm_list = isset($bom_mrp['rm_purchase_list']) ? $bom_mrp['rm_purchase_list'] : array();
+        ?>
+
+        <!-- A. CONSOLIDATED BASE RM WIRE PURCHASE PLANNER (EXACT QTY TO BUY) -->
         <div class="rp-tbl-card">
-            <div style="padding:12px 16px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border);">
-                <div style="font-weight:700; color: var(--erp-accent-text); font-size:13px;">Raw Wire Requirement Summary (0.30–0.60 mm SS/GI)</div>
-                <div class="rp-muted">Total wire required for all active remaining plans (includes 3% process scrap allowance)</div>
+            <div style="padding:12px 16px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+                <div>
+                    <div style="font-weight:800; color: var(--erp-accent-text); font-size:13.5px;">
+                        🛒 Base Raw Material (RM) Purchase Requirement Planner (Exploded From Product Design)
+                    </div>
+                    <div class="rp-muted">Stage-by-stage calculated Base RM Single Wires (0.30–0.60 mm SS/GI) needed across all open plans — compared with Store, WIP &amp; Pending POs.</div>
+                </div>
+                <a href="<?php echo base_url() . 'index.php/Welcome/home?Po/add'; ?>" class="rp-btn primary" style="padding:5px 12px; font-size:11.5px;">+ Create Purchase Order (PO)</a>
             </div>
             <div class="table-responsive">
                 <table class="rp-tbl">
                     <thead>
                         <tr>
-                            <th>Input Wire RM (SS/GI + Grade)</th>
-                            <th>Material / Grade</th>
-                            <th class="text-center">Active Orders</th>
-                            <th class="text-right">Remaining FG Qty (Kg)</th>
-                            <th class="text-right">Est. Raw Wire Needed (+3%)</th>
+                            <th>Base RM Wire (Grade &amp; Dia)</th>
+                            <th>Required By Active Plans</th>
+                            <th class="text-right">Net BOM Req (Kg)</th>
+                            <th class="text-right">Gross Req (+Scrap)</th>
                             <th class="text-right">Store Stock (Kg)</th>
-                            <th class="text-right">Floor WIP Stock (Kg)</th>
-                            <th class="text-right">Purchase Deficit (Kg)</th>
+                            <th class="text-right">Floor WIP (Kg)</th>
+                            <th class="text-right">Pending Open PO</th>
+                            <th class="text-right">Exact Qty to Purchase</th>
+                            <th class="text-center">Action</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php if (empty($wire_mrp)) { ?>
-                            <tr><td colspan="8" class="text-center rp-muted py-4">No active wire requirements.</td></tr>
+                        <?php if (empty($mrp_rm_list)) { ?>
+                            <tr><td colspan="9" class="text-center rp-muted py-4">No active production plans requiring raw material right now.</td></tr>
                         <?php } else {
-                            $tot_fg_rem = 0; $tot_rm_need = 0; $tot_stk = 0; $tot_wip = 0; $tot_def = 0;
-                            foreach ($wire_mrp as $wm) {
-                                $stock_qty = 0;
-                                $wip_qty = 0;
-                                if (!empty($wm['in_product_ids'])) {
-                                    $pids = implode(',', array_keys($wm['in_product_ids']));
-                                    $srow = $this->db->query("SELECT COALESCE(SUM(recive_stock_level),0) AS q FROM product_stock WHERE product_id IN ($pids)")->row_array();
-                                    $stock_qty = floatval($srow['q']);
-                                    $wrow = $this->db->query("SELECT COALESCE(SUM(weight),0) AS q FROM stock WHERE stock_dept = 'WIP' AND product_id IN ($pids)")->row_array();
-                                    $wip_qty = max(0, floatval($wrow['q']));
-                                }
-                                $avail_total = $stock_qty + $wip_qty;
-                                $deficit = max(0, $wm['rm_needed'] - $avail_total);
-                                $tot_fg_rem += $wm['rem_fg_qty'];
-                                $tot_rm_need += $wm['rm_needed'];
-                                $tot_stk += $stock_qty;
-                                $tot_wip += $wip_qty;
-                                $tot_def += $deficit;
+                            $tot_net = 0; $tot_gr = 0; $tot_st = 0; $tot_wp = 0; $tot_po = 0; $tot_buy = 0;
+                            foreach ($mrp_rm_list as $rmp) {
+                                $tot_net += $rmp['net_kg'];
+                                $tot_gr  += $rmp['gross_kg'];
+                                $tot_st  += $rmp['store_kg'];
+                                $tot_wp  += $rmp['wip_kg'];
+                                $tot_po  += $rmp['open_po_kg'];
+                                $tot_buy += $rmp['to_buy_kg'];
                         ?>
                             <tr>
-                                <td style="font-weight:700; color: var(--erp-cyan);"><?php echo htmlspecialchars($wm['wire_dia']); ?></td>
-                                <td style="font-weight:600;"><?php echo htmlspecialchars($wm['material']); ?></td>
-                                <td class="text-center"><span class="rp-code"><?php echo $wm['plan_count']; ?></span></td>
-                                <td class="text-right"><?php echo number_format($wm['rem_fg_qty'], 2); ?></td>
-                                <td class="text-right" style="font-weight:700; color: var(--erp-amber);"><?php echo number_format($wm['rm_needed'], 2); ?></td>
-                                <td class="text-right" style="color: var(--erp-green); font-weight:600;"><?php echo number_format($stock_qty, 2); ?></td>
-                                <td class="text-right" style="color: var(--erp-cyan-bright); font-weight:600;"><?php echo number_format($wip_qty, 2); ?></td>
-                                <td class="text-right" style="font-weight:700; color:<?php echo $deficit > 0 ? '#f87171' : '#4ade80'; ?>;">
-                                    <?php echo $deficit > 0 ? number_format($deficit, 2) . ' Kg Buy' : 'Sufficient'; ?>
+                                <td>
+                                    <div style="font-weight:800; color: var(--erp-cyan);"><?php echo htmlspecialchars($rmp['rm_name']); ?></div>
+                                    <div class="rp-muted"><?php echo htmlspecialchars($rmp['material']); ?><?php echo $rmp['dia_mm'] > 0 ? (' • ' . number_format($rmp['dia_mm'], 2) . ' mm') : ''; ?></div>
+                                </td>
+                                <td style="font-size:11px; color:var(--erp-text-muted); max-width:260px;">
+                                    <?php echo htmlspecialchars(implode(', ', $rmp['plan_tags'])); ?>
+                                </td>
+                                <td class="text-right" style="font-weight:600;"><?php echo number_format($rmp['net_kg'], 2); ?></td>
+                                <td class="text-right" style="font-weight:800; color: var(--erp-amber);"><?php echo number_format($rmp['gross_kg'], 2); ?></td>
+                                <td class="text-right" style="font-weight:700; color: var(--erp-green);"><?php echo number_format($rmp['store_kg'], 2); ?></td>
+                                <td class="text-right" style="font-weight:700; color: var(--erp-cyan);"><?php echo number_format($rmp['wip_kg'], 2); ?></td>
+                                <td class="text-right" style="font-weight:700; color: #8b5cf6;"><?php echo number_format($rmp['open_po_kg'], 2); ?></td>
+                                <td class="text-right" style="font-weight:800; font-size:13px; color:<?php echo ($rmp['to_buy_kg'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
+                                    <?php echo ($rmp['to_buy_kg'] > 0) ? (number_format($rmp['to_buy_kg'], 2) . ' Kg BUY') : 'Sufficient ✓'; ?>
+                                </td>
+                                <td class="text-center" style="white-space:nowrap;">
+                                    <?php if ($rmp['to_buy_kg'] > 0) { ?>
+                                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Po/add'; ?>" class="rp-mini-act" style="background:#e37209; color:#fff !important; text-decoration:none !important; padding:4px 9px;">+ Order PO</a>
+                                    <?php } else { ?>
+                                        <span style="color:var(--erp-green); font-weight:700; font-size:11px;">OK ✓</span>
+                                    <?php } ?>
                                 </td>
                             </tr>
                         <?php } ?>
                             <tfoot>
                                 <tr>
-                                    <td colspan="3" class="text-right">TOTALS:</td>
-                                    <td class="text-right"><?php echo number_format($tot_fg_rem, 2); ?></td>
-                                    <td class="text-right" style="color: var(--erp-amber) !important;"><?php echo number_format($tot_rm_need, 2); ?></td>
-                                    <td class="text-right" style="color: var(--erp-green) !important;"><?php echo number_format($tot_stk, 2); ?></td>
-                                    <td class="text-right" style="color: var(--erp-cyan-bright) !important;"><?php echo number_format($tot_wip, 2); ?></td>
-                                    <td class="text-right" style="color: var(--erp-red) !important;"><?php echo number_format($tot_def, 2); ?></td>
+                                    <td colspan="2" class="text-right">TOTAL RM REQUIREMENT:</td>
+                                    <td class="text-right"><?php echo number_format($tot_net, 2); ?></td>
+                                    <td class="text-right" style="color: var(--erp-amber) !important;"><?php echo number_format($tot_gr, 2); ?></td>
+                                    <td class="text-right" style="color: var(--erp-green) !important;"><?php echo number_format($tot_st, 2); ?></td>
+                                    <td class="text-right" style="color: var(--erp-cyan) !important;"><?php echo number_format($tot_wp, 2); ?></td>
+                                    <td class="text-right" style="color: #8b5cf6 !important;"><?php echo number_format($tot_po, 2); ?></td>
+                                    <td class="text-right" style="color: var(--erp-red) !important; font-size:13px;"><?php echo number_format($tot_buy, 2); ?> Kg</td>
+                                    <td></td>
                                 </tr>
                             </tfoot>
                         <?php } ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- B. INTERMEDIATE STAGE 1 / STAGE 2 SUB-STRAND REQUIREMENT -->
+        <?php if (!empty($mrp_subs)) { ?>
+        <div class="rp-tbl-card">
+            <div style="padding:11px 16px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border);">
+                <div style="font-weight:800; color: var(--erp-cyan); font-size:13px;">⚙ Stage 1 / Stage 2 Intermediate Sub-Strands Needed Before Final Closing</div>
+                <div class="rp-muted">In-house strands that must be produced on Stranding machines (Stage 1 &rarr; Stage 2) to feed the final FG plans</div>
+            </div>
+            <div class="table-responsive">
+                <table class="rp-tbl">
+                    <thead>
+                        <tr>
+                            <th>Stage</th>
+                            <th>Sub-Strand Design</th>
+                            <th>Machine Type</th>
+                            <th>Used In Plans</th>
+                            <th class="text-right">Total Required (Kg)</th>
+                            <th class="text-right">Ready in WIP Semi-FG (Kg)</th>
+                            <th class="text-right">Net Balance to Make (Kg)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($mrp_subs as $ms) {
+                            $net_make_sub = max(0, round($ms['req_kg'] - $ms['wip_kg'], 2));
+                        ?>
+                        <tr>
+                            <td><span class="rp-code">Stage <?php echo intval($ms['stage_no']); ?></span></td>
+                            <td>
+                                <button type="button"
+                                        onclick="openProductDesignModal(<?php echo intval($ms['design_id']); ?>, '<?php echo htmlspecialchars(addslashes($ms['design_code'] . ' • ' . $ms['design_name'])); ?>')"
+                                        style="background:none; border:none; padding:0; color:var(--erp-accent-text); font-weight:800; cursor:pointer; text-align:left;">
+                                    🌳 <?php echo htmlspecialchars($ms['design_code'] . ' — ' . $ms['design_name']); ?>
+                                </button>
+                                <div class="rp-muted">Construction: <?php echo htmlspecialchars($ms['construction']); ?></div>
+                            </td>
+                            <td style="font-size:11.5px;"><?php echo htmlspecialchars($ms['machine'] ?: '-'); ?></td>
+                            <td style="font-size:11.5px; font-weight:700;"><?php echo htmlspecialchars(implode(', ', $ms['plans'])); ?></td>
+                            <td class="text-right" style="font-weight:700;"><?php echo number_format($ms['req_kg'], 2); ?></td>
+                            <td class="text-right" style="font-weight:700; color:var(--erp-green);"><?php echo number_format($ms['wip_kg'], 2); ?></td>
+                            <td class="text-right" style="font-weight:800; color:<?php echo ($net_make_sub > 0) ? 'var(--erp-amber)' : 'var(--erp-green)'; ?>;">
+                                <?php echo ($net_make_sub > 0) ? (number_format($net_make_sub, 2) . ' Kg') : 'Ready ✓'; ?>
+                            </td>
+                        </tr>
+                        <?php } ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <?php } ?>
+
+        <!-- C. PLAN-WISE STAGE-BY-STAGE BREAKDOWN -->
+        <div class="rp-tbl-card">
+            <div style="padding:11px 16px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border);">
+                <div style="font-weight:800; color: var(--erp-text-strong); font-size:13px;">🌳 Plan-Wise Stage-by-Stage BOM Calculation (Stage 3 &rarr; Stage 2 &rarr; Stage 1 &rarr; Base RM)</div>
+                <div class="rp-muted">Click any Product Design badge to open its complete 3-Stage Construction Tree in a modal</div>
+            </div>
+            <div class="table-responsive">
+                <table class="rp-tbl">
+                    <thead>
+                        <tr>
+                            <th>Plan &amp; FG Product</th>
+                            <th>Product Design</th>
+                            <th class="text-right">Remaining FG (Kg)</th>
+                            <th>Stage 1 / Stage 2 Sub-Strands Needed</th>
+                            <th>Exploded Base RM Wires Needed (+Scrap)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($mrp_plans)) { ?>
+                            <tr><td colspan="5" class="text-center rp-muted py-4">No active plans with remaining production balance.</td></tr>
+                        <?php } else { foreach ($mrp_plans as $mp) { ?>
+                        <tr>
+                            <td>
+                                <span class="rp-code"><?php echo htmlspecialchars($mp['plan_code']); ?></span>
+                                <span style="font-size:10.5px; font-weight:700; color:var(--erp-cyan); margin-left:4px;">[<?php echo htmlspecialchars($mp['status']); ?>]</span>
+                                <div style="font-weight:700; margin-top:3px;"><?php echo htmlspecialchars($mp['spec_label']); ?></div>
+                                <div class="rp-muted">Grade: <?php echo htmlspecialchars($mp['grade_name']); ?> • Scrap: <?php echo number_format($mp['scrap_pct'], 1); ?>%</div>
+                            </td>
+                            <td>
+                                <?php if (!empty($mp['design'])) { ?>
+                                    <button type="button"
+                                            onclick="openProductDesignModal(<?php echo intval($mp['design']['id']); ?>, '<?php echo htmlspecialchars(addslashes($mp['design']['design_code'] . ' • ' . $mp['spec_label'])); ?>')"
+                                            style="display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:700; background:rgba(2,132,199,0.14); color:#0284c7; border:1px solid rgba(2,132,199,0.35); cursor:pointer;">
+                                        🌳 <?php echo htmlspecialchars($mp['design']['design_code']); ?> (Stage <?php echo intval($mp['design']['stage_no']); ?> • <?php echo intval($mp['design']['total_wires']); ?>w)
+                                    </button>
+                                <?php } else { ?>
+                                    <span class="rp-muted">No Design Linked</span>
+                                <?php } ?>
+                            </td>
+                            <td class="text-right" style="font-weight:800; color:var(--erp-accent-text);"><?php echo number_format($mp['rem_fg_kg'], 2); ?> Kg</td>
+                            <td>
+                                <?php if (empty($mp['sub_stages'])) { ?>
+                                    <span class="rp-muted">Direct Stage-1 (Single Wires Only)</span>
+                                <?php } else { foreach ($mp['sub_stages'] as $psub) { ?>
+                                    <div style="font-size:11px; margin-bottom:3px;">
+                                        <b>[S<?php echo intval($psub['stage_no']); ?>] <?php echo htmlspecialchars($psub['design_code']); ?></b>
+                                        (<?php echo intval($psub['qty_per_u']); ?>×):
+                                        <b style="color:var(--erp-cyan);"><?php echo number_format($psub['req_kg'], 2); ?> Kg</b>
+                                        <span class="rp-muted">(WIP: <?php echo number_format($psub['wip_kg'], 1); ?> Kg)</span>
+                                    </div>
+                                <?php } } ?>
+                            </td>
+                            <td>
+                                <?php foreach ($mp['rm_wires'] as $prmw) { ?>
+                                    <div style="font-size:11px; margin-bottom:3px;">
+                                        <b><?php echo htmlspecialchars($prmw['rm_name']); ?></b>
+                                        <span class="rp-muted">(<?php echo intval($prmw['wires']); ?>w, <?php echo number_format($prmw['pct_share'], 1); ?>%)</span>:
+                                        <b style="color:var(--erp-amber);"><?php echo number_format($prmw['gross_kg'], 2); ?> Kg</b>
+                                    </div>
+                                <?php } ?>
+                            </td>
+                        </tr>
+                        <?php } } ?>
                     </tbody>
                 </table>
             </div>
@@ -1615,6 +1783,33 @@ if (!function_exists('rp_due_badge')) {
             });
         }
     }
+
+    function openProductDesignModal(designId, titleLabel) {
+        if (!designId) return;
+        $('#pdViewModalTitle').text('🌳 Product Design — ' + (titleLabel || ('#' + designId)));
+        $('#pdViewModalBody').html('<div style="text-align:center; padding:30px; color:var(--erp-text-muted); font-weight:600;">Loading 3-Stage Wire BOM...</div>');
+        $('#pdViewModal').modal('show');
+        $.get("<?php echo base_url() . 'index.php/Productdesign/modal_view/'; ?>" + designId, function(html) {
+            $('#pdViewModalBody').html(html);
+        }).fail(function() {
+            $('#pdViewModalBody').html('<div style="padding:20px; color:#ef4444; text-align:center;">Failed to load Product Design.</div>');
+        });
+    }
 </script>
+
+<!-- Reusable Product Design BOM Modal -->
+<div class="modal fade" id="pdViewModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" style="max-width:940px;">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong);">
+            <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:11px 16px;">
+                <h5 class="modal-title" id="pdViewModalTitle" style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin:0;">🌳 Product Design (3-Stage Wire BOM)</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color:var(--erp-text-strong); opacity:0.85;"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="pdViewModalBody" style="max-height:78vh; overflow-y:auto; padding:14px 16px;">
+                <div style="text-align:center; padding:28px; color:var(--erp-text-muted);">Loading Product Design...</div>
+            </div>
+        </div>
+    </div>
+</div>
 
 <?php $this->load->view('js/production_js'); ?>

@@ -238,7 +238,65 @@ class Dashboardmodel extends CI_Model
             $by_day[$dk]['mtr'] += $mt;
         }
         $kpi['avg_eff'] = ($eff_cnt > 0) ? round($eff_sum / $eff_cnt, 1) : 0;
-        $kpi['scrap_pct'] = (($kpi['total_kg'] + $kpi['total_scrap']) > 0) ? round(($kpi['total_scrap'] / ($kpi['total_kg'] + $kpi['total_scrap'])) * 100, 2) : 0;
+        $run_scrap_kg = round($kpi['total_scrap'], 2);
+
+        // Fetch dedicated Scrap Yard Entries (scrap_entry) in same date range
+        $yard_scrap_kg = 0.0;
+        $ss_scrap_kg   = 0.0;
+        $gi_scrap_kg   = 0.0;
+        $scrap_est_val = 0.0;
+        $scrap_by_reason = array();
+        $recent_scrap    = array();
+
+        // Count SS/GI from production_entry scrap too
+        foreach ($entries as $e) {
+            $sc = floatval($e['scrap_qty']);
+            if ($sc > 0) {
+                if (stripos((string)($e['material_grade'] ?? ''), 'SS') !== false) $ss_scrap_kg += $sc;
+                else $gi_scrap_kg += $sc;
+            }
+        }
+
+        if ($this->db->table_exists('scrap_entry')) {
+            $srows = $this->db->query("
+                SELECT S.*, M.name AS mc_name, G.name AS grade_name, P.plan_code
+                FROM scrap_entry S
+                LEFT JOIN machine_list M ON M.mc_id = S.mc_no
+                LEFT JOIN product_grade G ON G.id = S.grade
+                LEFT JOIN production_plan P ON P.plan_id = S.plan_id
+                WHERE S.entry_date BETWEEN ? AND ?
+                ORDER BY S.entry_date DESC, S.scrap_id DESC
+            ", array($from_date, $to_date))->result_array();
+
+            foreach ($srows as $sr) {
+                $tk = floatval($sr['total_scrap']);
+                $yard_scrap_kg += $tk;
+                $scrap_est_val += floatval($sr['est_value']);
+                if (strtoupper((string)$sr['material_type']) === 'SS') $ss_scrap_kg += $tk;
+                else $gi_scrap_kg += $tk;
+
+                $rcat = !empty($sr['scrap_category']) ? $sr['scrap_category'] : 'Other';
+                if (!isset($scrap_by_reason[$rcat])) $scrap_by_reason[$rcat] = 0.0;
+                $scrap_by_reason[$rcat] = round($scrap_by_reason[$rcat] + $tk, 2);
+
+                // Also add yard scrap into machine-wise map if machine exists
+                $smid = intval($sr['mc_no']);
+                if ($smid > 0 && isset($by_mc[$smid])) {
+                    $by_mc[$smid]['scrap'] += $tk;
+                }
+            }
+            arsort($scrap_by_reason);
+            $recent_scrap = array_slice($srows, 0, 8);
+        }
+
+        $kpi['run_scrap_kg']      = $run_scrap_kg;
+        $kpi['yard_scrap_kg']     = round($yard_scrap_kg, 2);
+        $kpi['total_scrap']       = round($run_scrap_kg + $yard_scrap_kg, 2);
+        $kpi['ss_scrap_kg']       = round($ss_scrap_kg, 2);
+        $kpi['gi_scrap_kg']       = round($gi_scrap_kg, 2);
+        $kpi['scrap_est_val']     = round($scrap_est_val, 2);
+        $kpi['scrap_entries_cnt'] = count($recent_scrap);
+        $kpi['scrap_pct']         = (($kpi['total_kg'] + $kpi['total_scrap']) > 0) ? round(($kpi['total_scrap'] / ($kpi['total_kg'] + $kpi['total_scrap'])) * 100, 2) : 0;
 
         foreach ($by_mc as &$m) { $m['avg_eff'] = ($m['eff_cnt'] > 0) ? round($m['eff_sum'] / $m['eff_cnt'], 1) : 0; }
         unset($m);
@@ -278,6 +336,8 @@ class Dashboardmodel extends CI_Model
             'by_mc' => $by_mc,
             'by_op' => $by_op,
             'by_day' => array_values($by_day),
+            'scrap_by_reason' => $scrap_by_reason,
+            'recent_scrap' => $recent_scrap,
             'active_plans' => $active_plans,
             'bd_map' => $bd_map
         );

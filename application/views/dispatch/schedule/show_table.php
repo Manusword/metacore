@@ -34,12 +34,31 @@ foreach ($pl_rows as $pr) {
         $plan_codes_by_key[$k] = array();
     }
     $plan_rem_by_key[$k] += $rem_p;
-    $plan_codes_by_key[$k][] = ($pr['plan_code'] ?: ('P' . $pr['plan_id']));
+    $plan_codes_by_key[$k][] = ($pr['plan_code'] ?: ('P' . $pr['plan_id'])) . ' [' . $pr['status'] . ']';
+}
+
+// Pre-fetch Product Designs map for FG products
+$design_by_key = array();
+$design_by_prod = array();
+if ($this->db->table_exists('product_design')) {
+    $pd_rows = $this->db->query("
+        SELECT id, design_code, stage_no, fg_product_id, grade_id, construction, total_wires, calc_wt_per_mtr_gm
+        FROM product_design WHERE status = 'Active' AND fg_product_id > 0
+        ORDER BY stage_no DESC, id DESC
+    ")->result_array();
+    foreach ($pd_rows as $pdr) {
+        $dk = intval($pdr['fg_product_id']) . '_' . intval($pdr['grade_id']);
+        if (!isset($design_by_key[$dk])) $design_by_key[$dk] = $pdr;
+        $dp = intval($pdr['fg_product_id']);
+        if (!isset($design_by_prod[$dp])) $design_by_prod[$dp] = $pdr;
+    }
 }
 
 // Aggregations across filtered rows
 $kpi_orders = count($rows);
 $kpi_urgent = 0;
+$kpi_planned_lines = 0;
+$kpi_unplanned_lines = 0;
 $kpi_order_kg = 0.0;
 $kpi_sent_kg = 0.0;
 $kpi_pending_kg = 0.0;
@@ -85,6 +104,10 @@ foreach ($rows as $r) {
 
     $qinfo = isset($queue_by_det[$did]) ? $queue_by_det[$did] : array();
     $fstat = isset($qinfo['flow_status']) ? $qinfo['flow_status'] : ($pend <= 0 ? 'Dispatched' : 'Unplanned');
+    if ($pend > 0) {
+        if (!empty($qinfo['is_explicitly_linked'])) $kpi_planned_lines++;
+        elseif ($fstat === 'Unplanned') $kpi_unplanned_lines++;
+    }
     if ($fstat === 'Unplanned') $kpi_unplanned_kg += $pend;
     $kpi_ready_kg += isset($qinfo['fg_alloc_ready_kg']) ? floatval($qinfo['fg_alloc_ready_kg']) : 0.0;
 
@@ -196,7 +219,8 @@ foreach ($rows as $r) {
 
 // Compute net shortage & sort Product+Grade summary by Priority -> Pending Qty desc
 foreach ($prod_grade_summary as &$pg) {
-    $pg['net_shortage'] = max(0, round($pg['rem_qty'] - $pg['fg_stock'] - $pg['plan_rem'], 2));
+    $raw_sh = round($pg['rem_qty'] - $pg['fg_stock'] - $pg['plan_rem'], 2);
+    $pg['net_shortage'] = ($raw_sh < 0.1) ? 0.0 : $raw_sh;
 }
 unset($pg);
 uasort($prod_grade_summary, function($a, $b) {
@@ -275,6 +299,27 @@ ksort($grade_summary);
 
     .scht-bar-bg { width: 80px; height: 6px; background: var(--erp-surface-3); border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
     .scht-bar-fill { height: 100%; background: linear-gradient(90deg, #e37209, #22c55e); border-radius: 999px; }
+
+    /* High-contrast Action Buttons readable in BOTH Light (White) & Dark themes */
+    .scht-act-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;
+        text-decoration: none !important; cursor: pointer; white-space: nowrap;
+        border: 1px solid transparent; transition: filter 0.14s ease;
+    }
+    .scht-act-btn:hover { filter: brightness(1.08); }
+    .scht-act-plan     { background: #e37209 !important; border-color: #c25e05 !important; color: #ffffff !important; }
+    .scht-act-merge    { background: #0284c7 !important; border-color: #0369a1 !important; color: #ffffff !important; }
+    .scht-act-view     { background: #1d4ed8 !important; border-color: #1e40af !important; color: #ffffff !important; }
+    .scht-act-edit     { background: #475569 !important; border-color: #334155 !important; color: #ffffff !important; }
+    .scht-act-dispatch { background: #15803d !important; border-color: #166534 !important; color: #ffffff !important; }
+    .scht-des-pill {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+        background: rgba(2, 132, 199, 0.13); color: #0284c7 !important;
+        border: 1px solid rgba(2, 132, 199, 0.35); cursor: pointer; text-decoration: none !important;
+    }
+    .scht-des-pill:hover { background: #0284c7; color: #ffffff !important; }
 </style>
 
 <!-- KPI Summary Strip -->
@@ -290,9 +335,12 @@ ksort($grade_summary);
         <div class="scht-kpi-sub">Dispatched: <b style="color:var(--erp-green);"><?php echo number_format($kpi_sent_kg, 1); ?> Kg</b></div>
     </div>
     <div class="scht-kpi red">
-        <div class="scht-kpi-lbl">Urgent / Unplanned</div>
-        <div class="scht-kpi-val" style="color:var(--erp-red);"><?php echo $kpi_urgent; ?> <small>Urgent</small></div>
-        <div class="scht-kpi-sub">Not Planned: <b><?php echo number_format($kpi_unplanned_kg, 1); ?> Kg</b></div>
+        <div class="scht-kpi-lbl">Plan Status (Lines)</div>
+        <div class="scht-kpi-val" style="font-size:16px;">
+            <span style="color:var(--erp-green);"><?php echo $kpi_planned_lines; ?> Planned</span> /
+            <span style="color:var(--erp-red);"><?php echo $kpi_unplanned_lines; ?> Unplanned</span>
+        </div>
+        <div class="scht-kpi-sub">Unplanned Qty: <b><?php echo number_format($kpi_unplanned_kg, 1); ?> Kg</b> &bull; <?php echo $kpi_urgent; ?> Urgent</div>
     </div>
     <div class="scht-kpi green">
         <div class="scht-kpi-lbl">FG Stock Ready</div>
@@ -363,6 +411,18 @@ ksort($grade_summary);
                         <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $i; ?></td>
                         <td>
                             <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($pg['pname']); ?></div>
+                            <?php
+                            $pg_des = isset($design_by_key[$pg['product_id'] . '_' . $pg['grade_id']])
+                                ? $design_by_key[$pg['product_id'] . '_' . $pg['grade_id']]
+                                : (isset($design_by_prod[$pg['product_id']]) ? $design_by_prod[$pg['product_id']] : null);
+                            if (!empty($pg_des)) { ?>
+                                <div style="margin-top:3px;">
+                                    <button type="button" class="scht-des-pill"
+                                            onclick="openProductDesignModal(<?php echo intval($pg_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($pg_des['design_code'] . ' • ' . $pg['pname'])); ?>')">
+                                        🌳 <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> • <?php echo intval($pg_des['total_wires']); ?>w • <?php echo number_format((float)$pg_des['calc_wt_per_mtr_gm'], 2); ?> g/m)
+                                    </button>
+                                </div>
+                            <?php } ?>
                             <?php if (!empty($pg['earliest_due'])) { ?>
                                 <div style="font-size:10.5px; color:var(--erp-text-muted);">Earliest Due: <b><?php echo date('d M Y', strtotime($pg['earliest_due'])); ?></b> &bull; Top: <b><?php echo htmlspecialchars($pg['top_prio']); ?></b></div>
                             <?php } ?>
@@ -395,10 +455,14 @@ ksort($grade_summary);
                         </td>
                         <td class="text-right" style="font-weight:600;">₹<?php echo number_format($pg['amt'], 0); ?></td>
                         <td class="text-center">
-                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
-                               class="btn btn-sm btn-warning" style="padding:3px 9px; font-size:11px; font-weight:700; background:#e37209; border-color:#e37209; color:#fff;">
-                                Plan
-                            </a>
+                            <?php if ($pg['net_shortage'] <= 0 && !empty($pg['plan_codes'])) { ?>
+                                <span class="scht-st scht-st-ready">✓ Planned</span>
+                            <?php } else { ?>
+                                <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
+                                   class="scht-act-btn <?php echo !empty($pg['plan_codes']) ? 'scht-act-merge' : 'scht-act-plan'; ?>">
+                                    <?php echo !empty($pg['plan_codes']) ? '+ Add to Open Plan' : '+ Plan'; ?>
+                                </a>
+                            <?php } ?>
                         </td>
                     </tr>
                 <?php $i++; } ?>
@@ -492,7 +556,7 @@ ksort($grade_summary);
                         </td>
                         <td class="text-center">
                             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"
-                               class="btn btn-sm btn-success" style="padding:3px 9px; font-size:11px; font-weight:700;">
+                               class="scht-act-btn scht-act-dispatch">
                                 Dispatch
                             </a>
                         </td>
@@ -552,7 +616,12 @@ ksort($grade_summary);
                         $qinfo = isset($queue_by_det[$did]) ? $queue_by_det[$did] : array();
                         $fstat = isset($qinfo['flow_status']) ? $qinfo['flow_status'] : ($pend <= 0 ? 'Dispatched' : 'Unplanned');
                         $ready_alloc = isset($qinfo['fg_alloc_ready_kg']) ? floatval($qinfo['fg_alloc_ready_kg']) : 0.0;
-                        $lplans = isset($qinfo['linked_plans']) ? $qinfo['linked_plans'] : array();
+                        $lplans = isset($qinfo['explicit_plans']) ? $qinfo['explicit_plans'] : array();
+                        $open_pool = isset($qinfo['open_pool_plans']) ? $qinfo['open_pool_plans'] : array();
+                        $is_exp_planned = !empty($qinfo['is_explicitly_linked']);
+                        $is_full_planned = !empty($qinfo['is_fully_planned']);
+                        $exp_alloc_qty = isset($qinfo['explicit_planned_qty']) ? floatval($qinfo['explicit_planned_qty']) : 0.0;
+                        $row_des = isset($qinfo['design_info']) ? $qinfo['design_info'] : (isset($design_by_prod[intval($r['product_id'])]) ? $design_by_prod[intval($r['product_id'])] : null);
                         $prio = !empty($r['priority']) ? $r['priority'] : 'Normal';
 
                         $st_cls = 'scht-st-unplanned';
@@ -560,6 +629,7 @@ ksort($grade_summary);
                         elseif ($fstat === 'FG Ready') $st_cls = 'scht-st-ready';
                         elseif ($fstat === 'In Production') $st_cls = 'scht-st-running';
                         elseif ($fstat === 'Planned') $st_cls = 'scht-st-planned';
+                        elseif ($fstat === 'Partial Planned') $st_cls = 'scht-st-running';
 
                         $due_str = !empty($r['to_date']) ? date('d M Y', strtotime($r['to_date'])) : '-';
                         $is_over = ($pend > 0 && !empty($r['to_date']) && $r['to_date'] < $today_ymd);
@@ -587,6 +657,14 @@ ksort($grade_summary);
                                 Grade: <?php echo htmlspecialchars($r['grade_name'] ?: '-'); ?>
                                 <span style="color:var(--erp-text-muted); font-weight:400;"> &bull; <?php echo htmlspecialchars($r['packing_type']); ?></span>
                             </div>
+                            <?php if (!empty($row_des)) { ?>
+                                <div style="margin-top:3px;">
+                                    <button type="button" class="scht-des-pill"
+                                            onclick="openProductDesignModal(<?php echo intval($row_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($row_des['design_code'] . ' • ' . $r['pname'])); ?>')">
+                                        🌳 <?php echo htmlspecialchars($row_des['design_code']); ?> (Stage <?php echo intval($row_des['stage_no']); ?> • <?php echo intval($row_des['total_wires']); ?>w)
+                                    </button>
+                                </div>
+                            <?php } ?>
                         </td>
                         <td style="white-space:nowrap;">
                             <span style="font-weight:700; color:<?php echo $is_over ? 'var(--erp-red)' : 'var(--erp-text-strong)'; ?>;">
@@ -600,14 +678,25 @@ ksort($grade_summary);
                             <b style="color:<?php echo ($pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($pend, 1); ?></b>
                         </td>
                         <td>
-                            <span class="scht-st <?php echo $st_cls; ?>"><?php echo htmlspecialchars($fstat); ?></span>
-                            <?php if (!empty($lplans)) {
+                            <?php if ($is_exp_planned) { ?>
+                                <span class="scht-st <?php echo $st_cls; ?>">✓ <?php echo htmlspecialchars($fstat); ?></span>
+                                <?php
                                 $pcodes = array();
                                 foreach ($lplans as $lp) {
-                                    $pcodes[] = ($lp['plan_code'] ?: ('P' . $lp['plan_id'])) . ' (' . round(floatval($lp['produced_qty']), 0) . '/' . round(floatval($lp['target_qty']), 0) . ')';
+                                    $pcodes[] = ($lp['plan_code'] ?: ('P' . $lp['plan_id'])) . ' [' . $lp['status'] . '] (' . round(floatval($lp['produced_qty']), 0) . '/' . round(floatval($lp['target_qty']), 0) . ' Kg)';
                                 }
-                            ?>
-                                <div style="font-size:10.5px; color:var(--erp-text-muted); margin-top:3px;"><?php echo htmlspecialchars(implode(', ', $pcodes)); ?></div>
+                                ?>
+                                <div style="font-size:10.5px; color:var(--erp-cyan); font-weight:700; margin-top:3px;"><?php echo htmlspecialchars(implode(', ', $pcodes)); ?></div>
+                                <div style="font-size:10px; color:var(--erp-text-muted);">Order Allocated: <b><?php echo number_format($exp_alloc_qty, 1); ?> Kg</b></div>
+                            <?php } else { ?>
+                                <span class="scht-st <?php echo $st_cls; ?>"><?php echo htmlspecialchars($fstat); ?></span>
+                                <?php if ($pend > 0 && !empty($open_pool)) {
+                                    $op0 = $open_pool[0];
+                                ?>
+                                    <div style="font-size:10.5px; color:var(--erp-amber); font-weight:700; margin-top:3px;">
+                                        Open Plan: <?php echo htmlspecialchars($op0['plan_code']); ?> [<?php echo htmlspecialchars($op0['status']); ?>] — Merge ready
+                                    </div>
+                                <?php } ?>
                             <?php } ?>
                         </td>
                         <td>
@@ -623,10 +712,15 @@ ksort($grade_summary);
                         </td>
                         <td class="text-center" style="white-space:nowrap;">
                             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($r['schedule_id']); ?>"
-                               class="btn btn-sm btn-secondary" style="padding:3px 8px; font-size:11px; font-weight:700;">Edit</a>
-                            <?php if ($pend > 0) { ?>
+                               class="scht-act-btn scht-act-edit">✏ Edit</a>
+                            <?php if ($pend > 0 && !$is_full_planned) { ?>
                                 <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
-                                   class="btn btn-sm btn-warning" style="padding:3px 8px; font-size:11px; font-weight:700; background:#e37209; border-color:#e37209; color:#fff;">Plan</a>
+                                   class="scht-act-btn <?php echo !empty($open_pool) ? 'scht-act-merge' : 'scht-act-plan'; ?>">
+                                    <?php echo !empty($open_pool) ? '+ Add to Plan' : '+ Plan'; ?>
+                                </a>
+                            <?php } elseif ($is_full_planned && $pend > 0) { ?>
+                                <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
+                                   class="scht-act-btn scht-act-view">👁 View Plan</a>
                             <?php } ?>
                         </td>
                     </tr>

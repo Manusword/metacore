@@ -206,6 +206,25 @@ class Dispatchmodel extends CI_Model
             $linked_plans_by_detail[$did][] = $mr;
         }
 
+        // 3b. Active Product Designs map by (fg_product_id + grade_id) and fg_product_id fallback
+        $design_by_key = array();
+        $design_by_prod = array();
+        if ($this->db->table_exists('product_design')) {
+            $d_rows = $this->db->query("
+                SELECT id, design_code, design_name, stage_no, fg_product_id, grade_id,
+                       construction, nominal_dia_mm, total_wires, calc_wt_per_mtr_gm
+                FROM product_design
+                WHERE status = 'Active' AND fg_product_id > 0
+                ORDER BY stage_no DESC, id DESC
+            ")->result_array();
+            foreach ($d_rows as $dr) {
+                $dk = intval($dr['fg_product_id']) . '_' . intval($dr['grade_id']);
+                if (!isset($design_by_key[$dk])) $design_by_key[$dk] = $dr;
+                $dp = intval($dr['fg_product_id']);
+                if (!isset($design_by_prod[$dp])) $design_by_prod[$dp] = $dr;
+            }
+        }
+
         // 4. Build Product-Wise Consolidated Summary & Customer-Wise FIFO/Urgent Queue with virtual FG allocation
         $product_groups = array();
         $fg_pool = $fg_by_key; // mutable copy for virtual FIFO/Urgent FG stock allocation
@@ -233,32 +252,49 @@ class Dispatchmodel extends CI_Model
 
             $explicit_plans = isset($linked_plans_by_detail[$did]) ? $linked_plans_by_detail[$did] : array();
             $explicit_planned_qty = 0.0;
+            $has_active_explicit = false;
             foreach ($explicit_plans as $ep) {
                 $explicit_planned_qty += floatval($ep['allocated_qty']);
+                if (isset($ep['status']) && !in_array($ep['status'], array('Cancelled'), true)) {
+                    $has_active_explicit = true;
+                }
             }
             $pool_plans = isset($active_plan_codes_by_key[$k]) ? $active_plan_codes_by_key[$k] : array();
+            $unplanned_qty = max(0, round($waiting_prod - $explicit_planned_qty, 2));
+            $is_fully_planned = ($has_active_explicit && ($explicit_planned_qty >= $waiting_prod || $waiting_prod <= 0));
 
             if ($pend <= 0) {
                 $flow_status = 'Dispatched';
             } elseif ($alloc_ready >= $pend && $pend > 0) {
                 $flow_status = 'FG Ready';
-            } elseif (!empty($explicit_plans) || !empty($pool_plans)) {
+            } elseif ($has_active_explicit) {
                 $any_run = false;
-                foreach (array_merge($explicit_plans, $pool_plans) as $pl) {
+                foreach ($explicit_plans as $pl) {
                     if (isset($pl['status']) && $pl['status'] === 'Running') { $any_run = true; break; }
                 }
-                $flow_status = $any_run ? 'In Production' : 'Planned';
+                if ($unplanned_qty > 0.5 && $explicit_planned_qty > 0) {
+                    $flow_status = 'Partial Planned';
+                } else {
+                    $flow_status = $any_run ? 'In Production' : 'Planned';
+                }
             } else {
                 $flow_status = 'Unplanned';
             }
+
+            $design_info = isset($design_by_key[$k]) ? $design_by_key[$k] : (isset($design_by_prod[$pid]) ? $design_by_prod[$pid] : null);
 
             $r['pending_qty'] = $pend;
             $r['fg_total_kg'] = isset($fg_by_key[$k]) ? $fg_by_key[$k] : 0.0;
             $r['fg_alloc_ready_kg'] = round($alloc_ready, 2);
             $r['waiting_prod_kg'] = round($waiting_prod, 2);
-            $r['linked_plans'] = !empty($explicit_plans) ? $explicit_plans : $pool_plans;
-            $r['is_explicitly_linked'] = !empty($explicit_plans);
+            $r['explicit_plans'] = $explicit_plans;
+            $r['open_pool_plans'] = $pool_plans;
+            $r['linked_plans'] = $explicit_plans;
+            $r['is_explicitly_linked'] = $has_active_explicit;
+            $r['is_fully_planned'] = $is_fully_planned;
             $r['explicit_planned_qty'] = round($explicit_planned_qty, 2);
+            $r['unplanned_qty'] = $unplanned_qty;
+            $r['design_info'] = $design_info;
             $r['flow_status'] = $flow_status;
             $customer_queue[] = $r;
 
@@ -272,10 +308,12 @@ class Dispatchmodel extends CI_Model
                     'product_size' => $r['product_size'] ?: '',
                     'grade_name' => $r['grade_name'] ?: '',
                     'packing_type' => $r['packing_type'] ?: 'Wooden Reel',
+                    'design_info' => $design_info,
                     'order_count' => 0,
                     'customer_names' => array(),
                     'customer_breakdown' => array(),
                     'detail_ids' => array(),
+                    'unplanned_detail_ids' => array(),
                     'total_order_qty' => 0.0,
                     'total_sent_qty' => 0.0,
                     'total_pending_qty' => 0.0,
@@ -297,6 +335,9 @@ class Dispatchmodel extends CI_Model
             }
             $product_groups[$k]['customer_breakdown'][$cname_key] = round($product_groups[$k]['customer_breakdown'][$cname_key] + $pend, 2);
             $product_groups[$k]['detail_ids'][] = $did;
+            if (!$is_fully_planned && $pend > 0) {
+                $product_groups[$k]['unplanned_detail_ids'][] = $did;
+            }
             $product_groups[$k]['total_order_qty'] += $ord;
             $product_groups[$k]['total_sent_qty'] += $sent;
             $product_groups[$k]['total_pending_qty'] += $pend;
@@ -312,7 +353,9 @@ class Dispatchmodel extends CI_Model
 
         foreach ($product_groups as &$pg) {
             $pg['total_need_to_make_kg'] = max(0, round($pg['total_pending_qty'] - $pg['fg_stock_kg'], 2));
-            $pg['net_shortage_kg'] = max(0, round($pg['total_need_to_make_kg'] - $pg['active_plan_rem_kg'], 2));
+            $raw_shortage = round($pg['total_need_to_make_kg'] - $pg['active_plan_rem_kg'], 2);
+            // Ignore sub-0.1 Kg rounding dust (e.g. 0.02 Kg from Kg<->Meter conversion) so fully covered plans show "Covered"
+            $pg['net_shortage_kg'] = ($raw_shortage < 0.1) ? 0.0 : $raw_shortage;
         }
         unset($pg);
 

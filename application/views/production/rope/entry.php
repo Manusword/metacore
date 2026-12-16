@@ -11,6 +11,9 @@ $entry_date = !empty($r['entry_date']) ? $this->Base->change_date_dmy($r['entry_
 $cur_shift = $v('shift', 'A');
 $cur_mc = $v('mc_id', '');
 $cur_plan = $v('plan_id', '0');
+$cur_design_id = $v('design_id', '0');
+$cur_design_stage = $v('design_stage', '0');
+$cur_bom_mode = $v('bom_stock_mode', 'STAGE_BY_STAGE');
 $cur_op = $v('operation', 'Finish');
 $cur_cat = $v('item_category', 'Strand');
 $cur_size = $v('size', '');
@@ -226,6 +229,55 @@ if (!empty($active_plans)) {
                 <span>Target: <b style="color: var(--erp-text-strong);" id="rpe_pb_target">0</b> Kg</span>
                 <span>Done: <b style="color: var(--erp-green);" id="rpe_pb_done">0</b> Kg</span>
                 <span>Balance: <b style="color: var(--erp-red-light);" id="rpe_pb_rem">0</b> Kg</span>
+            </div>
+        </div>
+
+        <!-- Product Design (3-Stage BOM) Link & Stock Deduction Mode -->
+        <div class="form-row mt-3" style="padding:10px 10px 4px; background:var(--erp-surface-2); border:1px solid rgba(16,185,129,0.35); border-radius:8px; margin-left:0; margin-right:0;">
+            <div class="col-md-7 col-sm-12 mb-2">
+                <label class="rpe-lbl" style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>🌳 Product Design (3-Stage BOM — Auto-Drives RM Subtraction &amp; FG/Semi-FG Addition)</span>
+                    <a id="rpe_design_tree_link" href="<?php echo base_url() . 'index.php/Welcome/home?Productdesign/list_all'; ?>" target="_blank" style="font-size:10.5px; color:var(--erp-cyan); text-decoration:none; font-weight:700;">View Designs &rarr;</a>
+                </label>
+                <input type="hidden" id="rpe_design_stage" value="<?php echo htmlspecialchars($cur_design_stage); ?>">
+                <select class="form-control" id="rpe_design_id" onchange="onRpeDesignChange(true);">
+                    <option value="0">-- No Product Design (Single Wire Fallback) --</option>
+                    <?php
+                    $des_by_stage = array(1 => array(), 2 => array(), 3 => array());
+                    if (!empty($all_designs)) {
+                        foreach ($all_designs as $ad) {
+                            $st_k = (int)$ad['stage_no'];
+                            if (isset($des_by_stage[$st_k])) $des_by_stage[$st_k][] = $ad;
+                        }
+                    }
+                    $st_labels = array(
+                        1 => 'Stage 1 — Primary Strands (Single RM -> Semi-FG / FG)',
+                        2 => 'Stage 2 — Compound Strands (RM + Stage 1 -> FG)',
+                        3 => 'Stage 3 — Final Wire Ropes (Multi-Strand -> FG)'
+                    );
+                    foreach ($des_by_stage as $st_k => $st_rows) {
+                        if (empty($st_rows)) continue;
+                        echo '<optgroup label="' . htmlspecialchars($st_labels[$st_k]) . '">';
+                        foreach ($st_rows as $ad) {
+                            $sel_d = ((int)$cur_design_id === (int)$ad['id']) ? 'selected' : '';
+                            $d_txt = '[' . $ad['design_code'] . '] ' . $ad['design_name'] . ' (' . $ad['construction'] . ', ' . $ad['total_wires'] . 'w, ' . number_format((float)$ad['calc_wt_per_mtr_gm'], 2) . ' g/m)';
+                            echo '<option value="' . (int)$ad['id'] . '" ' . $sel_d . '>' . htmlspecialchars($d_txt) . '</option>';
+                        }
+                        echo '</optgroup>';
+                    }
+                    ?>
+                </select>
+                <div id="rpe_stage_quick_pills" style="display:none; margin-top:6px; flex-wrap:wrap; gap:5px; align-items:center;"></div>
+            </div>
+            <div class="col-md-5 col-sm-12 mb-2">
+                <label class="rpe-lbl">Stock Deduction Mode (Stage-by-Stage BOM &rarr; RM)</label>
+                <select class="form-control" id="rpe_bom_stock_mode" onchange="renderRpeBomPreview();">
+                    <option value="STAGE_BY_STAGE" <?php if ($cur_bom_mode === 'STAGE_BY_STAGE') echo 'selected'; ?>>Stage-by-Stage (Recommended: Stage 3 &rarr; Stage 2 &rarr; Stage 1 &rarr; RM)</option>
+                    <option value="EXPLODE_RM" <?php if ($cur_bom_mode === 'EXPLODE_RM') echo 'selected'; ?>>Direct Explode Base RM (Single-Pass: Deduct RM wires directly)</option>
+                </select>
+                <div style="font-size:10.5px; color:var(--erp-text-muted); margin-top:3px;">
+                    Stage 1 deducts <b>RM &rarr; adds Semi-FG WIP</b>; Stage 2/3 deducts <b>Sub-Strands + Outer RM &rarr; adds FG</b>.
+                </div>
             </div>
         </div>
 
@@ -467,6 +519,15 @@ if (!empty($active_plans)) {
             </div>
         </div>
 
+        <!-- Live Product Design Multi-Wire Stock Subtraction / Addition Preview -->
+        <div id="rpe_bom_stock_preview" style="display:none; margin-top:12px; padding:11px 14px; border-radius:9px; background:var(--erp-surface-2); border:1px solid rgba(16,185,129,0.45);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:7px;">
+                <span style="font-size:11.5px; font-weight:800; color:var(--erp-green);">🌳 Product Design Live Stock Impact (Auto-Posted on Save)</span>
+                <span id="rpe_bom_preview_badge" style="font-size:11px; color:var(--erp-cyan); font-weight:700;"></span>
+            </div>
+            <div id="rpe_bom_preview_body" style="overflow-x:auto;"></div>
+        </div>
+
         <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:16px; padding-top:14px; border-top: 1px solid var(--erp-border);">
             <div style="font-size:12px; color: var(--erp-text-muted);">
                 Saving automatically updates <b>Production Report</b>, <b>Plan Progress</b>, <b>WIP / FG Stock</b>, and <b>Breakdown Log</b> (when Down Time &gt; 0).
@@ -602,6 +663,179 @@ if (!empty($active_plans)) {
 
         onRpeOpChange();
         recalcRpeAll('plan');
+
+        // Auto-load linked Product Design BOM for this Plan
+        jQuery.post("<?php echo base_url() . 'index.php/Production/check_open_plan_and_design'; ?>", {
+            out_product_id: p.out_product_id || 0,
+            grade_id: p.grade_id || 0,
+            material_grade: p.material_grade || '',
+            design_id: p.design_id || 0
+        }, function(resp) {
+            if (resp && resp.design && resp.design.design) {
+                $('#rpe_design_id').val(resp.design.design.id);
+                applyLoadedRpeDesign(resp.design, false);
+                renderRpeStageQuickPills(resp.design);
+            } else {
+                $('#rpe_stage_quick_pills').hide().empty();
+            }
+        }, 'json');
+    }
+
+    var rpeLoadedDesign = null;
+
+    function onRpeDesignChange(overwriteFields) {
+        var did = parseInt($('#rpe_design_id').val(), 10) || 0;
+        if (!did) {
+            rpeLoadedDesign = null;
+            $('#rpe_design_stage').val('0');
+            $('#rpe_bom_stock_preview').hide();
+            return;
+        }
+        jQuery.post("<?php echo base_url() . 'index.php/Production/check_open_plan_and_design'; ?>", {
+            design_id: did
+        }, function(resp) {
+            if (resp && resp.design && resp.design.design) {
+                applyLoadedRpeDesign(resp.design, !!overwriteFields);
+            }
+        }, 'json');
+    }
+
+    function applyLoadedRpeDesign(desObj, overwriteFields) {
+        rpeLoadedDesign = desObj;
+        var dh = desObj.design;
+        $('#rpe_design_stage').val(dh.stage_no || 0);
+        $('#rpe_design_tree_link').attr('href', "<?php echo base_url() . 'index.php/Welcome/home?Productdesign/view/'; ?>" + dh.id);
+
+        if (overwriteFields || !parseFloat($('#rpe_wt_mt').val())) {
+            if (parseFloat(dh.calc_wt_per_mtr_gm) > 0) $('#rpe_wt_mt').val(parseFloat(dh.calc_wt_per_mtr_gm).toFixed(2));
+        }
+        if (overwriteFields || !parseFloat($('#rpe_pitch').val())) {
+            if (parseFloat(dh.lay_length_mm) > 0) $('#rpe_pitch').val(parseFloat(dh.lay_length_mm).toFixed(1));
+        }
+        if (overwriteFields) {
+            if (dh.nominal_dia_mm) $('#rpe_size').val(dh.nominal_dia_mm);
+            if (dh.construction) $('#rpe_construction').val(dh.construction);
+            var isRope = /rope/i.test(dh.design_name || '') || parseInt(dh.stage_no, 10) === 3;
+            $('#rpe_item_category').val(isRope ? 'Rope' : 'Strand');
+            if (dh.is_fg_sellable === 'No') {
+                $('#rpe_operation').val('Center Core');
+                $('#rpe_stock_target').val('WIP');
+                $('#rpe_spec_label').val(dh.design_code + ' — ' + dh.design_name);
+            } else {
+                $('#rpe_operation').val('Finish');
+                $('#rpe_stock_target').val('FG');
+                $('#rpe_spec_label').val(dh.fg_product_name || dh.design_name);
+            }
+            if (dh.material_type && dh.grade_name) {
+                var mgVal = dh.material_type + ' ' + dh.grade_name;
+                if ($('#rpe_material_grade option[value="' + mgVal + '"]').length) {
+                    $('#rpe_material_grade').val(mgVal);
+                }
+            }
+            if (desObj.rm_breakdown && desObj.rm_breakdown.length > 0) {
+                $('#rpe_input_wire_dia').val(desObj.rm_breakdown.map(function(x){ return x.rm_name; }).join(' + '));
+            }
+        }
+        recalcRpeAll('wt');
+    }
+
+    function renderRpeStageQuickPills(desObj) {
+        var subs = desObj.sub_stages || [];
+        var dh = desObj.design;
+        if (!subs.length) {
+            $('#rpe_stage_quick_pills').hide().empty();
+            return;
+        }
+        var html = '<span style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted);">Quick Pick Stage for This Plan:</span>';
+        subs.forEach(function(ss) {
+            html += '<button type="button" class="rpe-btn" style="padding:2px 8px; font-size:10.5px;" onclick="$(\'#rpe_design_id\').val(' + ss.design_id + '); onRpeDesignChange(true);">Stage ' + ss.stage_no + ': ' + ss.design_code + ' (' + ss.construction + ')</button>';
+        });
+        html += '<button type="button" class="rpe-btn primary" style="padding:2px 8px; font-size:10.5px;" onclick="$(\'#rpe_design_id\').val(' + dh.id + '); onRpeDesignChange(true);">Final Stage ' + dh.stage_no + ': ' + dh.design_code + ' (FG)</button>';
+        $('#rpe_stage_quick_pills').html(html).css('display', 'flex');
+    }
+
+    function renderRpeBomPreview() {
+        if (!rpeLoadedDesign || !rpeLoadedDesign.design) {
+            $('#rpe_bom_stock_preview').hide();
+            return;
+        }
+        var dh = rpeLoadedDesign.design;
+        var mode = $('#rpe_bom_stock_mode').val() || 'EXPLODE_RM';
+        var prodKg = parseFloat($('#rpe_qty_kg').val()) || 0;
+        var scrapKg = parseFloat($('#rpe_scrap').val()) || 0;
+        var spools = parseInt($('#rpe_spools').val(), 10) || 0;
+        var totalConsumed = prodKg + scrapKg;
+        var stgt = (dh.is_fg_sellable === 'No') ? 'WIP' : ($('#rpe_stock_target').val() || 'FG');
+
+        $('#rpe_bom_preview_badge').text(dh.design_code + ' • Stage ' + dh.stage_no + ' (' + dh.total_wires + ' wires • ' + parseFloat(dh.calc_wt_per_mtr_gm).toFixed(2) + ' gm/m)');
+
+        var html = '<table style="width:100%; border-collapse:collapse; font-size:11.5px;">' +
+                   '<thead><tr style="background:var(--erp-surface-3);">' +
+                   '<th style="padding:5px 7px; border:1px solid var(--erp-border);">Stock Action</th>' +
+                   '<th style="padding:5px 7px; border:1px solid var(--erp-border);">Item / Wire / Strand</th>' +
+                   '<th style="padding:5px 7px; border:1px solid var(--erp-border); text-align:center;">Stock Bucket</th>' +
+                   '<th style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right;">Share %</th>' +
+                   '<th style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right;">Qty Impact (Kg)</th>' +
+                   '</tr></thead><tbody>';
+
+        if (mode === 'STAGE_BY_STAGE' && parseInt(dh.stage_no, 10) > 1 && dh.items && dh.items.length) {
+            var dTotWt = parseFloat(dh.calc_wt_per_mtr_gm) || 1;
+            dh.items.forEach(function(ly) {
+                var sharePct = ((parseFloat(ly.line_wt_per_mtr_gm) || 0) / dTotWt) * 100;
+                var ded = totalConsumed * (sharePct / 100);
+                var wipBal = parseFloat(ly.wip_stock) || 0;
+                var srcTag = ly.component_source === 'RM' ? 'RM Wire (WIP)' : ('Stage ' + (ly.sub_stage_no || 1) + ' Semi-FG (WIP)');
+                html += '<tr>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); color:var(--erp-red); font-weight:800;">▼ SUBTRACT (OUT)</td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); font-weight:700;">' + ly.component_label + ' <small style="color:var(--erp-text-muted);">(' + ly.layer_role + ' × ' + ly.wire_qty + ' • Avail WIP: ' + wipBal.toFixed(1) + ' Kg)</small></td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:center;">' + srcTag + '</td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right;">' + sharePct.toFixed(1) + '%</td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right; color:var(--erp-red); font-weight:800;">-' + ded.toFixed(2) + ' Kg</td>' +
+                        '</tr>';
+            });
+        } else {
+            var rms = rpeLoadedDesign.rm_breakdown || [];
+            rms.forEach(function(rm) {
+                var pct = parseFloat(rm.pct_share) || 0;
+                var ded = totalConsumed * (pct / 100);
+                var wipBal = parseFloat(rm.wip_stock) || 0;
+                html += '<tr>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); color:var(--erp-red); font-weight:800;">▼ SUBTRACT (OUT)</td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); font-weight:700;">' + rm.rm_name + ' <small style="color:var(--erp-text-muted);">(' + rm.total_wire_count + ' wires • Avail WIP: ' + wipBal.toFixed(1) + ' Kg)</small></td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:center;">WIP RM Stock</td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right;">' + pct.toFixed(1) + '%</td>' +
+                        '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right; color:var(--erp-red); font-weight:800;">-' + ded.toFixed(2) + ' Kg</td>' +
+                        '</tr>';
+            });
+        }
+
+        // ADD Output row
+        var outLbl = (dh.is_fg_sellable === 'No' || stgt === 'WIP') ? (dh.design_code + ' — ' + dh.design_name) : ($('#rpe_spec_label').val() || dh.design_name);
+        var outBucket = (stgt === 'FG') ? 'FG Stock (Ready)' : 'WIP Semi-FG Stock';
+        html += '<tr style="background:rgba(34,197,94,0.09);">' +
+                '<td style="padding:5px 7px; border:1px solid var(--erp-border); color:var(--erp-green); font-weight:800;">▲ ADD (IN)</td>' +
+                '<td style="padding:5px 7px; border:1px solid var(--erp-border); font-weight:800;">' + outLbl + (spools > 0 ? (' (' + spools + ' Spools/Reels)') : '') + '</td>' +
+                '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:center; font-weight:700; color:var(--erp-green);">' + outBucket + '</td>' +
+                '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right;">100%</td>' +
+                '<td style="padding:5px 7px; border:1px solid var(--erp-border); text-align:right; color:var(--erp-green); font-weight:800;">+' + prodKg.toFixed(2) + ' Kg</td>' +
+                '</tr>';
+
+        html += '</tbody></table>';
+
+        // Full Stage-by-Stage Trace down to Base RM Single Wires (Always visible!)
+        var traceRms = rpeLoadedDesign.rm_breakdown || [];
+        if (traceRms.length > 0 && parseInt(dh.stage_no, 10) > 1 && mode === 'STAGE_BY_STAGE') {
+            var trParts = traceRms.map(function(rm) {
+                var eqKg = totalConsumed * ((parseFloat(rm.pct_share) || 0) / 100);
+                return '<b>' + rm.rm_name + '</b>: ' + eqKg.toFixed(2) + ' Kg (' + rm.total_wire_count + 'w, ' + parseFloat(rm.pct_share).toFixed(1) + '%)';
+            });
+            html += '<div style="margin-top:7px; padding:6px 10px; border-radius:6px; background:var(--erp-surface); border:1px dashed var(--erp-border); font-size:11px; color:var(--erp-text-muted);">' +
+                    '🔗 <b style="color:var(--erp-cyan);">Underlying Base RM Equivalent (Stage &rarr; RM Trace):</b> ' + trParts.join(' &nbsp;|&nbsp; ') +
+                    '</div>';
+        }
+
+        $('#rpe_bom_preview_body').html(html);
+        $('#rpe_bom_stock_preview').show();
     }
 
     function recalcRpeAll(source) {
@@ -656,6 +890,7 @@ if (!empty($active_plans)) {
         $('#rpe_wip_out_disp').text((prod_kg + scrap).toFixed(2) + ' Kg');
         $('#rpe_stk_in_lbl').text(stgt === 'FG' ? 'Added to FG Stock (Stock In)' : 'Added to WIP Stock (On Floor)');
         $('#rpe_stk_in_disp').text(prod_kg.toFixed(2) + ' Kg');
+        renderRpeBomPreview();
     }
 
     function saveRopeEntry(stayForNext) {
@@ -678,6 +913,9 @@ if (!empty($active_plans)) {
         {
             id: $('#rpe_id').val(),
             plan_id: $('#rpe_plan_id').val() || 0,
+            design_id: $('#rpe_design_id').val() || 0,
+            design_stage: $('#rpe_design_stage').val() || 0,
+            bom_stock_mode: $('#rpe_bom_stock_mode').val() || 'EXPLODE_RM',
             entry_date: entry_date,
             shift1: shift1,
             mc_no: mc_no,
@@ -752,6 +990,9 @@ if (!empty($active_plans)) {
                 $('#rpe_plan_banner').addClass('show');
                 $('#rpe_plan_sync_disp').text('Auto-syncs ' + (p.plan_code || ('P' + p.plan_id)));
             }
+        }
+        if (parseInt($('#rpe_design_id').val(), 10) > 0) {
+            onRpeDesignChange(false);
         }
         recalcRpeAll('init');
     });

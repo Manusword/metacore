@@ -5,8 +5,10 @@ $kpi          = isset($dash['kpi']) ? $dash['kpi'] : array();
 $by_mc        = isset($dash['by_mc']) ? $dash['by_mc'] : array();
 $by_op        = isset($dash['by_op']) ? $dash['by_op'] : array();
 $by_day       = isset($dash['by_day']) ? $dash['by_day'] : array();
-$active_plans = isset($dash['active_plans']) ? $dash['active_plans'] : array();
-$bd_map       = isset($dash['bd_map']) ? $dash['bd_map'] : array();
+$active_plans    = isset($dash['active_plans']) ? $dash['active_plans'] : array();
+$bd_map          = isset($dash['bd_map']) ? $dash['bd_map'] : array();
+$scrap_by_reason = isset($dash['scrap_by_reason']) ? $dash['scrap_by_reason'] : array();
+$recent_scrap    = isset($dash['recent_scrap']) ? $dash['recent_scrap'] : array();
 
 $total_kg   = floatval(isset($kpi['total_kg']) ? $kpi['total_kg'] : 0);
 $shift_a_kg = floatval(isset($kpi['shift_a_kg']) ? $kpi['shift_a_kg'] : 0);
@@ -102,6 +104,8 @@ foreach ($by_mc as $m) { if ($m['kg'] > $max_mc_kg) $max_mc_kg = $m['kg']; }
             <input type="date" id="prd_tdate" value="<?php echo htmlspecialchars($to_date); ?>">
             <button type="button" class="prd-btn primary" onclick="reloadPrdDash()"><i class="i-Filter-2"></i> Apply</button>
             <a class="prd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/rope_pro_add'; ?>">+ Log Production</a>
+            <a class="prd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/add_scrap'; ?>">+ Log Scrap</a>
+            <a class="prd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/scrap_list'; ?>">Scrap Report</a>
             <a class="prd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>">Production Plan</a>
             <a class="prd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Welcome/factory_dashboard'; ?>">Master View</a>
         </div>
@@ -130,9 +134,12 @@ foreach ($by_mc as $m) { if ($m['kg'] > $max_mc_kg) $max_mc_kg = $m['kg']; }
             <div class="ks"><?php echo number_format(floatval($kpi['plan_done_kg']), 0); ?> / <?php echo number_format(floatval($kpi['plan_target_kg']), 0); ?> Kg (<?php echo $kpi['plan_pct']; ?>%)</div>
         </div>
         <div class="prd-kpi red">
-            <div class="kl">Wire Scrap / Loss</div>
-            <div class="kv"><?php echo number_format(floatval($kpi['total_scrap']), 1); ?> Kg</div>
-            <div class="ks">Scrap Rate: <?php echo number_format(floatval($kpi['scrap_pct']), 2); ?>%</div>
+            <div class="kl">Total Wire Scrap / Loss</div>
+            <div class="kv" style="color:var(--erp-red);"><?php echo number_format(floatval($kpi['total_scrap']), 1); ?> Kg</div>
+            <div class="ks">
+                Rate: <b><?php echo number_format(floatval($kpi['scrap_pct']), 2); ?>%</b> &bull;
+                Yard: <?php echo number_format(floatval($kpi['yard_scrap_kg'] ?? 0), 1); ?> / Run: <?php echo number_format(floatval($kpi['run_scrap_kg'] ?? 0), 1); ?> Kg
+            </div>
         </div>
         <div class="prd-kpi cyan">
             <div class="kl">Shift A vs Shift B</div>
@@ -282,6 +289,121 @@ foreach ($by_mc as $m) { if ($m['kg'] > $max_mc_kg) $max_mc_kg = $m['kg']; }
                                     </td>
                                 </tr>
                             <?php } } ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 3: Wire Scrap & Loss Analytics (SS vs GI, Reason Breakdown & Recent Entries) -->
+    <?php
+        $tot_sc = floatval($kpi['total_scrap'] ?? 0);
+        $ss_sc  = floatval($kpi['ss_scrap_kg'] ?? 0);
+        $gi_sc  = floatval($kpi['gi_scrap_kg'] ?? 0);
+        $ss_sp  = ($tot_sc > 0) ? round(($ss_sc / $tot_sc) * 100, 1) : 0;
+        $gi_sp  = ($tot_sc > 0) ? round(100 - $ss_sp, 1) : 0;
+        $max_rs = !empty($scrap_by_reason) ? max($scrap_by_reason) : 1;
+    ?>
+    <div class="row">
+        <div class="col-lg-5 mb-3">
+            <div class="prd-card h-100 mb-0">
+                <div class="prd-sec">
+                    <span>♻ Wire Scrap Breakdown (SS vs GI &amp; Root Cause)</span>
+                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/add_scrap'; ?>" style="font-size:11px; color:var(--erp-accent-text);">+ Add Scrap</a>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:12px;">
+                    <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:var(--erp-text-muted);">SS Scrap</div>
+                        <div style="font-size:15px; font-weight:800; color:var(--erp-cyan);"><?php echo number_format($ss_sc, 1); ?> Kg</div>
+                    </div>
+                    <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:var(--erp-text-muted);">GI Scrap</div>
+                        <div style="font-size:15px; font-weight:800; color:var(--erp-amber);"><?php echo number_format($gi_sc, 1); ?> Kg</div>
+                    </div>
+                    <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:var(--erp-text-muted);">Recovery Val.</div>
+                        <div style="font-size:15px; font-weight:800; color:var(--erp-green);">₹<?php echo number_format(floatval($kpi['scrap_est_val'] ?? 0), 0); ?></div>
+                    </div>
+                </div>
+
+                <?php if ($tot_sc > 0): ?>
+                <div style="margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--erp-text-muted);">
+                        <span>SS: <b><?php echo $ss_sp; ?>%</b></span>
+                        <span>GI: <b><?php echo $gi_sp; ?>%</b></span>
+                    </div>
+                    <div class="shift-bar"><div class="shift-b" style="width:<?php echo $ss_sp; ?>%"></div><div style="background:#f59e0b; width:<?php echo $gi_sp; ?>%"></div></div>
+                </div>
+                <?php endif; ?>
+
+                <div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-text-muted); margin-bottom:6px;">By Scrap Reason (Yard Entries)</div>
+                <?php if (empty($scrap_by_reason)): ?>
+                    <div class="text-center" style="padding:18px; color:var(--erp-text-muted); font-size:12px;">No scrap yard entries recorded in this date range.</div>
+                <?php else: foreach ($scrap_by_reason as $rname => $rkg):
+                    $rw = $max_rs > 0 ? round(($rkg / $max_rs) * 100) : 0;
+                ?>
+                    <div style="margin-bottom:8px;">
+                        <div style="display:flex; justify-content:space-between; font-size:11.5px;">
+                            <span style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($rname); ?></span>
+                            <span style="font-weight:800; color:var(--erp-red);"><?php echo number_format($rkg, 2); ?> Kg</span>
+                        </div>
+                        <div class="prd-bar-track"><div class="prd-bar-fill red" style="width:<?php echo max(5, $rw); ?>%;"></div></div>
+                    </div>
+                <?php endforeach; endif; ?>
+            </div>
+        </div>
+
+        <div class="col-lg-7 mb-3">
+            <div class="prd-card h-100 mb-0">
+                <div class="prd-sec">
+                    <span>Recent Scrap Register Entries</span>
+                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/scrap_list'; ?>" style="font-size:11px; color:var(--erp-cyan);">Full Scrap Report &rarr;</a>
+                </div>
+                <div class="table-responsive">
+                    <table class="prd-tbl">
+                        <thead>
+                            <tr>
+                                <th>Date &amp; Scrap #</th>
+                                <th>Machine &amp; Stage</th>
+                                <th>Material / Grade</th>
+                                <th>Reason</th>
+                                <th class="text-right">Scrap (Kg)</th>
+                                <th class="text-right">Est. Value</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($recent_scrap)): ?>
+                                <tr><td colspan="7" class="text-center" style="padding:22px; color:var(--erp-text-muted);">No scrap entries found in this date range.</td></tr>
+                            <?php else: foreach ($recent_scrap as $rs):
+                                $is_ss = (strtoupper((string)$rs['material_type']) === 'SS');
+                                $dp = $rs['disposition'] ?: 'In Scrap Yard';
+                                $dp_cls = ($dp === 'Sent for Sale') ? 'ok' : (($dp === 'Reworked') ? 'info' : 'bad');
+                            ?>
+                                <tr>
+                                    <td style="white-space:nowrap;">
+                                        <strong style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($rs['scrap_no'] ?: ('SCR-' . $rs['scrap_id'])); ?></strong>
+                                        <div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo date('d-m-Y', strtotime($rs['entry_date'])); ?></div>
+                                    </td>
+                                    <td>
+                                        <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($rs['mc_name'] ?: 'General'); ?></strong>
+                                        <div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($rs['process_stage'] ?: '-'); ?></div>
+                                    </td>
+                                    <td style="white-space:nowrap;">
+                                        <span class="prd-b <?php echo $is_ss ? 'info' : 'warn'; ?>"><?php echo htmlspecialchars($rs['material_type']); ?></span>
+                                        <span style="font-weight:700; margin-left:3px;"><?php echo htmlspecialchars($rs['grade_name'] ?: ''); ?></span>
+                                        <?php if (!empty($rs['wire_dia'])): ?><div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($rs['wire_dia']); ?></div><?php endif; ?>
+                                    </td>
+                                    <td>
+                                        <div style="font-weight:700; font-size:11.5px;"><?php echo htmlspecialchars($rs['scrap_category'] ?: '-'); ?></div>
+                                        <?php if (!empty($rs['plan_code'])): ?><div style="font-size:10px; color:var(--erp-cyan);"><?php echo htmlspecialchars($rs['plan_code']); ?></div><?php endif; ?>
+                                    </td>
+                                    <td class="text-right" style="font-weight:800; color:var(--erp-red); white-space:nowrap;"><?php echo number_format((float)$rs['total_scrap'], 2); ?> Kg</td>
+                                    <td class="text-right" style="font-weight:700; color:var(--erp-green); white-space:nowrap;">₹<?php echo number_format((float)$rs['est_value'], 0); ?></td>
+                                    <td><span class="prd-b <?php echo $dp_cls; ?>"><?php echo htmlspecialchars($dp); ?></span></td>
+                                </tr>
+                            <?php endforeach; endif; ?>
                         </tbody>
                     </table>
                 </div>

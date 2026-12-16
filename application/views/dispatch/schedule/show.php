@@ -102,8 +102,8 @@
                 <input type="text" class="form-control" id="sch_po_no" placeholder="Search PO..." oninput="debouncedSchFilter();">
             </div>
             <div class="col-md-2 col-sm-12 mb-2 d-flex" style="gap:6px;">
-                <button type="button" onclick="runScheduleFilter();" class="btn btn-sm btn-warning flex-fill" style="background:#e37209; border-color:#e37209; color:#fff; font-weight:700; height:34px;">Search</button>
-                <button type="button" onclick="resetScheduleFilter();" class="btn btn-sm btn-secondary" style="height:34px; font-weight:600;">Reset</button>
+                <button type="button" onclick="runScheduleFilter();" class="sch-btn primary flex-fill justify-content-center" style="height:34px;">Search</button>
+                <button type="button" onclick="resetScheduleFilter();" class="sch-btn justify-content-center" style="height:34px;">Reset</button>
             </div>
         </div>
     </div>
@@ -116,7 +116,34 @@
     </div>
 </div>
 
+<!-- Product Design BOM Modal (Opens right on this page without navigating away) -->
+<div class="modal fade" id="pdViewModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" style="max-width:940px;">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong);">
+            <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:11px 16px;">
+                <h5 class="modal-title" id="pdViewModalTitle" style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin:0;">🌳 Product Design (3-Stage Wire BOM)</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color:var(--erp-text-strong); opacity:0.85;"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="pdViewModalBody" style="max-height:78vh; overflow-y:auto; padding:14px 16px;">
+                <div style="text-align:center; padding:28px; color:var(--erp-text-muted);">Loading Product Design...</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
+    function openProductDesignModal(designId, titleLabel) {
+        if (!designId) return;
+        $('#pdViewModalTitle').text('🌳 Product Design — ' + (titleLabel || ('#' + designId)));
+        $('#pdViewModalBody').html('<div style="text-align:center; padding:30px; color:var(--erp-text-muted); font-weight:600;">Loading 3-Stage Wire BOM...</div>');
+        $('#pdViewModal').modal('show');
+        $.get("<?php echo base_url() . 'index.php/Productdesign/modal_view/'; ?>" + designId, function(html) {
+            $('#pdViewModalBody').html(html);
+        }).fail(function() {
+            $('#pdViewModalBody').html('<div style="padding:20px; color:#ef4444; text-align:center;">Failed to load Product Design.</div>');
+        });
+    }
+
     var schTimer = null;
     function debouncedSchFilter() { clearTimeout(schTimer); schTimer = setTimeout(runScheduleFilter, 260); }
     function resetScheduleFilter() {
