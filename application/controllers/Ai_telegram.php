@@ -1,0 +1,171 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * Metalcore Telegram Group Bot Controller
+ * - Webhook endpoint (for public HTTPS / ngrok / Cloudflare Tunnel): POST index.php/Ai_telegram/webhook
+ * - Live Localhost Poller (for XAMPP without HTTPS!): POST/GET index.php/Ai_telegram/poll_now
+ * - CLI Continuous Worker: php index.php Ai_telegram worker_cli
+ */
+class Ai_telegram extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        $this->load->model('Aimodel');
+        $this->load->model('Telegrammodel');
+    }
+
+    private function json_out($data, $status = 200)
+    {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($data, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    private function require_login()
+    {
+        if (is_cli()) return true;
+        if (!$this->session->userdata('login_username')) {
+            $this->json_out(array('ok' => false, 'error' => 'ERP login required.'), 401);
+        }
+        return true;
+    }
+
+    /* ---------- 1. PUBLIC TELEGRAM WEBHOOK RECEIVER ---------- */
+    public function webhook()
+    {
+        $raw = file_get_contents('php://input');
+        $upd = json_decode((string)$raw, true);
+        if (is_array($upd)) {
+            $this->Telegrammodel->process_single_update($upd, 1);
+        }
+        $this->json_out(array('ok' => true));
+    }
+
+    /* ---------- 2. LIVE LOCALHOST POLLER (CALLED FROM BROWSER OR BAT) ---------- */
+    public function poll_now()
+    {
+        $this->require_login();
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $res = $this->Telegrammodel->poll_updates($cid);
+        $res['groups'] = $this->Telegrammodel->get_groups($cid);
+        $res['inbox']  = $this->Telegrammodel->get_inbox(25, $cid);
+        $this->json_out($res);
+    }
+
+    /* ---------- 3. CLI BACKGROUND WORKER FOR WINDOWS XAMPP ---------- */
+    public function worker_cli()
+    {
+        if (!is_cli()) { show_404(); return; }
+        $log_dir  = FCPATH . 'uploads/telegram_ai/';
+        if (!is_dir($log_dir)) @mkdir($log_dir, 0775, true);
+        $log_file = $log_dir . 'bot_worker.log';
+        $pid_file = $log_dir . 'bot_worker.pid';
+        @file_put_contents($pid_file, (string)getmypid());
+
+        $log = function($msg) use ($log_file) {
+            $line = "[" . date('Y-m-d H:i:s') . "] " . $msg . "\n";
+            echo $line;
+            @file_put_contents($log_file, $line, FILE_APPEND);
+        };
+
+        $log("Metalcore Telegram Bot Worker started (PID " . getmypid() . ") — works even when browser is closed!");
+        while (true) {
+            try {
+                // Reconnect MySQL safely if idle
+                if (isset($this->db)) $this->db->reconnect();
+                $res = $this->Telegrammodel->poll_updates(1);
+                if (!empty($res['processed'])) {
+                    $log("Processed {$res['processed']} update(s): " . implode(' | ', $res['notes'] ?? array()));
+                } elseif (empty($res['ok'])) {
+                    $log("Waiting: " . ($res['error'] ?? 'Not configured'));
+                    sleep(5);
+                }
+            } catch (Throwable $e) {
+                $log("Error: " . $e->getMessage());
+                sleep(5);
+            }
+            sleep(3);
+        }
+    }
+
+    /* ---------- 4. SAVE BOT TOKEN & TEST CONNECTION ---------- */
+    public function save_bot()
+    {
+        $this->require_login();
+        $body  = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $token = trim((string)($body['telegram_bot_token'] ?? ''));
+        $cid   = intval($this->session->userdata('company_id')) ?: 1;
+        $res   = $this->Telegrammodel->save_bot_token($token, $cid);
+        $this->json_out($res, !empty($res['ok']) ? 200 : 400);
+    }
+
+    /* ---------- 5. SAVE / UPDATE GROUP -> MODULE MAPPING ---------- */
+    public function save_group()
+    {
+        $this->require_login();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $cid  = intval($this->session->userdata('company_id')) ?: 1;
+        $grp  = $this->Telegrammodel->upsert_group(
+            $body['chat_id'] ?? '',
+            $body['chat_title'] ?? '',
+            $body['chat_type'] ?? 'group',
+            $body['module_action'] ?? 'auto',
+            isset($body['auto_commit']) ? intval($body['auto_commit']) : 0,
+            isset($body['is_active']) ? intval($body['is_active']) : 1,
+            $cid
+        );
+        if (!$grp) $this->json_out(array('ok' => false, 'error' => 'chat_id is required.'), 400);
+        $this->json_out(array('ok' => true, 'group' => $grp));
+    }
+
+    public function delete_group()
+    {
+        $this->require_login();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $id   = intval($body['id'] ?? 0);
+        if ($id > 0) $this->db->where('id', $id)->delete('ai_telegram_groups');
+        $this->json_out(array('ok' => true));
+    }
+
+    /* ---------- 6. APPROVE / CANCEL INBOX ITEM FROM ERP UI ---------- */
+    public function inbox_action()
+    {
+        $this->require_login();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $id   = intval($body['id'] ?? 0);
+        $op   = strtolower(trim((string)($body['op'] ?? 'commit')));
+        $user = (string)($this->session->userdata('login_username') ?: 'Admin');
+
+        if ($op === 'cancel') {
+            $this->db->where('id', $id)->update('ai_telegram_inbox', array('status' => 'Cancelled', 'processed_at' => date('Y-m-d H:i:s')));
+            $this->json_out(array('ok' => true, 'summary' => 'Cancelled'));
+        }
+
+        $override = isset($body['payload']) && is_array($body['payload']) ? $body['payload'] : null;
+        $res = $this->Telegrammodel->commit_inbox_item($id, $user, $override);
+        $this->json_out($res, !empty($res['ok']) ? 200 : 422);
+    }
+
+    /* ---------- 7. WEBHOOK MANAGEMENT (FOR LIVE HTTPS HOSTING) ---------- */
+    public function set_webhook()
+    {
+        $this->require_login();
+        $body  = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $cid   = intval($this->session->userdata('company_id')) ?: 1;
+        $token = $this->Telegrammodel->get_token($cid);
+        $url   = trim((string)($body['webhook_url'] ?? ''));
+        if ($url === '') {
+            $res = $this->Telegrammodel->tg_request($token, 'deleteWebhook', array('drop_pending_updates' => false));
+            $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_webhook_url' => ''));
+            $this->json_out(array('ok' => !empty($res['ok']), 'mode' => 'polling', 'message' => 'Webhook removed — Localhost Polling Mode enabled!'));
+        }
+        $res = $this->Telegrammodel->tg_request($token, 'setWebhook', array('url' => $url));
+        if (!empty($res['ok'])) {
+            $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_webhook_url' => $url));
+        }
+        $this->json_out($res, !empty($res['ok']) ? 200 : 400);
+    }
+}

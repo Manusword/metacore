@@ -910,6 +910,8 @@
 
 
 </script>
+<script>window.METALCORE_BASE_URL = '<?php echo base_url(); ?>';</script>
+<script src="<?php echo base_url('assets/js/erp_ai_bridge.js?v=1'); ?>"></script>
 
 
 

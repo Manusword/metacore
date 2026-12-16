@@ -30,7 +30,11 @@ if ((isset($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') ||
     (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443)) {
     $protocol = 'https';
 }
-$config['base_url'] = $protocol . '://' . $_SERVER['HTTP_HOST'] . str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']);
+if (PHP_SAPI === 'cli' || empty($_SERVER['HTTP_HOST'])) {
+    $config['base_url'] = 'http://localhost/class/metalcore/';
+} else {
+    $config['base_url'] = $protocol . '://' . $_SERVER['HTTP_HOST'] . str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']);
+}
 
 
 

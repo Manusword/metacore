@@ -341,12 +341,23 @@ class Welcome extends CI_Controller {
 
 
 
-	//------AI_dashbord   
+	//------AI_dashbord / AI Copilot & Universal API Hub
 	public function ai()
 	{
-		$result['company'] = $this->Company->profile();
-		$result['design'] = $this->Company->design();
-		$this->load->view('main/dashboard/ai',$result);
+		$this->ai_hub();
+	}//function close
+
+	public function ai_hub()
+	{
+		$this->load->model('Aimodel');
+		$this->load->model('Telegrammodel');
+		$cid = intval($this->session->userdata('company_id')) ?: 1;
+		$result['ai_cfg']    = $this->Aimodel->get_settings($cid);
+		$result['ai_tools']  = $this->Aimodel->get_tool_definitions();
+		$result['ai_logs']   = $this->Aimodel->get_recent_logs(40);
+		$result['tg_groups'] = $this->Telegrammodel->get_groups($cid);
+		$result['tg_inbox']  = $this->Telegrammodel->get_inbox(25, $cid);
+		$this->load->view('main/ai_hub', $result);
 	}//function close
 
 
