@@ -1,327 +1,239 @@
 <?php
-$from_date         = isset($dash['from_date']) ? $dash['from_date'] : date('Y-m-01');
-$to_date           = isset($dash['to_date']) ? $dash['to_date'] : date('Y-m-d');
-$kpi               = isset($dash['kpi']) ? $dash['kpi'] : array();
-$fg_stock_rows     = isset($dash['fg_stock_rows']) ? $dash['fg_stock_rows'] : array();
-$product_demand    = isset($dash['product_demand']) ? $dash['product_demand'] : array();
-$customer_queue    = isset($dash['customer_queue']) ? $dash['customer_queue'] : array();
-$top_customers     = isset($dash['top_customers']) ? $dash['top_customers'] : array();
-$recent_dispatches = isset($dash['recent_dispatches']) ? $dash['recent_dispatches'] : array();
+$from_date         = $dash['from_date'] ?? date('Y-m-d', strtotime('-29 days'));
+$to_date           = $dash['to_date'] ?? date('Y-m-d');
+$days_span         = (int)($dash['days_span'] ?? 30);
+$kpi               = $dash['kpi'] ?? array();
+$daily_series      = $dash['daily_series'] ?? array();
+$fulfillment_split = $dash['fulfillment_split'] ?? array('fg_ready'=>0,'in_plan'=>0,'net_shortage'=>0);
+$fg_rows           = $dash['fg_stock_rows'] ?? array();
+$customer_queue    = $dash['customer_queue'] ?? array();
+$top_customers     = $dash['top_customers'] ?? array();
+$recent_dispatches = $dash['recent_dispatches'] ?? array();
+
+$todayYmd   = date('Y-m-d');
+$last7Ymd   = date('Y-m-d', strtotime('-6 days'));
+$last30Ymd  = date('Y-m-d', strtotime('-29 days'));
+$last60Ymd  = date('Y-m-d', strtotime('-59 days'));
+$monthStart = date('Y-m-01');
 ?>
 <style>
-    .dfd-wrap { color: var(--erp-text); }
-    .dfd-hero {
+    .dspd-wrap { color: var(--erp-text); padding-bottom: 24px; }
+    .dspd-hero {
         background: var(--erp-surface); border: 1px solid var(--erp-border);
-        border-radius: 14px; padding: 14px 18px; margin-bottom: 16px;
+        border-radius: 14px; padding: 14px 18px; margin-bottom: 14px;
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+        box-shadow: var(--erp-shadow);
     }
-    .dfd-hero h4 { margin: 0; font-size: 18px; font-weight: 800; color: var(--erp-text-strong); display: flex; align-items: center; gap: 9px; }
-    .dfd-hero p { margin: 2px 0 0; font-size: 12px; color: var(--erp-text-muted); }
-    .dfd-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .dfd-filter input[type="date"] {
-        background: var(--erp-surface-2); border: 1px solid var(--erp-border); color: var(--erp-text-strong);
-        border-radius: 8px; padding: 6px 10px; font-size: 12px;
+    .dspd-hero h4 { margin: 0; font-size: 18px; font-weight: 800; color: var(--erp-text-strong); display: flex; align-items: center; gap: 9px; }
+    .dspd-hero p  { margin: 2px 0 0; font-size: 12px; color: var(--erp-text-muted); }
+    .dspd-filter  { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .dspd-filter input[type="date"] {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border-strong); color: var(--erp-text-strong);
+        border-radius: 8px; padding: 5px 9px; font-size: 12px;
     }
-    .dfd-btn {
-        display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px;
-        font-size: 12px; font-weight: 700; text-decoration: none !important; border: 1px solid var(--erp-border);
+    .dspd-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
+        font-size: 12px; font-weight: 700; text-decoration: none !important; border: 1px solid var(--erp-border-strong);
         background: var(--erp-surface-2); color: var(--erp-text-strong) !important; cursor: pointer;
     }
-    .dfd-btn:hover { border-color: var(--erp-accent-text); color: var(--erp-accent-text) !important; }
-    .dfd-btn.primary { background: var(--erp-accent-soft); border-color: rgba(129,140,248,.4); color: var(--erp-accent-text) !important; }
+    .dspd-btn:hover { border-color: #e37209; color: var(--erp-accent-text) !important; }
+    .dspd-btn.primary { background: #e37209 !important; border-color: #e37209 !important; color: #ffffff !important; }
+    .dspd-btn.info    { background: #0284c7 !important; border-color: #0369a1 !important; color: #ffffff !important; }
+    .dspd-chip {
+        padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text);
+    }
+    .dspd-chip.active, .dspd-chip:hover { background: #e37209; border-color: #e37209; color: #fff; }
 
-    .dfd-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
-    @media (max-width: 1250px) { .dfd-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 650px)  { .dfd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    .dfd-kpi {
+    .dspd-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 1250px) { .dspd-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 650px)  { .dspd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .dspd-kpi {
         background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 12px;
-        padding: 13px 15px; border-left: 4px solid var(--erp-accent-text);
+        padding: 13px 15px; border-left: 4px solid #e37209; box-shadow: var(--erp-shadow);
     }
-    .dfd-kpi.green { border-left-color: var(--erp-green); }
-    .dfd-kpi.cyan  { border-left-color: var(--erp-cyan); }
-    .dfd-kpi.amber { border-left-color: var(--erp-amber); }
-    .dfd-kpi.red   { border-left-color: var(--erp-red); }
-    .dfd-kpi .kl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--erp-text-muted); }
-    .dfd-kpi .kv { font-size: 21px; font-weight: 800; color: var(--erp-text-strong); margin: 4px 0 2px; line-height: 1.15; }
-    .dfd-kpi .ks { font-size: 11px; color: var(--erp-text-muted); }
+    .dspd-kpi.green  { border-left-color: #10b981; }
+    .dspd-kpi.cyan   { border-left-color: #06b6d4; }
+    .dspd-kpi.amber  { border-left-color: #f59e0b; }
+    .dspd-kpi.purple { border-left-color: #8b5cf6; }
+    .dspd-kpi.red    { border-left-color: #ef4444; }
+    .dspd-kpi .kl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px; color: var(--erp-text-muted); }
+    .dspd-kpi .kv { font-size: 19px; font-weight: 800; color: var(--erp-text-strong); margin: 4px 0 2px; line-height: 1.15; }
+    .dspd-kpi .ks { font-size: 11px; color: var(--erp-text-muted); }
 
-    .dfd-card {
+    .dspd-card {
         background: var(--erp-surface); border: 1px solid var(--erp-border);
-        border-radius: 14px; padding: 15px 17px; margin-bottom: 16px;
+        border-radius: 14px; padding: 15px 17px; margin-bottom: 16px; box-shadow: var(--erp-shadow);
     }
-    .dfd-sec {
+    .dspd-sec {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-        font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px;
+        font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .55px;
         color: var(--erp-text-strong); margin-bottom: 12px; padding-bottom: 8px;
         border-bottom: 1px solid var(--erp-border);
     }
-    .dfd-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .dfd-tbl th {
-        background: var(--erp-thead-bg); color: var(--erp-text-muted); font-size: 10.5px;
-        text-transform: uppercase; letter-spacing: .45px; font-weight: 700;
-        padding: 8px 10px; border-bottom: 1px solid var(--erp-border); white-space: nowrap;
+    .dspd-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .dspd-tbl th {
+        background: var(--erp-thead-bg); color: var(--erp-text-strong); font-size: 10.5px;
+        text-transform: uppercase; font-weight: 800; padding: 8px 9px;
+        border-bottom: 1px solid var(--erp-border); white-space: nowrap;
     }
-    .dfd-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--erp-border); color: var(--erp-text); vertical-align: middle; }
-    .dfd-tbl tr:hover td { background: var(--erp-row-hover); }
-
-    .dfd-b { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
-    .dfd-b.ok   { background: var(--erp-green-soft); color: var(--erp-green); }
-    .dfd-b.warn { background: var(--erp-amber-soft); color: var(--erp-amber); }
-    .dfd-b.bad  { background: var(--erp-red-soft);   color: var(--erp-red); }
-    .dfd-b.info { background: var(--erp-cyan-soft);  color: var(--erp-cyan); }
-    .dfd-b.acc  { background: var(--erp-accent-soft);color: var(--erp-accent-text); }
+    .dspd-tbl td { padding: 7px 9px; border-bottom: 1px solid var(--erp-border); color: var(--erp-text); vertical-align: middle; }
+    .dspd-tbl tr:hover td { background: var(--erp-row-hover); }
+    .dspd-b { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+    .dspd-b.ok   { background: var(--erp-green-soft); color: var(--erp-green); }
+    .dspd-b.warn { background: var(--erp-amber-soft); color: var(--erp-amber); }
+    .dspd-b.bad  { background: var(--erp-red-soft);   color: var(--erp-red); }
+    .dspd-b.info { background: var(--erp-cyan-soft);  color: var(--erp-cyan); }
 </style>
 
-<div class="main-content dfd-wrap">
-    <div class="dfd-hero">
+<div class="main-content dspd-wrap">
+    <!-- Hero Header -->
+    <div class="dspd-hero">
         <div>
-            <h4><i class="i-Truck text-success"></i> Dispatch &amp; Finished Goods (FG) Stock Dashboard</h4>
-            <p>Wire Rope &amp; Strand dispatches, Ready FG Warehouse Stock vs Pending Customer Orders &amp; FIFO Priority Queue</p>
+            <h4><i class="i-Truck text-warning"></i> Dispatch, Sales &amp; FG Stock Analytics Dashboard</h4>
+            <p>Last <?php echo $days_span; ?> Days daily wire rope dispatches, revenue trend, FG ready stock, top customers &amp; FIFO order fulfillment queue</p>
         </div>
-        <div class="dfd-filter">
-            <input type="date" id="dfd_fdate" value="<?php echo htmlspecialchars($from_date); ?>">
-            <span style="color:var(--erp-text-muted); font-size:12px;">to</span>
-            <input type="date" id="dfd_tdate" value="<?php echo htmlspecialchars($to_date); ?>">
-            <button type="button" class="dfd-btn primary" onclick="reloadDfdDash()"><i class="i-Filter-2"></i> Apply</button>
-            <a class="dfd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>">+ New Dispatch</a>
-            <a class="dfd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>">+ New Order</a>
-            <a class="dfd-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Welcome/factory_dashboard'; ?>">Master View</a>
+        <div class="dspd-filter">
+            <button type="button" class="dspd-chip <?php echo ($from_date === $last7Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickDspDash('<?php echo $last7Ymd; ?>','<?php echo $todayYmd; ?>')">7D</button>
+            <button type="button" class="dspd-chip <?php echo ($from_date === $last30Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickDspDash('<?php echo $last30Ymd; ?>','<?php echo $todayYmd; ?>')">Last 30 Days</button>
+            <button type="button" class="dspd-chip <?php echo ($from_date === $monthStart && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickDspDash('<?php echo $monthStart; ?>','<?php echo $todayYmd; ?>')">This Month</button>
+            <button type="button" class="dspd-chip <?php echo ($from_date === $last60Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickDspDash('<?php echo $last60Ymd; ?>','<?php echo $todayYmd; ?>')">60D</button>
+            <input type="date" id="dspd_fdate" value="<?php echo htmlspecialchars($from_date); ?>">
+            <span style="color:var(--erp-text-muted); font-size:11.5px;">to</span>
+            <input type="date" id="dspd_tdate" value="<?php echo htmlspecialchars($to_date); ?>">
+            <button type="button" class="dspd-btn primary" onclick="reloadDspDash()">Apply</button>
+            <a class="dspd-btn info" href="<?php echo base_url('index.php/Welcome/home?Dispatch/add_dispatch'); ?>">+ Dispatch Bill</a>
+            <a class="dspd-btn" href="<?php echo base_url('index.php/Welcome/home?Dispatch/add_schedule'); ?>">+ Order</a>
         </div>
     </div>
 
     <!-- 6 KPI Cards -->
-    <div class="dfd-kpis">
-        <div class="dfd-kpi green">
-            <div class="kl">Dispatched Value</div>
-            <div class="kv">₹<?php echo number_format(floatval($kpi['grand_amt']), 0); ?></div>
-            <div class="ks"><?php echo intval($kpi['bills_cnt']); ?> Bills &bull; Taxable: ₹<?php echo number_format(floatval($kpi['taxable_amt']), 0); ?></div>
+    <div class="dspd-kpis">
+        <div class="dspd-kpi green">
+            <div class="kl">Dispatched Revenue</div>
+            <div class="kv" style="color:var(--erp-green);">₹<?php echo number_format(floatval($kpi['grand_amt'] ?? 0), 0); ?></div>
+            <div class="ks"><?php echo intval($kpi['bills_cnt'] ?? 0); ?> Invoices &bull; Taxable: ₹<?php echo number_format(floatval($kpi['taxable_amt'] ?? 0), 0); ?></div>
         </div>
-        <div class="dfd-kpi cyan">
-            <div class="kl">Dispatched Net Wt</div>
-            <div class="kv"><?php echo number_format(floatval($kpi['net_kg']), 1); ?> Kg</div>
-            <div class="ks">Gross: <?php echo number_format(floatval($kpi['gross_kg']), 1); ?> Kg &bull; <?php echo intval($kpi['reels']); ?> Reels</div>
+        <div class="dspd-kpi cyan">
+            <div class="kl">Net Weight Shipped</div>
+            <div class="kv" style="color:var(--erp-cyan);"><?php echo number_format(floatval($kpi['net_kg'] ?? 0), 1); ?> Kg</div>
+            <div class="ks">Gross: <?php echo number_format(floatval($kpi['gross_kg'] ?? 0), 1); ?> Kg &bull; <?php echo intval($kpi['reels'] ?? 0); ?> Reels</div>
         </div>
-        <div class="dfd-kpi green">
-            <div class="kl">Ready FG Stock</div>
-            <div class="kv"><?php echo number_format(floatval($kpi['total_fg_kg']), 1); ?> Kg</div>
-            <div class="ks"><?php echo count($fg_stock_rows); ?> FG Spec / Grade Lines Ready</div>
+        <div class="dspd-kpi">
+            <div class="kl">FG Ready Warehouse</div>
+            <div class="kv" style="color:var(--erp-accent-text);"><?php echo number_format(floatval($kpi['total_fg_kg'] ?? 0), 1); ?> Kg</div>
+            <div class="ks"><?php echo count($fg_rows); ?> FG Spec Lines in stock</div>
         </div>
-        <div class="dfd-kpi amber">
-            <div class="kl">Pending Order Demand</div>
-            <div class="kv"><?php echo number_format(floatval($kpi['total_pending_kg']), 1); ?> Kg</div>
-            <div class="ks">Across <?php echo count($product_demand); ?> Active FG Specs</div>
+        <div class="dspd-kpi amber">
+            <div class="kl">Customer Backlog</div>
+            <div class="kv" style="color:var(--erp-amber);"><?php echo number_format(floatval($kpi['total_pending_kg'] ?? 0), 1); ?> Kg</div>
+            <div class="ks">Pending across active orders</div>
         </div>
-        <div class="dfd-kpi red">
+        <div class="dspd-kpi red">
             <div class="kl">Net Production Shortage</div>
-            <div class="kv"><?php echo number_format(floatval($kpi['total_shortage_kg']), 1); ?> Kg</div>
-            <div class="ks">Pending minus FG &amp; Active Plans</div>
+            <div class="kv" style="color:<?php echo floatval($kpi['total_shortage_kg'] ?? 0) > 0 ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format(floatval($kpi['total_shortage_kg'] ?? 0), 1); ?> Kg</div>
+            <div class="ks">Unplanned demand gap</div>
         </div>
-        <div class="dfd-kpi red">
-            <div class="kl">Urgent / Overdue Orders</div>
-            <div class="kv"><?php echo intval($kpi['urgent_cnt']); ?></div>
-            <div class="ks">Priority items needing action</div>
+        <div class="dspd-kpi purple">
+            <div class="kl">Urgent / Overdue</div>
+            <div class="kv"><?php echo intval($kpi['urgent_cnt'] ?? 0); ?> Orders</div>
+            <div class="ks">Priority dispatch attention</div>
         </div>
     </div>
 
-    <!-- Row 1: Combined Product & Grade Demand vs Ready FG Stock + Ready FG Warehouse Stock -->
-    <div class="row">
-        <div class="col-lg-8 mb-3">
-            <div class="dfd-card h-100 mb-0">
-                <div class="dfd-sec">
-                    <span>Product &amp; Grade Demand vs Ready FG Stock vs Active Plans</span>
-                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/schedule_list'; ?>" style="font-size:11px; color:var(--erp-cyan);">All Orders &rarr;</a>
-                </div>
-                <div class="table-responsive">
-                    <table class="dfd-tbl">
-                        <thead>
-                            <tr>
-                                <th>Rope / Strand &amp; Grade</th>
-                                <th>Customers</th>
-                                <th class="text-right">Pending (Kg)</th>
-                                <th class="text-right">FG Ready (Kg)</th>
-                                <th class="text-right">In Plan (Kg)</th>
-                                <th class="text-right">Net Short (Kg)</th>
-                                <th class="text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (empty($product_demand)) { ?>
-                                <tr><td colspan="7" class="text-center" style="padding:22px; color:var(--erp-text-muted);">No open customer order demand right now.</td></tr>
-                            <?php } else { foreach ($product_demand as $pd) {
-                                $short = floatval(isset($pd['net_shortage_kg']) ? $pd['net_shortage_kg'] : max(0, $pd['total_pending_qty'] - $pd['fg_stock_kg'] - $pd['active_plan_rem_kg']));
-                            ?>
-                                <tr>
-                                    <td>
-                                        <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($pd['product_name']); ?></strong>
-                                        <?php if (!empty($pd['grade_name'])) echo ' <span class="dfd-b acc">' . htmlspecialchars($pd['grade_name']) . '</span>'; ?>
-                                    </td>
-                                    <td style="font-size:11px; color:var(--erp-text-muted);">
-                                        <?php echo htmlspecialchars(implode(', ', array_slice($pd['customer_names'], 0, 3))); ?>
-                                        <?php if (count($pd['customer_names']) > 3) echo ' +' . (count($pd['customer_names']) - 3); ?>
-                                    </td>
-                                    <td class="text-right" style="font-weight:700; color:var(--erp-amber);"><?php echo number_format(floatval($pd['total_pending_qty']), 1); ?></td>
-                                    <td class="text-right" style="font-weight:700; color:var(--erp-green);"><?php echo number_format(floatval($pd['fg_stock_kg']), 1); ?></td>
-                                    <td class="text-right" style="color:var(--erp-cyan);"><?php echo number_format(floatval($pd['active_plan_rem_kg']), 1); ?></td>
-                                    <td class="text-right">
-                                        <?php if ($short > 0) { ?>
-                                            <span class="dfd-b bad"><?php echo number_format($short, 1); ?> Kg</span>
-                                        <?php } else { ?>
-                                            <span class="dfd-b ok">Covered</span>
-                                        <?php } ?>
-                                    </td>
-                                    <td class="text-center" style="white-space:nowrap;">
-                                        <?php if (floatval($pd['fg_stock_kg']) > 0) { ?>
-                                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" style="font-size:11px; font-weight:700; color:var(--erp-green);">Dispatch</a>
-                                        <?php } ?>
-                                        <?php if ($short > 0) { ?>
-                                            <?php if (floatval($pd['fg_stock_kg']) > 0) echo ' | '; ?>
-                                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>" style="font-size:11px; font-weight:700; color:var(--erp-accent-text);">+ Plan</a>
-                                        <?php } ?>
-                                    </td>
-                                </tr>
-                            <?php } } ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+    <!-- HERO CHART: Daily Dispatch Weight (Kg) vs Revenue (₹) -->
+    <div class="dspd-card">
+        <div class="dspd-sec">
+            <span>🚚 Last <?php echo $days_span; ?> Days — Daily Dispatched Weight (Kg) vs Invoice Revenue (₹)</span>
+            <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Cyan Bars = Net Dispatched (Kg) &bull; Green Line = Invoice Grand Total (₹)</span>
         </div>
+        <div id="dspTrendChart" style="min-height:320px;"></div>
+    </div>
 
+    <!-- Row 2: 3 Breakdown Charts -->
+    <div class="row">
         <div class="col-lg-4 mb-3">
-            <div class="dfd-card h-100 mb-0">
-                <div class="dfd-sec">
-                    <span>Ready FG Warehouse Stock</span>
-                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Store/stocklist'; ?>" style="font-size:11px; color:var(--erp-cyan);">FG Ledger &rarr;</a>
+            <div class="dspd-card h-100 mb-0">
+                <div class="dspd-sec">
+                    <span>Top Customers by Revenue (₹)</span>
+                    <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;"><?php echo count($top_customers); ?> Active Buyers</span>
                 </div>
-                <div class="table-responsive" style="max-height:300px; overflow-y:auto;">
-                    <table class="dfd-tbl">
-                        <thead><tr><th>FG Product &amp; Grade</th><th class="text-right">Reels</th><th class="text-right">Ready Wt</th></tr></thead>
-                        <tbody>
-                            <?php if (empty($fg_stock_rows)) { ?>
-                                <tr><td colspan="3" class="text-center" style="padding:22px; color:var(--erp-text-muted);">No Finished Goods stock in warehouse yet.</td></tr>
-                            <?php } else { foreach ($fg_stock_rows as $fg) { ?>
-                                <tr>
-                                    <td>
-                                        <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($fg['product_name']); ?></strong>
-                                        <?php if (!empty($fg['grade_name'])) echo ' <span class="dfd-b info">' . htmlspecialchars($fg['grade_name']) . '</span>'; ?>
-                                    </td>
-                                    <td class="text-right"><?php echo intval($fg['reels']); ?></td>
-                                    <td class="text-right" style="font-weight:800; color:var(--erp-green);"><?php echo number_format(floatval($fg['fg_kg']), 1); ?> Kg</td>
-                                </tr>
-                            <?php } } ?>
-                        </tbody>
-                    </table>
+                <div id="dspCustBar" style="min-height:260px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-4 mb-3">
+            <div class="dspd-card h-100 mb-0">
+                <div class="dspd-sec">
+                    <span>Order Fulfillment Coverage</span>
+                    <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">FG vs Plan vs Shortage</span>
                 </div>
+                <div id="dspFulfillDonut" style="min-height:260px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-4 mb-3">
+            <div class="dspd-card h-100 mb-0">
+                <div class="dspd-sec">
+                    <span>FG Ready Stock by Product (Kg)</span>
+                    <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Warehouse Availability</span>
+                </div>
+                <div id="dspFgBar" style="min-height:260px;"></div>
             </div>
         </div>
     </div>
 
-    <!-- Row 2: Urgent / FIFO Customer Dispatch Queue -->
-    <div class="dfd-card">
-        <div class="dfd-sec">
-            <span>Priority / FIFO Customer Dispatch Queue (Top 10 Pending)</span>
-            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" style="font-size:11px; color:var(--erp-green);">Open Smart Dispatch &rarr;</a>
-        </div>
-        <div class="table-responsive">
-            <table class="dfd-tbl">
-                <thead>
-                    <tr>
-                        <th>Priority</th>
-                        <th>Customer &amp; PO</th>
-                        <th>Rope / Strand &amp; Grade</th>
-                        <th>Due Date</th>
-                        <th class="text-right">Pending (Kg)</th>
-                        <th class="text-right">FG Alloc Ready</th>
-                        <th>Flow Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($customer_queue)) { ?>
-                        <tr><td colspan="7" class="text-center" style="padding:18px; color:var(--erp-text-muted);">All customer orders are fulfilled!</td></tr>
-                    <?php } else { foreach ($customer_queue as $cq) {
-                        $pr = $cq['priority'] ?: 'Normal';
-                        $pc = ($pr === 'Urgent') ? 'bad' : (($pr === 'High') ? 'warn' : 'info');
-                        $fs = $cq['flow_status'] ?: 'Unplanned';
-                        $fc = ($fs === 'FG Ready') ? 'ok' : (($fs === 'In Production' || $fs === 'Planned') ? 'info' : 'warn');
-                    ?>
-                        <tr>
-                            <td><span class="dfd-b <?php echo $pc; ?>"><?php echo htmlspecialchars($pr); ?></span></td>
-                            <td>
-                                <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($cq['customer_name'] ?: '-'); ?></strong>
-                                <?php if (!empty($cq['po_no'])) echo '<div style="font-size:10.5px; color:var(--erp-text-muted);">PO: ' . htmlspecialchars($cq['po_no']) . '</div>'; ?>
-                            </td>
-                            <td>
-                                <strong><?php echo htmlspecialchars($cq['product_name'] ?: '-'); ?></strong>
-                                <?php if (!empty($cq['grade_name'])) echo ' <span class="dfd-b acc">' . htmlspecialchars($cq['grade_name']) . '</span>'; ?>
-                            </td>
-                            <td style="white-space:nowrap; font-size:11px;"><?php echo (!empty($cq['to_date']) && $cq['to_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($cq['to_date']) : '-'; ?></td>
-                            <td class="text-right" style="font-weight:700; color:var(--erp-amber);"><?php echo number_format(floatval($cq['pending_qty']), 1); ?> Kg</td>
-                            <td class="text-right" style="font-weight:700; color:var(--erp-green);"><?php echo number_format(floatval($cq['fg_alloc_ready_kg']), 1); ?> Kg</td>
-                            <td><span class="dfd-b <?php echo $fc; ?>"><?php echo htmlspecialchars($fs); ?></span></td>
-                        </tr>
-                    <?php } } ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <!-- Row 3: Top Customers + Recent Dispatch Bills -->
+    <!-- Row 3: Priority Queue & Recent Dispatch Bills -->
     <div class="row">
-        <div class="col-lg-5 mb-3">
-            <div class="dfd-card h-100 mb-0">
-                <div class="dfd-sec">
-                    <span>Top Dispatched Customers (Period)</span>
-                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/dispatch_list3'; ?>" style="font-size:11px; color:var(--erp-cyan);">Analytics &rarr;</a>
+        <div class="col-lg-6 mb-3">
+            <div class="dspd-card h-100 mb-0">
+                <div class="dspd-sec">
+                    <span>FIFO Customer Dispatch Queue (<?php echo count($customer_queue); ?>)</span>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Dispatch/schedule_list'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Full Schedule &rarr;</a>
                 </div>
-                <div class="table-responsive">
-                    <table class="dfd-tbl">
-                        <thead><tr><th>Customer</th><th class="text-right">Bills</th><th class="text-right">Net Kg</th><th class="text-right">Value (₹)</th></tr></thead>
+                <div class="table-responsive" style="max-height:290px; overflow-y:auto;">
+                    <table class="dspd-tbl">
+                        <thead><tr><th>Customer</th><th>Product &amp; Grade</th><th class="text-right">Pending</th><th class="text-center">Due Date</th><th class="text-center">Priority</th></tr></thead>
                         <tbody>
-                            <?php if (empty($top_customers)) { ?>
-                                <tr><td colspan="4" class="text-center" style="padding:18px; color:var(--erp-text-muted);">No dispatches in this date range.</td></tr>
-                            <?php } else { foreach ($top_customers as $tc) { ?>
-                                <tr>
-                                    <td style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($tc['cname'] ?: '-'); ?></td>
-                                    <td class="text-right"><?php echo intval($tc['bills']); ?></td>
-                                    <td class="text-right" style="color:var(--erp-cyan); font-weight:700;"><?php echo number_format(floatval($tc['kg']), 1); ?></td>
-                                    <td class="text-right" style="color:var(--erp-green); font-weight:700;">₹<?php echo number_format(floatval($tc['amt']), 0); ?></td>
-                                </tr>
-                            <?php } } ?>
+                            <?php if (!empty($customer_queue)): foreach ($customer_queue as $cq): ?>
+                            <tr>
+                                <td style="font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($cq['customer_name'] ?? '-'); ?></td>
+                                <td><?php echo htmlspecialchars(($cq['product_name'] ?? '') . (!empty($cq['grade_name']) ? ' (' . $cq['grade_name'] . ')' : '')); ?></td>
+                                <td class="text-right" style="font-weight:800; color:var(--erp-amber);"><?php echo number_format(floatval($cq['pending_qty'] ?? 0), 1); ?> Kg</td>
+                                <td class="text-center" style="white-space:nowrap;"><?php echo !empty($cq['to_date']) ? date('d M', strtotime($cq['to_date'])) : '—'; ?></td>
+                                <td class="text-center"><span class="dspd-b <?php echo ($cq['priority'] ?? '') === 'Urgent' ? 'bad' : (($cq['priority'] ?? '') === 'High' ? 'warn' : 'info'); ?>"><?php echo htmlspecialchars($cq['priority'] ?? 'Normal'); ?></span></td>
+                            </tr>
+                            <?php endforeach; else: ?>
+                            <tr><td colspan="5" class="text-center" style="padding:20px; color:var(--erp-green);">No pending dispatch queue items!</td></tr>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
             </div>
         </div>
 
-        <div class="col-lg-7 mb-3">
-            <div class="dfd-card h-100 mb-0">
-                <div class="dfd-sec">
-                    <span>Recent Dispatch Bills &amp; Challans</span>
-                    <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/dispatch_list'; ?>" style="font-size:11px; color:var(--erp-cyan);">All Dispatches &rarr;</a>
+        <div class="col-lg-6 mb-3">
+            <div class="dspd-card h-100 mb-0">
+                <div class="dspd-sec">
+                    <span>Recent Dispatch Invoices (<?php echo count($recent_dispatches); ?>)</span>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Dispatch/dispatch_list'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">All Dispatches &rarr;</a>
                 </div>
-                <div class="table-responsive">
-                    <table class="dfd-tbl">
-                        <thead><tr><th>Bill / Date</th><th>Customer</th><th>Vehicle / Transport</th><th class="text-right">Net Kg</th><th class="text-right">Amount</th><th class="text-center">Print</th></tr></thead>
+                <div class="table-responsive" style="max-height:290px; overflow-y:auto;">
+                    <table class="dspd-tbl">
+                        <thead><tr><th>Invoice / Date</th><th>Customer</th><th class="text-right">Net Kg</th><th class="text-right">Amount (₹)</th><th class="text-center">Vehicle</th></tr></thead>
                         <tbody>
-                            <?php if (empty($recent_dispatches)) { ?>
-                                <tr><td colspan="6" class="text-center" style="padding:18px; color:var(--erp-text-muted);">No dispatch bills recorded yet.</td></tr>
-                            <?php } else { foreach ($recent_dispatches as $rd) { ?>
-                                <tr>
-                                    <td>
-                                        <strong style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($rd['dispatch_no'] ?: ('#' . $rd['dispatch_id'])); ?></strong>
-                                        <div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo $this->Base->change_date_dmy($rd['entry_date']); ?></div>
-                                    </td>
-                                    <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($rd['cname'] ?: '-'); ?></td>
-                                    <td style="font-size:11px; color:var(--erp-text-muted);">
-                                        <?php echo htmlspecialchars($rd['vehicle_no'] ?: '-'); ?>
-                                        <?php if (!empty($rd['transporter_name'])) echo '<div>' . htmlspecialchars($rd['transporter_name']) . '</div>'; ?>
-                                    </td>
-                                    <td class="text-right" style="font-weight:700;"><?php echo number_format(floatval($rd['net_kg']), 1); ?></td>
-                                    <td class="text-right" style="font-weight:700; color:var(--erp-green);">₹<?php echo number_format(floatval($rd['grandtotal2']), 0); ?></td>
-                                    <td class="text-center">
-                                        <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . intval($rd['dispatch_id']) . '?copy=1'; ?>" style="font-size:11px; font-weight:700; color:var(--erp-cyan);">Print</a>
-                                    </td>
-                                </tr>
-                            <?php } } ?>
+                            <?php if (!empty($recent_dispatches)): foreach ($recent_dispatches as $rd): ?>
+                            <tr>
+                                <td>
+                                    <div style="font-weight:800; color:var(--erp-text-strong);">#<?php echo htmlspecialchars($rd['dispatch_no']); ?></div>
+                                    <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo date('d M Y', strtotime($rd['entry_date'])); ?></div>
+                                </td>
+                                <td><?php echo htmlspecialchars($rd['cname'] ?: 'Customer'); ?></td>
+                                <td class="text-right" style="font-weight:800; color:var(--erp-cyan);"><?php echo number_format(floatval($rd['net_kg']), 1); ?></td>
+                                <td class="text-right" style="font-weight:800; color:var(--erp-green);">₹<?php echo number_format(floatval($rd['grandtotal2']), 0); ?></td>
+                                <td class="text-center" style="font-size:11px;"><?php echo htmlspecialchars($rd['vehicle_no'] ?: '—'); ?></td>
+                            </tr>
+                            <?php endforeach; else: ?>
+                            <tr><td colspan="5" class="text-center" style="padding:20px; color:var(--erp-text-muted);">No dispatches recorded yet.</td></tr>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -331,13 +243,115 @@ $recent_dispatches = isset($dash['recent_dispatches']) ? $dash['recent_dispatche
 </div>
 
 <script>
-    function reloadDfdDash() {
-        var f = $('#dfd_fdate').val();
-        var t = $('#dfd_tdate').val();
-        if (typeof showPage === 'function') {
-            showPage('Welcome/dispatch_dashboard?from_date=' + encodeURIComponent(f) + '&to_date=' + encodeURIComponent(t));
+function quickDspDash(f, t) { $('#dspd_fdate').val(f); $('#dspd_tdate').val(t); reloadDspDash(); }
+function reloadDspDash() {
+    var f = $('#dspd_fdate').val(), t = $('#dspd_tdate').val();
+    if (typeof showPage === 'function') showPage('Welcome/dispatch_dashboard?from_date=' + encodeURIComponent(f) + '&to_date=' + encodeURIComponent(t));
+    else window.location.href = '<?php echo base_url(); ?>index.php/Welcome/home?Welcome/dispatch_dashboard&from_date=' + encodeURIComponent(f) + '&to_date=' + encodeURIComponent(t);
+}
+
+(function initDispatchCharts() {
+    if (typeof ApexCharts === 'undefined') return;
+    var isLight = (document.documentElement.getAttribute('data-theme') === 'light');
+    var gridClr = isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)';
+    var daily   = <?php echo json_encode($daily_series); ?>;
+    var custs   = <?php echo json_encode($top_customers); ?>;
+    var fgs     = <?php echo json_encode(array_slice($fg_rows, 0, 8)); ?>;
+    var fsplit  = <?php echo json_encode($fulfillment_split); ?>;
+
+    // 1. Daily Dispatch Weight vs Revenue Combo
+    var el1 = document.querySelector('#dspTrendChart');
+    if (el1 && daily && daily.length) {
+        new ApexCharts(el1, {
+            chart: { type: 'line', height: 320, toolbar: { show: true }, background: 'transparent' },
+            theme: { mode: isLight ? 'light' : 'dark' },
+            series: [
+                { name: 'Net Dispatched (Kg)', type: 'column', data: daily.map(function(r){ return parseFloat(r.net_kg || 0); }) },
+                { name: 'Invoice Revenue (₹)', type: 'line', data: daily.map(function(r){ return parseFloat(r.grand_amt || 0); }) }
+            ],
+            colors: ['#06b6d4', '#10b981'],
+            stroke: { width: [0, 3], curve: 'smooth' },
+            plotOptions: { bar: { borderRadius: 4, columnWidth: '58%' } },
+            markers: { size: [0, 4] },
+            dataLabels: { enabled: false },
+            xaxis: { categories: daily.map(function(r){ return r.label; }), labels: { rotate: -45, style: { fontSize: '10px' } } },
+            yaxis: [
+                { title: { text: 'Net Weight (Kg)' }, min: 0 },
+                { opposite: true, title: { text: 'Revenue (₹)' }, min: 0 }
+            ],
+            tooltip: {
+                shared: true, intersect: false,
+                custom: function({ dataPointIndex }) {
+                    var d = daily[dataPointIndex];
+                    if (!d) return '';
+                    return '<div style="padding:8px 10px; font-size:11.5px; line-height:1.5;">' +
+                           '<div style="font-weight:800; margin-bottom:4px;">' + d.date + '</div>' +
+                           '<div>🚚 Dispatched: <b style="color:#06b6d4;">' + d.net_kg.toFixed(1) + ' Kg</b> (' + d.bills_cnt + ' Bills)</div>' +
+                           '<div>💰 Revenue: <b style="color:#10b981;">₹' + Math.round(d.grand_amt).toLocaleString('en-IN') + '</b></div></div>';
+                }
+            },
+            grid: { borderColor: gridClr },
+            legend: { position: 'top' }
+        }).render();
+    }
+
+    // 2. Top Customers Bar
+    var el2 = document.querySelector('#dspCustBar');
+    if (el2) {
+        if (custs && custs.length) {
+            new ApexCharts(el2, {
+                chart: { type: 'bar', height: 260, toolbar: { show: false }, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: [{ name: 'Revenue (₹)', data: custs.map(function(c){ return Math.round(parseFloat(c.amt || 0)); }) }],
+                colors: ['#10b981'],
+                plotOptions: { bar: { horizontal: true, borderRadius: 5, barHeight: '55%' } },
+                dataLabels: { enabled: false },
+                xaxis: { categories: custs.map(function(c){ return (c.cname || 'Customer').substring(0, 18); }) },
+                tooltip: { y: { formatter: function(v){ return '₹' + Math.round(v).toLocaleString('en-IN'); } } },
+                grid: { borderColor: gridClr }
+            }).render();
         } else {
-            window.location.href = '<?php echo base_url(); ?>index.php/Welcome/home?Welcome/dispatch_dashboard&from_date=' + encodeURIComponent(f) + '&to_date=' + encodeURIComponent(t);
+            el2.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">No customer dispatches in this range.</div>';
         }
     }
+
+    // 3. Order Fulfillment Donut
+    var el3 = document.querySelector('#dspFulfillDonut');
+    if (el3) {
+        var oVals = [parseFloat(fsplit.fg_ready || 0), parseFloat(fsplit.in_plan || 0), parseFloat(fsplit.net_shortage || 0)];
+        if (oVals[0] + oVals[1] + oVals[2] > 0) {
+            new ApexCharts(el3, {
+                chart: { type: 'donut', height: 260, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: oVals,
+                labels: ['FG Ready Stock', 'In Active Plan', 'Net Shortage'],
+                colors: ['#10b981', '#06b6d4', '#ef4444'],
+                legend: { position: 'bottom' },
+                tooltip: { y: { formatter: function(v){ return v.toLocaleString('en-IN') + ' Kg'; } } }
+            }).render();
+        } else {
+            el3.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">No open customer backlog.</div>';
+        }
+    }
+
+    // 4. FG Ready Stock Bar
+    var el4 = document.querySelector('#dspFgBar');
+    if (el4) {
+        if (fgs && fgs.length) {
+            new ApexCharts(el4, {
+                chart: { type: 'bar', height: 260, toolbar: { show: false }, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: [{ name: 'FG Ready (Kg)', data: fgs.map(function(f){ return Math.round(parseFloat(f.fg_kg || 0)); }) }],
+                colors: ['#e37209'],
+                plotOptions: { bar: { horizontal: true, borderRadius: 5, barHeight: '55%' } },
+                dataLabels: { enabled: false },
+                xaxis: { categories: fgs.map(function(f){ return ((f.product_name || 'FG') + (f.grade_name ? ' ' + f.grade_name : '')).substring(0, 20); }) },
+                tooltip: { y: { formatter: function(v){ return v.toLocaleString('en-IN') + ' Kg'; } } },
+                grid: { borderColor: gridClr }
+            }).render();
+        } else {
+            el4.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">No FG stock currently on floor.</div>';
+        }
+    }
+})();
 </script>

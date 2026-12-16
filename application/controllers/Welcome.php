@@ -193,7 +193,9 @@ class Welcome extends CI_Controller {
 	public function factory_dashboard()
 	{
 		$this->load->model('Dashboardmodel');
-		$result['dash'] = $this->Dashboardmodel->get_factory_master_dashboard();
+		$f = trim((string)$this->input->get_post('from_date'));
+		$t = trim((string)$this->input->get_post('to_date'));
+		$result['dash'] = $this->Dashboardmodel->get_factory_master_dashboard($f, $t);
 		$this->load->view('main/dashboard/factory_master', $result);
 	}//function close
 
@@ -249,6 +251,84 @@ class Welcome extends CI_Controller {
 		$result['dash'] = $this->Dashboardmodel->get_energy_dashboard($f, $t);
 		$this->load->view('main/dashboard/energy', $result);
 	}//function close
+
+	public function timeline_dashboard()
+	{
+		$this->load->model('Dashboardmodel');
+		$today     = date('Y-m-d');
+		$yesterday = date('Y-m-d', strtotime('-1 day'));
+		$earliest  = $this->Dashboardmodel->get_timeline_earliest_date();
+		$initial   = $this->Dashboardmodel->get_factory_timeline($yesterday, $today, 'ALL', '');
+		$initial['earliest_date'] = $earliest;
+		$initial['has_more']      = ($initial['next_to_date'] >= $earliest);
+		$result['tl'] = $initial;
+		$this->load->view('main/dashboard/timeline', $result);
+	}//function close
+
+	public function timeline_feed_ajax()
+	{
+		$this->load->model('Dashboardmodel');
+		$to_date    = trim((string)$this->input->get_post('to_date'));
+		$from_date  = trim((string)$this->input->get_post('from_date'));
+		$chunk_days = intval($this->input->get_post('chunk_days'));
+		if ($chunk_days <= 0) $chunk_days = 7;
+		if ($chunk_days > 60) $chunk_days = 60;
+
+		$dept   = trim((string)$this->input->get_post('dept')) ?: 'ALL';
+		$search = trim((string)$this->input->get_post('q'));
+
+		if ($to_date === '') $to_date = date('Y-m-d');
+		$earliest = $this->Dashboardmodel->get_timeline_earliest_date();
+
+		// Explicit from_date (e.g. initial reload or preset) vs infinite scroll chunk with smart empty-window skip
+		if ($from_date !== '') {
+			$batch = $this->Dashboardmodel->get_factory_timeline($from_date, $to_date, $dept, $search);
+			$batch['earliest_date'] = $earliest;
+			$batch['has_more']      = ($batch['next_to_date'] >= $earliest);
+		} else {
+			$all_events = array();
+			$cur_to     = $to_date;
+			$first_to   = $to_date;
+			$last_from  = $to_date;
+			$attempts   = 0;
+
+			while ($cur_to >= $earliest && $attempts < 6) {
+				$attempts++;
+				$cur_from = date('Y-m-d', strtotime($cur_to . ' -' . ($chunk_days - 1) . ' days'));
+				if ($cur_from < $earliest) $cur_from = $earliest;
+				$b = $this->Dashboardmodel->get_factory_timeline($cur_from, $cur_to, $dept, $search);
+				$last_from = $cur_from;
+				if (!empty($b['events'])) {
+					$all_events = array_merge($all_events, $b['events']);
+					break;
+				}
+				$cur_to = date('Y-m-d', strtotime($cur_from . ' -1 day'));
+			}
+
+			$next_to = date('Y-m-d', strtotime($last_from . ' -1 day'));
+			$dept_counts = array();
+			foreach ($all_events as $ev) {
+				$dk = $ev['dept'];
+				if (!isset($dept_counts[$dk])) $dept_counts[$dk] = 0;
+				$dept_counts[$dk]++;
+			}
+			$batch = array(
+				'from_date'     => $last_from,
+				'to_date'       => $first_to,
+				'next_to_date'  => $next_to,
+				'earliest_date' => $earliest,
+				'has_more'      => ($next_to >= $earliest),
+				'dept'          => strtoupper($dept),
+				'search'        => $search,
+				'count'         => count($all_events),
+				'dept_counts'   => $dept_counts,
+				'events'        => $all_events,
+			);
+		}
+
+		header('Content-Type: application/json');
+		echo json_encode($batch);
+	}//function close
 	
 	
 
@@ -287,16 +367,17 @@ class Welcome extends CI_Controller {
 	//------hr dashboard   
 	public function hr2()
 	{
+		$this->load->model('Dashboardmodel');
 		$result['data']= '';
+		$result['hr_extra'] = $this->Dashboardmodel->get_hr_extra_analytics(30);
 		$this->load->view('main/dashboard/hr2',$result);
 	}//function close
 
 
-		//------hr dashboard   
+		//------hr dashboard (merged into HR Dashboard 1)
 	public function hr3()
 	{
-		$result['data']= '';
-		$this->load->view('main/dashboard/hr3',$result);
+		$this->hr2();
 	}//function close
 
 	//------Print 2x1 inch Thermal QR Spool Stickers for a QC Batch

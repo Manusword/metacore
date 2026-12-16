@@ -1,627 +1,259 @@
 <?php
-$period_label = isset($dash['period_label']) ? $dash['period_label'] : (date('01 M Y') . ' — ' . date('d M Y'));
-$po_kpi   = isset($dash['po_store']['po_kpi']) ? $dash['po_store']['po_kpi'] : array();
-$buckets  = isset($dash['po_store']['buckets']) ? $dash['po_store']['buckets'] : array();
-$wip_kg   = isset($dash['po_store']['total_wip_kg']) ? floatval($dash['po_store']['total_wip_kg']) : 0;
-$low_cnt  = isset($dash['po_store']['low_stock_alerts']) ? count($dash['po_store']['low_stock_alerts']) : 0;
-$prod_kpi = isset($dash['prod']['kpi']) ? $dash['prod']['kpi'] : array();
-$prod_day = isset($dash['prod']['by_day']) ? $dash['prod']['by_day'] : array();
-$disp_kpi = isset($dash['disp']['kpi']) ? $dash['disp']['kpi'] : array();
-$mach_kpi = isset($dash['mach']['kpi']) ? $dash['mach']['kpi'] : array();
-$acc      = isset($dash['acc']) ? $dash['acc'] : array();
-$emp_cnt  = isset($dash['active_employees']) ? intval($dash['active_employees']) : 0;
-$open_bds = isset($dash['mach']['open_bds']) ? $dash['mach']['open_bds'] : array();
-$urgent_q = isset($dash['disp']['customer_queue']) ? $dash['disp']['customer_queue'] : array();
+$from_date   = $dash['from_date'] ?? date('Y-m-d', strtotime('-29 days'));
+$to_date     = $dash['to_date'] ?? date('Y-m-d');
+$days_span   = (int)($dash['days_span'] ?? 30);
+$po_store    = $dash['po_store'] ?? array();
+$prod        = $dash['prod'] ?? array();
+$disp        = $dash['disp'] ?? array();
+$mach        = $dash['mach'] ?? array();
+$energy      = $dash['energy'] ?? array();
+$acc         = $dash['acc'] ?? array();
+$daily_pulse = $dash['daily_pulse'] ?? array();
 
-$rm_qty  = isset($buckets['RM']['store_qty']) ? floatval($buckets['RM']['store_qty']) : 0;
-$rm_cnt  = isset($buckets['RM']['count']) ? intval($buckets['RM']['count']) : 0;
-$rm_val  = isset($buckets['RM']['est_val']) ? floatval($buckets['RM']['est_val']) : 0;
-$con_qty = isset($buckets['Consumable']['store_qty']) ? floatval($buckets['Consumable']['store_qty']) : 0;
-$con_val = isset($buckets['Consumable']['est_val']) ? floatval($buckets['Consumable']['est_val']) : 0;
-$oth_qty = isset($buckets['Other']['store_qty']) ? floatval($buckets['Other']['store_qty']) : 0;
-$oth_val = isset($buckets['Other']['est_val']) ? floatval($buckets['Other']['est_val']) : 0;
-$tot_store_val = $rm_val + $con_val + $oth_val;
+$po_kpi   = $po_store['po_kpi'] ?? array();
+$buckets  = $po_store['buckets'] ?? array();
+$pkpi     = $prod['kpi'] ?? array();
+$dkpi     = $disp['kpi'] ?? array();
+$mkpi     = $mach['kpi'] ?? array();
+$ekpi     = $energy['kpi'] ?? array();
 
-$open_pos_cnt  = intval(isset($po_kpi['pending_approval']) ? $po_kpi['pending_approval'] : 0) + intval(isset($po_kpi['approved_open']) ? $po_kpi['approved_open'] : 0);
-$open_po_val   = floatval(isset($po_kpi['open_po_value']) ? $po_kpi['open_po_value'] : 0);
-$month_inv_amt = floatval(isset($po_kpi['month_inv_amt']) ? $po_kpi['month_inv_amt'] : 0);
+$rm_val   = floatval($buckets['RM']['est_val'] ?? 0);
+$con_val  = floatval($buckets['Consumable']['est_val'] ?? 0);
+$oth_val  = floatval($buckets['Other']['est_val'] ?? 0);
+$store_val = $rm_val + $con_val + $oth_val;
 
-$prod_kg   = floatval(isset($prod_kpi['total_kg']) ? $prod_kpi['total_kg'] : 0);
-$prod_mtr  = floatval(isset($prod_kpi['total_mtr']) ? $prod_kpi['total_mtr'] : 0);
-$prod_eff  = floatval(isset($prod_kpi['avg_eff']) ? $prod_kpi['avg_eff'] : 0);
-$prod_pln  = intval(isset($prod_kpi['active_plans_cnt']) ? $prod_kpi['active_plans_cnt'] : 0);
-$prod_ppct = floatval(isset($prod_kpi['plan_pct']) ? $prod_kpi['plan_pct'] : 0);
+$rm_kg    = floatval($buckets['RM']['store_qty'] ?? 0);
+$wip_kg   = floatval($po_store['total_wip_kg'] ?? 0);
+$fg_kg    = floatval($dkpi['total_fg_kg'] ?? 0);
+$low_cnt  = count($po_store['low_stock_alerts'] ?? array());
+$ret_cnt  = intval($dash['returns_cnt'] ?? 0);
+$rgp_cnt  = intval($dash['rgp_open_cnt'] ?? 0);
 
-$disp_amt   = floatval(isset($disp_kpi['grand_amt']) ? $disp_kpi['grand_amt'] : 0);
-$disp_kg    = floatval(isset($disp_kpi['net_kg']) ? $disp_kpi['net_kg'] : 0);
-$disp_bills = intval(isset($disp_kpi['bills_cnt']) ? $disp_kpi['bills_cnt'] : 0);
-$fg_kg      = floatval(isset($disp_kpi['total_fg_kg']) ? $disp_kpi['total_fg_kg'] : 0);
-$pend_ord   = floatval(isset($disp_kpi['total_pending_kg']) ? $disp_kpi['total_pending_kg'] : 0);
-$short_kg   = floatval(isset($disp_kpi['total_shortage_kg']) ? $disp_kpi['total_shortage_kg'] : 0);
-$urgent_cnt = intval(isset($disp_kpi['urgent_cnt']) ? $disp_kpi['urgent_cnt'] : 0);
-
-$mc_total   = intval(isset($mach_kpi['total_mc']) ? $mach_kpi['total_mc'] : 0);
-$mc_work    = intval(isset($mach_kpi['working_mc']) ? $mach_kpi['working_mc'] : 0);
-$mc_down    = intval(isset($mach_kpi['down_mc']) ? $mach_kpi['down_mc'] : 0);
-$mc_avail   = floatval(isset($mach_kpi['avail_pct']) ? $mach_kpi['avail_pct'] : 100);
-$mc_dnhrs   = floatval(isset($mach_kpi['downtime_hrs']) ? $mach_kpi['downtime_hrs'] : 0);
-$mc_cost    = floatval(isset($mach_kpi['total_cost']) ? $mach_kpi['total_cost'] : 0);
-
-$net_cash   = floatval(isset($acc['net_cash']) ? $acc['net_cash'] : 0);
-$net_profit = floatval(isset($acc['net_profit']) ? $acc['net_profit'] : 0);
-$rec_amt    = floatval(isset($acc['receivables']) ? $acc['receivables'] : 0);
-$pay_amt    = floatval(isset($acc['payables']) ? $acc['payables'] : 0);
-
-$total_mat_kg = max(1, $rm_qty + $wip_kg + $fg_kg);
-$rm_bar_pct   = min(100, round(($rm_qty / $total_mat_kg) * 100));
-$wip_bar_pct  = min(100, round(($wip_kg / $total_mat_kg) * 100));
-$fg_bar_pct   = min(100, round(($fg_kg / $total_mat_kg) * 100));
+$todayYmd   = date('Y-m-d');
+$last7Ymd   = date('Y-m-d', strtotime('-6 days'));
+$last30Ymd  = date('Y-m-d', strtotime('-29 days'));
+$last60Ymd  = date('Y-m-d', strtotime('-59 days'));
+$monthStart = date('Y-m-01');
 ?>
 <style>
-    .fmd-page { color: var(--erp-text); padding-bottom: 24px; }
-
-    /* Top Command Banner */
-    .fmd-banner {
-        background: var(--erp-surface);
-        border: 1px solid var(--erp-border);
-        border-radius: 14px;
-        padding: 18px 22px;
-        margin-bottom: 18px;
+    .fmd-wrap { color: var(--erp-text); padding-bottom: 24px; }
+    .fmd-hero {
+        background: var(--erp-surface); border: 1px solid var(--erp-border);
+        border-radius: 14px; padding: 14px 18px; margin-bottom: 14px;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
         box-shadow: var(--erp-shadow);
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 14px;
-        position: relative;
-        overflow: hidden;
     }
-    .fmd-banner::before {
-        content: '';
-        position: absolute;
-        left: 0; top: 0; bottom: 0;
-        width: 4px;
-        background: linear-gradient(180deg, #e37209, #f59e0b);
+    .fmd-hero h4 { margin: 0; font-size: 18px; font-weight: 800; color: var(--erp-text-strong); display: flex; align-items: center; gap: 9px; }
+    .fmd-hero p  { margin: 2px 0 0; font-size: 12px; color: var(--erp-text-muted); }
+    .fmd-filter  { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .fmd-filter input[type="date"] {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border-strong); color: var(--erp-text-strong);
+        border-radius: 8px; padding: 5px 9px; font-size: 12px;
     }
-    .fmd-b-left h2 {
-        margin: 0;
-        font-size: 20px;
-        font-weight: 800;
-        color: var(--erp-text-strong);
-        letter-spacing: -0.2px;
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
+    .fmd-btn {
+        display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px;
+        font-size: 12px; font-weight: 700; text-decoration: none !important; border: 1px solid var(--erp-border-strong);
+        background: var(--erp-surface-2); color: var(--erp-text-strong) !important; cursor: pointer;
     }
-    .fmd-b-badge {
-        font-size: 11px;
-        font-weight: 700;
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: var(--erp-accent-soft);
-        color: var(--erp-accent-text);
-        border: 1px solid rgba(227, 114, 9, 0.3);
+    .fmd-btn:hover { border-color: #e37209; color: var(--erp-accent-text) !important; }
+    .fmd-btn.primary { background: #e37209 !important; border-color: #e37209 !important; color: #ffffff !important; }
+    .fmd-chip {
+        padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; cursor: pointer;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text);
     }
-    .fmd-b-left p {
-        margin: 4px 0 0;
-        font-size: 12.5px;
-        color: var(--erp-text-muted);
-    }
-    .fmd-actions {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-    }
-    .fmd-qbtn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 7px 13px;
-        border-radius: 8px;
-        font-size: 12px;
-        font-weight: 700;
-        border: 1px solid var(--erp-border-strong);
-        background: var(--erp-surface-2);
-        color: var(--erp-text-strong);
-        cursor: pointer;
-        transition: all 0.15s ease;
-    }
-    .fmd-qbtn:hover {
-        border-color: var(--erp-accent);
-        background: var(--erp-row-hover);
-        color: var(--erp-accent-text);
-        transform: translateY(-1px);
-    }
-    .fmd-qbtn.primary {
-        background: #e37209;
-        border-color: #e37209;
-        color: #ffffff;
-    }
-    .fmd-qbtn.primary:hover {
-        background: #c96205;
-        border-color: #c96205;
-        color: #ffffff;
-    }
+    .fmd-chip.active, .fmd-chip:hover { background: #e37209; border-color: #e37209; color: #fff; }
 
-    /* Executive 5-KPI Strip */
-    .fmd-kpis {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 14px;
-        margin-bottom: 18px;
+    .fmd-navstrip {
+        display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
     }
-    @media (max-width: 1350px) { .fmd-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-    @media (max-width: 760px)  { .fmd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 480px)  { .fmd-kpis { grid-template-columns: 1fr; } }
+    .fmd-navpill {
+        display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+        font-size: 11.5px; font-weight: 700; text-decoration: none !important;
+        background: var(--erp-surface); border: 1px solid var(--erp-border-strong); color: var(--erp-text-strong) !important;
+        box-shadow: var(--erp-shadow);
+    }
+    .fmd-navpill:hover { border-color: #e37209; color: var(--erp-accent-text) !important; transform: translateY(-1px); }
+    .fmd-navpill .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
+    .fmd-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 1250px) { .fmd-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 650px)  { .fmd-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .fmd-kpi {
-        background: var(--erp-surface);
-        border: 1px solid var(--erp-border);
-        border-radius: 12px;
-        padding: 15px 16px;
-        box-shadow: var(--erp-shadow);
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 8px;
-        cursor: pointer;
-        transition: transform 0.15s ease, border-color 0.15s ease;
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 12px;
+        padding: 13px 15px; border-left: 4px solid #e37209; box-shadow: var(--erp-shadow);
     }
-    .fmd-kpi:hover {
-        transform: translateY(-2px);
-        border-color: var(--erp-accent);
-    }
-    .fmd-kpi-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    .fmd-kpi-lbl {
-        font-size: 11px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.45px;
-        color: var(--erp-text-muted);
-    }
-    .fmd-kpi-ico {
-        width: 32px;
-        height: 32px;
-        border-radius: 9px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 15px;
-        flex-shrink: 0;
-    }
-    .fmd-kpi-ico.green  { background: var(--erp-green-soft);  color: var(--erp-green); }
-    .fmd-kpi-ico.cyan   { background: var(--erp-cyan-soft);   color: var(--erp-cyan); }
-    .fmd-kpi-ico.amber  { background: var(--erp-amber-soft);  color: var(--erp-amber); }
-    .fmd-kpi-ico.red    { background: var(--erp-red-soft);    color: var(--erp-red); }
-    .fmd-kpi-ico.accent { background: var(--erp-accent-soft); color: var(--erp-accent-text); }
-    .fmd-kpi-ico.purple { background: var(--erp-purple-soft); color: var(--erp-purple); }
+    .fmd-kpi.green  { border-left-color: #10b981; }
+    .fmd-kpi.cyan   { border-left-color: #06b6d4; }
+    .fmd-kpi.amber  { border-left-color: #f59e0b; }
+    .fmd-kpi.purple { border-left-color: #8b5cf6; }
+    .fmd-kpi.red    { border-left-color: #ef4444; }
+    .fmd-kpi .kl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .45px; color: var(--erp-text-muted); }
+    .fmd-kpi .kv { font-size: 19px; font-weight: 800; color: var(--erp-text-strong); margin: 4px 0 2px; line-height: 1.15; }
+    .fmd-kpi .ks { font-size: 11px; color: var(--erp-text-muted); }
 
-    .fmd-kpi-val {
-        font-size: 22px;
-        font-weight: 800;
-        color: var(--erp-text-strong);
-        line-height: 1.15;
-    }
-    .fmd-kpi-sub {
-        font-size: 11.5px;
-        color: var(--erp-text-muted);
-        line-height: 1.35;
-    }
-    .fmd-kpi-sub b { color: var(--erp-text-label); font-weight: 700; }
-
-    /* Cards & Section Headers */
     .fmd-card {
-        background: var(--erp-surface);
-        border: 1px solid var(--erp-border);
-        border-radius: 13px;
-        padding: 16px 18px;
-        margin-bottom: 18px;
-        box-shadow: var(--erp-shadow);
+        background: var(--erp-surface); border: 1px solid var(--erp-border);
+        border-radius: 14px; padding: 15px 17px; margin-bottom: 16px; box-shadow: var(--erp-shadow);
     }
     .fmd-sec {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding-bottom: 10px;
-        margin-bottom: 13px;
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+        font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .55px;
+        color: var(--erp-text-strong); margin-bottom: 12px; padding-bottom: 8px;
         border-bottom: 1px solid var(--erp-border);
     }
-    .fmd-sec-title {
-        font-size: 12.5px;
-        font-weight: 800;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        color: var(--erp-text-strong);
-        display: flex;
-        align-items: center;
-        gap: 8px;
+    .fmd-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .fmd-tbl th {
+        background: var(--erp-thead-bg); color: var(--erp-text-strong); font-size: 10.5px;
+        text-transform: uppercase; font-weight: 800; padding: 8px 9px;
+        border-bottom: 1px solid var(--erp-border); white-space: nowrap;
     }
-    .fmd-sec-link {
-        font-size: 11.5px;
-        font-weight: 700;
-        color: var(--erp-cyan);
-        cursor: pointer;
-    }
-    .fmd-sec-link:hover { text-decoration: underline; }
-
-    /* Progress Bars */
-    .fmd-stat-row { margin-bottom: 12px; }
-    .fmd-stat-row:last-child { margin-bottom: 0; }
-    .fmd-stat-hd {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-size: 12px;
-        margin-bottom: 5px;
-    }
-    .fmd-stat-hd span { color: var(--erp-text-label); font-weight: 600; }
-    .fmd-stat-hd strong { color: var(--erp-text-strong); font-weight: 800; }
-    .fmd-track {
-        height: 8px;
-        border-radius: 999px;
-        background: var(--erp-surface-2);
-        border: 1px solid var(--erp-border-soft);
-        overflow: hidden;
-    }
-    .fmd-fill { height: 100%; border-radius: 999px; }
-    .fmd-fill.green  { background: linear-gradient(90deg, #16a34a, #4ade80); }
-    .fmd-fill.cyan   { background: linear-gradient(90deg, #0284c7, #38bdf8); }
-    .fmd-fill.amber  { background: linear-gradient(90deg, #d97706, #fbbf24); }
-    .fmd-fill.accent { background: linear-gradient(90deg, #e37209, #fb923c); }
-    .fmd-fill.red    { background: linear-gradient(90deg, #dc2626, #f87171); }
-
-    /* Module Switcher Grid (DIV cards - immune to global <a> color override!) */
-    .fmd-mod-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 13px;
-    }
-    @media (max-width: 1280px) { .fmd-mod-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 600px)  { .fmd-mod-grid { grid-template-columns: 1fr; } }
-
-    .fmd-mod {
-        background: var(--erp-surface-2);
-        border: 1px solid var(--erp-border);
-        border-radius: 11px;
-        padding: 14px 15px;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 10px;
-        transition: all 0.16s ease;
-    }
-    .fmd-mod:hover {
-        background: var(--erp-row-hover);
-        border-color: var(--erp-accent);
-        transform: translateY(-2px);
-        box-shadow: var(--erp-shadow);
-    }
-    .fmd-mod-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-    }
-    .fmd-mod-name {
-        display: flex;
-        align-items: center;
-        gap: 9px;
-        font-size: 13px;
-        font-weight: 800;
-        color: var(--erp-text-strong);
-    }
-    .fmd-mod-metrics {
-        display: flex;
-        justify-content: space-between;
-        gap: 10px;
-        padding-top: 8px;
-        border-top: 1px solid var(--erp-border-soft);
-    }
-    .fmd-mm-lbl { font-size: 10.5px; color: var(--erp-text-muted); text-transform: uppercase; font-weight: 700; }
-    .fmd-mm-val { font-size: 14px; font-weight: 800; color: var(--erp-text-strong); margin-top: 1px; }
-
-    /* Clean Badges & Tables */
-    .fmd-pill {
-        display: inline-flex;
-        align-items: center;
-        padding: 2px 8px;
-        border-radius: 999px;
-        font-size: 10.5px;
-        font-weight: 700;
-        white-space: nowrap;
-    }
-    .fmd-pill.ok   { background: var(--erp-green-soft);  color: var(--erp-green); }
-    .fmd-pill.warn { background: var(--erp-amber-soft);  color: var(--erp-amber); }
-    .fmd-pill.bad  { background: var(--erp-red-soft);    color: var(--erp-red); }
-    .fmd-pill.info { background: var(--erp-cyan-soft);   color: var(--erp-cyan); }
-    .fmd-pill.acc  { background: var(--erp-accent-soft); color: var(--erp-accent-text); }
-
-    .fmd-tbl { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--erp-text); }
-    .fmd-tbl thead th {
-        background: var(--erp-thead-bg);
-        color: var(--erp-text-muted);
-        font-size: 10.5px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.4px;
-        padding: 8px 10px;
-        border-bottom: 1px solid var(--erp-border);
-        white-space: nowrap;
-    }
-    .fmd-tbl tbody td {
-        padding: 9px 10px;
-        border-bottom: 1px solid var(--erp-border-soft);
-        vertical-align: middle;
-        color: var(--erp-text);
-    }
-    .fmd-tbl tbody tr:last-child td { border-bottom: none; }
-    .fmd-tbl tbody tr:hover td { background: var(--erp-row-hover); }
+    .fmd-tbl td { padding: 7px 9px; border-bottom: 1px solid var(--erp-border); color: var(--erp-text); vertical-align: middle; }
+    .fmd-tbl tr:hover td { background: var(--erp-row-hover); }
+    .fmd-b { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+    .fmd-b.ok   { background: var(--erp-green-soft); color: var(--erp-green); }
+    .fmd-b.warn { background: var(--erp-amber-soft); color: var(--erp-amber); }
+    .fmd-b.bad  { background: var(--erp-red-soft);   color: var(--erp-red); }
+    .fmd-b.info { background: var(--erp-cyan-soft);  color: var(--erp-cyan); }
 </style>
 
-<div class="main-content fmd-page">
-    <!-- Top Executive Command Banner -->
-    <div class="fmd-banner">
-        <div class="fmd-b-left">
-            <h2>
-                <span>Wire Rope &amp; Strand — Factory Command Center</span>
-                <span class="fmd-b-badge"><?php echo htmlspecialchars($period_label); ?></span>
-            </h2>
-            <p>Live plant pulse across Production, Dispatch &amp; FG Stock, Machine Health, PO / Store Inventory, Accounts &amp; HR</p>
+<div class="main-content fmd-wrap">
+    <!-- Hero Header -->
+    <div class="fmd-hero">
+        <div>
+            <h4><i class="i-Bar-Chart text-warning"></i> Master Factory Command Center — Wire Rope &amp; Strand Plant</h4>
+            <p>Unified <?php echo $days_span; ?>-Day plant pulse across Production, Dispatch, Store/WIP/FG Inventory, Machine Health, Energy, Returns &amp; Accounts</p>
         </div>
-        <div class="fmd-actions">
-            <button type="button" class="fmd-qbtn primary" onclick="fmdGo('Production/rope_pro_add')"><i class="i-Add"></i> Log Production</button>
-            <button type="button" class="fmd-qbtn" onclick="fmdGo('Dispatch/add_dispatch')"><i class="i-Truck"></i> New Dispatch</button>
-            <button type="button" class="fmd-qbtn" onclick="fmdGo('Dispatch/add_schedule')"><i class="i-File-Clipboard-File--Text"></i> Customer Order</button>
-            <button type="button" class="fmd-qbtn" onclick="fmdGo('Po/add')"><i class="i-Shopping-Cart"></i> Create PO</button>
-            <button type="button" class="fmd-qbtn" onclick="fmdGo('Maintenance/add_breakdown')"><i class="i-Wrench"></i> Breakdown</button>
+        <div class="fmd-filter">
+            <button type="button" class="fmd-chip <?php echo ($from_date === $last7Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last7Ymd; ?>','<?php echo $todayYmd; ?>')">7D</button>
+            <button type="button" class="fmd-chip <?php echo ($from_date === $last30Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last30Ymd; ?>','<?php echo $todayYmd; ?>')">Last 30 Days</button>
+            <button type="button" class="fmd-chip <?php echo ($from_date === $monthStart && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $monthStart; ?>','<?php echo $todayYmd; ?>')">This Month</button>
+            <button type="button" class="fmd-chip <?php echo ($from_date === $last60Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last60Ymd; ?>','<?php echo $todayYmd; ?>')">60D</button>
+            <input type="date" id="fmd_fdate" value="<?php echo htmlspecialchars($from_date); ?>">
+            <span style="color:var(--erp-text-muted); font-size:11.5px;">to</span>
+            <input type="date" id="fmd_tdate" value="<?php echo htmlspecialchars($to_date); ?>">
+            <button type="button" class="fmd-btn primary" onclick="reloadFmDash()">Apply</button>
         </div>
     </div>
 
-    <!-- Top 5 Executive KPI Cards -->
+    <!-- Quick Sub-Dashboard Navigation Pills -->
+    <div class="fmd-navstrip">
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/timeline_dashboard'); ?>"><span class="dot" style="background:#ec4899;"></span> Live Timeline</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/production_dashboard'); ?>"><span class="dot" style="background:#10b981;"></span> Production</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/dispatch_dashboard'); ?>"><span class="dot" style="background:#06b6d4;"></span> Dispatch &amp; FG</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/po_store_dashboard'); ?>"><span class="dot" style="background:#e37209;"></span> PO &amp; Store Stock</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/machine_dashboard'); ?>"><span class="dot" style="background:#ef4444;"></span> Machines &amp; Maint.</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/energy_dashboard'); ?>"><span class="dot" style="background:#f59e0b;"></span> Energy</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/returns_dashboard'); ?>"><span class="dot" style="background:#8b5cf6;"></span> Returns &amp; RGP (<?php echo $ret_cnt; ?>)</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?account/dashboard'); ?>"><span class="dot" style="background:#22c55e;"></span> Accounts</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/hr2'); ?>"><span class="dot" style="background:#38bdf8;"></span> HR (<?php echo intval($dash['active_employees'] ?? 0); ?> Staff)</a>
+    </div>
+
+    <!-- 6 Executive KPI Cards -->
     <div class="fmd-kpis">
-        <div class="fmd-kpi" onclick="fmdGo('Welcome/dispatch_dashboard')">
-            <div class="fmd-kpi-top">
-                <span class="fmd-kpi-lbl">MTD Dispatch Sales</span>
-                <span class="fmd-kpi-ico green"><i class="i-Truck"></i></span>
-            </div>
-            <div class="fmd-kpi-val">₹<?php echo number_format($disp_amt, 0); ?></div>
-            <div class="fmd-kpi-sub"><b><?php echo number_format($disp_kg, 1); ?> Kg</b> dispatched &bull; <b><?php echo $disp_bills; ?></b> Bills</div>
+        <div class="fmd-kpi green">
+            <div class="kl">Wire Production</div>
+            <div class="kv" style="color:var(--erp-green);"><?php echo number_format(floatval($pkpi['total_kg'] ?? 0), 1); ?> Kg</div>
+            <div class="ks">Eff: <b><?php echo number_format(floatval($pkpi['avg_eff'] ?? 0), 1); ?>%</b> &bull; Scrap: <?php echo number_format(floatval($pkpi['total_scrap'] ?? 0), 1); ?> Kg</div>
         </div>
-
-        <div class="fmd-kpi" onclick="fmdGo('Welcome/production_dashboard')">
-            <div class="fmd-kpi-top">
-                <span class="fmd-kpi-lbl">MTD Production</span>
-                <span class="fmd-kpi-ico cyan"><i class="i-Gear"></i></span>
-            </div>
-            <div class="fmd-kpi-val"><?php echo number_format($prod_kg, 1); ?> <span style="font-size:12px; font-weight:700; color:var(--erp-text-muted);">Kg</span></div>
-            <div class="fmd-kpi-sub"><b><?php echo number_format($prod_mtr, 0); ?> m</b> &bull; Eff <b><?php echo number_format($prod_eff, 1); ?>%</b> &bull; <?php echo $prod_pln; ?> Plans</div>
+        <div class="fmd-kpi cyan">
+            <div class="kl">Dispatched &amp; Sales</div>
+            <div class="kv" style="color:var(--erp-cyan);">₹<?php echo number_format(floatval($dkpi['grand_amt'] ?? 0), 0); ?></div>
+            <div class="ks"><?php echo number_format(floatval($dkpi['net_kg'] ?? 0), 1); ?> Kg &bull; <?php echo intval($dkpi['bills_cnt'] ?? 0); ?> Bills</div>
         </div>
-
-        <div class="fmd-kpi" onclick="fmdGo('Welcome/dispatch_dashboard')">
-            <div class="fmd-kpi-top">
-                <span class="fmd-kpi-lbl">Ready FG vs Demand</span>
-                <span class="fmd-kpi-ico <?php echo ($short_kg > 0 ? 'amber' : 'green'); ?>"><i class="i-Box-Full"></i></span>
-            </div>
-            <div class="fmd-kpi-val"><?php echo number_format($fg_kg, 1); ?> <span style="font-size:12px; font-weight:700; color:var(--erp-text-muted);">Kg FG</span></div>
-            <div class="fmd-kpi-sub">Orders: <b><?php echo number_format($pend_ord, 1); ?> Kg</b> &bull; Short: <b style="color:<?php echo ($short_kg > 0 ? 'var(--erp-red)' : 'var(--erp-green)'); ?>;"><?php echo number_format($short_kg, 1); ?> Kg</b></div>
+        <div class="fmd-kpi">
+            <div class="kl">Order Backlog &amp; FG</div>
+            <div class="kv" style="color:var(--erp-accent-text);"><?php echo number_format(floatval($dkpi['total_pending_kg'] ?? 0), 0); ?> Kg</div>
+            <div class="ks">FG Ready: <b><?php echo number_format($fg_kg, 0); ?> Kg</b> &bull; Short: <?php echo number_format(floatval($dkpi['total_shortage_kg'] ?? 0), 0); ?> Kg</div>
         </div>
-
-        <div class="fmd-kpi" onclick="fmdGo('Welcome/po_store_dashboard')">
-            <div class="fmd-kpi-top">
-                <span class="fmd-kpi-lbl">RM Wire &amp; Store</span>
-                <span class="fmd-kpi-ico accent"><i class="i-Shop-2"></i></span>
-            </div>
-            <div class="fmd-kpi-val"><?php echo number_format($rm_qty, 1); ?> <span style="font-size:12px; font-weight:700; color:var(--erp-text-muted);">Kg RM</span></div>
-            <div class="fmd-kpi-sub">WIP: <b><?php echo number_format($wip_kg, 1); ?> Kg</b> &bull; Open POs: <b><?php echo $open_pos_cnt; ?></b></div>
+        <div class="fmd-kpi amber">
+            <div class="kl">Store Inventory Value</div>
+            <div class="kv" style="color:var(--erp-amber);">₹<?php echo number_format($store_val, 0); ?></div>
+            <div class="ks">RM: <?php echo number_format($rm_kg, 0); ?> Kg &bull; WIP: <?php echo number_format($wip_kg, 0); ?> Kg &bull; <?php echo $low_cnt; ?> Low</div>
         </div>
-
-        <div class="fmd-kpi" onclick="fmdGo('Welcome/machine_dashboard')">
-            <div class="fmd-kpi-top">
-                <span class="fmd-kpi-lbl">Plant Availability</span>
-                <span class="fmd-kpi-ico <?php echo ($mc_down > 0 ? 'red' : 'green'); ?>"><i class="i-Wrench"></i></span>
-            </div>
-            <div class="fmd-kpi-val" style="color:<?php echo ($mc_down > 0 ? 'var(--erp-amber)' : 'var(--erp-green)'); ?>;"><?php echo number_format($mc_avail, 1); ?>%</div>
-            <div class="fmd-kpi-sub"><b><?php echo $mc_work; ?> / <?php echo $mc_total; ?></b> Running &bull; <b style="color:<?php echo ($mc_down > 0 ? 'var(--erp-red)' : 'var(--erp-green)'); ?>;"><?php echo $mc_down; ?> Down</b></div>
+        <div class="fmd-kpi red">
+            <div class="kl">Machine Availability</div>
+            <div class="kv" style="color:<?php echo floatval($mkpi['avail_pct'] ?? 100) >= 85 ? 'var(--erp-green)' : 'var(--erp-red)'; ?>;"><?php echo number_format(floatval($mkpi['avail_pct'] ?? 100), 1); ?>%</div>
+            <div class="ks"><?php echo intval($mkpi['working_mc'] ?? 0); ?>/<?php echo intval($mkpi['total_mc'] ?? 0); ?> Running &bull; <?php echo intval($mkpi['open_bds_cnt'] ?? 0); ?> Open BD</div>
+        </div>
+        <div class="fmd-kpi purple">
+            <div class="kl">Power &amp; Cash Pulse</div>
+            <div class="kv"><?php echo number_format(floatval($ekpi['total_kwh'] ?? 0), 0); ?> kWh</div>
+            <div class="ks">Cash: <b>₹<?php echo number_format(floatval($acc['net_cash'] ?? 0), 0); ?></b> &bull; Open Actions: <?php echo $ret_cnt; ?></div>
         </div>
     </div>
 
-    <!-- Middle Row: Daily Production Trend Chart + Live Material & Plant Health Snapshot -->
-    <div class="row">
-        <div class="col-lg-7 mb-3">
-            <div class="fmd-card h-100 mb-0">
-                <div class="fmd-sec">
-                    <span class="fmd-sec-title"><i class="i-Line-Chart" style="color:var(--erp-cyan);"></i> Daily Wire Rope &amp; Strand Output (MTD)</span>
-                    <span class="fmd-sec-link" onclick="fmdGo('Welcome/production_dashboard')">Production Analytics &rarr;</span>
-                </div>
-                <div id="fmdProdChart" style="min-height:245px;"></div>
-            </div>
-        </div>
-
-        <div class="col-lg-5 mb-3">
-            <div class="fmd-card h-100 mb-0">
-                <div class="fmd-sec">
-                    <span class="fmd-sec-title"><i class="i-Pie-Chart-2" style="color:var(--erp-accent-text);"></i> Material Pipeline &amp; Plant Pulse</span>
-                    <span class="fmd-sec-link" onclick="fmdGo('Welcome/po_store_dashboard')">Store Stock &rarr;</span>
-                </div>
-
-                <div class="fmd-stat-row">
-                    <div class="fmd-stat-hd">
-                        <span>Raw Material Wire (SS / GI Store)</span>
-                        <strong><?php echo number_format($rm_qty, 1); ?> Kg <small style="color:var(--erp-text-muted); font-weight:600;">(<?php echo $rm_cnt; ?> SKUs)</small></strong>
-                    </div>
-                    <div class="fmd-track"><div class="fmd-fill cyan" style="width:<?php echo max(4, $rm_bar_pct); ?>%;"></div></div>
-                </div>
-
-                <div class="fmd-stat-row">
-                    <div class="fmd-stat-hd">
-                        <span>WIP Wire (Issued on Machines)</span>
-                        <strong><?php echo number_format($wip_kg, 1); ?> Kg</strong>
-                    </div>
-                    <div class="fmd-track"><div class="fmd-fill amber" style="width:<?php echo max(4, $wip_bar_pct); ?>%;"></div></div>
-                </div>
-
-                <div class="fmd-stat-row">
-                    <div class="fmd-stat-hd">
-                        <span>Finished Goods Ready (Warehouse FG)</span>
-                        <strong style="color:var(--erp-green);"><?php echo number_format($fg_kg, 1); ?> Kg</strong>
-                    </div>
-                    <div class="fmd-track"><div class="fmd-fill green" style="width:<?php echo max(4, $fg_bar_pct); ?>%;"></div></div>
-                </div>
-
-                <div class="fmd-stat-row">
-                    <div class="fmd-stat-hd">
-                        <span>Active Production Plans Completion</span>
-                        <strong><?php echo number_format($prod_ppct, 1); ?>% <small style="color:var(--erp-text-muted); font-weight:600;">(<?php echo $prod_pln; ?> open)</small></strong>
-                    </div>
-                    <div class="fmd-track"><div class="fmd-fill accent" style="width:<?php echo max(4, min(100, round($prod_ppct))); ?>%;"></div></div>
-                </div>
-
-                <div class="fmd-stat-row">
-                    <div class="fmd-stat-hd">
-                        <span>Machine Uptime Health</span>
-                        <strong><?php echo $mc_work; ?> Working / <?php echo $mc_down; ?> Down</strong>
-                    </div>
-                    <div class="fmd-track"><div class="fmd-fill <?php echo ($mc_avail >= 85 ? 'green' : ($mc_avail >= 65 ? 'amber' : 'red')); ?>" style="width:<?php echo max(4, round($mc_avail)); ?>%;"></div></div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Department Dashboards Hub -->
+    <!-- HERO CHART: Daily Factory Pulse (Production vs Dispatch vs Gate Energy) -->
     <div class="fmd-card">
         <div class="fmd-sec">
-            <span class="fmd-sec-title"><i class="i-Dashboard" style="color:var(--erp-accent-text);"></i> Department Dashboards (Click to Open)</span>
-            <span style="font-size:11.5px; color:var(--erp-text-muted);">8 Live Factory Modules</span>
+            <span>🏭 <?php echo $days_span; ?>-Day Plant Pulse — Daily Wire Production (Kg) vs Dispatch (Kg) vs Gate Energy (kWh)</span>
+            <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Green Bars = Production (Kg) &bull; Cyan Bars = Dispatch (Kg) &bull; Orange Line = Power (kWh)</span>
         </div>
+        <div id="fmPulseChart" style="min-height:330px;"></div>
+    </div>
 
-        <div class="fmd-mod-grid">
-            <div class="fmd-mod" onclick="fmdGo('Welcome/po_store_dashboard')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico accent"><i class="i-Shop-2"></i></span> PO, Store &amp; Stock</div>
-                    <span class="fmd-pill <?php echo ($low_cnt > 0 ? 'bad' : 'ok'); ?>"><?php echo $low_cnt; ?> Low</span>
+    <!-- Row 2: 3 Visual Breakdown Charts -->
+    <div class="row">
+        <div class="col-lg-4 mb-3">
+            <div class="fmd-card h-100 mb-0">
+                <div class="fmd-sec">
+                    <span>Inventory Pool (RM / WIP / FG)</span>
+                    <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Stock Weight (Kg)</span>
                 </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">RM / Store Val</div><div class="fmd-mm-val">₹<?php echo number_format($tot_store_val, 0); ?></div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">MTD Purchase</div><div class="fmd-mm-val">₹<?php echo number_format($month_inv_amt, 0); ?></div></div>
-                </div>
+                <div id="fmStockDonut" style="min-height:255px;"></div>
             </div>
-
-            <div class="fmd-mod" onclick="fmdGo('Welcome/production_dashboard')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico cyan"><i class="i-Gear"></i></span> Production</div>
-                    <span class="fmd-pill ok"><?php echo number_format($prod_eff, 1); ?>% Eff</span>
+        </div>
+        <div class="col-lg-4 mb-3">
+            <div class="fmd-card h-100 mb-0">
+                <div class="fmd-sec">
+                    <span>Order Fulfillment Coverage</span>
+                    <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Ready vs Planned vs Shortage</span>
                 </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Output (MTD)</div><div class="fmd-mm-val"><?php echo number_format($prod_kg, 1); ?> Kg</div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">Active Plans</div><div class="fmd-mm-val"><?php echo $prod_pln; ?> Plans</div></div>
-                </div>
+                <div id="fmOrderDonut" style="min-height:255px;"></div>
             </div>
-
-            <div class="fmd-mod" onclick="fmdGo('Welcome/dispatch_dashboard')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico green"><i class="i-Truck"></i></span> Dispatch &amp; FG</div>
-                    <span class="fmd-pill <?php echo ($urgent_cnt > 0 ? 'bad' : 'info'); ?>"><?php echo $urgent_cnt; ?> Urgent</span>
+        </div>
+        <div class="col-lg-4 mb-3">
+            <div class="fmd-card h-100 mb-0">
+                <div class="fmd-sec">
+                    <span>Finance &amp; Working Capital</span>
+                    <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Cash / Receivables / Payables</span>
                 </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Dispatched</div><div class="fmd-mm-val">₹<?php echo number_format($disp_amt, 0); ?></div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">FG Ready</div><div class="fmd-mm-val"><?php echo number_format($fg_kg, 1); ?> Kg</div></div>
-                </div>
-            </div>
-
-            <div class="fmd-mod" onclick="fmdGo('Welcome/machine_dashboard')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico <?php echo ($mc_down > 0 ? 'red' : 'green'); ?>"><i class="i-Wrench"></i></span> Machine Health</div>
-                    <span class="fmd-pill <?php echo ($mc_down > 0 ? 'bad' : 'ok'); ?>"><?php echo $mc_down; ?> Down</span>
-                </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Downtime</div><div class="fmd-mm-val"><?php echo number_format($mc_dnhrs, 1); ?> hrs</div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">Maint. Cost</div><div class="fmd-mm-val">₹<?php echo number_format($mc_cost, 0); ?></div></div>
-                </div>
-            </div>
-
-            <div class="fmd-mod" onclick="fmdGo('account/dashboard')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico purple"><i class="i-Financial"></i></span> Accounts</div>
-                    <span class="fmd-pill <?php echo ($net_profit >= 0 ? 'ok' : 'bad'); ?>"><?php echo ($net_profit >= 0 ? 'Profit' : 'Loss'); ?></span>
-                </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Cash &amp; Bank</div><div class="fmd-mm-val">₹<?php echo number_format($net_cash, 0); ?></div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">Receivables</div><div class="fmd-mm-val">₹<?php echo number_format($rec_amt, 0); ?></div></div>
-                </div>
-            </div>
-
-            <div class="fmd-mod" onclick="fmdGo('Welcome/hr2')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico cyan"><i class="i-Business-Mens"></i></span> HR Dashboard 1</div>
-                    <span class="fmd-pill info"><?php echo $emp_cnt; ?> Active</span>
-                </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Workforce</div><div class="fmd-mm-val">Staff Overview</div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">Open</div><div class="fmd-mm-val" style="color:var(--erp-cyan);">&rarr;</div></div>
-                </div>
-            </div>
-
-            <div class="fmd-mod" onclick="fmdGo('Welcome/hr3')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico green"><i class="i-Calendar-4"></i></span> HR Dashboard 2</div>
-                    <span class="fmd-pill ok">Live</span>
-                </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Daily Attendance</div><div class="fmd-mm-val">Shift &amp; Roster</div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">Open</div><div class="fmd-mm-val" style="color:var(--erp-cyan);">&rarr;</div></div>
-                </div>
-            </div>
-
-            <div class="fmd-mod" onclick="fmdGo('Welcome/energy_dashboard')">
-                <div class="fmd-mod-head">
-                    <div class="fmd-mod-name"><span class="fmd-kpi-ico amber"><i class="i-Flash"></i></span> Energy &amp; Power</div>
-                    <span class="fmd-pill warn">Utility</span>
-                </div>
-                <div class="fmd-mod-metrics">
-                    <div><div class="fmd-mm-lbl">Monitoring</div><div class="fmd-mm-val">Power &amp; DG</div></div>
-                    <div class="text-right"><div class="fmd-mm-lbl">Open</div><div class="fmd-mm-val" style="color:var(--erp-cyan);">&rarr;</div></div>
-                </div>
+                <div id="fmFinanceBar" style="min-height:255px;"></div>
             </div>
         </div>
     </div>
 
-    <!-- Bottom Live Action Tables -->
+    <!-- Row 3: Actionable Executive Tables -->
     <div class="row">
         <div class="col-lg-6 mb-3">
             <div class="fmd-card h-100 mb-0">
                 <div class="fmd-sec">
-                    <span class="fmd-sec-title"><i class="i-Danger" style="color:var(--erp-red);"></i> Active Breakdowns &amp; Plant Alerts (<?php echo count($open_bds); ?>)</span>
-                    <span class="fmd-sec-link" onclick="fmdGo('Welcome/machine_dashboard')">All Machines &rarr;</span>
+                    <span>Priority Customer Orders &amp; Active Plans</span>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Production/plan'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Open Plan Console &rarr;</a>
                 </div>
-                <div class="table-responsive">
+                <div class="table-responsive" style="max-height:290px; overflow-y:auto;">
                     <table class="fmd-tbl">
-                        <thead><tr><th>Machine</th><th>Fault / Issue</th><th>Priority</th><th class="text-right">Action</th></tr></thead>
+                        <thead>
+                            <tr><th>Plan / Customer</th><th>Product</th><th class="text-right">Target</th><th class="text-right">Done</th><th class="text-center">Progress</th></tr>
+                        </thead>
                         <tbody>
-                            <?php if (empty($open_bds)) { ?>
-                                <tr><td colspan="4" class="text-center" style="padding:22px; color:var(--erp-green); font-weight:700;">All machines are healthy — zero open breakdowns.</td></tr>
-                            <?php } else { foreach (array_slice($open_bds, 0, 6) as $b) {
-                                $p = $b['priority'] ?: 'Medium';
-                                $pc = ($p === 'Urgent') ? 'bad' : (($p === 'High') ? 'warn' : 'info');
+                            <?php $ap_rows = array_slice($prod['active_plans'] ?? array(), 0, 8); if (!empty($ap_rows)): foreach ($ap_rows as $ap):
+                                $tgt = max(0.01, floatval($ap['target_qty']));
+                                $dn  = floatval($ap['produced_qty']);
+                                $pct = min(100, round(($dn / $tgt) * 100));
                             ?>
-                                <tr>
-                                    <td style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($b['mname'] ?: ('M/C #' . $b['mc_no'])); ?></td>
-                                    <td><?php echo htmlspecialchars($b['problem'] ?: '-'); ?></td>
-                                    <td><span class="fmd-pill <?php echo $pc; ?>"><?php echo htmlspecialchars($p); ?></span></td>
-                                    <td class="text-right">
-                                        <span class="fmd-sec-link" onclick="fmdGo('Maintenance/add_breakdown/<?php echo intval($b['maint_problem_id']); ?>')">Resolve &rarr;</span>
-                                    </td>
-                                </tr>
-                            <?php } } ?>
+                            <tr>
+                                <td>
+                                    <div style="font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($ap['plan_code']); ?></div>
+                                    <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($ap['customer_name'] ?: 'Stock Plan'); ?></div>
+                                </td>
+                                <td><?php echo htmlspecialchars(trim(($ap['spec_label'] ?? ($ap['size'] ?? '')) . (!empty($ap['grade_name']) ? ' (' . $ap['grade_name'] . ')' : ''))); ?></td>
+                                <td class="text-right"><?php echo number_format($tgt, 0); ?> Kg</td>
+                                <td class="text-right" style="font-weight:800; color:var(--erp-green);"><?php echo number_format($dn, 0); ?> Kg</td>
+                                <td class="text-center"><span class="fmd-b <?php echo $pct >= 80 ? 'ok' : ($pct >= 30 ? 'info' : 'warn'); ?>"><?php echo $pct; ?>%</span></td>
+                            </tr>
+                            <?php endforeach; else: ?>
+                            <tr><td colspan="5" class="text-center" style="padding:20px; color:var(--erp-text-muted);">No active production plans right now.</td></tr>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -631,29 +263,36 @@ $fg_bar_pct   = min(100, round(($fg_kg / $total_mat_kg) * 100));
         <div class="col-lg-6 mb-3">
             <div class="fmd-card h-100 mb-0">
                 <div class="fmd-sec">
-                    <span class="fmd-sec-title"><i class="i-File-Clipboard-File--Text" style="color:var(--erp-amber);"></i> Priority Pending Customer Orders</span>
-                    <span class="fmd-sec-link" onclick="fmdGo('Welcome/dispatch_dashboard')">Dispatch Queue &rarr;</span>
+                    <span>Plant Attention Radar (Open Breakdowns &amp; Low Stock)</span>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Maintenance/list_breakdown'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Open Maintenance &rarr;</a>
                 </div>
-                <div class="table-responsive">
+                <div class="table-responsive" style="max-height:290px; overflow-y:auto;">
                     <table class="fmd-tbl">
-                        <thead><tr><th>Customer</th><th>Rope / Strand &amp; Grade</th><th class="text-right">Pending</th><th>Status</th></tr></thead>
+                        <thead>
+                            <tr><th>Alert Type</th><th>Machine / Item</th><th>Details</th><th class="text-center">Status</th></tr>
+                        </thead>
                         <tbody>
-                            <?php if (empty($urgent_q)) { ?>
-                                <tr><td colspan="4" class="text-center" style="padding:22px; color:var(--erp-text-muted);">No pending customer orders right now.</td></tr>
-                            <?php } else { foreach (array_slice($urgent_q, 0, 6) as $q) {
-                                $fs = $q['flow_status'] ?: 'Unplanned';
-                                $fc = ($fs === 'FG Ready') ? 'ok' : (($fs === 'In Production' || $fs === 'Planned') ? 'info' : 'warn');
-                            ?>
-                                <tr>
-                                    <td style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($q['customer_name'] ?: '-'); ?></td>
-                                    <td>
-                                        <?php echo htmlspecialchars($q['product_name'] ?: '-'); ?>
-                                        <?php if (!empty($q['grade_name'])) echo ' <span class="fmd-pill acc">' . htmlspecialchars($q['grade_name']) . '</span>'; ?>
-                                    </td>
-                                    <td class="text-right" style="font-weight:800; color:var(--erp-amber);"><?php echo number_format(floatval($q['pending_qty']), 1); ?> Kg</td>
-                                    <td><span class="fmd-pill <?php echo $fc; ?>"><?php echo htmlspecialchars($fs); ?></span></td>
-                                </tr>
-                            <?php } } ?>
+                            <?php
+                            $has_alert = false;
+                            foreach (array_slice($mach['open_bds'] ?? array(), 0, 5) as $bd): $has_alert = true; ?>
+                            <tr>
+                                <td><span class="fmd-b bad">Breakdown</span></td>
+                                <td style="font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($bd['mname'] ?: ('M/C #' . $bd['mc_no'])); ?></td>
+                                <td style="font-size:11.5px;"><?php echo htmlspecialchars(mb_strimwidth((string)$bd['problem'], 0, 48, '...')); ?></td>
+                                <td class="text-center"><span class="fmd-b warn"><?php echo htmlspecialchars($bd['active']); ?></span></td>
+                            </tr>
+                            <?php endforeach;
+                            foreach (array_slice($po_store['low_stock_alerts'] ?? array(), 0, 5) as $ls): $has_alert = true; ?>
+                            <tr>
+                                <td><span class="fmd-b warn">Low Stock</span></td>
+                                <td style="font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($ls['name']); ?></td>
+                                <td style="font-size:11.5px;">Stock: <b><?php echo number_format(floatval($ls['store_qty']), 1); ?></b> / Reorder: <?php echo number_format(floatval($ls['reorder']), 1); ?></td>
+                                <td class="text-center"><span class="fmd-b bad">Reorder</span></td>
+                            </tr>
+                            <?php endforeach;
+                            if (!$has_alert): ?>
+                            <tr><td colspan="4" class="text-center" style="padding:20px; color:var(--erp-green); font-weight:700;">All systems healthy — no open breakdowns or low stock alerts!</td></tr>
+                            <?php endif; ?>
                         </tbody>
                     </table>
                 </div>
@@ -663,44 +302,124 @@ $fg_bar_pct   = min(100, round(($fg_kg / $total_mat_kg) * 100));
 </div>
 
 <script>
-    function fmdGo(route) {
-        if (typeof showPage === 'function') {
-            showPage(route);
-        } else {
-            window.location.href = '<?php echo base_url(); ?>index.php/Welcome/home?' + route;
-        }
+function quickFmDash(f, t) {
+    $('#fmd_fdate').val(f); $('#fmd_tdate').val(t); reloadFmDash();
+}
+function reloadFmDash() {
+    var f = $('#fmd_fdate').val(), t = $('#fmd_tdate').val();
+    if (typeof showPage === 'function') {
+        showPage('Welcome/factory_dashboard?from_date=' + encodeURIComponent(f) + '&to_date=' + encodeURIComponent(t));
+    } else {
+        window.location.href = '<?php echo base_url(); ?>index.php/Welcome/home?Welcome/factory_dashboard&from_date=' + encodeURIComponent(f) + '&to_date=' + encodeURIComponent(t);
     }
-    (function() {
-        var el = document.querySelector('#fmdProdChart');
-        if (!el || typeof ApexCharts === 'undefined') return;
-        var raw = <?php echo json_encode($prod_day); ?>;
-        if (!raw || !raw.length) {
-            el.innerHTML = '<div style="padding:75px 12px; text-align:center; color:var(--erp-text-muted); font-size:12.5px;">No production runs logged in this month yet. Click <b>+ Log Production</b> above to record shift output.</div>';
-            return;
-        }
-        var isLight = (document.documentElement.getAttribute('data-theme') === 'light');
-        var labels = raw.map(function(r){ return r.date; });
-        var kgs    = raw.map(function(r){ return parseFloat(r.kg || 0).toFixed(1); });
-        var mtrs   = raw.map(function(r){ return Math.round(parseFloat(r.mtr || 0)); });
-        var chart = new ApexCharts(el, {
-            chart: { type: 'area', height: 245, toolbar: { show: false }, background: 'transparent' },
+}
+
+(function initMasterCharts() {
+    if (typeof ApexCharts === 'undefined') return;
+    var isLight = (document.documentElement.getAttribute('data-theme') === 'light');
+    var gridClr = isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)';
+    var pulse   = <?php echo json_encode($daily_pulse); ?>;
+
+    // 1. Hero Factory Pulse Combo Chart
+    var el1 = document.querySelector('#fmPulseChart');
+    if (el1 && pulse && pulse.length) {
+        new ApexCharts(el1, {
+            chart: { type: 'line', height: 330, toolbar: { show: true }, background: 'transparent' },
             theme: { mode: isLight ? 'light' : 'dark' },
             series: [
-                { name: 'Output (Kg)', data: kgs },
-                { name: 'Length (m)',  data: mtrs }
+                { name: 'Production (Kg)', type: 'column', data: pulse.map(function(r){ return parseFloat(r.prod_kg || 0); }) },
+                { name: 'Dispatch (Kg)',   type: 'column', data: pulse.map(function(r){ return parseFloat(r.dispatch_kg || 0); }) },
+                { name: 'Gate Energy (kWh)', type: 'line', data: pulse.map(function(r){ return parseFloat(r.energy_kwh || 0); }) }
             ],
-            colors: ['#e37209', '#38bdf8'],
-            stroke: { width: [2.5, 2], curve: 'smooth' },
-            fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.04 } },
+            colors: ['#10b981', '#06b6d4', '#e37209'],
+            stroke: { width: [0, 0, 3], curve: 'smooth' },
+            plotOptions: { bar: { borderRadius: 4, columnWidth: '60%' } },
+            markers: { size: [0, 0, 3.5] },
             dataLabels: { enabled: false },
-            xaxis: { categories: labels },
+            xaxis: { categories: pulse.map(function(r){ return r.label; }), labels: { rotate: -45, style: { fontSize: '10px' } } },
             yaxis: [
-                { title: { text: 'Kg' } },
-                { opposite: true, title: { text: 'Meters' } }
+                { title: { text: 'Production / Dispatch (Kg)' }, min: 0 },
+                { show: false, min: 0 },
+                { opposite: true, title: { text: 'Energy (kWh)' }, min: 0 }
             ],
-            grid: { borderColor: isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)' },
+            tooltip: {
+                shared: true, intersect: false,
+                custom: function({ dataPointIndex }) {
+                    var d = pulse[dataPointIndex];
+                    if (!d) return '';
+                    return '<div style="padding:8px 10px; font-size:11.5px; line-height:1.5;">' +
+                           '<div style="font-weight:800; margin-bottom:4px;">' + d.date + '</div>' +
+                           '<div>⚙ Production: <b style="color:#10b981;">' + d.prod_kg.toFixed(1) + ' Kg</b> (Scrap: ' + d.scrap_kg.toFixed(1) + ' Kg)</div>' +
+                           '<div>🚚 Dispatch: <b style="color:#06b6d4;">' + d.dispatch_kg.toFixed(1) + ' Kg</b> (₹' + Math.round(d.dispatch_rs).toLocaleString('en-IN') + ')</div>' +
+                           '<div>⚡ Gate Energy: <b style="color:#e37209;">' + d.energy_kwh.toFixed(1) + ' kWh</b></div>' +
+                           '<div>🔧 Breakdowns: <b>' + d.bd_cnt + '</b></div></div>';
+                }
+            },
+            grid: { borderColor: gridClr },
             legend: { position: 'top' }
-        });
-        chart.render();
-    })();
+        }).render();
+    }
+
+    // 2. Inventory Pool Donut (RM / WIP / FG)
+    var el2 = document.querySelector('#fmStockDonut');
+    if (el2) {
+        var sVals = [<?php echo round($rm_kg, 1); ?>, <?php echo round($wip_kg, 1); ?>, <?php echo round($fg_kg, 1); ?>];
+        if (sVals[0] + sVals[1] + sVals[2] > 0) {
+            new ApexCharts(el2, {
+                chart: { type: 'donut', height: 255, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: sVals,
+                labels: ['RM Store (Kg)', 'WIP Floor (Kg)', 'FG Ready (Kg)'],
+                colors: ['#e37209', '#f59e0b', '#10b981'],
+                legend: { position: 'bottom' },
+                dataLabels: { enabled: true },
+                tooltip: { y: { formatter: function(v){ return v.toLocaleString('en-IN') + ' Kg'; } } }
+            }).render();
+        } else {
+            el2.innerHTML = '<div style="text-align:center; padding:60px 10px; color:var(--erp-text-muted); font-size:12px;">No stock recorded yet.</div>';
+        }
+    }
+
+    // 3. Order Fulfillment Coverage Donut
+    var el3 = document.querySelector('#fmOrderDonut');
+    if (el3) {
+        var fSplit = <?php echo json_encode($disp['fulfillment_split'] ?? array('fg_ready'=>0,'in_plan'=>0,'net_shortage'=>0)); ?>;
+        var oVals = [parseFloat(fSplit.fg_ready || 0), parseFloat(fSplit.in_plan || 0), parseFloat(fSplit.net_shortage || 0)];
+        if (oVals[0] + oVals[1] + oVals[2] > 0) {
+            new ApexCharts(el3, {
+                chart: { type: 'donut', height: 255, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: oVals,
+                labels: ['Covered by FG Ready', 'In Running Plan', 'Net Shortage (Unplanned)'],
+                colors: ['#10b981', '#06b6d4', '#ef4444'],
+                legend: { position: 'bottom' },
+                tooltip: { y: { formatter: function(v){ return v.toLocaleString('en-IN') + ' Kg'; } } }
+            }).render();
+        } else {
+            el3.innerHTML = '<div style="text-align:center; padding:60px 10px; color:var(--erp-text-muted); font-size:12px;">No pending customer orders.</div>';
+        }
+    }
+
+    // 4. Finance Snapshot Horizontal Bar
+    var el4 = document.querySelector('#fmFinanceBar');
+    if (el4) {
+        new ApexCharts(el4, {
+            chart: { type: 'bar', height: 255, toolbar: { show: false }, background: 'transparent' },
+            theme: { mode: isLight ? 'light' : 'dark' },
+            series: [{ name: 'Amount (₹)', data: [
+                Math.round(<?php echo floatval($acc['net_cash'] ?? 0); ?>),
+                Math.round(<?php echo floatval($acc['receivables'] ?? 0); ?>),
+                Math.round(<?php echo floatval($acc['payables'] ?? 0); ?>),
+                Math.round(<?php echo floatval($store_val); ?>)
+            ] }],
+            colors: ['#10b981', '#06b6d4', '#ef4444', '#f59e0b'],
+            plotOptions: { bar: { horizontal: true, distributed: true, borderRadius: 5, barHeight: '58%' } },
+            legend: { show: false },
+            dataLabels: { enabled: false },
+            xaxis: { categories: ['Net Cash', 'Receivables', 'Payables', 'Store Stock'] },
+            tooltip: { y: { formatter: function(v){ return '₹' + Math.round(v).toLocaleString('en-IN'); } } },
+            grid: { borderColor: gridClr }
+        }).render();
+    }
+})();
 </script>

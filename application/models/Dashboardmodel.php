@@ -6,8 +6,9 @@ class Dashboardmodel extends CI_Model
     // 1. PO, STORE & STOCK DASHBOARD (RM, Consumable, Other + WIP Wire)
     public function get_po_store_dashboard($from_date = '', $to_date = '')
     {
-        if ($from_date === '') $from_date = date('Y-m-01');
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-29 days'));
         if ($to_date === '') $to_date = date('Y-m-d');
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
 
         // PO Pipeline Summary
         $po_rows = $this->db->query("
@@ -142,24 +143,90 @@ class Dashboardmodel extends CI_Model
             LIMIT 10
         ")->result_array();
 
+        // Daily PO Value vs GRN Received vs Store Issue Trend (for ApexCharts)
+        $po_by_dt = array();
+        $pdt_rows = $this->db->query("
+            SELECT po_date AS dt, COUNT(*) AS cnt, COALESCE(SUM(CAST(COALESCE(NULLIF(grandtotal,''),'0') AS DECIMAL(15,2))), 0) AS amt
+            FROM po_entry
+            WHERE status = 'Active' AND po_date BETWEEN ? AND ?
+            GROUP BY po_date
+        ", array($from_date, $to_date))->result_array();
+        foreach ($pdt_rows as $r) $po_by_dt[$r['dt']] = $r;
+
+        $grn_by_dt = array();
+        $gdt_rows = $this->db->query("
+            SELECT invoice_date AS dt, COUNT(*) AS cnt, COALESCE(SUM(CAST(COALESCE(NULLIF(grandtotal,''),'0') AS DECIMAL(15,2))), 0) AS amt
+            FROM product_invoice_entry
+            WHERE status = 'Active' AND invoice_date BETWEEN ? AND ?
+            GROUP BY invoice_date
+        ", array($from_date, $to_date))->result_array();
+        foreach ($gdt_rows as $r) $grn_by_dt[$r['dt']] = $r;
+
+        $iss_by_dt = array();
+        $idt_rows = $this->db->query("
+            SELECT R.entry_date AS dt,
+                   COALESCE(SUM(CAST(COALESCE(NULLIF(D.issuequnt,''), NULLIF(D.qunt,''), '0') AS DECIMAL(12,2))), 0) AS qty
+            FROM indent_store_req_details D
+            INNER JOIN indent_store_req R ON R.indent_store_req_id = D.indent_store_req_id
+            WHERE R.entry_date BETWEEN ? AND ?
+            GROUP BY R.entry_date
+        ", array($from_date, $to_date))->result_array();
+        foreach ($idt_rows as $r) $iss_by_dt[$r['dt']] = floatval($r['qty']);
+
+        $daily_trend = array();
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+        while ($cur_ts <= $end_ts && $guard < 180) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $daily_trend[] = array(
+                'date'      => $dt,
+                'label'     => date('d M', $cur_ts),
+                'po_amt'    => isset($po_by_dt[$dt]) ? round(floatval($po_by_dt[$dt]['amt']), 0) : 0,
+                'po_cnt'    => isset($po_by_dt[$dt]) ? intval($po_by_dt[$dt]['cnt']) : 0,
+                'grn_amt'   => isset($grn_by_dt[$dt]) ? round(floatval($grn_by_dt[$dt]['amt']), 0) : 0,
+                'grn_cnt'   => isset($grn_by_dt[$dt]) ? intval($grn_by_dt[$dt]['cnt']) : 0,
+                'issue_qty' => isset($iss_by_dt[$dt]) ? round(floatval($iss_by_dt[$dt]), 1) : 0,
+            );
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+
+        // Top Suppliers by PO / Purchase Value
+        $top_suppliers = $this->db->query("
+            SELECT COALESCE(NULLIF(S.name,''), P.s_name, 'Supplier') AS supplier_name,
+                   COUNT(DISTINCT P.po_id) AS po_cnt,
+                   COALESCE(SUM(CAST(COALESCE(NULLIF(P.grandtotal,''),'0') AS DECIMAL(15,2))), 0) AS po_amt
+            FROM po_entry P
+            LEFT JOIN supplier S ON S.id = P.supplier_id
+            WHERE P.status = 'Active'
+            GROUP BY supplier_name
+            ORDER BY po_amt DESC
+            LIMIT 8
+        ")->result_array();
+
         return array(
             'from_date' => $from_date,
             'to_date' => $to_date,
+            'days_span' => count($daily_trend),
             'po_kpi' => $po_kpi,
             'pending_pos' => array_slice($pending_pos, 0, 15),
             'recent_invoices' => $recent_invoices,
             'buckets' => $cat_buckets,
             'low_stock_alerts' => array_slice($low_stock_alerts, 0, 15),
             'total_wip_kg' => round(floatval($wip_tot['w']), 2),
-            'recent_issues' => $recent_issues
+            'recent_issues' => $recent_issues,
+            'daily_trend' => $daily_trend,
+            'top_suppliers' => $top_suppliers
         );
     }
 
     // 2. PRODUCTION DASHBOARD (Wire Rope & Strand Output, Efficiency, Plans & Operators)
     public function get_production_dashboard($from_date = '', $to_date = '')
     {
-        if ($from_date === '') $from_date = date('Y-m-01');
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-29 days'));
         if ($to_date === '') $to_date = date('Y-m-d');
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
 
         $this->load->model('Maintenancemodel');
         $bd_map = $this->Maintenancemodel->get_live_machine_breakdown_map();
@@ -329,13 +396,83 @@ class Dashboardmodel extends CI_Model
         $kpi['plan_done_kg'] = $plan_done;
         $kpi['plan_pct'] = ($plan_target > 0) ? min(100, round(($plan_done / $plan_target) * 100, 1)) : 0;
 
+        // Build continuous daily series (FG vs WIP vs Scrap + Avg Eff) + Material Split (SS vs GI) + Top Products
+        $day_map = array();
+        $mat_split = array('SS' => 0.0, 'GI' => 0.0);
+        $prod_mix = array();
+        foreach ($entries as $e) {
+            $dk = $e['entry_date'];
+            if (!isset($day_map[$dk])) {
+                $day_map[$dk] = array('fg_kg' => 0.0, 'wip_kg' => 0.0, 'scrap_kg' => 0.0, 'mtr' => 0.0, 'eff_sum' => 0.0, 'eff_cnt' => 0);
+            }
+            $kg = floatval($e['total_qty']);
+            if (($e['stock_target'] ?: 'FG') === 'FG') $day_map[$dk]['fg_kg'] += $kg;
+            else $day_map[$dk]['wip_kg'] += $kg;
+            $day_map[$dk]['scrap_kg'] += floatval($e['scrap_qty']);
+            $day_map[$dk]['mtr'] += floatval($e['qty_in_meter']);
+            if (floatval($e['eff_per']) > 0) {
+                $day_map[$dk]['eff_sum'] += floatval($e['eff_per']);
+                $day_map[$dk]['eff_cnt']++;
+            }
+            $mg = strtoupper((string)($e['material_grade'] ?? ''));
+            if (strpos($mg, 'SS') !== false || strpos($mg, '304') !== false) $mat_split['SS'] += $kg;
+            else $mat_split['GI'] += $kg;
+
+            $pname = trim((string)($e['spec_label'] ?? ''));
+            if ($pname === '') {
+                $pname = trim(($e['size'] ?? '') . ' ' . ($e['construction'] ?? '') . ' ' . ($e['material_grade'] ?? ''));
+            }
+            if ($pname === '') $pname = 'Wire Rope / Strand';
+            if (!isset($prod_mix[$pname])) $prod_mix[$pname] = array('name' => $pname, 'kg' => 0.0, 'mtr' => 0.0, 'spools' => 0);
+            $prod_mix[$pname]['kg'] += $kg;
+            $prod_mix[$pname]['mtr'] += floatval($e['qty_in_meter']);
+            $prod_mix[$pname]['spools'] += intval($e['no_of_spools']);
+        }
+        // Include scrap_entry daily totals in daily_series
+        if (!empty($srows)) {
+            foreach ($srows as $sr) {
+                $dk = $sr['entry_date'];
+                if (!isset($day_map[$dk])) {
+                    $day_map[$dk] = array('fg_kg' => 0.0, 'wip_kg' => 0.0, 'scrap_kg' => 0.0, 'mtr' => 0.0, 'eff_sum' => 0.0, 'eff_cnt' => 0);
+                }
+                $day_map[$dk]['scrap_kg'] += floatval($sr['total_scrap']);
+            }
+        }
+        $daily_series = array();
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+        while ($cur_ts <= $end_ts && $guard < 180) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $dm = $day_map[$dt] ?? null;
+            $fg = $dm ? round($dm['fg_kg'], 1) : 0.0;
+            $wp = $dm ? round($dm['wip_kg'], 1) : 0.0;
+            $daily_series[] = array(
+                'date'     => $dt,
+                'label'    => date('d M', $cur_ts),
+                'fg_kg'    => $fg,
+                'wip_kg'   => $wp,
+                'total_kg' => round($fg + $wp, 1),
+                'scrap_kg' => $dm ? round($dm['scrap_kg'], 2) : 0.0,
+                'mtr'      => $dm ? round($dm['mtr'], 0) : 0,
+                'avg_eff'  => ($dm && $dm['eff_cnt'] > 0) ? round($dm['eff_sum'] / $dm['eff_cnt'], 1) : 0.0,
+            );
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+        usort($prod_mix, function($a, $b) { return ($b['kg'] <=> $a['kg']); });
+
         return array(
             'from_date' => $from_date,
             'to_date' => $to_date,
+            'days_span' => count($daily_series),
             'kpi' => $kpi,
             'by_mc' => $by_mc,
             'by_op' => $by_op,
             'by_day' => array_values($by_day),
+            'daily_series' => $daily_series,
+            'mat_split' => array('SS' => round($mat_split['SS'], 1), 'GI' => round($mat_split['GI'], 1)),
+            'prod_mix' => array_slice($prod_mix, 0, 8),
             'scrap_by_reason' => $scrap_by_reason,
             'recent_scrap' => $recent_scrap,
             'active_plans' => $active_plans,
@@ -346,8 +483,9 @@ class Dashboardmodel extends CI_Model
     // 3. DISPATCH & FG STOCK DASHBOARD
     public function get_dispatch_fg_dashboard($from_date = '', $to_date = '')
     {
-        if ($from_date === '') $from_date = date('Y-m-01');
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-29 days'));
         if ($to_date === '') $to_date = date('Y-m-d');
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
 
         $this->load->model('Dispatchmodel');
         $demand = $this->Dispatchmodel->get_order_demand_dashboard(true);
@@ -425,9 +563,54 @@ class Dashboardmodel extends CI_Model
             LIMIT 10
         ")->result_array();
 
+        // Daily Dispatch Trend (Net Kg & Revenue) for ApexCharts
+        $disp_dt_rows = $this->db->query("
+            SELECT D.entry_date AS dt,
+                   COUNT(DISTINCT D.dispatch_id) AS bills_cnt,
+                   COALESCE(SUM(CAST(D.grandtotal2 AS DECIMAL(15,2))), 0) AS grand_amt,
+                   COALESCE((SELECT SUM(CAST(DD.qty AS DECIMAL(12,2))) FROM dispatch_details DD INNER JOIN dispatch D2 ON D2.dispatch_id = DD.dispatch_id WHERE D2.entry_date = D.entry_date AND D2.is_it_cancel = '0'), 0) AS net_kg
+            FROM dispatch D
+            WHERE D.entry_date BETWEEN ? AND ? AND D.is_it_cancel = '0'
+            GROUP BY D.entry_date
+        ", array($from_date, $to_date))->result_array();
+        $ddt_map = array();
+        foreach ($disp_dt_rows as $r) $ddt_map[$r['dt']] = $r;
+
+        $daily_series = array();
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+        while ($cur_ts <= $end_ts && $guard < 180) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $r  = $ddt_map[$dt] ?? null;
+            $daily_series[] = array(
+                'date'      => $dt,
+                'label'     => date('d M', $cur_ts),
+                'bills_cnt' => $r ? intval($r['bills_cnt']) : 0,
+                'net_kg'    => $r ? round(floatval($r['net_kg']), 1) : 0.0,
+                'grand_amt' => $r ? round(floatval($r['grand_amt']), 0) : 0,
+            );
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+
+        // Order Fulfillment coverage split
+        $cov_fg = 0.0; $cov_plan = 0.0; $cov_short = 0.0;
+        foreach ($demand['product_summary'] as $ps) {
+            $pend = floatval($ps['total_pending_qty'] ?? 0);
+            $fg   = min($pend, floatval($ps['fg_stock_kg'] ?? ($ps['fg_ready_kg'] ?? 0)));
+            $rem1 = max(0, $pend - $fg);
+            $pl   = min($rem1, floatval($ps['active_plan_rem_kg'] ?? ($ps['planned_remaining_kg'] ?? 0)));
+            $sh   = max(0, floatval($ps['net_shortage_kg'] ?? 0));
+            $cov_fg    += $fg;
+            $cov_plan  += $pl;
+            $cov_short += $sh;
+        }
+
         return array(
             'from_date' => $from_date,
             'to_date' => $to_date,
+            'days_span' => count($daily_series),
             'kpi' => array(
                 'bills_cnt' => intval($d_sum['bills_cnt']),
                 'grand_amt' => floatval($d_sum['grand_amt']),
@@ -440,6 +623,12 @@ class Dashboardmodel extends CI_Model
                 'total_shortage_kg' => round($total_shortage_kg, 2),
                 'urgent_cnt' => $urgent_cnt
             ),
+            'daily_series' => $daily_series,
+            'fulfillment_split' => array(
+                'fg_ready'    => round($cov_fg, 1),
+                'in_plan'     => round($cov_plan, 1),
+                'net_shortage'=> round($cov_short, 1)
+            ),
             'fg_stock_rows' => $fg_rows,
             'product_demand' => $demand['product_summary'],
             'customer_queue' => array_slice($demand['customer_queue'], 0, 10),
@@ -451,8 +640,9 @@ class Dashboardmodel extends CI_Model
     // 4. MACHINE & MAINTENANCE HEALTH DASHBOARD
     public function get_machine_dashboard($from_date = '', $to_date = '')
     {
-        if ($from_date === '') $from_date = date('Y-m-01');
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-29 days'));
         if ($to_date === '') $to_date = date('Y-m-d');
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
 
         $this->load->model('Maintenancemodel');
         $bd_map = $this->Maintenancemodel->get_live_machine_breakdown_map();
@@ -475,8 +665,10 @@ class Dashboardmodel extends CI_Model
         ")->result_array();
 
         $period_bds = $this->db->query("
-            SELECT A.maint_problem_id, A.type2, A.active, A.breakdown_total_time_in_min, A.total_cost, A.parts_cost, A.break_down_date, A.break_down_time
+            SELECT A.maint_problem_id, A.mc_no, A.type2, A.active, A.breakdown_total_time_in_min, A.total_cost, A.parts_cost, A.break_down_date, A.break_down_time,
+                   COALESCE(M.name, CONCAT('M/C #', A.mc_no)) AS mname
             FROM maint_problem A
+            LEFT JOIN machine_list M ON M.mc_id = CAST(A.mc_no AS UNSIGNED)
             WHERE A.active != 'Canceled'
               AND (A.active IN ('Pending', 'Under Process', 'Waiting for Spare') OR A.break_down_date BETWEEN ? AND ?)
         ", array($from_date, $to_date))->result_array();
@@ -501,26 +693,71 @@ class Dashboardmodel extends CI_Model
 
         $now_ts = time();
         $tot_mins = 0; $tot_cost = 0.0; $cat_split = array('MBD' => 0, 'EBD' => 0, 'Other' => 0);
+        $bd_by_dt = array();
+        $mc_bd_map = array();
         foreach ($period_bds as $b) {
             $is_o = in_array($b['active'], array('Pending', 'Under Process', 'Waiting for Spare'), true);
+            $bmins = 0;
             if ($is_o) {
                 $ts = strtotime($b['break_down_date'] . ' ' . ($b['break_down_time'] ?: '00:00:00'));
-                if ($ts && $now_ts > $ts) $tot_mins += (int)round(($now_ts - $ts) / 60);
+                if ($ts && $now_ts > $ts) $bmins = (int)round(($now_ts - $ts) / 60);
             } else {
-                $tot_mins += intval($b['breakdown_total_time_in_min']);
+                $bmins = intval($b['breakdown_total_time_in_min']);
             }
-            $tot_cost += floatval($b['total_cost']);
+            $tot_mins += $bmins;
+            $bcost = floatval($b['total_cost']);
+            $tot_cost += $bcost;
             $c = strtoupper(trim($b['type2']));
             if ($c === 'MBD') $cat_split['MBD']++;
             elseif ($c === 'EBD') $cat_split['EBD']++;
             else $cat_split['Other']++;
+
+            $bdt = $b['break_down_date'];
+            if (!isset($bd_by_dt[$bdt])) $bd_by_dt[$bdt] = array('cnt' => 0, 'mins' => 0, 'cost' => 0.0);
+            $bd_by_dt[$bdt]['cnt']++;
+            $bd_by_dt[$bdt]['mins'] += $bmins;
+            $bd_by_dt[$bdt]['cost'] += $bcost;
+
+            $mname = $b['mname'] ?: ('M/C #' . $b['mc_no']);
+            if (!isset($mc_bd_map[$mname])) $mc_bd_map[$mname] = array('name' => $mname, 'cnt' => 0, 'hrs' => 0.0, 'cost' => 0.0);
+            $mc_bd_map[$mname]['cnt']++;
+            $mc_bd_map[$mname]['hrs'] = round($mc_bd_map[$mname]['hrs'] + ($bmins / 60), 1);
+            $mc_bd_map[$mname]['cost'] = round($mc_bd_map[$mname]['cost'] + $bcost, 0);
         }
         $avail_pct = ($total_mc > 0) ? round(($working_mc / $total_mc) * 100, 1) : 100;
         $mttr_hrs = (count($period_bds) > 0) ? round(($tot_mins / count($period_bds)) / 60, 1) : 0;
 
+        $daily_series = array();
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+        while ($cur_ts <= $end_ts && $guard < 180) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $r  = $bd_by_dt[$dt] ?? null;
+            $daily_series[] = array(
+                'date'     => $dt,
+                'label'    => date('d M', $cur_ts),
+                'bd_cnt'   => $r ? intval($r['cnt']) : 0,
+                'down_hrs' => $r ? round($r['mins'] / 60, 1) : 0.0,
+                'cost'     => $r ? round($r['cost'], 0) : 0,
+            );
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+        $mc_downtime = array_values($mc_bd_map);
+        usort($mc_downtime, function($a, $b) { return $b['hrs'] <=> $a['hrs']; });
+
+        $stage_counts = array();
+        foreach ($machines as $m) {
+            $st = $m['process_stage'] ?: 'Other';
+            if (!isset($stage_counts[$st])) $stage_counts[$st] = 0;
+            $stage_counts[$st]++;
+        }
+
         return array(
             'from_date' => $from_date,
             'to_date' => $to_date,
+            'days_span' => count($daily_series),
             'kpi' => array(
                 'total_mc' => $total_mc,
                 'working_mc' => $working_mc,
@@ -532,6 +769,9 @@ class Dashboardmodel extends CI_Model
                 'total_cost' => round($tot_cost, 2),
                 'mttr_hrs' => $mttr_hrs
             ),
+            'daily_series' => $daily_series,
+            'mc_downtime' => array_slice($mc_downtime, 0, 10),
+            'stage_counts' => $stage_counts,
             'machines' => $machines,
             'bd_map' => $bd_map,
             'open_bds' => $open_bds,
@@ -541,15 +781,18 @@ class Dashboardmodel extends CI_Model
     }
 
     // 5. EXECUTIVE MASTER FACTORY OVERVIEW (All Modules in 1 Screen)
-    public function get_factory_master_dashboard()
+    public function get_factory_master_dashboard($from_date = '', $to_date = '')
     {
-        $fdate = date('Y-m-01');
-        $tdate = date('Y-m-d');
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-29 days'));
+        if ($to_date === '') $to_date = date('Y-m-d');
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
 
-        $po_store = $this->get_po_store_dashboard($fdate, $tdate);
-        $prod     = $this->get_production_dashboard($fdate, $tdate);
-        $disp     = $this->get_dispatch_fg_dashboard($fdate, $tdate);
-        $mach     = $this->get_machine_dashboard($fdate, $tdate);
+        $po_store = $this->get_po_store_dashboard($from_date, $to_date);
+        $prod     = $this->get_production_dashboard($from_date, $to_date);
+        $disp     = $this->get_dispatch_fg_dashboard($from_date, $to_date);
+        $mach     = $this->get_machine_dashboard($from_date, $to_date);
+        $energy   = $this->get_energy_dashboard($from_date, $to_date);
+        $returns  = $this->get_returns_control_dashboard();
 
         $this->load->model('account/Account_model', 'Acc');
         $cb = $this->Acc->get_cash_bank_balances();
@@ -560,12 +803,49 @@ class Dashboardmodel extends CI_Model
 
         $emp_row = $this->db->query("SELECT COUNT(*) AS cnt FROM employee WHERE status = 'Active'")->row_array();
 
+        // Build unified Daily Factory Pulse (Production Kg vs Dispatch Kg vs Gate Energy kWh vs Scrap Kg)
+        $e_map = array();
+        foreach (($energy['daily_series'] ?? array()) as $er) $e_map[$er['date']] = $er;
+        $p_map = array();
+        foreach (($prod['daily_series'] ?? array()) as $pr) $p_map[$pr['date']] = $pr;
+        $d_map = array();
+        foreach (($disp['daily_series'] ?? array()) as $dr) $d_map[$dr['date']] = $dr;
+        $m_map = array();
+        foreach (($mach['daily_series'] ?? array()) as $mr) $m_map[$mr['date']] = $mr;
+
+        $daily_pulse = array();
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+        while ($cur_ts <= $end_ts && $guard < 180) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $daily_pulse[] = array(
+                'date'        => $dt,
+                'label'       => date('d M', $cur_ts),
+                'prod_kg'     => isset($p_map[$dt]) ? floatval($p_map[$dt]['total_kg']) : 0.0,
+                'scrap_kg'    => isset($p_map[$dt]) ? floatval($p_map[$dt]['scrap_kg']) : 0.0,
+                'dispatch_kg' => isset($d_map[$dt]) ? floatval($d_map[$dt]['net_kg']) : 0.0,
+                'dispatch_rs' => isset($d_map[$dt]) ? floatval($d_map[$dt]['grand_amt']) : 0.0,
+                'energy_kwh'  => isset($e_map[$dt]) ? floatval($e_map[$dt]['kwh']) : 0.0,
+                'bd_cnt'      => isset($m_map[$dt]) ? intval($m_map[$dt]['bd_cnt']) : 0,
+            );
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+
         return array(
-            'period_label' => date('01 M Y') . ' — ' . date('d M Y'),
-            'po_store' => $po_store,
-            'prod' => $prod,
-            'disp' => $disp,
-            'mach' => $mach,
+            'from_date'    => $from_date,
+            'to_date'      => $to_date,
+            'days_span'    => count($daily_pulse),
+            'period_label' => date('d M Y', strtotime($from_date)) . ' — ' . date('d M Y', strtotime($to_date)),
+            'po_store'     => $po_store,
+            'prod'         => $prod,
+            'disp'         => $disp,
+            'mach'         => $mach,
+            'energy'       => $energy,
+            'returns_cnt'  => count($returns['action_queue'] ?? array()),
+            'rgp_open_cnt' => intval($returns['rgp']['open_cnt'] ?? 0),
+            'daily_pulse'  => $daily_pulse,
             'acc' => array(
                 'net_cash' => $net_cash,
                 'net_profit' => floatval($pl['net_profit']),
@@ -1024,9 +1304,38 @@ class Dashboardmodel extends CI_Model
         $cust_list = array_values($cust_map);
         usort($cust_list, function($a, $b) { return $b['val'] <=> $a['val']; });
 
+        // RM QC Outcome Split (Pass vs Deviation vs Fail) for Returns Dashboard Charts
+        $rm_qc_split = array('Pass' => 0.0, 'Deviation' => 0.0, 'Fail' => 0.0);
+        if ($this->db->table_exists('qc_rm_inspection_coils')) {
+            $qc_rows = $this->db->query("
+                SELECT C.qc_decision, COALESCE(SUM(C.coil_weight), 0) AS kg
+                FROM qc_rm_inspection_coils C
+                INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+                WHERE Q.status = 'Active'
+                GROUP BY C.qc_decision
+            ")->result_array();
+            foreach ($qc_rows as $qr) {
+                $dec = trim((string)$qr['qc_decision']);
+                if ($dec === 'Reject' || $dec === 'Rejected') $dec = 'Fail';
+                if (isset($rm_qc_split[$dec])) $rm_qc_split[$dec] = round($rm_qc_split[$dec] + floatval($qr['kg']), 1);
+            }
+        }
+
+        // Sales Return Resolution Split
+        $sr_res_split = array('Credit Note / Refund' => 0, 'Replacement' => 0, 'Other' => 0);
+        foreach ($srns as $sr_item) {
+            $rt = $sr_item['resolution_type'] ?: 'Other';
+            if (isset($sr_res_split[$rt])) $sr_res_split[$rt]++;
+            else $sr_res_split['Other']++;
+        }
+
         return array(
             'generated_at' => date('d M Y, h:i A'),
             'action_queue' => $action_queue,
+            'charts'       => array(
+                'rm_qc_split'  => $rm_qc_split,
+                'sr_res_split' => $sr_res_split,
+            ),
             'purchase'     => array(
                 'pending_qc_rm'        => $pending_qc_rm,
                 'pending_qc_cnt'       => count($pending_qc_rm),
@@ -1230,6 +1539,804 @@ class Dashboardmodel extends CI_Model
             'days_span'    => count($daily_series),
             'kpi'          => $kpi,
             'daily_series' => $daily_series,
+        );
+    }
+
+    /**
+     * ------------------------------------------------------------------------
+     * 7. HR EXTRA VISUAL ANALYTICS (Appended cleanly to HR Dashboards without altering existing widgets)
+     * ------------------------------------------------------------------------
+     */
+    public function get_hr_extra_analytics($days = 30)
+    {
+        $days = max(7, min(60, intval($days)));
+        $from_date = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+        $to_date   = date('Y-m-d');
+
+        // 1. Department-wise Active Headcount
+        $dept_rows = $this->db->query("
+            SELECT COALESCE(NULLIF(D.name,''), 'Unassigned') AS dept_name, COUNT(*) AS cnt
+            FROM employee E
+            LEFT JOIN department D ON D.department_id = E.department_id
+            WHERE E.status = 'Active'
+            GROUP BY dept_name
+            ORDER BY cnt DESC
+        ")->result_array();
+
+        // 2. Shift & Category Distribution
+        $shift_rows = $this->db->query("
+            SELECT CASE
+                     WHEN UPPER(TRIM(COALESCE(current_shift,''))) IN ('A','B','C','G') THEN CONCAT('Shift ', UPPER(TRIM(current_shift)))
+                     ELSE 'General / Unassigned'
+                   END AS shift_lbl,
+                   COUNT(*) AS cnt
+            FROM employee
+            WHERE status = 'Active'
+            GROUP BY shift_lbl
+            ORDER BY cnt DESC
+        ")->result_array();
+
+        $cat_rows = $this->db->query("
+            SELECT COALESCE(NULLIF(TRIM(staff_tech),''), 'Unspecified') AS cat_lbl, COUNT(*) AS cnt
+            FROM employee
+            WHERE status = 'Active'
+            GROUP BY cat_lbl
+            ORDER BY cnt DESC
+        ")->result_array();
+
+        // 3. Daily Attendance Trend (Last N days) — Present, Absent, Half Day, Leave, Rest & OT Hrs
+        $att_rows = $this->db->query("
+            SELECT entry_date AS dt,
+                   SUM(CASE WHEN UPPER(duty_type) = 'P' THEN 1 ELSE 0 END) AS p_cnt,
+                   SUM(CASE WHEN UPPER(duty_type) = 'A' THEN 1 ELSE 0 END) AS a_cnt,
+                   SUM(CASE WHEN UPPER(duty_type) IN ('HA','HL') THEN 1 ELSE 0 END) AS h_cnt,
+                   SUM(CASE WHEN UPPER(duty_type) IN ('CL','SL','EL','L','OL') THEN 1 ELSE 0 END) AS l_cnt,
+                   SUM(CASE WHEN UPPER(duty_type) IN ('R','S','H') THEN 1 ELSE 0 END) AS r_cnt,
+                   SUM(CASE WHEN in_status = 'Late' OR CAST(COALESCE(NULLIF(in_min_late_early,''),'0') AS SIGNED) > 10 THEN 1 ELSE 0 END) AS late_cnt,
+                   COALESCE(SUM(CAST(COALESCE(NULLIF(ot_hours,''),'0') AS DECIMAL(8,2))), 0) AS ot_hrs
+            FROM daily_attendance
+            WHERE entry_date BETWEEN ? AND ?
+            GROUP BY entry_date
+            ORDER BY entry_date ASC
+        ", array($from_date, $to_date))->result_array();
+        $att_map = array();
+        foreach ($att_rows as $ar) $att_map[$ar['dt']] = $ar;
+
+        $daily_att = array();
+        $tot_p = 0; $tot_a = 0; $tot_l = 0; $tot_ot = 0.0; $tot_late = 0;
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+        while ($cur_ts <= $end_ts && $guard < 90) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $r  = $att_map[$dt] ?? null;
+            $p  = $r ? intval($r['p_cnt']) : 0;
+            $a  = $r ? intval($r['a_cnt']) : 0;
+            $h  = $r ? intval($r['h_cnt']) : 0;
+            $l  = $r ? intval($r['l_cnt']) : 0;
+            $rs = $r ? intval($r['r_cnt']) : 0;
+            $lt = $r ? intval($r['late_cnt']) : 0;
+            $ot = $r ? round(floatval($r['ot_hrs']), 1) : 0.0;
+            $tot_p += $p; $tot_a += $a; $tot_l += $l; $tot_ot += $ot; $tot_late += $lt;
+            $daily_att[] = array(
+                'date'  => $dt,
+                'label' => date('d M', $cur_ts),
+                'P'     => $p,
+                'A'     => $a,
+                'H'     => $h,
+                'L'     => $l,
+                'R'     => $rs,
+                'late'  => $lt,
+                'ot'    => $ot,
+            );
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+
+        // 4. Department-wise Monthly CTC / Basic Payroll Distribution
+        $dept_ctc = $this->db->query("
+            SELECT COALESCE(NULLIF(D.name,''), 'Unassigned') AS dept_name,
+                   COUNT(*) AS emp_cnt,
+                   COALESCE(SUM(
+                       CASE
+                         WHEN CAST(COALESCE(NULLIF(E.current_total_ctc,''),'0') AS DECIMAL(12,2)) > 0
+                           THEN CAST(E.current_total_ctc AS DECIMAL(12,2))
+                         ELSE CAST(COALESCE(NULLIF(E.basic_salary,''),'0') AS DECIMAL(12,2))
+                              + CAST(COALESCE(NULLIF(E.hra,''),'0') AS DECIMAL(12,2))
+                              + CAST(COALESCE(NULLIF(E.conv,''),'0') AS DECIMAL(12,2))
+                       END
+                   ), 0) AS monthly_cost
+            FROM employee E
+            LEFT JOIN department D ON D.department_id = E.department_id
+            WHERE E.status = 'Active'
+            GROUP BY dept_name
+            ORDER BY monthly_cost DESC
+            LIMIT 10
+        ")->result_array();
+
+        $total_att_marks = $tot_p + $tot_a + $tot_l;
+        $att_rate = ($total_att_marks > 0) ? round(($tot_p / $total_att_marks) * 100, 1) : 0.0;
+
+        return array(
+            'from_date'     => $from_date,
+            'to_date'       => $to_date,
+            'days'          => $days,
+            'kpi'           => array(
+                'present_marks' => $tot_p,
+                'absent_marks'  => $tot_a,
+                'leave_marks'   => $tot_l,
+                'late_marks'    => $tot_late,
+                'ot_hours'      => round($tot_ot, 1),
+                'att_rate_pct'  => $att_rate,
+            ),
+            'dept_headcount'=> $dept_rows,
+            'shift_split'   => $shift_rows,
+            'cat_split'     => $cat_rows,
+            'daily_att'     => $daily_att,
+            'dept_ctc'      => $dept_ctc,
+        );
+    }
+
+    /**
+     * ------------------------------------------------------------------------
+     * 8. LIVE FACTORY ACTIVITY TIMELINE (ALL DEPARTMENTS + INFINITE SCROLL)
+     * ------------------------------------------------------------------------
+     */
+    public function get_timeline_earliest_date()
+    {
+        $candidates = array();
+        $checks = array(
+            array('production_entry', 'entry_date'),
+            array('dispatch', 'entry_date'),
+            array('po_entry', 'po_date'),
+            array('product_invoice_entry', 'invoice_date'),
+            array('maint_problem', 'break_down_date'),
+            array('energy_gate_reading', 'reading_date'),
+            array('daily_attendance', 'entry_date'),
+            array('acc_vouchers', 'date'),
+            array('gate_pass', 'pass_date'),
+        );
+        foreach ($checks as $chk) {
+            if ($this->db->table_exists($chk[0])) {
+                $row = $this->db->query("SELECT MIN(`{$chk[1]}`) AS dt FROM `{$chk[0]}` WHERE `{$chk[1]}` > '2020-01-01'")->row_array();
+                if (!empty($row['dt'])) $candidates[] = $row['dt'];
+            }
+        }
+        if (empty($candidates)) return date('Y-m-d', strtotime('-90 days'));
+        sort($candidates);
+        return $candidates[0];
+    }
+
+    public function get_factory_timeline($from_date = '', $to_date = '', $dept = 'ALL', $search = '')
+    {
+        if ($to_date === '')   $to_date   = date('Y-m-d');
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-1 day')); // Default: Kal + Aaj
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
+
+        $dept   = strtoupper(trim((string)$dept));
+        if ($dept === '') $dept = 'ALL';
+        $search = trim((string)$search);
+        $cid    = intval($this->session->userdata('company_id')) ?: 1;
+
+        $events = array();
+        $want = function($d) use ($dept) { return ($dept === 'ALL' || $dept === $d); };
+
+        // Helper to push uniform event row
+        $push = function($ev) use (&$events, $search) {
+            if ($search !== '') {
+                $hay = strtolower(
+                    ($ev['dept'] ?? '') . ' ' . ($ev['category'] ?? '') . ' ' . ($ev['title'] ?? '') . ' ' .
+                    ($ev['subtitle'] ?? '') . ' ' . ($ev['meta'] ?? '') . ' ' . ($ev['ref_no'] ?? '')
+                );
+                if (strpos($hay, strtolower($search)) === false) return;
+            }
+            $events[] = $ev;
+        };
+
+        // 1. PRODUCTION (Runs, Plans, Scrap)
+        if ($want('PRODUCTION')) {
+            $prows = $this->db->query("
+                SELECT A.entry_id, A.entry_date, A.save_date, A.shift, A.spec_label, A.size, A.construction,
+                       A.material_grade, A.total_qty, A.qty_in_meter, A.no_of_spools, A.eff_per, A.scrap_qty,
+                       A.stock_target, A.down_time, M.name AS mc_name, P.plan_code,
+                       TRIM(CONCAT(COALESCE(E.first_name,''), ' ', COALESCE(E.last_name,''))) AS op_name
+                FROM production_entry A
+                LEFT JOIN machine_list M ON M.mc_id = A.mc_id
+                LEFT JOIN production_plan P ON P.plan_id = A.plan_id
+                LEFT JOIN employee E ON E.emp_code = A.operator_id
+                WHERE A.entry_date BETWEEN ? AND ?
+                ORDER BY A.entry_date DESC, A.entry_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($prows as $r) {
+                $spec = trim((string)($r['spec_label'] ?: ($r['size'] . ' ' . $r['construction'] . ' ' . $r['material_grade'])));
+                $ts   = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['entry_date']) ? $r['save_date'] : ($r['entry_date'] . ' 18:00:00');
+                $push(array(
+                    'id'         => 'prod_' . $r['entry_id'],
+                    'date'       => $r['entry_date'],
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'PRODUCTION',
+                    'dept_label' => 'Production',
+                    'color'      => '#10b981',
+                    'icon'       => '⚙',
+                    'category'   => 'Production Run',
+                    'ref_no'     => ($r['plan_code'] ? $r['plan_code'] . ' • ' : '') . 'Run #' . $r['entry_id'],
+                    'title'      => ($r['mc_name'] ?: 'Machine') . ' produced ' . number_format(floatval($r['total_qty']), 1) . ' Kg (' . ($r['stock_target'] ?: 'FG') . ')',
+                    'subtitle'   => ($spec ?: 'Wire Rope / Strand') . ' • Shift ' . ($r['shift'] ?: 'A') . ' • ' . intval($r['no_of_spools']) . ' Spools • ' . number_format(floatval($r['qty_in_meter']), 0) . ' m',
+                    'meta'       => 'Eff: ' . number_format(floatval($r['eff_per']), 1) . '%' . (trim($r['op_name']) ? (' • Op: ' . trim($r['op_name'])) : '') . (floatval($r['scrap_qty']) > 0 ? (' • Scrap: ' . number_format(floatval($r['scrap_qty']), 1) . ' Kg') : ''),
+                    'badge_text' => number_format(floatval($r['total_qty']), 1) . ' Kg',
+                    'badge_tone' => 'ok',
+                    'route'      => 'Production/list',
+                ));
+            }
+
+            $plrows = $this->db->query("
+                SELECT P.plan_id, P.plan_code, P.spec_label, P.size, P.target_qty, P.customer_name, P.priority,
+                       P.status, P.save_date, DATE(P.save_date) AS dt, G.name AS grade_name
+                FROM production_plan P
+                LEFT JOIN product_grade G ON G.id = P.grade_id
+                WHERE DATE(P.save_date) BETWEEN ? AND ?
+                ORDER BY P.plan_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($plrows as $r) {
+                $dt = $r['dt'];
+                $ts = $r['save_date'] ?: ($dt . ' 10:00:00');
+                $push(array(
+                    'id'         => 'plan_' . $r['plan_id'],
+                    'date'       => $dt,
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'PRODUCTION',
+                    'dept_label' => 'Production',
+                    'color'      => '#059669',
+                    'icon'       => '📋',
+                    'category'   => 'Production Plan',
+                    'ref_no'     => $r['plan_code'] ?: ('Plan #' . $r['plan_id']),
+                    'title'      => 'New Plan ' . ($r['plan_code'] ?: ('#' . $r['plan_id'])) . ' — Target ' . number_format(floatval($r['target_qty']), 1) . ' Kg',
+                    'subtitle'   => trim(($r['spec_label'] ?: $r['size']) . ($r['grade_name'] ? ' (' . $r['grade_name'] . ')' : '')) . ($r['customer_name'] ? (' • ' . $r['customer_name']) : ''),
+                    'meta'       => 'Priority: ' . ($r['priority'] ?: 'Normal') . ' • Status: ' . ($r['status'] ?: 'Planned'),
+                    'badge_text' => $r['status'] ?: 'Planned',
+                    'badge_tone' => 'info',
+                    'route'      => 'Production/plan',
+                ));
+            }
+
+            if ($this->db->table_exists('scrap_entry')) {
+                $scrows = $this->db->query("
+                    SELECT S.scrap_id, S.scrap_no, S.entry_date, S.save_date, S.material_type, S.scrap_category,
+                           S.total_scrap, S.est_value, S.process_stage, M.name AS mc_name
+                    FROM scrap_entry S
+                    LEFT JOIN machine_list M ON M.mc_id = S.mc_no
+                    WHERE S.entry_date BETWEEN ? AND ?
+                    ORDER BY S.entry_date DESC, S.scrap_id DESC
+                ", array($from_date, $to_date))->result_array();
+                foreach ($scrows as $r) {
+                    $ts = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['entry_date']) ? $r['save_date'] : ($r['entry_date'] . ' 17:30:00');
+                    $push(array(
+                        'id'         => 'scrap_' . $r['scrap_id'],
+                        'date'       => $r['entry_date'],
+                        'time'       => date('h:i A', strtotime($ts)),
+                        'sort_ts'    => $ts,
+                        'dept'       => 'PRODUCTION',
+                        'dept_label' => 'Production',
+                        'color'      => '#ef4444',
+                        'icon'       => '♻',
+                        'category'   => 'Scrap Logged',
+                        'ref_no'     => $r['scrap_no'] ?: ('Scrap #' . $r['scrap_id']),
+                        'title'      => 'Scrap Entry: ' . number_format(floatval($r['total_scrap']), 2) . ' Kg (' . ($r['material_type'] ?: 'GI') . ')',
+                        'subtitle'   => ($r['mc_name'] ?: 'Shop Floor') . ' • Cause: ' . ($r['scrap_category'] ?: 'Process') . ' • ' . ($r['process_stage'] ?: ''),
+                        'meta'       => 'Est. Scrap Value: ₹' . number_format(floatval($r['est_value']), 0),
+                        'badge_text' => number_format(floatval($r['total_scrap']), 1) . ' Kg',
+                        'badge_tone' => 'bad',
+                        'route'      => 'Production/scrap_list',
+                    ));
+                }
+            }
+        }
+
+        // 2. QUALITY / QC (FG Spool QC + Incoming RM QC)
+        if ($want('QC')) {
+            if ($this->db->table_exists('qc_log_test')) {
+                $qrows = $this->db->query("
+                    SELECT Q.id, Q.qc_batch_no, Q.entry_date, Q.save_date, Q.shift, Q.material_type, Q.construction,
+                           Q.finish_size, Q.total_coils, Q.total_pass_coils, Q.total_deviation_coils, Q.total_fail_coils,
+                           Q.total_weight_kg, Q.inspector_name, P.name AS prod_name, M.name AS mc_name
+                    FROM qc_log_test Q
+                    LEFT JOIN product P ON P.product_id = Q.product_id
+                    LEFT JOIN machine_list M ON M.mc_id = Q.mc_no
+                    WHERE Q.status = 'Active' AND Q.entry_date BETWEEN ? AND ?
+                    ORDER BY Q.entry_date DESC, Q.id DESC
+                ", array($from_date, $to_date))->result_array();
+                foreach ($qrows as $r) {
+                    $ts = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['entry_date']) ? $r['save_date'] : ($r['entry_date'] . ' 16:30:00');
+                    $fail = intval($r['total_fail_coils']);
+                    $dev  = intval($r['total_deviation_coils']);
+                    $push(array(
+                        'id'         => 'qcfg_' . $r['id'],
+                        'date'       => $r['entry_date'],
+                        'time'       => date('h:i A', strtotime($ts)),
+                        'sort_ts'    => $ts,
+                        'dept'       => 'QC',
+                        'dept_label' => 'Quality / QC',
+                        'color'      => '#8b5cf6',
+                        'icon'       => '🔬',
+                        'category'   => 'FG Spool QC',
+                        'ref_no'     => $r['qc_batch_no'] ?: ('QC #' . $r['id']),
+                        'title'      => 'FG QC Tested ' . intval($r['total_coils']) . ' Spools (' . number_format(floatval($r['total_weight_kg']), 1) . ' Kg)',
+                        'subtitle'   => ($r['prod_name'] ?: ($r['finish_size'] . 'mm ' . $r['construction'])) . ($r['mc_name'] ? (' • ' . $r['mc_name']) : ''),
+                        'meta'       => 'Pass: ' . intval($r['total_pass_coils']) . ' • Dev: ' . $dev . ' • Fail: ' . $fail . ($r['inspector_name'] ? (' • By: ' . $r['inspector_name']) : ''),
+                        'badge_text' => ($fail > 0 ? ($fail . ' Fail') : ($dev > 0 ? ($dev . ' Dev') : 'All Pass')),
+                        'badge_tone' => ($fail > 0 ? 'bad' : ($dev > 0 ? 'warn' : 'ok')),
+                        'route'      => 'Qc/list_test1',
+                    ));
+                }
+            }
+
+            if ($this->db->table_exists('qc_rm_inspection')) {
+                $rmq = $this->db->query("
+                    SELECT R.id, R.rm_qc_no, R.inspection_date, R.save_date, R.invoice_no, R.overall_status,
+                           R.invoiced_qty, R.pass_qty, R.deviation_qty, R.reject_qty, R.posted_store_qty, R.inspector_name,
+                           COALESCE(S.name, 'Supplier') AS sup_name, COALESCE(P.name, 'RM Wire') AS prod_name
+                    FROM qc_rm_inspection R
+                    LEFT JOIN supplier S ON S.id = R.supplier_id
+                    LEFT JOIN product P ON P.product_id = R.product_id
+                    WHERE R.status = 'Active' AND R.inspection_date BETWEEN ? AND ?
+                    ORDER BY R.inspection_date DESC, R.id DESC
+                ", array($from_date, $to_date))->result_array();
+                foreach ($rmq as $r) {
+                    $ts = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['inspection_date']) ? $r['save_date'] : ($r['inspection_date'] . ' 14:00:00');
+                    $st = $r['overall_status'] ?: 'Pass';
+                    $push(array(
+                        'id'         => 'qcrm_' . $r['id'],
+                        'date'       => $r['inspection_date'],
+                        'time'       => date('h:i A', strtotime($ts)),
+                        'sort_ts'    => $ts,
+                        'dept'       => 'QC',
+                        'dept_label' => 'Quality / QC',
+                        'color'      => '#7c3aed',
+                        'icon'       => '🧪',
+                        'category'   => 'Incoming RM QC',
+                        'ref_no'     => $r['rm_qc_no'] . ' • Inv ' . $r['invoice_no'],
+                        'title'      => 'Incoming RM QC: ' . $r['prod_name'] . ' — ' . $st,
+                        'subtitle'   => $r['sup_name'] . ' • Store Posted: ' . number_format(floatval($r['posted_store_qty']), 1) . ' / ' . number_format(floatval($r['invoiced_qty']), 1) . ' Kg',
+                        'meta'       => 'Pass: ' . number_format(floatval($r['pass_qty']), 1) . ' Kg • Dev: ' . number_format(floatval($r['deviation_qty']), 1) . ' Kg • Reject: ' . number_format(floatval($r['reject_qty']), 1) . ' Kg',
+                        'badge_text' => $st,
+                        'badge_tone' => ($st === 'Pass' ? 'ok' : ($st === 'Reject' ? 'bad' : 'warn')),
+                        'route'      => 'Qc/rm_qc_list',
+                    ));
+                }
+            }
+        }
+
+        // 3. DISPATCH & SALES ORDERS & SALES RETURNS
+        if ($want('DISPATCH')) {
+            $drows = $this->db->query("
+                SELECT D.dispatch_id, D.dispatch_no, D.entry_date, D.save_date, D.vehicle_no, D.transporter_name,
+                       D.grandtotal2, D.is_it_cancel, COALESCE(C.name, 'Customer') AS cname,
+                       COALESCE((SELECT SUM(CAST(DD.qty AS DECIMAL(12,2))) FROM dispatch_details DD WHERE DD.dispatch_id = D.dispatch_id), 0) AS net_kg
+                FROM dispatch D
+                LEFT JOIN customer C ON C.id = D.customer_id
+                WHERE D.entry_date BETWEEN ? AND ?
+                ORDER BY D.entry_date DESC, D.dispatch_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($drows as $r) {
+                $ts = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['entry_date']) ? $r['save_date'] : ($r['entry_date'] . ' 16:00:00');
+                $canc = ($r['is_it_cancel'] == '1');
+                $push(array(
+                    'id'         => 'disp_' . $r['dispatch_id'],
+                    'date'       => $r['entry_date'],
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'DISPATCH',
+                    'dept_label' => 'Dispatch & Sales',
+                    'color'      => '#06b6d4',
+                    'icon'       => '🚚',
+                    'category'   => $canc ? 'Dispatch Cancelled' : 'FG Dispatched',
+                    'ref_no'     => 'Inv #' . $r['dispatch_no'],
+                    'title'      => ($canc ? '[Cancelled] ' : '') . 'Dispatched ' . number_format(floatval($r['net_kg']), 1) . ' Kg to ' . $r['cname'],
+                    'subtitle'   => 'Bill Value: ₹' . number_format(floatval($r['grandtotal2']), 0) . ($r['vehicle_no'] ? (' • Vehicle: ' . $r['vehicle_no']) : '') . ($r['transporter_name'] ? (' • ' . $r['transporter_name']) : ''),
+                    'meta'       => 'Sales Invoice #' . $r['dispatch_no'],
+                    'badge_text' => '₹' . number_format(floatval($r['grandtotal2']), 0),
+                    'badge_tone' => $canc ? 'bad' : 'info',
+                    'route'      => 'Dispatch/dispatch_list',
+                ));
+            }
+
+            $schs = $this->db->query("
+                SELECT S.schedule_id, S.schedule_save_date, S.save_date, S.customer_po, S.priority,
+                       COALESCE(C.name, 'Customer') AS cname,
+                       COALESCE((SELECT SUM(CAST(COALESCE(NULLIF(D.order_qty,''),'0') AS DECIMAL(12,2))) FROM customer_schedule_details D WHERE D.schedule_id = S.schedule_id), 0) AS ord_kg,
+                       COALESCE((SELECT COUNT(*) FROM customer_schedule_details D WHERE D.schedule_id = S.schedule_id), 0) AS item_cnt
+                FROM customer_schedule S
+                LEFT JOIN customer C ON C.id = S.customer_id
+                WHERE S.status = 'Active' AND S.schedule_save_date BETWEEN ? AND ?
+                ORDER BY S.schedule_save_date DESC, S.schedule_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($schs as $r) {
+                $ts = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['schedule_save_date']) ? $r['save_date'] : ($r['schedule_save_date'] . ' 11:30:00');
+                $push(array(
+                    'id'         => 'ord_' . $r['schedule_id'],
+                    'date'       => $r['schedule_save_date'],
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'DISPATCH',
+                    'dept_label' => 'Dispatch & Sales',
+                    'color'      => '#0284c7',
+                    'icon'       => '📝',
+                    'category'   => 'Customer Order',
+                    'ref_no'     => 'PO: ' . ($r['customer_po'] ?: ('#' . $r['schedule_id'])),
+                    'title'      => 'New Order from ' . $r['cname'] . ' — ' . number_format(floatval($r['ord_kg']), 1) . ' Kg',
+                    'subtitle'   => intval($r['item_cnt']) . ' product line(s) • Priority: ' . ($r['priority'] ?: 'Normal'),
+                    'meta'       => 'Queued for FIFO Production / Dispatch',
+                    'badge_text' => number_format(floatval($r['ord_kg']), 0) . ' Kg',
+                    'badge_tone' => ($r['priority'] === 'Urgent' ? 'bad' : 'info'),
+                    'route'      => 'Dispatch/schedule_list',
+                ));
+            }
+
+            if ($this->db->table_exists('sales_return')) {
+                $srns = $this->db->query("
+                    SELECT R.id, R.srn_no, R.return_date, R.save_date, R.dispatch_no, R.total_return_qty,
+                           R.grand_total, R.material_status, R.resolution_type, COALESCE(C.name, 'Customer') AS cname
+                    FROM sales_return R
+                    LEFT JOIN customer C ON C.id = R.customer_id
+                    WHERE R.status = 'Active' AND R.return_date BETWEEN ? AND ?
+                    ORDER BY R.return_date DESC, R.id DESC
+                ", array($from_date, $to_date))->result_array();
+                foreach ($srns as $r) {
+                    $ts = (!empty($r['save_date']) && substr($r['save_date'], 0, 10) === $r['return_date']) ? $r['save_date'] : ($r['return_date'] . ' 15:00:00');
+                    $push(array(
+                        'id'         => 'srn_' . $r['id'],
+                        'date'       => $r['return_date'],
+                        'time'       => date('h:i A', strtotime($ts)),
+                        'sort_ts'    => $ts,
+                        'dept'       => 'DISPATCH',
+                        'dept_label' => 'Dispatch & Sales',
+                        'color'      => '#e11d48',
+                        'icon'       => '↩',
+                        'category'   => 'Sales Return',
+                        'ref_no'     => $r['srn_no'] . ' (Inv #' . $r['dispatch_no'] . ')',
+                        'title'      => 'Sales Return ' . number_format(floatval($r['total_return_qty']), 1) . ' Kg from ' . $r['cname'],
+                        'subtitle'   => 'Value: ₹' . number_format(floatval($r['grand_total']), 0) . ' • ' . $r['resolution_type'] . ' • ' . $r['material_status'],
+                        'meta'       => 'Tracked in Returns Control Dashboard',
+                        'badge_text' => '₹' . number_format(floatval($r['grand_total']), 0),
+                        'badge_tone' => 'bad',
+                        'route'      => 'Dispatch/sales_return_list',
+                    ));
+                }
+            }
+        }
+
+        // 4. PURCHASE (PO & GRN Invoices)
+        if ($want('PURCHASE')) {
+            $pos = $this->db->query("
+                SELECT P.po_id, P.po_no, P.po_date, P.po_type, P.stage, P.grandtotal,
+                       COALESCE(NULLIF(S.name,''), P.s_name, 'Supplier') AS sup_name
+                FROM po_entry P
+                LEFT JOIN supplier S ON S.id = P.supplier_id
+                WHERE P.status = 'Active' AND P.po_date BETWEEN ? AND ?
+                ORDER BY P.po_date DESC, P.po_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($pos as $r) {
+                $ts = $r['po_date'] . ' 12:00:00';
+                $st = intval($r['stage']) >= 4 ? 'Approved' : 'Pending Approval';
+                $push(array(
+                    'id'         => 'po_' . $r['po_id'],
+                    'date'       => $r['po_date'],
+                    'time'       => '12:00 PM',
+                    'sort_ts'    => $ts,
+                    'dept'       => 'PURCHASE',
+                    'dept_label' => 'Purchase / PO',
+                    'color'      => '#e37209',
+                    'icon'       => '🛒',
+                    'category'   => 'Purchase Order',
+                    'ref_no'     => $r['po_no'],
+                    'title'      => 'PO ' . $r['po_no'] . ' raised to ' . $r['sup_name'] . ' — ₹' . number_format(floatval($r['grandtotal']), 0),
+                    'subtitle'   => 'Type: ' . ($r['po_type'] ?: 'Standard') . ' • Stage: ' . $st,
+                    'meta'       => 'Procurement Pipeline',
+                    'badge_text' => $st,
+                    'badge_tone' => intval($r['stage']) >= 4 ? 'ok' : 'warn',
+                    'route'      => 'Po/po_product_status',
+                ));
+            }
+
+            $invs = $this->db->query("
+                SELECT I.product_invoice_entry_id, I.invoice_no, I.invoice_date, I.po_ref_no, I.grandtotal,
+                       I.amount_weight_sum, I.status, COALESCE(S.name, 'Supplier') AS sup_name
+                FROM product_invoice_entry I
+                LEFT JOIN supplier S ON S.id = I.supplier_id
+                WHERE I.invoice_date BETWEEN ? AND ?
+                ORDER BY I.invoice_date DESC, I.product_invoice_entry_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($invs as $r) {
+                $ts = $r['invoice_date'] . ' 13:30:00';
+                $push(array(
+                    'id'         => 'grn_' . $r['product_invoice_entry_id'],
+                    'date'       => $r['invoice_date'],
+                    'time'       => '01:30 PM',
+                    'sort_ts'    => $ts,
+                    'dept'       => 'PURCHASE',
+                    'dept_label' => 'Purchase / PO',
+                    'color'      => '#d97706',
+                    'icon'       => '📥',
+                    'category'   => 'Purchase GRN',
+                    'ref_no'     => 'Inv ' . $r['invoice_no'],
+                    'title'      => 'Material Received from ' . $r['sup_name'] . ' — ₹' . number_format(floatval($r['grandtotal']), 0),
+                    'subtitle'   => ($r['po_ref_no'] ? ('PO Ref: ' . $r['po_ref_no'] . ' • ') : '') . 'Status: ' . ($r['status'] ?: 'Active'),
+                    'meta'       => 'Supplier Invoice / Gate Receipt',
+                    'badge_text' => '₹' . number_format(floatval($r['grandtotal']), 0),
+                    'badge_tone' => ($r['status'] === 'Active' ? 'ok' : 'bad'),
+                    'route'      => 'Po/invoice_list',
+                ));
+            }
+        }
+
+        // 5. STORE MATERIAL ISSUES
+        if ($want('STORE')) {
+            $siss = $this->db->query("
+                SELECT R.indent_store_req_id, R.entry_date, R.dept, R.issue_type,
+                       COALESCE(NULLIF(R.request_by,''), NULLIF(R.indentor,''), '-') AS req_by,
+                       COUNT(D.details_id) AS item_cnt,
+                       COALESCE(SUM(CAST(COALESCE(NULLIF(D.issuequnt,''), NULLIF(D.qunt,''), '0') AS DECIMAL(12,2))), 0) AS tot_qty,
+                       GROUP_CONCAT(DISTINCT COALESCE(P.name, NULLIF(D.new_product_name,''), 'Item') SEPARATOR ', ') AS items_txt
+                FROM indent_store_req R
+                LEFT JOIN indent_store_req_details D ON D.indent_store_req_id = R.indent_store_req_id
+                LEFT JOIN product P ON P.product_id = D.product_id
+                WHERE R.entry_date BETWEEN ? AND ?
+                GROUP BY R.indent_store_req_id
+                ORDER BY R.entry_date DESC, R.indent_store_req_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($siss as $r) {
+                $ts = $r['entry_date'] . ' 11:00:00';
+                $push(array(
+                    'id'         => 'iss_' . $r['indent_store_req_id'],
+                    'date'       => $r['entry_date'],
+                    'time'       => '11:00 AM',
+                    'sort_ts'    => $ts,
+                    'dept'       => 'STORE',
+                    'dept_label' => 'Store & Stock',
+                    'color'      => '#14b8a6',
+                    'icon'       => '📦',
+                    'category'   => 'Store Issue',
+                    'ref_no'     => 'Issue #' . $r['indent_store_req_id'],
+                    'title'      => 'Issued ' . number_format(floatval($r['tot_qty']), 1) . ' Qty (' . intval($r['item_cnt']) . ' items) to ' . ($r['dept'] ?: 'Shop Floor'),
+                    'subtitle'   => mb_strimwidth((string)($r['items_txt'] ?: 'Store Material'), 0, 95, '...'),
+                    'meta'       => 'Requested By: ' . $r['req_by'] . ($r['issue_type'] ? (' • ' . $r['issue_type']) : ''),
+                    'badge_text' => number_format(floatval($r['tot_qty']), 1) . ' Issued',
+                    'badge_tone' => 'info',
+                    'route'      => 'Store/issue_list',
+                ));
+            }
+        }
+
+        // 6. MAINTENANCE & BREAKDOWNS
+        if ($want('MAINTENANCE')) {
+            $bds = $this->db->query("
+                SELECT A.maint_problem_id, A.mc_no, A.break_down_date, A.break_down_time, A.type2, A.problem,
+                       A.active, A.priority, A.breakdown_total_time_in_min, A.total_cost, M.name AS mname
+                FROM maint_problem A
+                LEFT JOIN machine_list M ON M.mc_id = CAST(A.mc_no AS UNSIGNED)
+                WHERE A.break_down_date BETWEEN ? AND ?
+                ORDER BY A.break_down_date DESC, A.maint_problem_id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($bds as $r) {
+                $tm = $r['break_down_time'] ?: '10:00:00';
+                $ts = $r['break_down_date'] . ' ' . $tm;
+                $st = $r['active'] ?: 'Pending';
+                $push(array(
+                    'id'         => 'bd_' . $r['maint_problem_id'],
+                    'date'       => $r['break_down_date'],
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'MAINTENANCE',
+                    'dept_label' => 'Maintenance',
+                    'color'      => '#ef4444',
+                    'icon'       => '🔧',
+                    'category'   => 'Machine Breakdown',
+                    'ref_no'     => 'BD #' . $r['maint_problem_id'] . ' • ' . ($r['type2'] ?: 'BD'),
+                    'title'      => ($r['mname'] ?: ('M/C #' . $r['mc_no'])) . ' — ' . mb_strimwidth((string)$r['problem'], 0, 65, '...'),
+                    'subtitle'   => 'Priority: ' . ($r['priority'] ?: 'Medium') . ' • Downtime: ' . intval($r['breakdown_total_time_in_min']) . ' min' . (floatval($r['total_cost']) > 0 ? (' • Cost: ₹' . number_format(floatval($r['total_cost']), 0)) : ''),
+                    'meta'       => 'Status: ' . $st,
+                    'badge_text' => $st,
+                    'badge_tone' => ($st === 'Complete' || $st === 'Completed') ? 'ok' : 'bad',
+                    'route'      => 'Maintenance/list_breakdown',
+                ));
+            }
+        }
+
+        // 7. ENERGY / GATE METER READING
+        if ($want('ENERGY') && $this->db->table_exists('energy_gate_reading')) {
+            $erows = $this->db->query("
+                SELECT id, reading_date, reading_time, meter_name, units_kwh, total_cost, power_factor,
+                       max_demand_kva, dg_hours, recorded_by
+                FROM energy_gate_reading
+                WHERE company_id = ? AND reading_date BETWEEN ? AND ?
+                ORDER BY reading_date DESC, id DESC
+            ", array($cid, $from_date, $to_date))->result_array();
+            foreach ($erows as $r) {
+                $tm = ($r['reading_time'] && strlen($r['reading_time']) <= 5) ? ($r['reading_time'] . ':00') : ($r['reading_time'] ?: '08:00:00');
+                $ts = $r['reading_date'] . ' ' . $tm;
+                $push(array(
+                    'id'         => 'eng_' . $r['id'],
+                    'date'       => $r['reading_date'],
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'ENERGY',
+                    'dept_label' => 'Energy / Utility',
+                    'color'      => '#f59e0b',
+                    'icon'       => '⚡',
+                    'category'   => 'Gate Energy Meter',
+                    'ref_no'     => $r['meter_name'] ?: 'Main Gate Meter',
+                    'title'      => 'Electricity Consumed: ' . number_format(floatval($r['units_kwh']), 1) . ' kWh (₹' . number_format(floatval($r['total_cost']), 0) . ')',
+                    'subtitle'   => 'PF: ' . number_format(floatval($r['power_factor']), 3) . ' • Peak MD: ' . number_format(floatval($r['max_demand_kva']), 1) . ' kVA' . (floatval($r['dg_hours']) > 0 ? (' • DG: ' . number_format(floatval($r['dg_hours']), 1) . ' Hrs') : ''),
+                    'meta'       => $r['recorded_by'] ? ('Recorded By: ' . $r['recorded_by']) : 'Daily Gate Reading',
+                    'badge_text' => number_format(floatval($r['units_kwh']), 0) . ' kWh',
+                    'badge_tone' => 'warn',
+                    'route'      => 'Welcome/energy_dashboard',
+                ));
+            }
+        }
+
+        // 8. GATE PASS (RGP & NRGP)
+        if ($want('GATEPASS') && $this->db->table_exists('gate_pass')) {
+            $grows = $this->db->query("
+                SELECT id, pass_type, pass_no, pass_date, out_time, party_name, purpose_category,
+                       machine_name, total_items, total_qty, total_approx_value, return_status
+                FROM gate_pass
+                WHERE status = 'Active' AND pass_date BETWEEN ? AND ?
+                ORDER BY pass_date DESC, id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($grows as $r) {
+                $tm = ($r['out_time'] && strlen($r['out_time']) <= 5) ? ($r['out_time'] . ':00') : '14:30:00';
+                $ts = $r['pass_date'] . ' ' . $tm;
+                $push(array(
+                    'id'         => 'gp_' . $r['id'],
+                    'date'       => $r['pass_date'],
+                    'time'       => date('h:i A', strtotime($ts)),
+                    'sort_ts'    => $ts,
+                    'dept'       => 'GATEPASS',
+                    'dept_label' => 'Gate Pass',
+                    'color'      => '#ec4899',
+                    'icon'       => '🚧',
+                    'category'   => $r['pass_type'] . ' Gate Pass',
+                    'ref_no'     => $r['pass_no'],
+                    'title'      => $r['pass_type'] . ' ' . $r['pass_no'] . ' to ' . $r['party_name'] . ' (' . $r['purpose_category'] . ')',
+                    'subtitle'   => intval($r['total_items']) . ' item(s) • Qty: ' . number_format(floatval($r['total_qty']), 1) . ($r['machine_name'] ? (' • M/C: ' . $r['machine_name']) : ''),
+                    'meta'       => 'Approx Val: ₹' . number_format(floatval($r['total_approx_value']), 0) . ' • ' . $r['return_status'],
+                    'badge_text' => $r['pass_type'],
+                    'badge_tone' => ($r['return_status'] === 'Returned' || $r['pass_type'] === 'NRGP') ? 'ok' : 'warn',
+                    'route'      => 'Gatepass/list_all',
+                ));
+            }
+        }
+
+        // 9. ACCOUNTS VOUCHERS
+        if ($want('ACCOUNTS') && $this->db->table_exists('acc_vouchers')) {
+            $vrows = $this->db->query("
+                SELECT id, voucher_no, date, type, narration, total_amount
+                FROM acc_vouchers
+                WHERE status = 'Active' AND date BETWEEN ? AND ?
+                ORDER BY date DESC, id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($vrows as $r) {
+                $ts = $r['date'] . ' 17:00:00';
+                $push(array(
+                    'id'         => 'acc_' . $r['id'],
+                    'date'       => $r['date'],
+                    'time'       => '05:00 PM',
+                    'sort_ts'    => $ts,
+                    'dept'       => 'ACCOUNTS',
+                    'dept_label' => 'Accounts',
+                    'color'      => '#22c55e',
+                    'icon'       => '💰',
+                    'category'   => $r['type'] . ' Voucher',
+                    'ref_no'     => $r['voucher_no'],
+                    'title'      => $r['type'] . ' Voucher ' . $r['voucher_no'] . ' — ₹' . number_format(floatval($r['total_amount']), 0),
+                    'subtitle'   => mb_strimwidth((string)($r['narration'] ?: 'Accounting journal posted'), 0, 100, '...'),
+                    'meta'       => 'Double-Entry Ledger Entry',
+                    'badge_text' => '₹' . number_format(floatval($r['total_amount']), 0),
+                    'badge_tone' => in_array($r['type'], array('Receipt', 'Sales'), true) ? 'ok' : 'info',
+                    'route'      => 'account/daybook',
+                ));
+            }
+        }
+
+        // 10. HR & ATTENDANCE (Daily Attendance Summary + Leaves + New Joinings)
+        if ($want('HR')) {
+            $att_days = $this->db->query("
+                SELECT entry_date AS dt, COUNT(*) AS total_marks,
+                       SUM(CASE WHEN UPPER(duty_type) = 'P' THEN 1 ELSE 0 END) AS p_cnt,
+                       SUM(CASE WHEN UPPER(duty_type) = 'A' THEN 1 ELSE 0 END) AS a_cnt,
+                       SUM(CASE WHEN UPPER(duty_type) IN ('HA','HL') THEN 1 ELSE 0 END) AS h_cnt,
+                       SUM(CASE WHEN UPPER(duty_type) IN ('CL','SL','EL','L','OL') THEN 1 ELSE 0 END) AS l_cnt,
+                       SUM(CASE WHEN UPPER(duty_type) IN ('R','S','H') THEN 1 ELSE 0 END) AS r_cnt,
+                       COALESCE(SUM(CAST(COALESCE(NULLIF(ot_hours,''),'0') AS DECIMAL(8,2))), 0) AS ot_hrs
+                FROM daily_attendance
+                WHERE entry_date BETWEEN ? AND ?
+                GROUP BY entry_date
+                ORDER BY entry_date DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($att_days as $r) {
+                $ts = $r['dt'] . ' 09:30:00';
+                $push(array(
+                    'id'         => 'hratt_' . $r['dt'],
+                    'date'       => $r['dt'],
+                    'time'       => '09:30 AM',
+                    'sort_ts'    => $ts,
+                    'dept'       => 'HR',
+                    'dept_label' => 'HR & Attendance',
+                    'color'      => '#38bdf8',
+                    'icon'       => '👥',
+                    'category'   => 'Daily Attendance',
+                    'ref_no'     => date('d M', strtotime($r['dt'])),
+                    'title'      => 'Attendance Summary: ' . intval($r['p_cnt']) . ' Present, ' . intval($r['a_cnt']) . ' Absent, ' . intval($r['l_cnt']) . ' Leave',
+                    'subtitle'   => 'Total Punches: ' . intval($r['total_marks']) . ' • Half Day: ' . intval($r['h_cnt']) . ' • Rest: ' . intval($r['r_cnt']) . ' • OT: ' . number_format(floatval($r['ot_hrs']), 1) . ' Hrs',
+                    'meta'       => 'Workforce Daily Roll Call',
+                    'badge_text' => intval($r['p_cnt']) . ' Present',
+                    'badge_tone' => 'ok',
+                    'route'      => 'Hr/punch_reports2',
+                ));
+            }
+
+            if ($this->db->table_exists('emp_leave')) {
+                $lrows = $this->db->query("
+                    SELECT L.id, L.emp_code, L.reason_for, L.reason, L.ask_from_date, L.ask_to_date,
+                           L.ask_total_days, L.save_date, DATE(L.save_date) AS dt,
+                           TRIM(CONCAT(COALESCE(E.first_name,''), ' ', COALESCE(E.last_name,''))) AS emp_name
+                    FROM emp_leave L
+                    LEFT JOIN employee E ON E.emp_code = L.emp_code
+                    WHERE (DATE(L.save_date) BETWEEN ? AND ? OR L.ask_from_date BETWEEN ? AND ?)
+                    ORDER BY L.id DESC
+                    LIMIT 25
+                ", array($from_date, $to_date, $from_date, $to_date))->result_array();
+                foreach ($lrows as $r) {
+                    $dt = ($r['dt'] >= $from_date && $r['dt'] <= $to_date) ? $r['dt'] : $r['ask_from_date'];
+                    $ts = $r['save_date'] ?: ($dt . ' 10:30:00');
+                    $push(array(
+                        'id'         => 'hrlv_' . $r['id'],
+                        'date'       => $dt,
+                        'time'       => date('h:i A', strtotime($ts)),
+                        'sort_ts'    => $ts,
+                        'dept'       => 'HR',
+                        'dept_label' => 'HR & Attendance',
+                        'color'      => '#0ea5e9',
+                        'icon'       => '🗓',
+                        'category'   => 'Leave Request',
+                        'ref_no'     => $r['emp_code'],
+                        'title'      => (trim($r['emp_name']) ?: $r['emp_code']) . ' applied for ' . intval($r['ask_total_days']) . 'd Leave (' . ($r['reason_for'] ?: 'Leave') . ')',
+                        'subtitle'   => $r['ask_from_date'] . ' to ' . $r['ask_to_date'] . ($r['reason'] ? (' • ' . mb_strimwidth((string)$r['reason'], 0, 70, '...')) : ''),
+                        'meta'       => 'HR Leave Management',
+                        'badge_text' => intval($r['ask_total_days']) . ' Day(s)',
+                        'badge_tone' => 'warn',
+                        'route'      => 'Welcome/hr2',
+                    ));
+                }
+            }
+        }
+
+        // Sort newest first by date + timestamp
+        usort($events, function($a, $b) {
+            $c = strcmp((string)$b['date'], (string)$a['date']);
+            if ($c !== 0) return $c;
+            return strcmp((string)$b['sort_ts'], (string)$a['sort_ts']);
+        });
+
+        $dept_counts = array();
+        foreach ($events as $ev) {
+            $dk = $ev['dept'];
+            if (!isset($dept_counts[$dk])) $dept_counts[$dk] = 0;
+            $dept_counts[$dk]++;
+        }
+
+        return array(
+            'from_date'    => $from_date,
+            'to_date'      => $to_date,
+            'next_to_date' => date('Y-m-d', strtotime($from_date . ' -1 day')),
+            'dept'         => $dept,
+            'search'       => $search,
+            'count'        => count($events),
+            'dept_counts'  => $dept_counts,
+            'events'       => $events,
         );
     }
 }

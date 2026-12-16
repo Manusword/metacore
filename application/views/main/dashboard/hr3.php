@@ -116,7 +116,7 @@
 
 
             <!-- ============ Body content start ============= -->
-            <div class="main-content" >
+            <?php if (empty($embedded_in_hr2)): ?><div class="main-content" ><?php endif; ?>
                  
 
                     
@@ -282,8 +282,12 @@
                         </div>
                         <?php } ?>
                     </div><!--  Row -->
+
+                    <?php if (empty($embedded_in_hr2)): ?>
+                    <?php $this->load->view('main/dashboard/hr_extra_charts', array('hr_extra' => $hr_extra ?? array())); ?>
+                    <?php endif; ?>
                   
-            </div><!-- end of main-content -->
+            <?php if (empty($embedded_in_hr2)): ?></div><!-- end of main-content --><?php endif; ?>
       
         <!-- MODAL -->
         <div class="modal fade" id="missingModal" tabindex="-1">
