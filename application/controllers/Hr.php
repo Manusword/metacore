@@ -214,22 +214,54 @@ class Hr extends CI_Controller {
 				}
 			?>
 				
-				<h2 align='center' style="color:red;font-weight:bold;"><?php if(isset($out1))echo $out1[0]['first_name'].' '.$out1[0]['last_name'];?></h2>
-				
-			
-				<table border="1" width="100%" class="table-hover">
+				<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;margin-bottom:10px;background:var(--erp-surface-2,#f8fafc);border:1px solid var(--erp-border,#e2e8f0);"
+				     id="attGridMeta"
+				     data-restday="<?php echo htmlspecialchars(!empty($out1[0]['restday']) ? $out1[0]['restday'] : 'Sun'); ?>"
+				     data-shift="<?php echo htmlspecialchars(!empty($out1[0]['current_shift']) ? $out1[0]['current_shift'] : 'A'); ?>"
+				     data-year="<?php echo intval($y); ?>"
+				     data-month="<?php echo intval($m); ?>"
+				     data-days="<?php echo intval(date('t', strtotime("$y-$m-01"))); ?>">
+					<div>
+						<div style="font-size:16px;font-weight:900;color:var(--erp-text-strong,#0f172a);">
+							<?php echo htmlspecialchars(trim(($out1[0]['first_name'] ?? '') . ' ' . ($out1[0]['last_name'] ?? ''))); ?>
+							<span style="font-size:12px;font-weight:800;color:#e37209;margin-left:6px;">(<?php echo htmlspecialchars($emp_code); ?>)</span>
+						</div>
+						<div style="font-size:11.5px;color:var(--erp-text-muted,#64748b);">
+							<?php echo date('F Y', strtotime("$y-$m-01")); ?> &bull;
+							Shift: <strong><?php echo htmlspecialchars(!empty($out1[0]['current_shift']) ? $out1[0]['current_shift'] : 'A'); ?></strong> &bull;
+							Restday: <strong><?php echo htmlspecialchars(!empty($out1[0]['restday']) ? $out1[0]['restday'] : 'Sun'); ?></strong> &bull;
+							OT: <strong><?php echo htmlspecialchars(!empty($out1[0]['get_overtime']) ? $out1[0]['get_overtime'] : 'No'); ?></strong>
+							<?php if ($late_punch_add == 'Yes'): ?> &bull; <span style="color:#2563eb;font-weight:800;">Add Extra Time in Days</span><?php endif; ?>
+						</div>
+					</div>
+					<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+						<span style="font-size:11px;font-weight:800;color:var(--erp-text-muted);">Quick Time:</span>
+						<input type="time" id="att_quick_in" class="att-cell-inp" style="width:94px;height:28px;" title="Default In Time for P">
+						<input type="time" id="att_quick_out" class="att-cell-inp" style="width:94px;height:28px;" title="Default Out Time for P">
+						<button type="button" class="att-btn" style="padding:4px 9px;font-size:11px;border-color:#16a34a;color:#16a34a;" onclick="applyTimeToAllPresent()">Fill Time on All P</button>
+						<button type="button" class="att-btn att-btn-primary" style="padding:4px 10px;font-size:11px;" onclick="quickFillAtt('today')">Auto-Fill Till Today</button>
+						<button type="button" class="att-btn" style="padding:4px 10px;font-size:11px;" onclick="quickFillAtt('month')">Full Month</button>
+						<button type="button" class="att-btn" style="padding:4px 9px;font-size:11px;color:#dc2626;" onclick="quickFillAtt('clear')">Clear</button>
+					</div>
+				</div>
+
+				<div style="overflow-x:auto;border:1px solid var(--erp-border,#e2e8f0);border-radius:10px;">
+				<table class="att-tbl" width="100%">
+					<thead>
 					<tr>
-						<th width="50">Date</th>
-						<th>Attendance</th>
-						<th>O.T.</th>
-						<th>In Time</th>
-						<th>Out Time</th>
-						<th>Shift</th>
-						<th>Total Hrs</th>
-						<th>Total Min</th>
-						<th style="color:blue">Total Min M/C</th>
-						<th>Remarks</th>
+						<th style="width:110px;">Date / Quick</th>
+						<th style="width:76px;">Status</th>
+						<th style="width:70px;">OT (Hr)</th>
+						<th style="width:110px;">In Time</th>
+						<th style="width:110px;">Out Time</th>
+						<th style="width:66px;">Shift</th>
+						<th style="width:78px;">Sys Hrs</th>
+						<th style="width:78px;">Sys Min</th>
+						<th style="width:78px;">M/C Min</th>
+						<th style="width:95px;">Source / Note</th>
 					</tr>
+					</thead>
+					<tbody>
 					<?php
 					
 					$test = new DateTime("$y-$m-01");
@@ -238,13 +270,20 @@ class Hr extends CI_Controller {
 					$total_min = 0;
 					$total_min2 = 0;
 					$total_hrs = 0;
+					$emp_restday = trim((string)($out1[0]['restday'] ?? 'Sun'));
+					$emp_def_shift = trim((string)($out1[0]['current_shift'] ?? 'A'));
 					for($i=1;$i<=$last_date;$i++)
                     {
                         $test = new DateTime("$i-$m-$y");
 						$new_date = date_format($test, 'Y-m-d');
+						$day_short = date_format($test, 'D');
+						$is_rest_day = ($emp_restday !== '' && strcasecmp($day_short, $emp_restday) === 0);
 						$m1= date_format($test, 'm');
 						$y1= date_format($test, 'Y');
-						
+
+						$emp_at_day1 = '';
+						$emp_ot_day1 = '';
+						$bg_color = '';
 
 						//attndance
 						$column_atten = "d$i";
@@ -252,148 +291,110 @@ class Hr extends CI_Controller {
 						$out=$this->Hrmodel->get_atten_table_column($emp_id,$y1,$m1,$column_atten,$column_ot);
 						if(!empty($out))
 						{
-							$emp_at_day1 = $out[0]['emp_at_day'];
-							$emp_ot_day1 = $out[0]['emp_ot_day'];
+							$emp_at_day1 = trim((string)($out[0]['emp_at_day'] ?? ''));
+							$emp_ot_day1 = trim((string)($out[0]['emp_ot_day'] ?? ''));
 							$total_present = $out[0]['total_present'];
-							
-							
-							//print_r($out);
-							if($emp_at_day1 == "P"){$bg_color="background-color:green;color:white;";}
-							elseif($emp_at_day1 == "A"){$bg_color="background-color:red;color:white;";}
-							elseif($emp_at_day1 == "HA"){$bg_color="background-color:orange;color:white;";}
-							elseif($emp_at_day1 == "HL"){$bg_color="background-color:pink;color:white;";}
-							elseif($emp_at_day1 == "L"){$bg_color="background-color:red;color:white;";}
-							elseif($emp_at_day1 == "S"){$bg_color="background-color:blue;color:white;";}
-							elseif($emp_at_day1 == "H"){$bg_color="background-color:yellow;color:black;";}
-							elseif($emp_at_day1 == "R" or $emp_at_day1 == "SL" or $emp_at_day1 == "CL" or $emp_at_day1 == "EL" or $emp_at_day1 == "OL" or $emp_at_day1 == "T"){$bg_color="background-color:purple;color:white;";}
-							else{$bg_color="background-color:white;color:black;";}
+
+							if($emp_at_day1 == "P"){$bg_color="background-color:#16a34a;color:#fff;font-weight:800;";}
+							elseif($emp_at_day1 == "A" || $emp_at_day1 == "L"){$bg_color="background-color:#dc2626;color:#fff;font-weight:800;";}
+							elseif($emp_at_day1 == "HA"){$bg_color="background-color:#d97706;color:#fff;font-weight:800;";}
+							elseif($emp_at_day1 == "HL"){$bg_color="background-color:#db2777;color:#fff;font-weight:800;";}
+							elseif($emp_at_day1 == "S"){$bg_color="background-color:#2563eb;color:#fff;font-weight:800;";}
+							elseif($emp_at_day1 == "H"){$bg_color="background-color:#eab308;color:#111;font-weight:800;";}
+							elseif(in_array($emp_at_day1, array("R","SL","CL","EL","OL","T"), true)){$bg_color="background-color:#7c3aed;color:#fff;font-weight:800;";}
 						}
 
 						//in out time
-						$query=" SELECT id,in_time,out_time,shift,in_time_mc,out_time_mc,save_from,duty_type,extra_min,duty_hours,dutyMin FROM daily_attendance where  company_id='$company_id' and emp_code='$emp_code' and shift_in_time between '$new_date 00:00:00' and '$new_date 23:59:59' ORDER BY shift_in_time DESC  LIMIT 1 ";
+						$query=" SELECT id,in_time,out_time,shift,in_time_mc,out_time_mc,save_from,duty_type,extra_min,duty_hours,dutyMin FROM daily_attendance where company_id='$company_id' and emp_code='$emp_code' and (entry_date='$new_date' OR shift_in_time between '$new_date 00:00:00' and '$new_date 23:59:59') ORDER BY id DESC LIMIT 1 ";
 						$last_entry = $this->Mymodel->query1($query);
+						$minutes = 0; $minutes2 = 0; $duty_hours = 0;
 						if(!empty($last_entry))
 						{
 							$attenid1 = $last_entry[0]['id'];
-							if($last_entry[0]['in_time'] != '0000-00-00 00:00:00'){ $intime1= $this->Base->change_time_His($last_entry[0]['in_time']);}else{$intime1='';}
-							if($last_entry[0]['out_time'] != '0000-00-00 00:00:00'){ $outtime1= $this->Base->change_time_His($last_entry[0]['out_time']);}else{$outtime1='';}
-							if($last_entry[0]['shift'] == 'General'){ $shift1="G";}else{$shift1=$last_entry[0]['shift'];}
-							//print_r($last_entry);
-							if(!empty($last_entry[0]['duty_hours'])){$duty_hours =(float)$last_entry[0]['duty_hours'];}else{$duty_hours = 0;}
-							$minutes = (int)$last_entry[0]['dutyMin']; // invalid data safety
-							
-							
+							if($last_entry[0]['in_time'] != '0000-00-00 00:00:00'){ $intime1= substr($this->Base->change_time_His($last_entry[0]['in_time']), 0, 5);}else{$intime1='';}
+							if($last_entry[0]['out_time'] != '0000-00-00 00:00:00'){ $outtime1= substr($this->Base->change_time_His($last_entry[0]['out_time']), 0, 5);}else{$outtime1='';}
+							$shift1 = ($last_entry[0]['shift'] == 'General') ? 'G' : ($last_entry[0]['shift'] ?: $emp_def_shift);
+							$duty_hours = !empty($last_entry[0]['duty_hours']) ? (float)$last_entry[0]['duty_hours'] : 0;
+							$minutes = (int)$last_entry[0]['dutyMin'];
+
 							if (
 								!empty($last_entry[0]['in_time']) &&
 								!empty($last_entry[0]['out_time']) &&
 								$last_entry[0]['in_time'] != '0000-00-00 00:00:00' &&
 								$last_entry[0]['out_time'] != '0000-00-00 00:00:00'
 							) {
-								
-
-								 $in  = strtotime($last_entry[0]['in_time']);
-								 $out = strtotime($last_entry[0]['out_time']);
-
-								if ($out > $in) {
-									$minutes2 = ($out - $in) / 60;
-									
-								}else{
-									$minutes2 =0;
+								$in  = strtotime($last_entry[0]['in_time']);
+								$out_t = strtotime($last_entry[0]['out_time']);
+								if ($out_t > $in) {
+									$minutes2 = round(($out_t - $in) / 60);
 								}
-
 							}
-
 						}
 						else
 						{
 							$attenid1 = '';
-							$intime1='';
-							$outtime1='';
-							$intimemc1='';
-							$outtimemc1='';
-							//$shift1 = "";
-							$minutes=0;
-							$minutes2=0;
-							$duty_hours=0;
-							$emp_at_day1='';
+							$intime1  = '';
+							$outtime1 = '';
+							$shift1   = $emp_def_shift;
 						}
 
-						
-						// H => 8 hours , same in pa&ot report and HRmodel salary add
 						if($late_punch_add == "Yes" && $emp_at_day1 == "H"){
 							$duty_hours = 8;
 							$minutes2 = round($duty_hours*60);
 						}
-						
-						$total_min += $minutes;//mchine min add
-						$total_min2 +=(int)$minutes2;
-						$total_hrs += $duty_hours;//add 
-						
-						$bgColor='black';
-						if(!empty($minutes2) and empty($duty_hours)){
-							$bgColor='red';
-						}
 
+						$total_min += $minutes;
+						$total_min2 += (int)$minutes2;
+						$total_hrs += $duty_hours;
+
+						$hrsWarn = (!empty($minutes2) && empty($duty_hours)) ? 'border-color:#dc2626 !important;' : '';
+						$minWarn = (!empty($minutes2) && !empty($minutes) && $minutes != $minutes2) ? 'border-color:#dc2626 !important;' : '';
 						?>
-							<tr style="min-height:25px">
-									<td><?php echo $i;?></td>
-									<td style="width:110px"><input type="text" class="form-control emp_entry_at" id="dayentry_<?php echo $i;?>" onkeyup="checkvalidation(this.id); addPresent();"  max="2" maxlength="2" style="<?php if(isset($bg_color))echo $bg_color;?>"  name="d1[]"   autocomplete="off" value="<?php if(isset($emp_at_day1))echo $emp_at_day1;?>"></td>
-									<td style="width:110px"><input type="text" class="form-control emp_entry_ot" id="otentry_<?php echo $i;?>" onkeyup="checkvalidation2(this.id)"  max="4" maxlength="4" style="<?php //if(isset($bg_color))echo $bg_color;?>"  name="o1[]"   autocomplete="off" value="<?php if(isset($emp_ot_day1))echo $emp_ot_day1;?>"></td>
-									
-									<td style="width:100px"><input type="time" class="form-control intime" id="intime_<?php echo $i;?>"    name="intime[]"   autocomplete="off" value="<?php if(isset($intime1) and $intime1 != '00:00:00')echo $intime1;?>"></td>
-									
-									<td style="width:100px"><input type="time" class="form-control outtime" id="outtime_<?php echo $i;?>"     name="outtime[]"   autocomplete="off" value="<?php if(isset($outtime1) and $outtime1 != '00:00:00')echo $outtime1;?>"></td>
-
-									<td style="width:80px"><input type="text" class="form-control shift" id="shift_<?php echo $i;?>" onkeyup="checkvalidation4(this.id)"     name="shift[]"   autocomplete="off" value="<?php if(isset($shift1))echo $shift1;?>"></td>
-									
-									
-									<input type="hidden" class="form-control attenid" id="attenid_<?php echo $i;?>"     name="attenid[]"  value="<?php if(isset($attenid1))echo $attenid1;?>">
-									
-									<input type="hidden" class="form-control intimemc" id="intimemc_<?php echo $i;?>"    name="intimemc[]"   autocomplete="off" value="<?php if(isset($last_entry[0]['in_time_mc']))echo $last_entry[0]['in_time_mc'];?>">
-									
-									<input type="hidden" class="form-control outtimemc" id="intimemc_<?php echo $i;?>"    name="intimemc[]"   autocomplete="off" value="<?php if(isset($last_entry[0]['out_time_mc']))echo $last_entry[0]['out_time_mc'];?>">
-
-									
-									<td style="width:100px"><input type="text" class="form-control sysHrs" id="sysHrs_<?php echo $i;?>"     name="sysHrs[]"  value="<?php if($duty_hours > 0) echo $duty_hours;?>" style=" border-color:<?php echo $bgColor;?>"></td>
-
-									<?php 
-										$bgColor='black';
-										if(!empty($minutes2) and !empty($minutes) and $minutes != $minutes2){
-											$bgColor='red';
-										}
-									?>
-									<td style="width:100px"><input type="text" class="form-control sysMin" id="sysMin_<?php echo $i;?>"     name="sysMin[]"  value="<?php if(!empty($minutes2))echo $minutes2;?>" style=" border-color:<?php echo $bgColor;?>"></td>
-
-									<td style="width:100px;"><input type="text" class="form-control mcMin" id="mcMin_<?php echo $i;?>"     name="mcMin[]"  value="<?php if(!empty($minutes))echo $minutes;?>" style=" border-color:blue"></td>
-									
-									
-									<td style="width:100px"><input type="text" class="form-control savefrom" id="savefrom_<?php echo $i;?>"     name="savefrom[]"  value="<?php if(isset($last_entry[0]['save_from']))echo $last_entry[0]['save_from'];?>"></td>
+							<tr class="att-day-row" data-day="<?php echo $i; ?>" data-dayname="<?php echo $day_short; ?>" data-isrest="<?php echo $is_rest_day ? '1' : '0'; ?>" style="<?php echo $is_rest_day ? 'background:rgba(124,58,237,0.06);' : ''; ?>">
+									<td style="font-weight:800;white-space:nowrap;">
+										<span><?php echo str_pad($i, 2, '0', STR_PAD_LEFT); ?></span>
+										<span style="font-size:10px;margin-left:3px;font-weight:700;color:<?php echo $is_rest_day ? '#7c3aed' : 'var(--erp-text-muted,#64748b)'; ?>;"><?php echo $day_short; ?></span>
+										<span style="margin-left:4px;display:inline-flex;gap:2px;">
+											<button type="button" class="att-qchip att-qp" onclick="setRowQuickStatus(<?php echo $i; ?>,'P')" title="Present + Auto Shift Time">P</button>
+											<button type="button" class="att-qchip att-qa" onclick="setRowQuickStatus(<?php echo $i; ?>,'A')" title="Absent">A</button>
+											<button type="button" class="att-qchip att-qr" onclick="setRowQuickStatus(<?php echo $i; ?>,'R')" title="Rest">R</button>
+										</span>
+									</td>
+									<td><input type="text" class="att-cell-inp emp_entry_at" id="dayentry_<?php echo $i;?>" onkeyup="checkvalidation(this.id); addPresent();" maxlength="2" style="text-align:center;text-transform:uppercase;<?php echo $bg_color; ?>" name="d1[]" autocomplete="off" value="<?php echo htmlspecialchars($emp_at_day1); ?>"></td>
+									<td><input type="text" class="att-cell-inp emp_entry_ot" id="otentry_<?php echo $i;?>" onkeyup="checkvalidation2(this.id)" maxlength="4" style="text-align:center;" name="o1[]" autocomplete="off" value="<?php echo htmlspecialchars($emp_ot_day1); ?>"></td>
+									<td><input type="time" class="att-cell-inp intime" id="intime_<?php echo $i;?>" name="intime[]" autocomplete="off" value="<?php echo ($intime1 && $intime1 != '00:00') ? htmlspecialchars($intime1) : ''; ?>"></td>
+									<td><input type="time" class="att-cell-inp outtime" id="outtime_<?php echo $i;?>" name="outtime[]" autocomplete="off" value="<?php echo ($outtime1 && $outtime1 != '00:00') ? htmlspecialchars($outtime1) : ''; ?>"></td>
+									<td>
+										<input type="text" class="att-cell-inp shift" id="shift_<?php echo $i;?>" onkeyup="checkvalidation4(this.id)" style="text-align:center;" name="shift[]" autocomplete="off" value="<?php echo htmlspecialchars($shift1); ?>">
+										<input type="hidden" class="attenid" id="attenid_<?php echo $i;?>" name="attenid[]" value="<?php echo htmlspecialchars($attenid1); ?>">
+										<input type="hidden" class="intimemc" id="intimemc_<?php echo $i;?>" name="intimemc[]" value="<?php echo htmlspecialchars($last_entry[0]['in_time_mc'] ?? ''); ?>">
+										<input type="hidden" class="outtimemc" id="outtimemc_<?php echo $i;?>" name="outtimemc[]" value="<?php echo htmlspecialchars($last_entry[0]['out_time_mc'] ?? ''); ?>">
+									</td>
+									<td><input type="text" class="att-cell-inp sysHrs" id="sysHrs_<?php echo $i;?>" name="sysHrs[]" value="<?php echo ($duty_hours > 0) ? $duty_hours : ''; ?>" style="text-align:center;<?php echo $hrsWarn; ?>"></td>
+									<td><input type="text" class="att-cell-inp sysMin" id="sysMin_<?php echo $i;?>" name="sysMin[]" value="<?php echo !empty($minutes2) ? $minutes2 : ''; ?>" style="text-align:center;<?php echo $minWarn; ?>"></td>
+									<td><input type="text" class="att-cell-inp mcMin" id="mcMin_<?php echo $i;?>" name="mcMin[]" value="<?php echo !empty($minutes) ? $minutes : ''; ?>" style="text-align:center;"></td>
+									<td><input type="text" class="att-cell-inp savefrom" id="savefrom_<?php echo $i;?>" name="savefrom[]" value="<?php echo htmlspecialchars($last_entry[0]['save_from'] ?? ''); ?>"></td>
 							</tr>
 						<?php 
-						
 						}
 						?>
-						<tr style="font-size:14px">
+					</tbody>
+					<tfoot>
+						<tr style="font-size:13px;font-weight:800;background:var(--erp-surface-2,#f1f5f9);">
+							<td>TOTAL</td>
+							<td style="color:#16a34a;">Present: <span id="showTotalPresent"><?php echo $total_present; ?></span></td>
+							<td colspan="4" style="font-size:11.5px;color:var(--erp-text-muted,#64748b);">Click Save Attendance below to update Daily &amp; Monthly registers</td>
+							<td style="text-align:center;"><span id="showTotalsysHrs"><?php echo round($total_hrs, 2); ?></span> h</td>
+							<td style="text-align:center;">
+								<span id="showTotalsysMin"><?php echo $total_min2; ?></span>m
+								<div style="font-size:10px;color:var(--erp-text-muted);">Days: <span id="showTotalsysMinDay"><?php echo ($late_punch_add == 'Yes') ? round($total_min2/60/12, 1) : round($total_min2/60/8, 1); ?></span></div>
+							</td>
+							<td style="text-align:center;color:#2563eb;"><span id="showTotalmcMin"><?php echo $total_min; ?></span>m</td>
 							<td></td>
-							<td>Total Present : <span id='showTotalPresent'><?php echo $total_present;?></span></td>
-							<td></td><td></td><td></td><td></td>
-							<td>
-								<span id='showTotalsysHrs'><?php echo round($total_hrs,2);?></span>
-							</td>
-							<td>
-								Min: <span id='showTotalsysMin'><?php echo $total_min2;?></span>
-								<br>
-								Days: <span id='showTotalsysMinDay'>
-									<?php 
-									if($late_punch_add == "Yes"){
-										echo round($total_min2/60/12,1);
-									}
-									?>
-								</span>
-							</td>
-							<td style='color:blue'><span id='showTotalmcMin'><?php echo $total_min;?></span></td>
 						</tr>
-						</table>  
+					</tfoot>
+				</table>
+				</div>
 
 						<input type="hidden" id="is_leave_eligible" value="<?php if(!empty($out1[0]['is_leave_eligible'])  && $out1[0]['is_leave_eligible'] == "Yes"){echo "Yes";}else{echo "No";} ?>">
 						<?php 
@@ -647,40 +648,55 @@ class Hr extends CI_Controller {
 			$pwd = md5($telphone);
 		}else{$telphone='';}
 		
-		if(isset($_REQUEST['email'])){$email=$_REQUEST['email'];}else{$email='';}	
-		if(!empty($_REQUEST['doj'])){$test = new DateTime($_REQUEST['doj']);$doj= date_format($test, 'Y-m-d');}else{$doj='';}	
-		if(!empty($_REQUEST['dob'])){$test = new DateTime($_REQUEST['dob']);$dob= date_format($test, 'Y-m-d');}else{$dob='';}	
-		if(!empty($_REQUEST['dor'])){$test = new DateTime($_REQUEST['dor']);$dor= date_format($test, 'Y-m-d');}else{$dor='';}	
-		if(isset($_REQUEST['age'])){$age=$_REQUEST['age'];}else{$age='';}	
-		if(isset($_REQUEST['blood_group'])){$blood_group=$_REQUEST['blood_group'];}else{$blood_group='';}	
-		if(isset($_REQUEST['quli'])){$quli=$_REQUEST['quli'];}else{$quli='';}	
-		if(isset($_REQUEST['add_quli'])){$add_quli=$_REQUEST['add_quli'];}else{$add_quli='';}	
-		if(isset($_REQUEST['last_org'])){$last_org=$_REQUEST['last_org'];}else{$last_org='';}	
-		if(isset($_REQUEST['past_exp'])){$past_exp=$_REQUEST['past_exp'];}else{$past_exp='';}	
-		if(isset($_REQUEST['pres_exp'])){$pres_exp=$_REQUEST['pres_exp'];}else{$pres_exp='';}	
-		if(isset($_REQUEST['total_exp'])){$total_exp=$_REQUEST['total_exp'];}else{$total_exp='';}	
-		if(isset($_REQUEST['join_desig'])){$join_desig=$_REQUEST['join_desig'];}else{$join_desig='';}	
-		if(isset($_REQUEST['current_desig'])){$current_desig=$_REQUEST['current_desig'];}else{$current_desig='';}	
-		if(isset($_REQUEST['dept'])){$dept=$_REQUEST['dept'];}else{$dept='';}	
-		if(isset($_REQUEST['sub_dept'])){$sub_dept=$_REQUEST['sub_dept'];}else{$sub_dept='';}	
-		if(isset($_REQUEST['hod_status'])){$hod_status=$_REQUEST['hod_status'];}else{$hod_status='';}	
-		if(isset($_REQUEST['staff_tech'])){$staff_tech=$_REQUEST['staff_tech'];}else{$staff_tech='';}	
-		if(isset($_REQUEST['job_respons'])){$job_respons=$_REQUEST['job_respons'];}else{$job_respons='';}	
-		if(isset($_REQUEST['payroll_area'])){$payroll_area=$_REQUEST['payroll_area'];}else{$payroll_area='';}	
-		if(isset($_REQUEST['join_grade'])){$join_grade=$_REQUEST['join_grade'];}else{$join_grade='';}	
-		if(isset($_REQUEST['current_grade'])){$current_grade=$_REQUEST['current_grade'];}else{$current_grade='';}	
-		if(!empty($_REQUEST['last_promotion_date'])){$test = new DateTime($_REQUEST['last_promotion_date']);$last_promotion_date= date_format($test, 'Y-m-d');}else{$last_promotion_date='';}	
-		if(isset($_REQUEST['ctc_at_join'])){$ctc_at_join=$_REQUEST['ctc_at_join'];}else{$ctc_at_join='';}	
-		if(isset($_REQUEST['current_ctc'])){$current_ctc=$_REQUEST['current_ctc'];}else{$current_ctc='';}	
-		if(isset($_REQUEST['total_rise_rs'])){$total_rise_rs=$_REQUEST['total_rise_rs'];}else{$total_rise_rs='';}	
-		if(isset($_REQUEST['ctc_on_probation'])){$ctc_on_probation=$_REQUEST['ctc_on_probation'];}else{$ctc_on_probation='';}	
-		if(isset($_REQUEST['trainee_probn_ctc'])){$trainee_probn_ctc=$_REQUEST['trainee_probn_ctc'];}else{$trainee_probn_ctc='';}	
-		if(!empty($_REQUEST['trainee_probation_date'])){$test = new DateTime($_REQUEST['trainee_probation_date']);$trainee_probation_date= date_format($test, 'Y-m-d');}else{$trainee_probation_date='';}	
-		
-		if(!empty($_REQUEST['due_conf_date'])){$test = new DateTime($_REQUEST['due_conf_date']);$due_conf_date= date_format($test, 'Y-m-d');}else{$due_conf_date='';}	
-		if(!empty($_REQUEST['actual_conf_date'])){$test = new DateTime($_REQUEST['actual_conf_date']);$actual_conf_date= date_format($test, 'Y-m-d');}else{$actual_conf_date='';}	
-		if(!empty($_REQUEST['date_of_transfer'])){$test = new DateTime($_REQUEST['date_of_transfer']);$date_of_transfer= date_format($test, 'Y-m-d');}else{$date_of_transfer='';}	
-		if(!empty($_REQUEST['increment_due_date'])){$test = new DateTime($_REQUEST['increment_due_date']);$increment_due_date= date_format($test, 'Y-m-d');}else{$increment_due_date='';}	
+		$safe_date = function($val) {
+			$v = trim((string)$val);
+			if ($v === '' || $v === '0000-00-00' || $v === '00-00-0000') return '';
+			try {
+				if (preg_match('/^\d{2}-\d{2}-\d{4}$/', $v)) {
+					$dt = DateTime::createFromFormat('d-m-Y', $v);
+					return $dt ? $dt->format('Y-m-d') : '';
+				}
+				$dt = new DateTime($v);
+				return $dt->format('Y-m-d');
+			} catch (Exception $e) {
+				return '';
+			}
+		};
+
+		if(isset($_REQUEST['email'])){$email=$_REQUEST['email'];}else{$email='';}
+		$doj = $safe_date(isset($_REQUEST['doj']) ? $_REQUEST['doj'] : '');
+		$dob = $safe_date(isset($_REQUEST['dob']) ? $_REQUEST['dob'] : '');
+		$dor = $safe_date(isset($_REQUEST['dor']) ? $_REQUEST['dor'] : '');
+		if(isset($_REQUEST['age'])){$age=$_REQUEST['age'];}else{$age='';}
+		if(isset($_REQUEST['blood_group'])){$blood_group=$_REQUEST['blood_group'];}else{$blood_group='';}
+		if(isset($_REQUEST['quli'])){$quli=$_REQUEST['quli'];}else{$quli='';}
+		if(isset($_REQUEST['add_quli'])){$add_quli=$_REQUEST['add_quli'];}else{$add_quli='';}
+		if(isset($_REQUEST['last_org'])){$last_org=$_REQUEST['last_org'];}else{$last_org='';}
+		if(isset($_REQUEST['past_exp'])){$past_exp=$_REQUEST['past_exp'];}else{$past_exp='';}
+		if(isset($_REQUEST['pres_exp'])){$pres_exp=$_REQUEST['pres_exp'];}else{$pres_exp='';}
+		if(isset($_REQUEST['total_exp'])){$total_exp=$_REQUEST['total_exp'];}else{$total_exp='';}
+		if(isset($_REQUEST['join_desig'])){$join_desig=$_REQUEST['join_desig'];}else{$join_desig='';}
+		if(isset($_REQUEST['current_desig'])){$current_desig=$_REQUEST['current_desig'];}else{$current_desig='';}
+		if(isset($_REQUEST['dept'])){$dept=$_REQUEST['dept'];}else{$dept='';}
+		if(isset($_REQUEST['sub_dept'])){$sub_dept=$_REQUEST['sub_dept'];}else{$sub_dept='';}
+		if(isset($_REQUEST['hod_status'])){$hod_status=$_REQUEST['hod_status'];}else{$hod_status='';}
+		if(isset($_REQUEST['staff_tech'])){$staff_tech=$_REQUEST['staff_tech'];}else{$staff_tech='';}
+		if(isset($_REQUEST['job_respons'])){$job_respons=$_REQUEST['job_respons'];}else{$job_respons='';}
+		if(isset($_REQUEST['payroll_area'])){$payroll_area=$_REQUEST['payroll_area'];}else{$payroll_area='';}
+		if(isset($_REQUEST['join_grade'])){$join_grade=$_REQUEST['join_grade'];}else{$join_grade='';}
+		if(isset($_REQUEST['current_grade'])){$current_grade=$_REQUEST['current_grade'];}else{$current_grade='';}
+		$last_promotion_date = $safe_date(isset($_REQUEST['last_promotion_date']) ? $_REQUEST['last_promotion_date'] : '');
+		if(isset($_REQUEST['ctc_at_join'])){$ctc_at_join=$_REQUEST['ctc_at_join'];}else{$ctc_at_join='';}
+		if(isset($_REQUEST['current_ctc'])){$current_ctc=$_REQUEST['current_ctc'];}else{$current_ctc='';}
+		if(isset($_REQUEST['total_rise_rs'])){$total_rise_rs=$_REQUEST['total_rise_rs'];}else{$total_rise_rs='';}
+		if(isset($_REQUEST['ctc_on_probation'])){$ctc_on_probation=$_REQUEST['ctc_on_probation'];}else{$ctc_on_probation='';}
+		if(isset($_REQUEST['trainee_probn_ctc'])){$trainee_probn_ctc=$_REQUEST['trainee_probn_ctc'];}else{$trainee_probn_ctc='';}
+		$trainee_probation_date = $safe_date(isset($_REQUEST['trainee_probation_date']) ? $_REQUEST['trainee_probation_date'] : '');
+
+		$due_conf_date      = $safe_date(isset($_REQUEST['due_conf_date']) ? $_REQUEST['due_conf_date'] : '');
+		$actual_conf_date   = $safe_date(isset($_REQUEST['actual_conf_date']) ? $_REQUEST['actual_conf_date'] : '');
+		$date_of_transfer   = $safe_date(isset($_REQUEST['date_of_transfer']) ? $_REQUEST['date_of_transfer'] : '');
+		$increment_due_date = $safe_date(isset($_REQUEST['increment_due_date']) ? $_REQUEST['increment_due_date'] : '');
 		if(isset($_REQUEST['increment_due_month'])){$increment_due_month=$_REQUEST['increment_due_month'];}else{$increment_due_month='';}	
 		if(isset($_REQUEST['plan_name_tranfer'])){$plan_name_tranfer=$_REQUEST['plan_name_tranfer'];}else{$plan_name_tranfer='';}	
 		if(isset($_REQUEST['basic_salary'])){$basic_salary=$_REQUEST['basic_salary'];}else{$basic_salary='';}	
@@ -727,47 +743,47 @@ class Hr extends CI_Controller {
 		if(isset($_REQUEST['owner_comp_assets'])){$owner_comp_assets=$_REQUEST['owner_comp_assets'];}else{$owner_comp_assets='';}	
 		if(isset($_REQUEST['conf_undertaking'])){$conf_undertaking=$_REQUEST['conf_undertaking'];}else{$conf_undertaking='';}	
 		if(isset($_REQUEST['warning_letter'])){$warning_letter=$_REQUEST['warning_letter'];}else{$warning_letter='';}	
-		if(!empty($_REQUEST['date_of_leave'])){$test = new DateTime($_REQUEST['date_of_leave']);$date_of_leave= date_format($test, 'Y-m-d');}else{$date_of_leave='';}	
-		if(isset($_REQUEST['reason_leaving1'])){$reason_leaving1=$_REQUEST['reason_leaving1'];}else{$reason_leaving1='';}	
-		if(isset($_REQUEST['reason_leaving2'])){$reason_leaving2=$_REQUEST['reason_leaving2'];}else{$reason_leaving2='';}	
-		if(isset($_REQUEST['present_address'])){$present_address=$_REQUEST['present_address'];}else{$present_address='';}	
-		if(isset($_REQUEST['permanent_address'])){$permanent_address=$_REQUEST['permanent_address'];}else{$permanent_address='';}	
-		if(isset($_REQUEST['home_town_no'])){$home_town_no=$_REQUEST['home_town_no'];}else{$home_town_no='';}	
-		if(isset($_REQUEST['pin_code_permanet'])){$pin_code_permanet=$_REQUEST['pin_code_permanet'];}else{$pin_code_permanet='';}	
-		if(isset($_REQUEST['state_par_address'])){$state_par_address=$_REQUEST['state_par_address'];}else{$state_par_address='';}	
-		if(isset($_REQUEST['father_name'])){$father_name=$_REQUEST['father_name'];}else{$father_name='';}	
-		if(!empty($_REQUEST['fater_dob'])){$test = new DateTime($_REQUEST['fater_dob']);$fater_dob= date_format($test, 'Y-m-d');}else{$fater_dob='';}	
-		if(!empty($_REQUEST['mother_name'])){$mother_name=$_REQUEST['mother_name'];}else{$mother_name='';}	
-		if(!empty($_REQUEST['mother_dob'])){$test = new DateTime($_REQUEST['mother_dob']);$mother_dob= date_format($test, 'Y-m-d');}else{$mother_dob='';}	
-		if(isset($_REQUEST['spouse_name'])){$spouse_name=$_REQUEST['spouse_name'];}else{$spouse_name='';}	
-		if(!empty($_REQUEST['spouse_no'])){$test = new DateTime($_REQUEST['spouse_no']);$spouse_no= date_format($test, 'Y-m-d');}else{$spouse_no='';}	
-		if(!empty($_REQUEST['date_of_marriage'])){$test = new DateTime($_REQUEST['date_of_marriage']);$date_of_marriage= date_format($test, 'Y-m-d');}else{$date_of_marriage='';}	
-		if(isset($_REQUEST['child_name1'])){$child_name1=$_REQUEST['child_name1'];}else{$child_name1='';}	
-		if(isset($_REQUEST['child_gender1'])){$child_gender1=$_REQUEST['child_gender1'];}else{$child_gender1='';}	
-		if(!empty($_REQUEST['child_dob1'])){$test = new DateTime($_REQUEST['child_dob1']);$child_dob1= date_format($test, 'Y-m-d');}else{$child_dob1='';}	
-		if(isset($_REQUEST['child_name2'])){$child_name2=$_REQUEST['child_name2'];}else{$child_name2='';}	
-		if(isset($_REQUEST['child_gender2'])){$child_gender2=$_REQUEST['child_gender2'];}else{$child_gender2='';}	
-		if(!empty($_REQUEST['child_dob2'])){$test = new DateTime($_REQUEST['child_dob2']);$child_dob2= date_format($test, 'Y-m-d');}else{$child_dob2='';}	
-		if(isset($_REQUEST['child_name3'])){$child_name3=$_REQUEST['child_name3'];}else{$child_name3='';}	
-		if(isset($_REQUEST['child_gender3'])){$child_gender3=$_REQUEST['child_gender3'];}else{$child_gender3='';}	
-		if(!empty($_REQUEST['child_dob3'])){$test = new DateTime($_REQUEST['child_dob3']);$child_dob3= date_format($test, 'Y-m-d');}else{$child_dob3='';}	
-		if(isset($_REQUEST['child_name4'])){$child_name4=$_REQUEST['child_name4'];}else{$child_name4='';}	
-		if(isset($_REQUEST['child_gender4'])){$child_gender4=$_REQUEST['child_gender4'];}else{$child_gender4='';}	
-		if(!empty($_REQUEST['child_dob4'])){$test = new DateTime($_REQUEST['child_dob4']);$child_dob4= date_format($test, 'Y-m-d');}else{$child_dob4='';}	
-		if(isset($_REQUEST['active'])){$active=$_REQUEST['active'];}else{$active='';}	
-		if(isset($_REQUEST['attendance_entry'])){$attendance_entry=$_REQUEST['attendance_entry'];}else{$attendance_entry='';}	
-		if(isset($_REQUEST['draft_entry'])){$draft_entry=$_REQUEST['draft_entry'];}else{$draft_entry=1;}	
+		$date_of_leave = $safe_date(isset($_REQUEST['date_of_leave']) ? $_REQUEST['date_of_leave'] : '');
+		if(isset($_REQUEST['reason_leaving1'])){$reason_leaving1=$_REQUEST['reason_leaving1'];}else{$reason_leaving1='';}
+		if(isset($_REQUEST['reason_leaving2'])){$reason_leaving2=$_REQUEST['reason_leaving2'];}else{$reason_leaving2='';}
+		if(isset($_REQUEST['present_address'])){$present_address=$_REQUEST['present_address'];}else{$present_address='';}
+		if(isset($_REQUEST['permanent_address'])){$permanent_address=$_REQUEST['permanent_address'];}else{$permanent_address='';}
+		if(isset($_REQUEST['home_town_no'])){$home_town_no=$_REQUEST['home_town_no'];}else{$home_town_no='';}
+		if(isset($_REQUEST['pin_code_permanet'])){$pin_code_permanet=$_REQUEST['pin_code_permanet'];}else{$pin_code_permanet='';}
+		if(isset($_REQUEST['state_par_address'])){$state_par_address=$_REQUEST['state_par_address'];}else{$state_par_address='';}
+		if(isset($_REQUEST['father_name'])){$father_name=$_REQUEST['father_name'];}else{$father_name='';}
+		$fater_dob = $safe_date(isset($_REQUEST['fater_dob']) ? $_REQUEST['fater_dob'] : '');
+		if(!empty($_REQUEST['mother_name'])){$mother_name=$_REQUEST['mother_name'];}else{$mother_name='';}
+		$mother_dob = $safe_date(isset($_REQUEST['mother_dob']) ? $_REQUEST['mother_dob'] : '');
+		if(isset($_REQUEST['spouse_name'])){$spouse_name=$_REQUEST['spouse_name'];}else{$spouse_name='';}
+		$spouse_no = $safe_date(isset($_REQUEST['spouse_no']) ? $_REQUEST['spouse_no'] : '');
+		$date_of_marriage = $safe_date(isset($_REQUEST['date_of_marriage']) ? $_REQUEST['date_of_marriage'] : '');
+		if(isset($_REQUEST['child_name1'])){$child_name1=$_REQUEST['child_name1'];}else{$child_name1='';}
+		if(isset($_REQUEST['child_gender1'])){$child_gender1=$_REQUEST['child_gender1'];}else{$child_gender1='';}
+		$child_dob1 = $safe_date(isset($_REQUEST['child_dob1']) ? $_REQUEST['child_dob1'] : '');
+		if(isset($_REQUEST['child_name2'])){$child_name2=$_REQUEST['child_name2'];}else{$child_name2='';}
+		if(isset($_REQUEST['child_gender2'])){$child_gender2=$_REQUEST['child_gender2'];}else{$child_gender2='';}
+		$child_dob2 = $safe_date(isset($_REQUEST['child_dob2']) ? $_REQUEST['child_dob2'] : '');
+		if(isset($_REQUEST['child_name3'])){$child_name3=$_REQUEST['child_name3'];}else{$child_name3='';}
+		if(isset($_REQUEST['child_gender3'])){$child_gender3=$_REQUEST['child_gender3'];}else{$child_gender3='';}
+		$child_dob3 = $safe_date(isset($_REQUEST['child_dob3']) ? $_REQUEST['child_dob3'] : '');
+		if(isset($_REQUEST['child_name4'])){$child_name4=$_REQUEST['child_name4'];}else{$child_name4='';}
+		if(isset($_REQUEST['child_gender4'])){$child_gender4=$_REQUEST['child_gender4'];}else{$child_gender4='';}
+		$child_dob4 = $safe_date(isset($_REQUEST['child_dob4']) ? $_REQUEST['child_dob4'] : '');
+		if(isset($_REQUEST['active'])){$active=$_REQUEST['active'];}else{$active='';}
+		if(isset($_REQUEST['attendance_entry'])){$attendance_entry=$_REQUEST['attendance_entry'];}else{$attendance_entry='';}
+		if(isset($_REQUEST['draft_entry'])){$draft_entry=$_REQUEST['draft_entry'];}else{$draft_entry=1;}
 
-		if(isset($_REQUEST['esic_ded'])){$esic_ded=$_REQUEST['esic_ded'];}else{$esic_ded='';}	
-		if(isset($_REQUEST['pf_ded'])){$pf_ded=$_REQUEST['pf_ded'];}else{$pf_ded='';}	
-		if(isset($_REQUEST['basic_salary_master_roll'])){$basic_salary_master_roll=$_REQUEST['basic_salary_master_roll'];}else{$basic_salary_master_roll='';}	
-		if(isset($_REQUEST['hra_master_roll'])){$hra_master_roll=$_REQUEST['hra_master_roll'];}else{$hra_master_roll='';}	
-		if(isset($_REQUEST['conv_master_roll'])){$conv_master_roll=$_REQUEST['conv_master_roll'];}else{$conv_master_roll='';}	
-		if(isset($_REQUEST['lost_advance_master_roll'])){$lost_advance_master_roll=$_REQUEST['lost_advance_master_roll'];}else{$lost_advance_master_roll='';}	
+		if(isset($_REQUEST['esic_ded'])){$esic_ded=$_REQUEST['esic_ded'];}else{$esic_ded='';}
+		if(isset($_REQUEST['pf_ded'])){$pf_ded=$_REQUEST['pf_ded'];}else{$pf_ded='';}
+		if(isset($_REQUEST['basic_salary_master_roll'])){$basic_salary_master_roll=$_REQUEST['basic_salary_master_roll'];}else{$basic_salary_master_roll='';}
+		if(isset($_REQUEST['hra_master_roll'])){$hra_master_roll=$_REQUEST['hra_master_roll'];}else{$hra_master_roll='';}
+		if(isset($_REQUEST['conv_master_roll'])){$conv_master_roll=$_REQUEST['conv_master_roll'];}else{$conv_master_roll='';}
+		if(isset($_REQUEST['lost_advance_master_roll'])){$lost_advance_master_roll=$_REQUEST['lost_advance_master_roll'];}else{$lost_advance_master_roll='';}
 		if(isset($_REQUEST['other_advance_master_roll'])){$other_advance_master_roll=$_REQUEST['other_advance_master_roll'];}else{$other_advance_master_roll='';}
-		
-		if(!empty($_REQUEST['doj_master_roll'])){$test = new DateTime($_REQUEST['doj_master_roll']);$doj_master_roll= date_format($test, 'Y-m-d');}else{$doj_master_roll='';}	
-		if(!empty($_REQUEST['dor_master_roll'])){$test = new DateTime($_REQUEST['dor_master_roll']);$dor_master_roll= date_format($test, 'Y-m-d');}else{$dor_master_roll='';}
+
+		$doj_master_roll = $safe_date(isset($_REQUEST['doj_master_roll']) ? $_REQUEST['doj_master_roll'] : '');
+		$dor_master_roll = $safe_date(isset($_REQUEST['dor_master_roll']) ? $_REQUEST['dor_master_roll'] : '');
 		if(isset($_REQUEST['mater_roll'])){$mater_roll=$_REQUEST['mater_roll'];}else{$mater_roll='No';}	
 		if(isset($_REQUEST['emp_uan'])){$emp_uan=$_REQUEST['emp_uan'];}else{$emp_uan='';}	
 		if(isset($_REQUEST['restday'])){$restday=$_REQUEST['restday'];}else{$restday='';}
@@ -797,12 +813,15 @@ class Hr extends CI_Controller {
 		//----------------------------------------------------------------------insert
 		if(empty($_REQUEST['id']) and !empty($_REQUEST['emp_code']))
 		{
-			$where = " company_id = '$company_id' and (emp_code='$emp_code' OR bio_code='$bio_code') ";
+			$emp_esc = $this->db->escape_str(trim($emp_code));
+			$bio_esc = $this->db->escape_str(trim($bio_code));
+			$dup_cond = ($bio_esc !== '') ? "(emp_code='$emp_esc' OR bio_code='$bio_esc')" : "emp_code='$emp_esc'";
+			$where = " company_id = '$company_id' and $dup_cond ";
 			$res_chk = $this->Mymodel->select_where('employee', $where);
 			if (!empty($res_chk)) {
 				if ($res_chk[0]['emp_code'] == $emp_code) {
 					echo "$emp_code Employee Code Already Available";
-				} elseif ($res_chk[0]['bio_code'] == $bio_code) {
+				} elseif ($bio_esc !== '' && $res_chk[0]['bio_code'] == $bio_code) {
 					echo "$bio_code Bio Code Already Available";
 				}
 				exit;
@@ -967,29 +986,31 @@ class Hr extends CI_Controller {
 		//------------------------------------------------------------------update
 		elseif(!empty($_REQUEST['id']) and !empty($_REQUEST['emp_code']))
 		{
-			$where = "(emp_code='$emp_code' OR bio_code='$bio_code') AND id != '$id' and company_id = '$company_id' ";
+			$emp_esc = $this->db->escape_str(trim($emp_code));
+			$bio_esc = $this->db->escape_str(trim($bio_code));
+			$dup_cond = ($bio_esc !== '') ? "(emp_code='$emp_esc' OR bio_code='$bio_esc')" : "emp_code='$emp_esc'";
+			$where = "$dup_cond AND id != '$id' and company_id = '$company_id' ";
 			$res_chk = $this->Mymodel->select_where('employee', $where);
 
 			if (!empty($res_chk)) {
 				if ($res_chk[0]['emp_code'] == $emp_code) {
 					echo "$emp_code Employee Code Already Available";
-				} elseif ($res_chk[0]['bio_code'] == $bio_code) {
+				} elseif ($bio_esc !== '' && $res_chk[0]['bio_code'] == $bio_code) {
 					echo "$bio_code Bio Code Already Available";
 				}
 				exit;
 			}
 
-				//updating emp table
-				//login update
-				if(!empty($res_chk[0]['status']) && !empty($res_chk[0]['username']) && !empty($res_chk[0]['pwd']))
-				if($status == 'Active' and $res_chk[0]['username'] == '' and $res_chk[0]['pwd']==''){
+				//updating emp table — login credentials initialization if activating login
+				$cur_emp = $this->db->select('username, pwd')->get_where('employee', array('id' => intval($id)))->row_array();
+				if($status == 'Active' && (empty($cur_emp['username']) || empty($cur_emp['pwd']))){
 					$data5 = array(
 								'username'=>"$emp_code",
 								'pwd'=>"$pwd",
 								'status'=>"Active",
 								'login_from_other_ip'=>"$login_from_other_ip"
 					);
-					$where5=array('id'=>"$id",'company_id'=>"$company_idd");   
+					$where5=array('id'=>"$id",'company_id'=>"$company_id");
 					$this->Mymodel->update('employee',$data5,$where5);
 				}
 				
@@ -1165,34 +1186,54 @@ class Hr extends CI_Controller {
 		$where=" ";
 		if(isset($_REQUEST['search1']))
 		{
-			if(!empty($_REQUEST['name'])){$name=$_REQUEST['name'];$where.=" and  B.first_name like '$name%' ";}
-			//if(!empty($_REQUEST['company_role'])){$company_role=$_REQUEST['company_role'];$where.=" and  B.company_role = '$company_role' ";}
-			if(!empty($_REQUEST['mob'])){$mob=$_REQUEST['mob'];$where.=" and  B.mob='$mob' ";}
-			if(!empty($_REQUEST['emp_id'])){$emp_id=$_REQUEST['emp_id'];$where.=" and  B.emp_code='$emp_id'   ";}
-			if(!empty($_REQUEST['bio_id'])){$bio_id=$_REQUEST['bio_id'];$where.=" and  B.bio_code='$bio_id'   ";}
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  B.department_id='$dept'   ";}
-			if(!empty($_REQUEST['role1'])){$role1=$_REQUEST['role1'];$where.=" and  B.role_in_department='$role1'   ";}
-			if(!empty($_REQUEST['hod'])){$hod=$_REQUEST['hod'];$where.=" and  B.hod_status='$hod'   ";}
-			if(!empty($_REQUEST['staff'])){$staff=$_REQUEST['staff'];$where.=" and  B.staff_tech='$staff'   ";}
-			if(!empty($_REQUEST['active'])){$active=$_REQUEST['active'];$where.=" and  B.active='$active'   ";}
-			if(!empty($_REQUEST['shift_status'])){$shift_status=$_REQUEST['shift_status'];$where.=" and  B.shift_status='$shift_status'   ";}
-			//if(!empty($_REQUEST['search_plant'])){$search_plant=$_REQUEST['search_plant'];$where.=" and  B.plant='$search_plant'   ";}
-			if(!empty($_REQUEST['current_shift'])){$current_shift=$_REQUEST['current_shift'];$where.=" and  B.current_shift='$current_shift'   ";}
-			if(!empty($_REQUEST['mater_roll'])){$mater_roll=$_REQUEST['mater_roll'];$where.=" and  B.mater_roll='$mater_roll'   ";}
+			if(!empty($_REQUEST['name'])){
+				$name = $this->db->escape_like_str(trim($_REQUEST['name']));
+				$where .= " and (B.first_name LIKE '%$name%' OR B.last_name LIKE '%$name%' OR B.father_name LIKE '%$name%' OR B.spouse_name LIKE '%$name%' OR B.mob LIKE '%$name%' OR B.emp_code LIKE '%$name%') ";
+			}
+			if(!empty($_REQUEST['mob'])){
+				$mob = $this->db->escape_like_str(trim($_REQUEST['mob']));
+				$where .= " and B.mob LIKE '%$mob%' ";
+			}
+			if(!empty($_REQUEST['emp_id'])){
+				$emp_id = $this->db->escape_like_str(trim($_REQUEST['emp_id']));
+				$where .= " and B.emp_code LIKE '%$emp_id%' ";
+			}
+			if(!empty($_REQUEST['bio_id'])){
+				$bio_id = $this->db->escape_like_str(trim($_REQUEST['bio_id']));
+				$where .= " and B.bio_code LIKE '%$bio_id%' ";
+			}
+			if(!empty($_REQUEST['dept'])){$dept = $this->db->escape_str($_REQUEST['dept']); $where.=" and B.department_id='$dept' ";}
+			if(!empty($_REQUEST['role1'])){$role1 = $this->db->escape_str($_REQUEST['role1']); $where.=" and B.role_in_department='$role1' ";}
+			if(!empty($_REQUEST['hod'])){$hod = $this->db->escape_str($_REQUEST['hod']); $where.=" and B.hod_status='$hod' ";}
+			if(!empty($_REQUEST['staff'])){$staff = $this->db->escape_str($_REQUEST['staff']); $where.=" and B.staff_tech='$staff' ";}
+			if(!empty($_REQUEST['active'])){$active = $this->db->escape_str($_REQUEST['active']); $where.=" and B.active='$active' ";}
+			if(!empty($_REQUEST['shift_status'])){$shift_status = $this->db->escape_str($_REQUEST['shift_status']); $where.=" and B.shift_status='$shift_status' ";}
+			if(!empty($_REQUEST['current_shift'])){$current_shift = $this->db->escape_str($_REQUEST['current_shift']); $where.=" and B.current_shift='$current_shift' ";}
+			if(!empty($_REQUEST['mater_roll'])){$mater_roll = $this->db->escape_str($_REQUEST['mater_roll']); $where.=" and B.mater_roll='$mater_roll' ";}
 			if(!empty($_REQUEST['report_type1'])){$report_type1=(int)$_REQUEST['report_type1'];}else{$report_type1=1;}
 
 			$company_role = $_REQUEST['company_role'] ?? [];
 			if (!empty($company_role) && is_array($company_role)) {
-				$company_role = array_map('trim', $company_role);
-				$role_list = "'" . implode("','", $company_role) . "'";
-				$where .= " AND B.company_role IN ($role_list) ";
+				$cr_clean = array();
+				foreach ($company_role as $crv) {
+					$crv = trim((string)$crv);
+					if ($crv !== '') $cr_clean[] = "'" . $this->db->escape_str($crv) . "'";
+				}
+				if (!empty($cr_clean)) {
+					$where .= " AND B.company_role IN (" . implode(',', $cr_clean) . ") ";
+				}
 			}
 
 			$search_plant = $_REQUEST['search_plant'] ?? [];
 			if (!empty($search_plant) && is_array($search_plant)) {
-				$search_plant = array_map('trim', $search_plant);
-				$role_list2 = "'" . implode("','", $search_plant) . "'";
-				$where .= " AND B.plant IN ($role_list2) ";
+				$sp_clean = array();
+				foreach ($search_plant as $spv) {
+					$spv = trim((string)$spv);
+					if ($spv !== '') $sp_clean[] = "'" . $this->db->escape_str($spv) . "'";
+				}
+				if (!empty($sp_clean)) {
+					$where .= " AND B.plant IN (" . implode(',', $sp_clean) . ") ";
+				}
 			}
 
 
@@ -1316,8 +1357,20 @@ class Hr extends CI_Controller {
 	//attendance entry single
 	public function att_entry()
 	{
-		$result['dept']=$this->Base->get_hr_dept();
-		$this->load->view('hr/attendance/attendance_entry2',$result);
+		$company_id = intval($this->session->userdata('company_id')) ?: 1;
+		$result['dept'] = $this->Base->get_hr_dept();
+		$result['shifts'] = $this->Base->get_all_active_shifts();
+		$result['employees'] = $this->db->query("
+			SELECT E.id, E.emp_code, E.bio_code, E.first_name, E.last_name, E.company_role,
+			       E.working_hr, E.shift_status, E.current_shift, E.get_overtime, E.restday,
+			       COALESCE(D.name, '') AS dname, COALESCE(R.name, '') AS rname
+			FROM employee E
+			LEFT JOIN department D ON D.department_id = E.department_id
+			LEFT JOIN department_role R ON R.role_id = E.role_in_department
+			WHERE E.company_id = ? AND E.owner < 1 AND E.active = 'Active'
+			ORDER BY E.first_name ASC
+		", array($company_id))->result_array();
+		$this->load->view('hr/attendance/attendance_entry2', $result);
 	}//function close
 
 	public function check_attendance_entry_manual_save_employee_wise()
@@ -2246,46 +2299,140 @@ class Hr extends CI_Controller {
 	}//function close
 
 	
+	private function _normalize_hr_date_ymd($raw, $fallback)
+	{
+		$raw = trim((string)$raw);
+		if ($raw === '') return $fallback;
+		if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) return $raw;
+		if (preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $raw, $m)) {
+			return $m[3] . '-' . $m[2] . '-' . $m[1];
+		}
+		$ts = strtotime($raw);
+		return $ts ? date('Y-m-d', $ts) : $fallback;
+	}
+
+	private function _build_punch_reports2_query($req)
+	{
+		$where = "";
+		$filter_parts = [];
+
+		if (!empty($req['shift'])) {
+			$shift = $this->db->escape_str(trim($req['shift']));
+			$where .= " AND A.shift = '$shift' ";
+			$filter_parts[] = "Shift: " . trim($req['shift']);
+		}
+		if (!empty($req['dept'])) {
+			$dept = $this->db->escape_str(trim($req['dept']));
+			$where .= " AND B.department_id = '$dept' ";
+		}
+		if (!empty($req['emp_code'])) {
+			$emp_code = $this->db->escape_str(trim($req['emp_code']));
+			$where .= " AND B.emp_code LIKE '%$emp_code%' ";
+			$filter_parts[] = "Emp: " . trim($req['emp_code']);
+		}
+		if (!empty($req['bio_id1'])) {
+			$bio_id1 = $this->db->escape_str(trim($req['bio_id1']));
+			$where .= " AND B.bio_code LIKE '%$bio_id1%' ";
+			$filter_parts[] = "Bio: " . trim($req['bio_id1']);
+		}
+		if (!empty($req['name1'])) {
+			$name1 = $this->db->escape_str(trim($req['name1']));
+			$where .= " AND (B.first_name LIKE '%$name1%' OR B.last_name LIKE '%$name1%' OR CONCAT(B.first_name,' ',B.last_name) LIKE '%$name1%') ";
+			$filter_parts[] = "Name: " . trim($req['name1']);
+		}
+		if (!empty($req['company_role1'])) {
+			$company_role1 = $this->db->escape_str(trim($req['company_role1']));
+			$where .= " AND B.company_role = '$company_role1' ";
+			$filter_parts[] = "Payroll Unit: " . trim($req['company_role1']);
+		}
+		if (!empty($req['search_plant'])) {
+			$search_plant = $this->db->escape_str(trim($req['search_plant']));
+			$where .= " AND B.plant = '$search_plant' ";
+			$filter_parts[] = "Unit: " . trim($req['search_plant']);
+		}
+		if (!empty($req['duty_type'])) {
+			$dt = trim($req['duty_type']);
+			if ($dt === 'LATE') {
+				$where .= " AND A.in_status = 'L' AND A.in_min_late_early > 5 ";
+				$filter_parts[] = "Status: Late Arrivals";
+			} elseif ($dt === 'OT') {
+				$where .= " AND A.ot_hours > 0 ";
+				$filter_parts[] = "Status: With OT";
+			} else {
+				$dtEsc = $this->db->escape_str($dt);
+				$where .= " AND A.duty_type = '$dtEsc' ";
+				$filter_parts[] = "Duty: " . $dt;
+			}
+		}
+
+		$today = date('Y-m-d');
+		$d1 = $this->_normalize_hr_date_ymd($req['search_date1'] ?? '', $today);
+		$d2 = $this->_normalize_hr_date_ymd($req['search_date2'] ?? '', $d1);
+		if ($d1 > $d2) {
+			$tmp = $d1; $d1 = $d2; $d2 = $tmp;
+		}
+		$where .= " AND ( (A.shift_in_time BETWEEN '$d1 00:00:00' AND '$d2 23:59:59') OR (A.entry_date BETWEEN '$d1' AND '$d2') ) ";
+		$where .= " ORDER BY A.entry_date DESC, B.first_name ASC, B.last_name ASC, A.in_time ASC ";
+
+		return [
+			'where'          => $where,
+			'date1_ymd'      => $d1,
+			'date2_ymd'      => $d2,
+			'date1_dmy'      => date('d-m-Y', strtotime($d1)),
+			'date2_dmy'      => date('d-m-Y', strtotime($d2)),
+			'filter_summary' => implode(' • ', $filter_parts),
+		];
+	}
+
 	public function punch_reports2()
 	{
-		//$master_roll_access = $this->session->userdata('admin');
-		$result['dept']=$this->Base->get_hr_dept();
-		$result['con']=$this->Base->get_all_contractor_code();
-		$result['shifts']=$this->Base->get_all_active_shifts();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = "";
-			if(!empty($_REQUEST['shift'])){$shift=$_REQUEST['shift'];$where.=" and  A.shift='$shift'   ";}
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  B.department_id='$dept'   ";}
-			if(!empty($_REQUEST['emp_code'])){$emp_code=$_REQUEST['emp_code'];$where.=" and  B.emp_code='$emp_code'   ";}
-			
-			if(!empty($_REQUEST['bio_id1'])){$bio_id1=$_REQUEST['bio_id1'];$where.=" and  B.bio_code='$bio_id1'   ";}
-			if(!empty($_REQUEST['name1'])){$name1=$_REQUEST['name1'];$where.=" and  B.first_name like '%$name1%'   ";}
-			if(!empty($_REQUEST['company_role1'])){$company_role1=$_REQUEST['company_role1'];$where.=" and  B.company_role='$company_role1'   ";}
-			if(!empty($_REQUEST['search_plant'])){$search_plant=$_REQUEST['search_plant'];$where.=" and  B.plant='$search_plant'   ";}
-			
-			//if($master_roll_access == 2){$where.=" and  B.mater_roll='Yes'   ";}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
-			{
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.shift_in_time between '$search_date1 00:00:00' and '$search_date2 23:59:59'  ";
-			}
-			$where.=" ORDER by B.first_name,B.last_name,A.in_time ASC ";
-			$result['res2'] = $this->Hrmodel->get_all_att_punch_with_search($where);
-			$this->load->view('hr/punch/show_table',$result);
+		$result['dept']   = $this->Base->get_hr_dept();
+		$result['con']    = $this->Base->get_all_contractor_code();
+		$result['shifts'] = $this->Base->get_all_active_shifts();
+
+		$built = $this->_build_punch_reports2_query($_REQUEST);
+		$result['search_date1'] = $built['date1_ymd'];
+		$result['search_date2'] = $built['date2_ymd'];
+		$result['date_range_label'] = ($built['date1_dmy'] === $built['date2_dmy'])
+			? $built['date1_dmy']
+			: ($built['date1_dmy'] . ' to ' . $built['date2_dmy']);
+		$result['res2'] = $this->Hrmodel->get_all_att_punch_with_search($built['where']);
+
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('hr/punch/show_table', $result);
+		} else {
+			$this->load->view('hr/punch/show', $result);
 		}
-		else
-		{
-			$search_date1= date('Y-m-d 00:00:00');
-			$search_date2= date('Y-m-d 23:59:59');
-			$where = " and A.shift_in_time between '$search_date1' and '$search_date2'  ";
-			//if($master_roll_access == 2){$where.=" and  B.mater_roll='Yes'   ";}
-			$where.=" ORDER by B.first_name,B.last_name,A.in_time ASC ";
-			$result['res2'] = $this->Hrmodel->get_all_att_punch_with_search($where);
-			$this->load->view('hr/punch/show',$result);
-		}//search
-	}//function close
+	}
+
+	public function punch_reports2_print()
+	{
+		$company_id = (int)$this->session->userdata('company_id');
+		$company = $this->db->where('company_id', $company_id)->get('company')->row_array();
+		if (empty($company)) {
+			$company = $this->db->limit(1)->get('company')->row_array();
+		}
+
+		$built = $this->_build_punch_reports2_query($_REQUEST);
+		$result['search_date1'] = $built['date1_ymd'];
+		$result['search_date2'] = $built['date2_ymd'];
+		$result['date_range_label'] = ($built['date1_dmy'] === $built['date2_dmy'])
+			? $built['date1_dmy']
+			: ($built['date1_dmy'] . ' to ' . $built['date2_dmy']);
+		$result['res2'] = $this->Hrmodel->get_all_att_punch_with_search($built['where']);
+		$result['is_print'] = true;
+
+		$report_html = $this->load->view('hr/punch/show_table', $result, TRUE);
+
+		$this->load->view('hr/report/print_wrapper', [
+			'company'        => $company ?: [],
+			'report_title'   => 'Attendance Punching Details Report',
+			'period_label'   => $result['date_range_label'],
+			'filter_summary' => $built['filter_summary'],
+			'orientation'    => 'landscape',
+			'report_html'    => $report_html,
+		]);
+	}
 
 
 	
@@ -6131,135 +6278,194 @@ public function add_full_final()
 
 	
 
+	private function _build_salary_report_data($req)
+	{
+		$report_type = isset($req['report_type']) && $req['report_type'] !== '' ? (string)$req['report_type'] : '1';
+		$month = !empty($req['search_month']) ? (int)$req['search_month'] : (int)date('n');
+		$year  = !empty($req['search_year']) ? (int)$req['search_year'] : (int)date('Y');
+
+		$where = " ";
+		$filter_parts = [];
+
+		if (!empty($req['name'])) {
+			$name = $this->db->escape_str(trim($req['name']));
+			$where .= " AND (B.first_name LIKE '%$name%' OR B.last_name LIKE '%$name%' OR CONCAT(B.first_name,' ',B.last_name) LIKE '%$name%') ";
+			$filter_parts[] = "Name: " . trim($req['name']);
+		}
+
+		$company_role = $req['company_role'] ?? [];
+		if (is_string($company_role)) {
+			$company_role = array_filter(array_map('trim', explode(',', $company_role)));
+		} elseif (is_array($company_role)) {
+			$company_role = array_filter(array_map('trim', $company_role));
+		} else {
+			$company_role = [];
+		}
+		if (!empty($company_role)) {
+			$escaped_roles = array_map(function($v) { return "'" . $this->db->escape_str($v) . "'"; }, $company_role);
+			$where .= " AND B.company_role IN (" . implode(',', $escaped_roles) . ") ";
+			$filter_parts[] = "Payroll Unit: " . implode(', ', $company_role);
+		}
+
+		$search_plant = $req['search_plant'] ?? [];
+		if (is_string($search_plant)) {
+			$search_plant = array_filter(array_map('trim', explode(',', $search_plant)));
+		} elseif (is_array($search_plant)) {
+			$search_plant = array_filter(array_map('trim', $search_plant));
+		} else {
+			$search_plant = [];
+		}
+		if (!empty($search_plant)) {
+			$escaped_plants = array_map(function($v) { return "'" . $this->db->escape_str($v) . "'"; }, $search_plant);
+			$where .= " AND B.plant IN (" . implode(',', $escaped_plants) . ") ";
+			$filter_parts[] = "Working Unit: " . implode(', ', $search_plant);
+		}
+
+		if (!empty($req['mob'])) {
+			$mob = $this->db->escape_str(trim($req['mob']));
+			$where .= " AND B.mob LIKE '%$mob%' ";
+		}
+		if (!empty($req['emp_id'])) {
+			$emp_id = $this->db->escape_str(trim($req['emp_id']));
+			$where .= " AND B.emp_code LIKE '%$emp_id%' ";
+			$filter_parts[] = "Emp: " . trim($req['emp_id']);
+		}
+		if (!empty($req['bio_id'])) {
+			$bio_id = $this->db->escape_str(trim($req['bio_id']));
+			$where .= " AND B.bio_code LIKE '%$bio_id%' ";
+			$filter_parts[] = "Bio: " . trim($req['bio_id']);
+		}
+		if (!empty($req['dept'])) {
+			$dept = $this->db->escape_str(trim($req['dept']));
+			$where .= " AND B.department_id = '$dept' ";
+		}
+		if (!empty($req['hod'])) {
+			$hod = $this->db->escape_str(trim($req['hod']));
+			$where .= " AND B.hod_status = '$hod' ";
+		}
+		if (!empty($req['staff'])) {
+			$staff = $this->db->escape_str(trim($req['staff']));
+			$where .= " AND B.staff_tech = '$staff' ";
+		}
+		$active = '';
+		if (!empty($req['active'])) {
+			$active = $this->db->escape_str(trim($req['active']));
+			$where .= " AND B.active = '$active' ";
+			$filter_parts[] = "Status: " . trim($req['active']);
+		}
+		if (!empty($req['shift_status'])) {
+			$shift_status = $this->db->escape_str(trim($req['shift_status']));
+			$where .= " AND B.shift_status = '$shift_status' ";
+		}
+		if (!empty($req['current_shift'])) {
+			$current_shift = $this->db->escape_str(trim($req['current_shift']));
+			$where .= " AND B.current_shift = '$current_shift' ";
+		}
+		if (!empty($req['mater_roll'])) {
+			$mater_roll = $this->db->escape_str(trim($req['mater_roll']));
+			$where .= " AND B.mater_roll = '$mater_roll' ";
+		}
+
+		$where .= " AND B.owner < 1 ";
+		$filteredEmp = $where;
+
+		$result = [];
+		$result['month']            = $month;
+		$result['year']             = $year;
+		$result['type_search_list'] = $company_role;
+		$result['company_list']     = $this->Base->get_details_contractor_with_id_list($company_role);
+
+		$reportMeta = [
+			'1'  => ['title' => 'Attendance P & A Summary',        'view' => 'hr/report/p&a',         'orientation' => 'landscape'],
+			'2'  => ['title' => 'Attendance P/A & Time Details',   'view' => 'hr/report/pa&ot',       'orientation' => 'landscape'],
+			'13' => ['title' => 'Attendance P/A & Time2 Details',  'view' => 'hr/report/pa&ot2',      'orientation' => 'landscape'],
+			'3'  => ['title' => 'Salary Sheet (Form XVII)',         'view' => 'hr/report/salary1',     'orientation' => 'landscape'],
+			'4'  => ['title' => 'Bank Salary Transfer Sheet',      'view' => 'hr/report/salary_traf', 'orientation' => 'landscape'],
+			'11' => ['title' => 'Department-Wise Salary Summary',  'view' => 'hr/report/salary_dept', 'orientation' => 'landscape'],
+			'10' => ['title' => 'Employee Salary Slips',           'view' => 'hr/report/slip1',       'orientation' => 'portrait'],
+			'5'  => ['title' => 'Gratuity Report',                 'view' => 'hr/report/gratuity',    'orientation' => 'landscape'],
+			'6'  => ['title' => 'Bonus Report',                    'view' => 'hr/report/bonus',       'orientation' => 'landscape'],
+			'7'  => ['title' => 'EPF Challan Report',              'view' => 'hr/report/pf',          'orientation' => 'landscape'],
+			'8'  => ['title' => 'ESI Challan Report',              'view' => 'hr/report/esi',         'orientation' => 'landscape'],
+			'9'  => ['title' => 'No Attendance Employees Report',  'view' => 'hr/report/no_att',      'orientation' => 'landscape'],
+			'12' => ['title' => 'Employee Leave Balance Report',   'view' => 'hr/report/emp_leave',   'orientation' => 'landscape'],
+		];
+		$meta = $reportMeta[$report_type] ?? $reportMeta['1'];
+
+		if ($report_type == '1') {
+			$result['finalReport'] = $this->salary_reports_get_emp($month, $year, $filteredEmp);
+		} elseif ($report_type == '2' || $report_type == '13') {
+			$monthlyRows = $this->salary_reports_get_emp($month, $year, $filteredEmp);
+			$dailyRows   = $this->emp_daily_in_out($month, $year, $filteredEmp);
+			$result['finalReport'] = $this->salary_reports_p_a($month, $year, $monthlyRows, $dailyRows);
+		} elseif (in_array($report_type, ['3', '4', '5', '6', '10'], true)) {
+			$where .= " AND a.att_year='$year' AND a.att_month='$month' ORDER BY B.pay_code ASC ";
+			$result['rows'] = $this->Hrmodel->get_salary_report($where);
+		} elseif ($report_type == '7') {
+			$where .= " AND B.pf_ded = 'Yes' AND a.att_year='$year' AND a.att_month='$month' ORDER BY B.pay_code ASC ";
+			$result['rows'] = $this->Hrmodel->get_salary_report($where);
+		} elseif ($report_type == '8') {
+			$where .= " AND B.esic_ded = 'Yes' AND a.att_year='$year' AND a.att_month='$month' ORDER BY B.pay_code ASC ";
+			$result['rows'] = $this->Hrmodel->get_salary_report($where);
+		} elseif ($report_type == '9') {
+			$result['rows'] = $this->Hrmodel->get_employees_without_attendance($year, $month, $company_role, $search_plant, $active);
+		} elseif ($report_type == '11') {
+			$deptWhere = $filteredEmp . " AND a.att_year='$year' AND a.att_month='$month' ";
+			$result['rows'] = $this->Hrmodel->get_salary_report_dept_wise($deptWhere);
+		} elseif ($report_type == '12') {
+			$leaveWhere = $filteredEmp . " AND B.is_leave_eligible='Yes' AND a.att_year='$year' ";
+			$result['rows'] = $this->Hrmodel->get_emp_leave_data($leaveWhere);
+		}
+
+		return [
+			'view'           => $meta['view'],
+			'title'          => $meta['title'],
+			'orientation'    => $meta['orientation'],
+			'month'          => $month,
+			'year'           => $year,
+			'period_label'   => date('F Y', strtotime(sprintf('%04d-%02d-01', $year, $month))),
+			'filter_summary' => implode(' • ', $filter_parts),
+			'data'           => $result,
+		];
+	}
+
 	public function salary_reports()
 	{
-		$result['dept']=$this->Base->get_hr_dept();
-		$result['conMaster']=$this->Base->get_payroll_master();
-		$result['con']=$this->Base->get_payroll_contractor();
-		$result['con2']=$this->Base->get_all_contractor_code();
-		$where=" ";
-		if(isset($_REQUEST['search1']))
-		{
-			if(isset($_REQUEST['report_type'])){$report_type=$_REQUEST['report_type'];}else{$report_type='1';}
+		$result['dept']      = $this->Base->get_hr_dept();
+		$result['conMaster'] = $this->Base->get_payroll_master();
+		$result['con']       = $this->Base->get_payroll_contractor();
+		$result['con2']      = $this->Base->get_all_contractor_code();
 
-			if(!empty($_REQUEST['name'])){$name=$_REQUEST['name'];$where.=" and  B.first_name like '$name%' ";}
-			
-			$company_role = $_REQUEST['company_role'] ?? [];
-			if (!empty($company_role) && is_array($company_role)) {
-				$company_role = array_map('trim', $company_role);
-				$role_list = "'" . implode("','", $company_role) . "'";
-				$where .= " AND B.company_role IN ($role_list) ";
-			}
-
-			$search_plant = $_REQUEST['search_plant'] ?? [];
-			if (!empty($search_plant) && is_array($search_plant)) {
-				$search_plant = array_map('trim', $search_plant);
-				$role_list2 = "'" . implode("','", $search_plant) . "'";
-				$where .= " AND B.plant IN ($role_list2) ";
-			}
-
-			
-			if(!empty($_REQUEST['mob'])){$mob=$_REQUEST['mob'];$where.=" and  B.mob='$mob' ";}
-			if(!empty($_REQUEST['emp_id'])){$emp_id=$_REQUEST['emp_id'];$where.=" and  B.emp_code='$emp_id'   ";}
-			if(!empty($_REQUEST['bio_id'])){$bio_id=$_REQUEST['bio_id'];$where.=" and  B.bio_code='$bio_id'   ";}
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  B.department_id='$dept'   ";}
-			if(!empty($_REQUEST['hod'])){$hod=$_REQUEST['hod'];$where.=" and  B.hod_status='$hod'   ";}
-			if(!empty($_REQUEST['staff'])){$staff=$_REQUEST['staff'];$where.=" and  B.staff_tech='$staff'   ";}
-			if(!empty($_REQUEST['active'])){$active=$_REQUEST['active'];$where.=" and  B.active='$active'   ";}else{$active = '';}
-			if(!empty($_REQUEST['shift_status'])){$shift_status=$_REQUEST['shift_status'];$where.=" and  B.shift_status='$shift_status'   ";}
-			if(!empty($_REQUEST['current_shift'])){$current_shift=$_REQUEST['current_shift'];$where.=" and  B.current_shift='$current_shift'   ";}
-			if(!empty($_REQUEST['mater_roll'])){$mater_roll=$_REQUEST['mater_roll'];$where.=" and  B.mater_roll='$mater_roll'   ";}
-			$where.=" and owner < 1   ";
-			$filteredEmp = $where;
-
-			$month = $_REQUEST['search_month'];
-			$year  = $_REQUEST['search_year'];
-			$result['month'] = $month;
-			$result['year'] = $year;
-			// $result['type_search'] = $company_role;
-			// $result['company'] = $this->Base->get_details_contractor_with_id($company_role);
-			$result['type_search_list'] = $company_role;
-			$result['company_list']  = $this->Base->get_details_contractor_with_id_list($company_role);
-
-			$finalReport = array();
-			if($report_type==1){
-				$finalReport = $this->salary_reports_get_emp($month,$year,$filteredEmp);
-				//print_r($finalReport);
-				$result['finalReport']=$finalReport;
-				$this->load->view('hr/report/p&a',$result);
-			}
-			elseif($report_type==2){
-				$monthlyRows = $this->salary_reports_get_emp($month,$year,$filteredEmp);
-				$dailyRows = $this->emp_daily_in_out($month,$year,$filteredEmp);
-				$finalReport = $this->salary_reports_p_a($month,$year,$monthlyRows,$dailyRows);
-				$result['finalReport']=$finalReport;
-				$this->load->view('hr/report/pa&ot',$result);
-			}
-			elseif($report_type==13){
-				$monthlyRows = $this->salary_reports_get_emp($month,$year,$filteredEmp);
-				$dailyRows = $this->emp_daily_in_out($month,$year,$filteredEmp);
-				$finalReport = $this->salary_reports_p_a($month,$year,$monthlyRows,$dailyRows);
-				$result['finalReport']=$finalReport;
-				$this->load->view('hr/report/pa&ot2',$result);
-			}
-			elseif($report_type==3){
-				$where.= "  and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/salary1', $result);
-			}
-			elseif($report_type==4){
-				$where.= "  and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/salary_traf', $result);
-			}
-			elseif($report_type==5){
-				$where.= " and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/gratuity', $result);
-			}
-			elseif($report_type==6){
-				$where.= " and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/bonus', $result);
-			}
-			elseif($report_type==7){
-				$where.= "  and B.pf_ded = 'Yes'  and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/pf', $result);
-			}
-			elseif($report_type==8){
-				$where.= "  and B.esic_ded = 'Yes'  and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/esi', $result);
-			}
-			elseif($report_type==9){
-				$result['rows'] = $this->Hrmodel ->get_employees_without_attendance($year, $month, $company_role,$search_plant,$active); //only this in where
-                $this->load->view('hr/report/no_att', $result);
-			}
-			elseif($report_type==10){
-				$where.= "  and a.att_year='$year' and a.att_month='$month' ORDER BY B.pay_code ASC ";
-				$result['rows']= $this->Hrmodel->get_salary_report($where);
-				$this->load->view('hr/report/slip1', $result);
-			}
-			elseif($report_type==11){
-				$where = " and owner < 1 and a.att_year='$year' and a.att_month='$month' "; //only this in where
-				$result['rows']= $this->Hrmodel->get_salary_report_dept_wise($where);
-				$this->load->view('hr/report/salary_dept', $result);
-			}
-			elseif($report_type==12){
-				$where = " and B.owner < 1 and B.is_leave_eligible='Yes' and a.att_year='$year'  "; //only this in where
-				$result['rows']= $this->Hrmodel->get_emp_leave_data($where);
-				$this->load->view('hr/report/emp_leave', $result);
-			}
-			
-			
-		}
-		else
-		{
-			$result['res2']=array();
-			$this->load->view('hr/report/show',$result);
+		if (isset($_REQUEST['search1'])) {
+			$built = $this->_build_salary_report_data($_REQUEST);
+			$this->load->view($built['view'], $built['data']);
+		} else {
+			$result['res2'] = array();
+			$this->load->view('hr/report/show', $result);
 		}
 	}//function close
+
+	public function salary_reports_print()
+	{
+		$company_id = (int)$this->session->userdata('company_id');
+		$company = $this->db->where('company_id', $company_id)->get('company')->row_array();
+		if (empty($company)) {
+			$company = $this->db->limit(1)->get('company')->row_array();
+		}
+
+		$built = $this->_build_salary_report_data($_REQUEST);
+		$built['data']['is_print'] = true;
+		$report_html = $this->load->view($built['view'], $built['data'], TRUE);
+
+		$this->load->view('hr/report/print_wrapper', [
+			'company'        => $company ?: [],
+			'report_title'   => $built['title'],
+			'period_label'   => $built['period_label'],
+			'filter_summary' => $built['filter_summary'],
+			'orientation'    => $built['orientation'],
+			'report_html'    => $report_html,
+		]);
+	}
 
 	public function salary_reports_get_emp($month,$year,$filteredEmp)
 	{

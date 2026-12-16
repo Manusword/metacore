@@ -1,137 +1,242 @@
-<div class="table-responsive">
-    <table class="table table-bordered table-striped table-sm" id="printed_table">
-        <thead style="background-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>;">
-            <tr>
-                <th colspan='13' style="background-color:white;color:black;">
-                    <?php if(isset($res2[0]['shift_in_time'])){echo 'Date: '.$shift_in_time=$this->Base->change_date_dmy($res2[0]['shift_in_time']);}?>
-                </th>
-            </tr>
+<?php
+$rows = isset($res2) && is_array($res2) ? $res2 : [];
+$isPrint = !empty($is_print);
+
+$totRows   = count($rows);
+$totPres   = 0;
+$totAbs    = 0;
+$totRest   = 0;
+$totLate   = 0;
+$totOtHrs  = 0.0;
+
+foreach ($rows as $r) {
+    $d = strtoupper(trim((string)($r['duty_type'] ?? '')));
+    if (in_array($d, ['P', 'HA', 'HL'], true)) $totPres++;
+    elseif (in_array($d, ['A', 'L'], true)) $totAbs++;
+    elseif (in_array($d, ['R', 'H', 'CL', 'SL', 'EL', 'OL'], true)) $totRest++;
+
+    if (($r['in_status'] ?? '') === 'L' && (int)($r['in_min_late_early'] ?? 0) > 5) {
+        $totLate++;
+    }
+    $totOtHrs += (float)($r['ot_hours'] ?? 0);
+}
+
+$fmtTime = function($dt) {
+    $dt = trim((string)$dt);
+    if ($dt === '' || strpos($dt, '0000-00-00') === 0) return '';
+    $ts = strtotime($dt);
+    return $ts ? date('h:i A', $ts) : $dt;
+};
+$fmtDate = function($dt) {
+    $dt = trim((string)$dt);
+    if ($dt === '' || strpos($dt, '0000-00-00') === 0) return '';
+    $ts = strtotime($dt);
+    return $ts ? date('d-m-Y', $ts) : '';
+};
+
+$rangeText = !empty($date_range_label)
+    ? $date_range_label
+    : (!empty($rows[0]['entry_date']) ? $fmtDate($rows[0]['entry_date']) : date('d-m-Y'));
+?>
+
+<?php if (!$isPrint): ?>
+<div class="hr-punch-kpis">
+    <div class="hr-kpi-box">
+        <span class="k-lbl">Total Records</span>
+        <span class="k-val"><?= $totRows ?></span>
+    </div>
+    <div class="hr-kpi-box green">
+        <span class="k-lbl">Present / Half Day</span>
+        <span class="k-val"><?= $totPres ?></span>
+    </div>
+    <div class="hr-kpi-box red">
+        <span class="k-lbl">Absent / Leave</span>
+        <span class="k-val"><?= $totAbs ?></span>
+    </div>
+    <div class="hr-kpi-box purple">
+        <span class="k-lbl">Rest / Holiday</span>
+        <span class="k-val"><?= $totRest ?></span>
+    </div>
+    <div class="hr-kpi-box amber">
+        <span class="k-lbl">Late Arrivals (&gt;5m)</span>
+        <span class="k-val"><?= $totLate ?></span>
+    </div>
+    <div class="hr-kpi-box blue">
+        <span class="k-lbl">Total OT Hours</span>
+        <span class="k-val"><?= number_format($totOtHrs, 1) ?> h</span>
+    </div>
+</div>
+
+<div class="hr-range-banner">
+    <div>Showing <strong><?= $totRows ?></strong> attendance punch record(s) for <strong><?= htmlspecialchars($rangeText) ?></strong></div>
+    <div>Tip: Click <strong>This Month</strong> or <strong>Last 7 Days</strong> above to inspect multi-day punching history.</div>
+</div>
+<?php else: ?>
+<div style="margin-bottom:8px; font-size:11px; display:flex; gap:18px; flex-wrap:wrap; border:1px solid #111; padding:6px 10px;">
+    <span><strong>Total:</strong> <?= $totRows ?></span>
+    <span><strong>Present:</strong> <?= $totPres ?></span>
+    <span><strong>Absent/Leave:</strong> <?= $totAbs ?></span>
+    <span><strong>Rest/Holiday:</strong> <?= $totRest ?></span>
+    <span><strong>Late (&gt;5m):</strong> <?= $totLate ?></span>
+    <span><strong>Total OT:</strong> <?= number_format($totOtHrs, 1) ?> hrs</span>
+</div>
+<?php endif; ?>
+
+<div class="hr-punch-tbl-wrap">
+    <table class="hr-punch-tbl table-sm" id="printed_table">
+        <thead>
             <tr>
                 <th>#</th>
-                  <th>Pic</th>
-                  <th>Emp code <br> Bio Code</th>
-                  <th>From <br> Working</th>
-                  <th>Name <br> Dept.</th>
-                  <th>Working <br>Hrs</th>
-                  <th>Duty</th>
-                  <th>Shift</th>
-                  
-                  <th>OT</th>
-                  <th>Shift <br>In Time</th>
-                  <th>Punch <br> In Time</th>
-                  <th>Diff. <br> Early / Late</th>
-                  <th>Shift <br> Out Time</th>
-                  <th>Punch <br> Out Time</th>
-                  <th>Diff. <br> Early / Late</th>
-                  <th>Extra Min</th> 
-                  <th>location</th>
+                <th>Date</th>
+                <th>Employee</th>
+                <th>Emp / Bio Code</th>
+                <th>Payroll / Unit</th>
+                <th>Shift &amp; Hrs</th>
+                <th>Duty</th>
+                <th>OT</th>
+                <th>Shift In</th>
+                <th>Punch In</th>
+                <th>In Status</th>
+                <th>Shift Out</th>
+                <th>Punch Out</th>
+                <th>Out Status</th>
+                <th>Extra Min</th>
+                <th>Location</th>
             </tr>
-      </thead>
-      <tbody>
-		    <?php 
-           
-            $i=1;
-            foreach($res2 as $r)
-            {
-                if(isset($r['shift_in_time'])){$shift_in_time = $this->Base->change_date_dmy_hisa($r['shift_in_time']);}else{$shift_in_time='';}
-                if(isset($r['in_time_mc']) and $r['in_time_mc'] != '0000-00-00 00:00:00'){$in_time_mc=$this->Base->change_date_dmy_hisa($r['in_time_mc']);}else{$in_time_mc='';}
-                if(isset($r['in_time'])){$in_time=$this->Base->change_date_dmy_hisa($r['in_time']);}else{$in_time='';}
-                if(isset($r['shift_out_time2'])){$shift_out_time2=$this->Base->change_date_dmy_hisa($r['shift_out_time2']);}else{$shift_out_time2='';}
-                if(isset($r['out_time_mc']) and $r['out_time_mc'] != '0000-00-00 00:00:00'){$out_time_mc=$this->Base->change_date_dmy_hisa($r['out_time_mc']);}else{$out_time_mc='';}
-                if(isset($r['out_time']) and $r['out_time'] != '0000-00-00 00:00:00'){$out_time=$this->Base->change_date_dmy_hisa($r['out_time']);}else{$out_time='';}
+        </thead>
+        <tbody>
+        <?php if (empty($rows)): ?>
+            <tr>
+                <td colspan="16" style="text-align:center; padding:28px 12px !important; color:var(--erp-muted);">
+                    <div style="font-size:14px; font-weight:700; margin-bottom:4px;">No attendance punch records found for <?= htmlspecialchars($rangeText) ?></div>
+                    <div style="font-size:12px;">Try changing the date range (e.g. <strong>This Month</strong>) or clearing active filters.</div>
+                </td>
+            </tr>
+        <?php else: ?>
+            <?php $i = 1; foreach ($rows as $r):
+                $entryDate = $fmtDate($r['entry_date'] ?? ($r['shift_in_time'] ?? ''));
+                $shiftIn   = $fmtTime($r['shift_in_time'] ?? '');
+                $inTimeMc  = $fmtTime($r['in_time_mc'] ?? '');
+                $inTime    = $fmtTime($r['in_time'] ?? '');
+                $shiftOut  = $fmtTime($r['shift_out_time2'] ?? '');
+                $outTimeMc = $fmtTime($r['out_time_mc'] ?? '');
+                $outTime   = $fmtTime($r['out_time'] ?? '');
 
-                if($r['in_status'] == 'L' and $r['in_min_late_early']>5){$color="#f2d37c";}else{$color="";}
-                if($r['out_status'] == 'E' and $r['out_min_late_early']>5){$color2="#f2d37c";}else{$color2="";}
-           
-                    // ===== ROW COLOR (>180 min) =====
-                    $rowStyle = (
-                        ($r['in_min_late_early'] ?? 0) > 180 ||
-                        ($r['out_min_late_early'] ?? 0) > 180
-                    ) ? 'color:red;' : '';
+                $fullName = trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? ''));
+                $initials = '';
+                foreach (explode(' ', $fullName) as $part) {
+                    if ($part !== '') $initials .= strtoupper(substr($part, 0, 1));
+                    if (strlen($initials) >= 2) break;
+                }
+                if ($initials === '') $initials = 'EM';
 
-                    // ===== DUTY TYPE BADGE =====
-                    $duty = $r['duty_type'] ?? '';
-                    $dutyClass = 'badge-primary';
-                    if ($duty === 'P') $dutyClass = 'badge-success';
-                    elseif ($duty === 'A' || $duty === 'L') $dutyClass = 'badge-danger';
+                $isSevere = ((int)($r['in_min_late_early'] ?? 0) > 180 || (int)($r['out_min_late_early'] ?? 0) > 180);
 
-                    // ===== MACHINE / MANUAL BADGE =====
-                    $inPunchBadge = !empty($in_time_mc)
-                        ? '<span class="badge badge-info"><i class="bi bi-cpu"></i> Machine</span>'
-                        : '<span class="badge badge-secondary"><i class="bi bi-pencil"></i> Manual</span>';
+                $duty = strtoupper(trim((string)($r['duty_type'] ?? '')));
+                $dutyCls = 'blue';
+                if ($duty === 'P') $dutyCls = 'green';
+                elseif ($duty === 'A' || $duty === 'L') $dutyCls = 'red';
+                elseif ($duty === 'HA' || $duty === 'HL') $dutyCls = 'amber';
+                elseif (in_array($duty, ['R', 'H', 'CL', 'SL', 'EL', 'OL'], true)) $dutyCls = 'purple';
 
-                    $outPunchBadge = !empty($out_time_mc)
-                        ? '<span class="badge badge-info"><i class="bi bi-cpu"></i> Machine</span>'
-                        : '<span class="badge badge-secondary"><i class="bi bi-pencil"></i> Manual</span>';
+                $inSrc = $inTime !== ''
+                    ? ($inTimeMc !== '' ? '<span class="hr-pill blue">Machine</span>' : '<span class="hr-pill muted">Manual</span>')
+                    : '<span class="hr-sub-txt">—</span>';
 
-                    // ===== IN LATE / EARLY BADGE =====
-                    $inLateBadge = (
-                        ($r['in_status'] ?? '') === 'L' &&
-                        ($r['in_min_late_early'] ?? 0) > 0
-                    )
-                    ? '<span class="badge badge-danger">'.$r['in_min_late_early'].' min Late</span>'
-                    : (
-                        ($r['in_status'] ?? '') === 'E' && ($r['in_min_late_early'] ?? 0) > 0
-                            ? '<span class="badge badge-success">'.$r['in_min_late_early'].' min Early</span>'
-                            : '<span class="badge badge-secondary">On Time</span>'
-                    );
+                $outSrc = $outTime !== ''
+                    ? ($outTimeMc !== '' ? '<span class="hr-pill blue">Machine</span>' : '<span class="hr-pill muted">Manual</span>')
+                    : '<span class="hr-sub-txt">—</span>';
 
-                    // ===== OUT EARLY / LATE BADGE =====
-                    $outEarlyBadge = (
-                        ($r['out_status'] ?? '') === 'E' &&
-                        ($r['out_min_late_early'] ?? 0) > 0
-                    )
-                    ? '<span class="badge badge-danger">'.$r['out_min_late_early'].' min Early</span>'
-                    : (
-                        ($r['out_status'] ?? '') === 'L' && ($r['out_min_late_early'] ?? 0) > 0
-                            ? '<span class="badge badge-success">'.$r['out_min_late_early'].' min Late</span>'
-                            : '<span class="badge badge-secondary">On Time</span>'
-                    );
+                $inMin = (int)($r['in_min_late_early'] ?? 0);
+                $inSt  = $r['in_status'] ?? '';
+                if ($inTime === '') {
+                    $inBadge = '<span class="hr-sub-txt">—</span>';
+                } elseif ($inSt === 'L' && $inMin > 5) {
+                    $inBadge = '<span class="hr-pill red">' . $inMin . 'm Late</span>';
+                } elseif ($inSt === 'E' && $inMin > 0) {
+                    $inBadge = '<span class="hr-pill green">' . $inMin . 'm Early</span>';
+                } else {
+                    $inBadge = '<span class="hr-pill green">On Time</span>';
+                }
 
-                    ?>
+                $outMin = (int)($r['out_min_late_early'] ?? 0);
+                $outSt  = $r['out_status'] ?? '';
+                if ($outTime === '') {
+                    $outBadge = '<span class="hr-sub-txt">—</span>';
+                } elseif ($outSt === 'E' && $outMin > 5) {
+                    $outBadge = '<span class="hr-pill red">' . $outMin . 'm Early</span>';
+                } elseif ($outSt === 'L' && $outMin > 0) {
+                    $outBadge = '<span class="hr-pill blue">+' . $outMin . 'm Late</span>';
+                } else {
+                    $outBadge = '<span class="hr-pill green">On Time</span>';
+                }
 
-                    <tr style="<?= $rowStyle ?>">
-                        <td><?= $i ?>.</td>
-
-                        <td>
-                            <?php $this->Base->emp_dp_from_emp_code($r['emp_code'],40,40); ?><br>
-                            <?php if (($r['mater_roll'] ?? '') === 'Yes'): ?>
-                                <span class="badge badge-danger">M</span>
-                            <?php endif; ?>
-                        </td>
-
-                        <td><?= $r['emp_code'] ?? '' ?><br><?= $r['bio_code'] ?? '' ?></td>
-
-                        <td><?= $r['company_role'] ?? '' ?><br><?= $r['plant'] ?? '' ?></td>
-
-                        <td><?= ($r['first_name'] ?? '').' '.($r['last_name'] ?? '') ?><br><?= $r['dname'] ?? '' ?></td>
-
-                        <td><?= $r['working_hr'] ?? '' ?></td>
-
-                        <td><span class="badge <?= $dutyClass ?>"><?= $duty ?></span></td>
-
-                        <td><?= $r['shift'] ?? '' ?> (<?= $r['shift_name'] ?? '' ?>)</td>
-
-                        <td><?= ($r['ot_hours'] ?? 0) > 0 ? $r['ot_hours'] : '' ?></td>
-
-                        <td><?= $shift_in_time ?></td>
-                        <td><?= $in_time ?> <?= $inPunchBadge ?></td>
-                        <td> <?= $inLateBadge ?></td>
-
-                        <td><?= $shift_out_time2 ?></td>
-                        <td><?= $out_time ?> <?= $outPunchBadge ?></td>
-                        <td><?= $outEarlyBadge ?></td>
-
-                        <td><?= (($r['late_punch_add'] ?? '') === 'Yes') ? ($r['extra_min'] ?? '') : '' ?></td>
-
-                        <td><?= $r['location'] ?? '' ?></td>
-                    </tr>
-
-            <?php
-            $i++; 
-            }
+                $otVal = (float)($r['ot_hours'] ?? 0);
             ?>
-                    
+            <tr class="<?= $isSevere ? 'row-alert' : '' ?>">
+                <td style="text-align:center; font-weight:700;"><?= $i++ ?></td>
+                <td style="white-space:nowrap; font-weight:700;"><?= htmlspecialchars($entryDate) ?></td>
+                <td>
+                    <div style="display:flex; align-items:center; gap:8px; min-width:155px;">
+                        <?php if (!$isPrint): ?>
+                            <div class="hr-emp-av"><?= htmlspecialchars($initials) ?></div>
+                        <?php endif; ?>
+                        <div>
+                            <div style="font-weight:700; line-height:1.25;">
+                                <?= htmlspecialchars($fullName ?: 'Unknown') ?>
+                                <?php if (($r['mater_roll'] ?? '') === 'Yes'): ?>
+                                    <span class="hr-pill red" title="Muster Roll">M</span>
+                                <?php endif; ?>
+                            </div>
+                            <span class="hr-sub-txt"><?= htmlspecialchars($r['dname'] ?? '—') ?></span>
+                        </div>
+                    </div>
+                </td>
+                <td style="white-space:nowrap;">
+                    <strong><?= htmlspecialchars($r['emp_code'] ?? '—') ?></strong>
+                    <span class="hr-sub-txt">Bio: <?= htmlspecialchars($r['bio_code'] ?? '—') ?></span>
+                </td>
+                <td style="white-space:nowrap;">
+                    <?= htmlspecialchars($r['company_role'] ?? '—') ?>
+                    <span class="hr-sub-txt"><?= htmlspecialchars($r['plant'] ?? '—') ?></span>
+                </td>
+                <td style="white-space:nowrap;">
+                    <strong><?= htmlspecialchars($r['shift'] ?? '—') ?></strong>
+                    <?php if (!empty($r['shift_name'])): ?>
+                        <span class="hr-sub-txt"><?= htmlspecialchars($r['shift_name']) ?> • <?= htmlspecialchars($r['working_hr'] ?? '') ?>h</span>
+                    <?php else: ?>
+                        <span class="hr-sub-txt"><?= htmlspecialchars($r['working_hr'] ?? '') ?>h</span>
+                    <?php endif; ?>
+                </td>
+                <td style="text-align:center;">
+                    <span class="hr-pill <?= $dutyCls ?>"><?= htmlspecialchars($duty ?: '—') ?></span>
+                </td>
+                <td style="text-align:center; white-space:nowrap;">
+                    <?php if ($otVal > 0): ?>
+                        <span class="hr-pill amber"><?= number_format($otVal, 1) ?> h</span>
+                    <?php else: ?>
+                        <span class="hr-sub-txt">—</span>
+                    <?php endif; ?>
+                </td>
+                <td style="white-space:nowrap;"><span class="hr-time-main"><?= htmlspecialchars($shiftIn ?: '—') ?></span></td>
+                <td style="white-space:nowrap;">
+                    <span class="hr-time-main"><?= htmlspecialchars($inTime ?: '—') ?></span>
+                    <div style="margin-top:2px;"><?= $inSrc ?></div>
+                </td>
+                <td style="text-align:center;"><?= $inBadge ?></td>
+                <td style="white-space:nowrap;"><span class="hr-time-main"><?= htmlspecialchars($shiftOut ?: '—') ?></span></td>
+                <td style="white-space:nowrap;">
+                    <span class="hr-time-main"><?= htmlspecialchars($outTime ?: '—') ?></span>
+                    <div style="margin-top:2px;"><?= $outSrc ?></div>
+                </td>
+                <td style="text-align:center;"><?= $outBadge ?></td>
+                <td style="text-align:center;">
+                    <?= (($r['late_punch_add'] ?? '') === 'Yes' && !empty($r['extra_min'])) ? htmlspecialchars($r['extra_min']) . 'm' : '<span class="hr-sub-txt">—</span>' ?>
+                </td>
+                <td><?= htmlspecialchars($r['location'] ?? '—') ?></td>
+            </tr>
+            <?php endforeach; ?>
+        <?php endif; ?>
         </tbody>
     </table>
 </div>

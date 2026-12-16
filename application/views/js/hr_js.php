@@ -301,27 +301,25 @@ $(document).ready(function(e) {
 			// Comma separated string
 			asset_issue = asset_issue.join(',');
 
-			/*
-			//-----------------------------------------------------Validation 
-			if(company_role==''){$('#company_role').focus();fun_message('warning','Warning','Select From Unit','toast-bottom-right');return false;}
-			if(plant==''){$('#plant').focus();fun_message('warning','Warning','Select Working Unit','toast-bottom-right');return false;}
-			if(emp_code==''){$('#emp_code').focus();fun_message('warning','Warning','Enter emp_code','toast-bottom-right');return false;}
-			//if(pay_code==''){$('#pay_code').focus();fun_message('warning','Warning','Enter pay_code','toast-bottom-right');return false;}
-			//if(plant==''){$('#plant').focus();fun_message('warning','Warning','Enter plant','toast-bottom-right');return false;}
-			if(first_name==''){$('#first_name').focus();fun_message('warning','Warning','Enter first_name','toast-bottom-right');return false;}
-			//if(last_name==''){$('#last_name').focus();fun_message('warning','Warning','Enter last_name','toast-bottom-right');return false;}
-			if(gender==''){$('#gender').focus();fun_message('warning','Warning','Select gender','toast-bottom-right');return false;}
-			if(telphone==''){$('#telphone').focus();fun_message('warning','Warning','Enter telphone','toast-bottom-right');return false;}
-			
-			if(join_desig==''){$('#join_desig').focus();fun_message('warning','Warning','Enter join_desig','toast-bottom-right');return false;}
-			if(current_desig==''){$('#current_desig').focus();fun_message('warning','Warning','Enter current_desig','toast-bottom-right');return false;}
-			if(dept==''){$('#dept').focus();fun_message('warning','Warning','Enter dept','toast-bottom-right');return false;}
-			if(emp_team==''){$('#emp_team').focus();fun_message('warning','Warning','Select Team','toast-bottom-right');return false;}
-			//if(hod_status==''){$('#hod_status').focus();fun_message('warning','Warning','Enter hod_status','toast-bottom-right');return false;}
-			if(staff_tech==''){$('#staff_tech').focus();fun_message('warning','Warning','Enter staff_tech','toast-bottom-right');return false;}
-			if(aadhar_no=='' || aadhar_no.length != 12){$('#aadhar_no').focus();fun_message('warning','Warning','Invalid Aadhar','toast-bottom-right');return false;}
-			if(emp_cast_category==''){$('#emp_cast_category').focus();fun_message('warning','Warning','Select Cast Category','toast-bottom-right');return false;}
-			*/
+			// Clean essential validation before saving
+			if (!$.trim(emp_code || '')) {
+				if (typeof window.switchEmpTab === 'function') window.switchEmpTab('basic');
+				$('#emp_code').focus();
+				fun_message('warning','Warning','Please enter Employee Code','toast-bottom-right');
+				return false;
+			}
+			if (!$.trim(first_name || '')) {
+				if (typeof window.switchEmpTab === 'function') window.switchEmpTab('basic');
+				$('#first_name').focus();
+				fun_message('warning','Warning','Please enter Employee Full Name','toast-bottom-right');
+				return false;
+			}
+			if (!$.trim(telphone || '')) {
+				if (typeof window.switchEmpTab === 'function') window.switchEmpTab('basic');
+				$('#telphone').focus();
+				fun_message('warning','Warning','Please enter Mobile Number','toast-bottom-right');
+				return false;
+			}
 			
 			
 			//-------------------------------save 
@@ -475,25 +473,24 @@ $(document).ready(function(e) {
 									daily_wages_rs:daily_wages_rs,
 							}, 
 							function(data, textStatus)
-							{	
-								if(data=='Save')
+							{
+								var resp = $.trim(String(data || ''));
+								if(resp === 'Save')
 								{
-									fun_message('success',data,'Save Successfully','toast-bottom-right');
+									fun_message('success','Saved','Employee Saved Successfully','toast-bottom-right');
 									showPage(url);
 								}
-								else if(data=='Update')
+								else if(resp === 'Update')
 								{
-									fun_message('success',data,'Updated Successfully','toast-bottom-right');
+									fun_message('success','Updated','Employee Updated Successfully','toast-bottom-right');
 									showPage(url);
 								}
 								else
 								{
-									fun_message('error','Error',data,'toast-bottom-right');
+									fun_message('error','Error',resp || 'Unable to save employee','toast-bottom-right');
 								}
 								$('#wait').hide();
 								$('#new_emp_save').show();
-								
-								  
 							  });
 						
 							  
@@ -517,41 +514,35 @@ $(document).ready(function(e) {
 		let hod=$('#hod1').val();
 		let staff=$('#staff1').val();
 		let active=$('#active1').val();
-		let mater_roll=$('#mater_roll').val();
-		let current_shift=$('#current_shift').val();
-		//let search_plant=$('#search_plant').val();
+		let mater_roll=$('#mater_roll1').length ? $('#mater_roll1').val() : $('#mater_roll').val();
+		let current_shift=$('#current_shift1').length ? $('#current_shift1').val() : $('#current_shift').val();
 		
 		let doj1=$('#doj1').val();
 		let role1=$('#role1').val();
 		let dor1=$('#dor1').val();
-		let report_type1=$('#report_type1').val();
+		let report_type1=$('#report_type1').val() || '1';
 		let search1=1;
 
-		// collect checked payroll units
+		// Optional unit filters (only filter when explicitly selected)
 		let company_role = [];
 		$('input[name="company_role1[]"]:checked').each(function () {
-			company_role.push($(this).val());
+			if ($(this).val()) company_role.push($(this).val());
 		});
+		if ($('#payroll_unit1').length && $('#payroll_unit1').val()) {
+			company_role = [$('#payroll_unit1').val()];
+		}
 
 		let working_unit = [];
 		$('input[name="working_unit[]"]:checked').each(function () {
-			working_unit.push($(this).val());
+			if ($(this).val()) working_unit.push($(this).val());
 		});
-
-		
-
-		// at least one unit
-		if (company_role.length === 0) {
-			fun_message('warning','Warning','Please select at least one Payroll Unit','toast-bottom-right');return false;
+		if ($('#working_unit1').length && $('#working_unit1').val()) {
+			working_unit = [$('#working_unit1').val()];
 		}
 
-		if (working_unit.length === 0) {
-			fun_message('warning','Warning','Please select at least one Working Unit','toast-bottom-right');return false;
-		}
-
-		
-		//-------------------------------getting gst type
+		//-------------------------------load filtered report tab
 		$('.loader').show();
+		$('#table_show').css('opacity', '0.5');
 		setTimeout(function() {
 			jQuery.post("<?php echo base_url().'index.php/Hr/emp_list';?>", 
 				{
@@ -575,8 +566,7 @@ $(document).ready(function(e) {
 				}, 
 				function(data, textStatus)
 				{	
-					//alert(data);
-					$('#table_show').html(data);
+					$('#table_show').html(data).css('opacity', '1');
 					$('.loader').hide();
 				});
 		});
@@ -603,40 +593,30 @@ $(document).ready(function(e) {
 
 		
 
-		let singleUnitReports = ['9'];   // future me ['9','12','15'] bhi ho sakta hai
-
-		// collect checked payroll units
 		let company_role = [];
-		$('input[name="company_role1[]"]:checked').each(function () {
-			company_role.push($(this).val());
-		});
+		if ($('#company_role_sal').length) {
+			let crVal = $('#company_role_sal').val();
+			if (crVal) company_role.push(crVal);
+		} else {
+			$('input[name="company_role1[]"]:checked').each(function () {
+				company_role.push($(this).val());
+			});
+		}
 
 		let working_unit = [];
-		$('input[name="working_unit[]"]:checked').each(function () {
-			working_unit.push($(this).val());
-		});
-
-		
-
-		// at least one unit
-		if (company_role.length === 0) {
-			fun_message('warning','Warning','Please select at least one Payroll Unit','toast-bottom-right');return false;
+		if ($('#working_unit_sal').length) {
+			let wuVal = $('#working_unit_sal').val();
+			if (wuVal) working_unit.push(wuVal);
+		} else {
+			$('input[name="working_unit[]"]:checked').each(function () {
+				working_unit.push($(this).val());
+			});
 		}
 
-		if (working_unit.length === 0) {
-			fun_message('warning','Warning','Please select at least one Working Unit','toast-bottom-right');return false;
-		}
-
-		// single-unit validation
-		if (singleUnitReports.includes(report_type) && company_role.length > 1) {
-			fun_message('warning','Warning','Select Only one unit in this report','toast-bottom-right');return false;
-		}
-
-		
-		
 		let search1=1;
 		//-------------------------------getting gst type
 		$('.loader').show();
+		$('#table_show').html('<div class="hr-loading-box">Loading report...</div>');
 		setTimeout(function() {
 			jQuery.post("<?php echo base_url().'index.php/Hr/salary_reports';?>", 
 				{
@@ -658,8 +638,8 @@ $(document).ready(function(e) {
 				}, 
 				function(data, textStatus)
 				{	
-					//alert(data);
 					$('#table_show').html(data);
+					if (typeof applyZoom === 'function') { applyZoom(); }
 					$('.loader').hide();
 				});
 		});
@@ -861,6 +841,7 @@ $(document).ready(function(e) {
 		let search_plant=$('#search_plant').val();
 		let bio_id1=$('#bio_id1').val();
 		let name1=$('#name1').val();
+		let duty_type=$('#duty_type_filter').val() || '';
 		let search1=1;
 		//-------------------------------getting gst type
 		$('.loader').show();
@@ -877,6 +858,7 @@ $(document).ready(function(e) {
 				search_plant:search_plant,
 				bio_id1:bio_id1,
 				name1:name1,
+				duty_type:duty_type,
 
 				search1:search1,
 			}, 

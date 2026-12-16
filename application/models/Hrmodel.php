@@ -305,36 +305,45 @@ class Hrmodel extends CI_Model
 
 	public function get_employees_without_attendance($year, $month, $company_role,$search_plantUnit, $active)
 	{
-		$company_id = $this->session->userdata('company_id'); 	
+		$company_id = $this->session->userdata('company_id');
+		$roleFilterB = '';
+		$roleFilterA = '';
+		$plantFilterB = '';
+
 		// company_role
 		if (!empty($company_role) && is_array($company_role)) {
-			$company_role = array_map('trim', $company_role);
-			$company_role = array_map(function($v){
-				return "'" . addslashes($v) . "'";
-			}, $company_role);
-			$company_role = implode(",", $company_role);
+			$company_role = array_filter(array_map('trim', $company_role), function($v){ return $v !== ''; });
+			if (!empty($company_role)) {
+				$company_role_sql = implode(",", array_map(function($v){
+					return "'" . addslashes($v) . "'";
+				}, $company_role));
+				$roleFilterB = " AND B.company_role IN ($company_role_sql) ";
+				$roleFilterA = " AND a.company_role_id IN ($company_role_sql) ";
+			}
 		}
 
 		// plant
 		if (!empty($search_plantUnit) && is_array($search_plantUnit)) {
-			$search_plantUnit = array_map('trim', $search_plantUnit);
-			$search_plantUnit = array_map(function($v){
-				return "'" . addslashes($v) . "'";
-			}, $search_plantUnit);
-			$search_plantUnit = implode(",", $search_plantUnit);
+			$search_plantUnit = array_filter(array_map('trim', $search_plantUnit), function($v){ return $v !== ''; });
+			if (!empty($search_plantUnit)) {
+				$plant_sql = implode(",", array_map(function($v){
+					return "'" . addslashes($v) . "'";
+				}, $search_plantUnit));
+				$plantFilterB = " AND B.plant IN ($plant_sql) ";
+			}
 		}
 
 		if(!empty($active)){
-			$activeCol = " AND B.active = '$active' ";
+			$activeEsc = $this->db->escape_str($active);
+			$activeCol = " AND B.active = '$activeEsc' ";
 		}else{
 			$activeCol = "";
 		}
 
+		$year = (int)$year;
+		$month = (int)$month;
 		$lastDate = date('Y-m-t', strtotime("$year-$month-01"));
-		$firstDate = "$year-$month-01";
 
-
-	
 		$sql = " SELECT
 					B.company_role,
 					B.emp_code,
@@ -364,28 +373,22 @@ class Hrmodel extends CI_Model
 					$activeCol
 					AND B.owner < 1
 					AND B.company_id='$company_id'
-					AND B.doj <= '$lastDate'
-					AND B.company_role IN ($company_role)
-					AND B.plant IN ($search_plantUnit)
-					AND (
-						B.attendance_entry = '0'
-						OR B.attendance_entry IS NULL
-						OR B.attendance_entry = 'No'
-					)
+					AND (B.doj IS NULL OR B.doj = '0000-00-00' OR B.doj <= '$lastDate')
+					$roleFilterB
+					$plantFilterB
 					AND NOT EXISTS (
 						SELECT 1
 						FROM daily_attendance_monthly a
 						WHERE a.emp_code = B.id
 						AND a.att_year = '$year'
 						AND a.att_month = '$month'
-						AND a.company_role_id IN ($company_role)
+						$roleFilterA
 						AND a.company_id='$company_id'
 					)
 				ORDER BY B.pay_code ASC
 				";
 
-
-		return $this->db->query($sql, [$year, $month, $company_role])->result_array();
+		return $this->db->query($sql)->result_array();
 	}
 
 
@@ -671,7 +674,7 @@ class Hrmodel extends CI_Model
         $sql = "SELECT 
 					id,plant,company_role,first_name,last_name,department_id,role_in_department,working_hr,
 					father_name,mob,present_address,permanent_address,
-					shift_status,current_shift,get_overtime,late_punch_add,is_leave_eligible
+					shift_status,current_shift,get_overtime,late_punch_add,is_leave_eligible,restday
 
 		FROM employee WHERE emp_code='$emp_code'  and active='Active' and company_id='$company_id' ";
         $query = $this->db->query($sql);
