@@ -1081,4 +1081,155 @@ class Dashboardmodel extends CI_Model
             'rgp'          => $rgp_dash,
         );
     }
+
+    /**
+     * ------------------------------------------------------------------------
+     * 6. ENERGY DASHBOARD — Last 30 Days Gate Energy vs Daily Wire Production
+     * ------------------------------------------------------------------------
+     */
+    public function get_energy_dashboard($from_date = '', $to_date = '')
+    {
+        if ($from_date === '') $from_date = date('Y-m-d', strtotime('-29 days'));
+        if ($to_date === '')   $to_date   = date('Y-m-d');
+        if ($from_date > $to_date) { $tmp = $from_date; $from_date = $to_date; $to_date = $tmp; }
+
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+
+        // 1. Fetch Daily Gate Energy Readings aggregated by date
+        $energy_by_date = array();
+        if ($this->db->table_exists('energy_gate_reading')) {
+            $erows = $this->db->query("
+                SELECT reading_date,
+                       COALESCE(SUM(units_kwh), 0) AS units_kwh,
+                       COALESCE(SUM(total_cost), 0) AS total_cost,
+                       COALESCE(AVG(NULLIF(power_factor, 0)), 0) AS avg_pf,
+                       COALESCE(MAX(max_demand_kva), 0) AS max_md,
+                       COALESCE(SUM(dg_hours), 0) AS dg_hours,
+                       COALESCE(SUM(dg_units_kwh), 0) AS dg_units,
+                       COALESCE(SUM(dg_diesel_ltr), 0) AS dg_diesel,
+                       MAX(curr_kwh) AS closing_kwh,
+                       MIN(prev_kwh) AS opening_kwh,
+                       COUNT(*) AS meter_cnt
+                FROM energy_gate_reading
+                WHERE company_id = ? AND reading_date BETWEEN ? AND ?
+                GROUP BY reading_date
+                ORDER BY reading_date ASC
+            ", array($cid, $from_date, $to_date))->result_array();
+            foreach ($erows as $er) {
+                $energy_by_date[$er['reading_date']] = $er;
+            }
+        }
+
+        // 2. Fetch Daily Wire Rope & Strand Production aggregated by date
+        $prod_by_date = array();
+        $prows = $this->db->query("
+            SELECT entry_date,
+                   COALESCE(SUM(total_qty), 0) AS prod_kg,
+                   COALESCE(SUM(qty_in_meter), 0) AS prod_mtr,
+                   COUNT(*) AS runs
+            FROM production_entry
+            WHERE entry_date BETWEEN ? AND ?
+            GROUP BY entry_date
+            ORDER BY entry_date ASC
+        ", array($from_date, $to_date))->result_array();
+        foreach ($prows as $pr) {
+            $prod_by_date[$pr['entry_date']] = $pr;
+        }
+
+        // 3. Build continuous calendar day-by-day series for clean 30-day chart comparison
+        $daily_series = array();
+        $kpi = array(
+            'total_kwh'         => 0.0,
+            'total_cost'        => 0.0,
+            'total_prod_kg'     => 0.0,
+            'total_prod_mtr'    => 0.0,
+            'reading_days'      => 0,
+            'active_prod_days'  => 0,
+            'avg_daily_kwh'     => 0.0,
+            'spec_kwh_per_kg'   => 0.0,
+            'cost_per_kg'       => 0.0,
+            'avg_pf'            => 0.0,
+            'peak_md_kva'       => 0.0,
+            'dg_hours'          => 0.0,
+            'dg_units'          => 0.0,
+            'dg_diesel'         => 0.0,
+            'avg_tariff'        => 0.0,
+        );
+
+        $pf_sum = 0.0; $pf_cnt = 0;
+        $cur_ts = strtotime($from_date);
+        $end_ts = strtotime($to_date);
+        $guard  = 0;
+
+        while ($cur_ts <= $end_ts && $guard < 180) {
+            $guard++;
+            $dt = date('Y-m-d', $cur_ts);
+            $e  = $energy_by_date[$dt] ?? null;
+            $p  = $prod_by_date[$dt] ?? null;
+
+            $kwh     = $e ? round(floatval($e['units_kwh']), 2) : 0.0;
+            $cost    = $e ? round(floatval($e['total_cost']), 2) : 0.0;
+            $pf      = $e ? round(floatval($e['avg_pf']), 3) : 0.0;
+            $md      = $e ? round(floatval($e['max_md']), 1) : 0.0;
+            $dg_h    = $e ? round(floatval($e['dg_hours']), 2) : 0.0;
+            $dg_u    = $e ? round(floatval($e['dg_units']), 1) : 0.0;
+            $dg_d    = $e ? round(floatval($e['dg_diesel']), 1) : 0.0;
+            $prod_kg = $p ? round(floatval($p['prod_kg']), 2) : 0.0;
+            $prod_mt = $p ? round(floatval($p['prod_mtr']), 0) : 0.0;
+            $runs    = $p ? intval($p['runs']) : 0;
+
+            $kwh_kg  = ($prod_kg > 0 && $kwh > 0) ? round($kwh / $prod_kg, 2) : 0.0;
+            $cost_kg = ($prod_kg > 0 && $cost > 0) ? round($cost / $prod_kg, 2) : 0.0;
+
+            $kpi['total_kwh']      += $kwh;
+            $kpi['total_cost']     += $cost;
+            $kpi['total_prod_kg']  += $prod_kg;
+            $kpi['total_prod_mtr'] += $prod_mt;
+            $kpi['dg_hours']       += $dg_h;
+            $kpi['dg_units']       += $dg_u;
+            $kpi['dg_diesel']      += $dg_d;
+            if ($e) $kpi['reading_days']++;
+            if ($prod_kg > 0) $kpi['active_prod_days']++;
+            if ($pf > 0) { $pf_sum += $pf; $pf_cnt++; }
+            if ($md > $kpi['peak_md_kva']) $kpi['peak_md_kva'] = $md;
+
+            $daily_series[] = array(
+                'date'        => $dt,
+                'label'       => date('d M', $cur_ts),
+                'has_reading' => !empty($e),
+                'opening_kwh' => $e ? round(floatval($e['opening_kwh']), 1) : 0.0,
+                'closing_kwh' => $e ? round(floatval($e['closing_kwh']), 1) : 0.0,
+                'kwh'         => $kwh,
+                'cost'        => $cost,
+                'pf'          => $pf,
+                'md_kva'      => $md,
+                'dg_hours'    => $dg_h,
+                'dg_units'    => $dg_u,
+                'prod_kg'     => $prod_kg,
+                'prod_mtr'    => $prod_mt,
+                'runs'        => $runs,
+                'kwh_per_kg'  => $kwh_kg,
+                'cost_per_kg' => $cost_kg,
+            );
+
+            $cur_ts = strtotime('+1 day', $cur_ts);
+        }
+
+        $kpi['total_kwh']       = round($kpi['total_kwh'], 1);
+        $kpi['total_cost']      = round($kpi['total_cost'], 0);
+        $kpi['total_prod_kg']   = round($kpi['total_prod_kg'], 1);
+        $kpi['avg_daily_kwh']   = ($kpi['reading_days'] > 0) ? round($kpi['total_kwh'] / $kpi['reading_days'], 1) : 0.0;
+        $kpi['spec_kwh_per_kg'] = ($kpi['total_prod_kg'] > 0) ? round($kpi['total_kwh'] / $kpi['total_prod_kg'], 2) : 0.0;
+        $kpi['cost_per_kg']     = ($kpi['total_prod_kg'] > 0) ? round($kpi['total_cost'] / $kpi['total_prod_kg'], 2) : 0.0;
+        $kpi['avg_pf']          = ($pf_cnt > 0) ? round($pf_sum / $pf_cnt, 3) : 0.0;
+        $kpi['avg_tariff']      = ($kpi['total_kwh'] > 0) ? round($kpi['total_cost'] / $kpi['total_kwh'], 2) : 0.0;
+
+        return array(
+            'from_date'    => $from_date,
+            'to_date'      => $to_date,
+            'days_span'    => count($daily_series),
+            'kpi'          => $kpi,
+            'daily_series' => $daily_series,
+        );
+    }
 }

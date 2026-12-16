@@ -568,201 +568,265 @@ class Maintenance extends CI_Controller {
 
 
 
-	//add /edit new add_meter_reading
+	private function _normalize_energy_date($raw, $fallback)
+	{
+		$raw = trim((string)$raw);
+		if ($raw === '') return $fallback;
+		if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw)) return $raw;
+		if (preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $raw, $m)) return $m[3] . '-' . $m[2] . '-' . $m[1];
+		$ts = strtotime($raw);
+		return $ts ? date('Y-m-d', $ts) : $fallback;
+	}
+
+	private function _get_company_id()
+	{
+		$cid = intval($this->session->userdata('company_id'));
+		return $cid > 0 ? $cid : 1;
+	}
+
+	// Add / Edit Daily Gate Energy Meter Reading
 	public function add_meter_reading()
 	{
-		if(strlen($this->uri->segment(3))>0)
-		{
-			$date = $this->uri->segment(3);
-			//$result['res2']=$this->Maintenancemodel->get_energy_meter_reading_with_date($date);
-			$result['search_date']=$date;
-		}//strlen
-		else
-		{
-			$result['search_date']= date('Y-m-d');
-		}
-		
-		$result['dept']=$this->Base->get_meter_reading_dept();
-		$this->load->view('maintenance/reading/entry',$result);
+		$cid = $this->_get_company_id();
+		$edit_id = intval($this->uri->segment(3));
+		$result['edit_row'] = ($edit_id > 0)
+			? $this->db->where('id', $edit_id)->where('company_id', $cid)->get('energy_gate_reading')->row_array()
+			: null;
+
+		$target_date = !empty($result['edit_row']['reading_date']) ? $result['edit_row']['reading_date'] : date('Y-m-d');
+		$target_meter = !empty($result['edit_row']['meter_name']) ? $result['edit_row']['meter_name'] : 'Main Gate Meter (Grid)';
+
+		// Fetch latest previous reading strictly before target_date
+		$result['prev_row'] = $this->db->query(
+			"SELECT * FROM energy_gate_reading WHERE company_id = ? AND meter_name = ? AND reading_date < ? ORDER BY reading_date DESC LIMIT 1",
+			array($cid, $target_meter, $target_date)
+		)->row_array();
+
+		// Fetch that date's production Kg for live kWh/Kg preview
+		$prow = $this->db->query("SELECT COALESCE(SUM(total_qty), 0) AS prod_kg FROM production_entry WHERE entry_date = ?", array($target_date))->row_array();
+		$result['day_prod_kg'] = round(floatval($prow['prod_kg'] ?? 0), 2);
+
+		$result['employees'] = $this->db->query("
+			SELECT emp_code, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS full_name
+			FROM employee WHERE emp_code != '' ORDER BY first_name ASC
+		")->result_array();
+
+		$result['recent_readings'] = $this->db->query(
+			"SELECT * FROM energy_gate_reading WHERE company_id = ? ORDER BY reading_date DESC, id DESC LIMIT 7",
+			array($cid)
+		)->result_array();
+
+		$result['meters'] = array('Main Gate Meter (Grid)', 'Sub-Meter Stranding Bay', 'Sub-Meter Rope Closing', 'DG Backup Panel');
+		$this->load->view('maintenance/reading/entry', $result);
 	}//function close
 
-
-	//list search
-	public function list_meter_reading()
+	// AJAX: Get previous closing reading + day's production for selected Date & Meter
+	public function get_prev_meter_reading()
 	{
-		$result['dept']=$this->Base->get_meter_reading_dept();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = "";
-			if(!empty($_REQUEST['dept'])){$dept=$_REQUEST['dept'];$where.=" and  A.dept_id='$dept'   ";}
-			if(!empty($_REQUEST['mc_no'])){$mc_no=$_REQUEST['mc_no'];$where.=" and  A.mc_id='$mc_no'   ";}
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
-			{
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.entry_date between '$search_date1' and '$search_date2'  ";
-			}
-			$where.=" ORDER by A.entry_date,B.name,C.name DESC ";
-			
-			$result['res2'] = $this->Maintenancemodel->get_all_meter_reading_with_search($where);
-			$this->load->view('maintenance/reading/show_table',$result);
-		}
-		else
-		{
-			$search_date1= date('Y-m-d');
-			$search_date2= date('Y-m-d');
-			$where = " and A.entry_date between '$search_date1' and '$search_date2' ORDER by A.entry_date,B.name,C.name DESC ";
-			$result['res2'] = $this->Maintenancemodel->get_all_meter_reading_with_search($where);
-			$this->load->view('maintenance/reading/show',$result);
-		}//search
-	}//function close
+		$cid   = $this->_get_company_id();
+		$rdate = $this->_normalize_energy_date($this->input->post('reading_date'), date('Y-m-d'));
+		$meter = trim((string)$this->input->post('meter_name')) ?: 'Main Gate Meter (Grid)';
 
+		$prev = $this->db->query(
+			"SELECT reading_date, curr_kwh, curr_kvah, multiplying_factor, rate_per_unit
+			 FROM energy_gate_reading
+			 WHERE company_id = ? AND meter_name = ? AND reading_date < ?
+			 ORDER BY reading_date DESC LIMIT 1",
+			array($cid, $meter, $rdate)
+		)->row_array();
 
+		$existing = $this->db->query(
+			"SELECT id, curr_kwh, units_kwh FROM energy_gate_reading WHERE company_id = ? AND meter_name = ? AND reading_date = ? LIMIT 1",
+			array($cid, $meter, $rdate)
+		)->row_array();
 
-	//meter_reading_save save
+		$prow = $this->db->query("SELECT COALESCE(SUM(total_qty), 0) AS prod_kg FROM production_entry WHERE entry_date = ?", array($rdate))->row_array();
+
+		header('Content-Type: application/json');
+		echo json_encode(array(
+			'prev'     => $prev ?: null,
+			'existing' => $existing ?: null,
+			'prod_kg'  => round(floatval($prow['prod_kg'] ?? 0), 2),
+		));
+	}
+
+	// Save / Update Daily Gate Energy Meter Reading
 	public function meter_reading_save()
 	{
-		
-		$today=date("Y-m-d H:i:s");
-		$user_email=$this->session->userdata('login_emp_id');
-		
-		if(isset($_REQUEST['id'])){$id=$_REQUEST['id'];}else{$id='';}
-		if(isset($_REQUEST['entry_date'])){ $entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);}
-		
-		if(isset($_REQUEST['deptclassid'])){$deptclassid=explode('~',$_REQUEST['deptclassid']);$no_of_row=count($deptclassid);}else{$deptclassid='';$no_of_row=0;}
-		if(isset($_REQUEST['deptclassval'])){$deptclassval=explode('~',$_REQUEST['deptclassval']);}else{$deptclassval='';}
-		if(isset($_REQUEST['machineclassid'])){$machineclassid=explode('~',$_REQUEST['machineclassid']);}else{$machineclassid='';}
-		if(isset($_REQUEST['machineclassval'])){$machineclassval=explode('~',$_REQUEST['machineclassval']);}else{$machineclassval='';}
-		
-		
-		//----------------------------------dept, machine and reading entry
-		$i=0;
-		foreach($machineclassid as $m)
-		{
-			if($machineclassval[$i] >0)
-			{
-				$exp = explode(',',$m);
-				$dept_id = $exp[0];
-				$mc_id = $exp[1];
-				$reading = $machineclassval[$i];
-				$where = " entry_date='$entry_date' and dept_id='$dept_id' and mc_id='$mc_id' ";
-				$res_chk = $this->Mymodel->select_where('energy_meter_reading',$where);
-				if(!empty($res_chk))
-				{
-					//update
-					$data=array(
-						'meter_reading'=>"$reading",
-						'update_by'=>"$user_email",
-						'update_date'=>"$today",
-					);
-					$this->Mymodel->update('energy_meter_reading',$data,$where);
-				}
-				else
-				{
-					//new entry
-					$data=array(
-						'entry_date'=>"$entry_date",
-						'dept_id'=>"$dept_id",
-						'mc_id'=>"$mc_id",
-						'meter_reading'=>"$reading",
-						'save_by'=>"$user_email",
-						'save_date'=>"$today",
-					);
-		  			$insert_id=$this->Mymodel->insertdata_withid('energy_meter_reading',$data);
-				}//$res_chk
-			}//>0
-			$i++;
-		}//foreach
-		
-		
-		
-		
-		
-		
-		
-		//----------------------------------dept and reading entry
-		$i=0;
-		foreach($deptclassid as $d)
-		{
-			if(isset($deptclassval[$i]) and $deptclassval[$i] >0)
-			{
-				$dept_id = $d;
-				$reading = $deptclassval[$i];
-				
-				$where = " entry_date='$entry_date' and dept_id='$dept_id' ";
-				$res_chk = $this->Mymodel->select_where('energy_meter_reading',$where);
-				if(!empty($res_chk))
-				{
-					//update
-					$data=array(
-						'meter_reading'=>"$reading",
-						'update_by'=>"$user_email",
-						'update_date'=>"$today",
-					);
-					$this->Mymodel->update('energy_meter_reading',$data,$where);
-				}
-				else
-				{
-					//new entry
-					$data=array(
-						'entry_date'=>"$entry_date",
-						'dept_id'=>"$dept_id",
-						'meter_reading'=>"$reading",
-						'save_by'=>"$user_email",
-						'save_date'=>"$today",
-					);
-		  			$insert_id=$this->Mymodel->insertdata_withid('energy_meter_reading',$data);
-				}//$res_chk
-			}
-			$i++;
-		}//foreach
+		$cid   = $this->_get_company_id();
+		$uid   = (string)$this->session->userdata('login_emp_id');
+		$today = date('Y-m-d H:i:s');
 
+		$id    = intval($this->input->post('id'));
+		$rdate = $this->_normalize_energy_date($this->input->post('reading_date'), date('Y-m-d'));
+		$rtime = trim((string)$this->input->post('reading_time')) ?: '08:00';
+		$meter = trim((string)$this->input->post('meter_name')) ?: 'Main Gate Meter (Grid)';
 
-		echo "Update";
+		$prev_kwh = round(max(0, floatval($this->input->post('prev_kwh'))), 2);
+		$curr_kwh = round(max(0, floatval($this->input->post('curr_kwh'))), 2);
+		$mf       = round(floatval($this->input->post('multiplying_factor')), 2);
+		if ($mf <= 0) $mf = 1.00;
 
+		header('Content-Type: application/json');
+		if ($curr_kwh <= 0) {
+			echo json_encode(array('success' => false, 'message' => 'Enter Today\'s Gate Meter Reading (kWh).'));
+			return;
+		}
+		if ($prev_kwh > 0 && $curr_kwh < $prev_kwh) {
+			echo json_encode(array('success' => false, 'message' => 'Closing Reading (' . $curr_kwh . ') cannot be less than Opening Reading (' . $prev_kwh . ').'));
+			return;
+		}
+
+		$units_kwh = ($prev_kwh > 0)
+			? round(($curr_kwh - $prev_kwh) * $mf, 2)
+			: round(max(0, floatval($this->input->post('units_kwh'))), 2);
+
+		$prev_kvah  = round(max(0, floatval($this->input->post('prev_kvah'))), 2);
+		$curr_kvah  = round(max(0, floatval($this->input->post('curr_kvah'))), 2);
+		$units_kvah = ($curr_kvah > $prev_kvah && $prev_kvah > 0) ? round(($curr_kvah - $prev_kvah) * $mf, 2) : 0.00;
+
+		$pf = round(floatval($this->input->post('power_factor')), 3);
+		if ($units_kvah > 0 && $units_kwh > 0) {
+			$pf = min(1.000, round($units_kwh / $units_kvah, 3));
+		}
+		if ($pf <= 0 || $pf > 1) $pf = 0.980;
+
+		$md_kva    = round(max(0, floatval($this->input->post('max_demand_kva'))), 2);
+		$dg_hrs    = round(max(0, floatval($this->input->post('dg_hours'))), 2);
+		$dg_units  = round(max(0, floatval($this->input->post('dg_units_kwh'))), 2);
+		$dg_diesel = round(max(0, floatval($this->input->post('dg_diesel_ltr'))), 2);
+		$rate      = round(max(0, floatval($this->input->post('rate_per_unit'))), 2);
+		$tot_cost  = round($units_kwh * $rate, 2);
+		$rec_by    = trim((string)$this->input->post('recorded_by'));
+		$remarks   = trim((string)$this->input->post('remarks'));
+
+		$payload = array(
+			'company_id'         => $cid,
+			'reading_date'       => $rdate,
+			'reading_time'       => $rtime,
+			'meter_name'         => $meter,
+			'prev_kwh'           => $prev_kwh,
+			'curr_kwh'           => $curr_kwh,
+			'multiplying_factor' => $mf,
+			'units_kwh'          => $units_kwh,
+			'prev_kvah'          => $prev_kvah,
+			'curr_kvah'          => $curr_kvah,
+			'units_kvah'         => $units_kvah,
+			'power_factor'       => $pf,
+			'max_demand_kva'     => $md_kva,
+			'dg_hours'           => $dg_hrs,
+			'dg_units_kwh'       => $dg_units,
+			'dg_diesel_ltr'      => $dg_diesel,
+			'rate_per_unit'      => $rate,
+			'total_cost'         => $tot_cost,
+			'recorded_by'        => $rec_by,
+			'remarks'            => $remarks,
+		);
+
+		// Upsert cleanly if same date + meter already exists when not explicitly editing another ID
+		if ($id <= 0) {
+			$dup = $this->db->where('company_id', $cid)->where('reading_date', $rdate)->where('meter_name', $meter)->get('energy_gate_reading')->row_array();
+			if (!empty($dup['id'])) $id = (int)$dup['id'];
+		}
+
+		if ($id > 0) {
+			$payload['update_by']   = $uid;
+			$payload['update_date'] = $today;
+			$this->db->where('id', $id)->where('company_id', $cid)->update('energy_gate_reading', $payload);
+			echo json_encode(array('success' => true, 'id' => $id, 'message' => 'Energy reading updated for ' . date('d-m-Y', strtotime($rdate)) . ' (' . number_format($units_kwh, 1) . ' kWh)'));
+		} else {
+			$payload['save_by']   = $uid;
+			$payload['save_date'] = $today;
+			$this->db->insert('energy_gate_reading', $payload);
+			$new_id = intval($this->db->insert_id());
+			echo json_encode(array('success' => true, 'id' => $new_id, 'message' => 'Energy reading saved for ' . date('d-m-Y', strtotime($rdate)) . ' (' . number_format($units_kwh, 1) . ' kWh)'));
+		}
 	}//function close
 
+	public function meter_reading_delete()
+	{
+		$cid = $this->_get_company_id();
+		$id  = intval($this->input->post('id'));
+		header('Content-Type: application/json');
+		if ($id <= 0) {
+			echo json_encode(array('success' => false, 'message' => 'Invalid ID.'));
+			return;
+		}
+		$this->db->where('id', $id)->where('company_id', $cid)->delete('energy_gate_reading');
+		echo json_encode(array('success' => true, 'message' => 'Energy meter reading deleted.'));
+	}
 
-	
-	
+	// Energy Meter Reading Report (with Daily Production Comparison)
+	public function list_meter_reading()
+	{
+		$cid = $this->_get_company_id();
+		$d1_default = date('Y-m-d', strtotime('-29 days'));
+		$d2_default = date('Y-m-d');
+		$d1 = $this->_normalize_energy_date($_REQUEST['search_date1'] ?? '', $d1_default);
+		$d2 = $this->_normalize_energy_date($_REQUEST['search_date2'] ?? '', $d2_default);
+		if ($d1 > $d2) { $tmp = $d1; $d1 = $d2; $d2 = $tmp; }
 
+		$where = " WHERE E.company_id = $cid AND E.reading_date BETWEEN '$d1' AND '$d2' ";
+		if (!empty($_REQUEST['meter_name'])) {
+			$mn = $this->db->escape_str(trim($_REQUEST['meter_name']));
+			$where .= " AND E.meter_name = '$mn' ";
+		}
+		if (!empty($_REQUEST['search_text'])) {
+			$q = $this->db->escape_like_str(trim($_REQUEST['search_text']));
+			$where .= " AND (E.meter_name LIKE '%$q%' OR E.recorded_by LIKE '%$q%' OR E.remarks LIKE '%$q%') ";
+		}
 
-	
+		$rows = $this->db->query("
+			SELECT E.*,
+			       TRIM(CONCAT(COALESCE(EMP.first_name,''), ' ', COALESCE(EMP.last_name,''))) AS emp_name
+			FROM energy_gate_reading E
+			LEFT JOIN employee EMP ON EMP.emp_code = E.recorded_by AND E.recorded_by != ''
+			$where
+			ORDER BY E.reading_date DESC, E.id DESC
+		")->result_array();
 
+		// Daily Wire Rope & Strand Production map for the same date range
+		$prod_map = array();
+		$prows = $this->db->query("
+			SELECT entry_date, COALESCE(SUM(total_qty), 0) AS prod_kg, COALESCE(SUM(qty_in_meter), 0) AS prod_mtr, COUNT(*) AS runs
+			FROM production_entry
+			WHERE entry_date BETWEEN ? AND ?
+			GROUP BY entry_date
+		", array($d1, $d2))->result_array();
+		foreach ($prows as $pr) {
+			$prod_map[$pr['entry_date']] = array(
+				'kg'   => round(floatval($pr['prod_kg']), 2),
+				'mtr'  => round(floatval($pr['prod_mtr']), 1),
+				'runs' => intval($pr['runs']),
+			);
+		}
 
+		foreach ($rows as &$r) {
+			$pm = $prod_map[$r['reading_date']] ?? array('kg' => 0.0, 'mtr' => 0.0, 'runs' => 0);
+			$r['prod_kg']     = $pm['kg'];
+			$r['prod_mtr']    = $pm['mtr'];
+			$r['prod_runs']   = $pm['runs'];
+			$r['kwh_per_kg']  = ($pm['kg'] > 0) ? round(floatval($r['units_kwh']) / $pm['kg'], 2) : 0.0;
+			$r['cost_per_kg'] = ($pm['kg'] > 0) ? round(floatval($r['total_cost']) / $pm['kg'], 2) : 0.0;
+		}
+		unset($r);
 
-	//list_meter_reading kg/KWH
+		$result['search_date1'] = $d1;
+		$result['search_date2'] = $d2;
+		$result['res2']         = $rows;
+		$result['meters']       = array('Main Gate Meter (Grid)', 'Sub-Meter Stranding Bay', 'Sub-Meter Rope Closing', 'DG Backup Panel');
+
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('maintenance/reading/show_table', $result);
+		} else {
+			$this->load->view('maintenance/reading/show', $result);
+		}
+	}//function close
+
+	// Redirect legacy route cleanly to list_meter_reading
 	public function list_meter_reading2()
 	{
-		$result['dept']=$this->Base->get_meter_reading_dept();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = "";
-			if(!empty($_REQUEST['search_date1']) and !empty($_REQUEST['search_date2']))
-			{
-				$search_date1 = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-				$where.="  and A.entry_date between '$search_date1' and '$search_date2'  ";
-			}
-			$where.=" ORDER by A.entry_date ASC ";
-			
-			$m = $this->Base->change_date_into_month($search_date1);
-			$y = $this->Base->change_date_into_year($search_date1);
-
-			$result['res2'] = $this->Base->get_day_full_date_on_month($m,$y);
-			$this->load->view('maintenance/reading2/show_table',$result);
-		}
-		else
-		{
-			$search_date1= date('Y-m-01');
-			$search_date2= date('Y-m-t');
-
-			$m = $this->Base->change_date_into_month($search_date1);
-			$y = $this->Base->change_date_into_year($search_date1);
-			
-			$result['res2'] = $this->Base->get_day_full_date_on_month($m,$y);
-			$this->load->view('maintenance/reading2/show',$result);
-		}//search
+		$this->list_meter_reading();
 	}//function close
 
 

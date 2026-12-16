@@ -243,8 +243,11 @@ class Welcome extends CI_Controller {
 
 	public function energy_dashboard()
 	{
-		$result['data']= '';
-		$this->load->view('main/dashboard/energy',$result);
+		$this->load->model('Dashboardmodel');
+		$f = trim((string)$this->input->get_post('from_date'));
+		$t = trim((string)$this->input->get_post('to_date'));
+		$result['dash'] = $this->Dashboardmodel->get_energy_dashboard($f, $t);
+		$this->load->view('main/dashboard/energy', $result);
 	}//function close
 	
 	
