@@ -148,7 +148,8 @@ class Ai_api extends CI_Controller
             }
         }
 
-        $res = $this->Aimodel->execute_action($action, $payload, $mode, $this->auth_source, $this->auth_actor);
+        $file_hash = trim((string)($body['file_hash'] ?? ''));
+        $res = $this->Aimodel->execute_action($action, $payload, $mode, $this->auth_source, $this->auth_actor, $file_hash);
         if (!empty($res['view_url']))  $res['full_view_url']  = base_url('index.php/Welcome/home?' . $res['view_url']);
         if (!empty($res['print_url'])) $res['full_print_url'] = base_url('index.php/' . $res['print_url']);
         $this->json_out($res, !empty($res['ok']) ? 200 : 422);
@@ -193,7 +194,8 @@ class Ai_api extends CI_Controller
             $this->json_out(array('ok' => false, 'error' => 'Upload a photo/PDF or type a command (e.g., "Abc ke liye 200 kg 1.50mm GI 62A ka sale invoice bana do").'), 400);
         }
 
-        $res = $this->Aimodel->vision_analyze($prompt, $file_b64, $mime_type, $module_hint, $this->auth_cid, 'Vision AI', $this->auth_actor);
+        $file_hash = ($file_b64 !== '') ? hash('sha256', base64_decode($file_b64)) : '';
+        $res = $this->Aimodel->vision_analyze($prompt, $file_b64, $mime_type, $module_hint, $this->auth_cid, 'Vision AI', $this->auth_actor, $file_hash);
         $this->json_out($res, !empty($res['ok']) ? 200 : (!empty($res['needs_api_key']) ? 400 : 422));
     }
 

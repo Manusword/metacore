@@ -102,6 +102,20 @@ class Ai_telegram extends CI_Controller
         $this->json_out($res, !empty($res['ok']) ? 200 : 400);
     }
 
+    /* ---------- 4B. SAVE STRICT WHITELIST SECURITY LOCK ---------- */
+    public function save_security()
+    {
+        $this->require_login();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $cid  = intval($this->session->userdata('company_id')) ?: 1;
+        $res  = $this->Telegrammodel->save_security(
+            isset($body['strict']) ? intval($body['strict']) : 1,
+            $body['allowed_user_ids'] ?? '',
+            $cid
+        );
+        $this->json_out($res);
+    }
+
     /* ---------- 5. SAVE / UPDATE GROUP -> MODULE MAPPING ---------- */
     public function save_group()
     {

@@ -38,6 +38,58 @@ class Aimodel extends CI_Model
         return $ts ? date('Y-m-d', $ts) : ($default !== '' ? $default : date('Y-m-d'));
     }
 
+    /**
+     * Returns true if value is empty or looks like a blank line / placeholder from a scanned form
+     * (e.g. "____", "N/A", "missing", "TBD", "null", "0000-00-00", "____/____/2026").
+     */
+    private function is_blank_val($v)
+    {
+        $s = trim((string)($v ?? ''));
+        if ($s === '') return true;
+        $clean = preg_replace('/[\s_\-\/\.]+/', '', $s);
+        if ($clean === '') return true;
+        $low = strtolower($s);
+        if (in_array($low, array('n/a', 'na', 'nil', 'none', 'null', 'missing', 'blank', 'unknown', 'tbd', 'not mentioned', 'not available', '0000-00-00'), true)) {
+            return true;
+        }
+        if (strpos($s, '__') !== false || strpos($s, 'XXXX') !== false || strpos($s, 'xxxx') !== false) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Strictly parses a real date (YYYY-MM-DD, DD-MM-YYYY, DD/MM/YYYY). Returns '' if blank/incomplete/invalid.
+     */
+    private function strict_date($v)
+    {
+        if ($this->is_blank_val($v)) return '';
+        $s = trim((string)$v);
+        // Reject incomplete dates like " / / 2026" or "2026"
+        if (!preg_match('/\d{1,4}[\-\/\.]\d{1,2}[\-\/\.]\d{2,4}/', $s) && !preg_match('/\d{1,2}\s+[a-zA-Z]{3,9}\s+\d{4}/', $s)) {
+            return '';
+        }
+        // Normalize DD/MM/YYYY to DD-MM-YYYY so PHP strtotime interprets Indian dates cleanly
+        if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $s, $m)) {
+            $s = $m[3] . '-' . str_pad($m[2], 2, '0', STR_PAD_LEFT) . '-' . str_pad($m[1], 2, '0', STR_PAD_LEFT);
+        }
+        $ts = strtotime($s);
+        if (!$ts) return '';
+        $yr = intval(date('Y', $ts));
+        if ($yr < 2020 || $yr > 2035) return '';
+        return date('Y-m-d', $ts);
+    }
+
+    private function validation_fail($errors)
+    {
+        $errs = array_values(array_unique(array_filter((array)$errors)));
+        return array(
+            'ok'                => false,
+            'error'             => 'Validation Failed: ' . implode(' | ', $errs),
+            'validation_errors' => $errs
+        );
+    }
+
     /* =====================================================================
      * 1. SETTINGS, API KEYS & AUDIT LOG
      * ===================================================================== */
@@ -124,11 +176,96 @@ class Aimodel extends CI_Model
             'summary'       => $this->safe_str($info['summary'] ?? ''),
             'request_json'  => is_string($info['request_json'] ?? null) ? $info['request_json'] : json_encode($info['request_json'] ?? array()),
             'response_json' => is_string($info['response_json'] ?? null) ? $info['response_json'] : json_encode($info['response_json'] ?? array()),
+            'file_hash'     => $this->safe_str($info['file_hash'] ?? ''),
+            'payload_hash'  => $this->safe_str($info['payload_hash'] ?? ''),
             'created_by'    => $this->safe_str($info['created_by'] ?? ($this->session->userdata('login_username') ?: 'AI')),
             'created_at'    => date('Y-m-d H:i:s'),
         );
         $this->db->insert('ai_action_log', $row);
         return intval($this->db->insert_id());
+    }
+
+    private function canonicalize_array($arr)
+    {
+        if (!is_array($arr)) return is_string($arr) ? strtolower(trim($arr)) : $arr;
+        $is_assoc = array_keys($arr) !== range(0, count($arr) - 1);
+        if ($is_assoc) ksort($arr);
+        foreach ($arr as $k => $v) {
+            $arr[$k] = $this->canonicalize_array($v);
+        }
+        return $arr;
+    }
+
+    public function compute_payload_hash($action, $payload)
+    {
+        $clean = $this->canonicalize_array(is_array($payload) ? $payload : array());
+        return hash('sha256', strtolower(trim((string)$action)) . '|' . json_encode($clean, JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Checks if the exact same photo (SHA-256 or Telegram file_unique_id) was already Committed or is Pending confirmation.
+     */
+    public function check_duplicate_photo($file_hash = '', $file_unique_id = '')
+    {
+        $fh  = trim((string)$file_hash);
+        $fui = trim((string)$file_unique_id);
+        if ($fh === '' && $fui === '') return null;
+
+        if ($fh !== '' && $this->db->table_exists('ai_action_log')) {
+            $hit = $this->db->query("
+                SELECT log_id, module_name, action_name, record_ref, summary, created_at
+                FROM ai_action_log
+                WHERE status = 'Committed' AND file_hash = ?
+                ORDER BY log_id DESC LIMIT 1
+            ", array($fh))->row_array();
+            if ($hit) {
+                return array(
+                    'state'      => 'Committed',
+                    'module'     => $hit['module_name'] ?: $hit['action_name'],
+                    'record_ref' => $hit['record_ref'] ?: ('Log #' . $hit['log_id']),
+                    'created_at' => $hit['created_at'],
+                    'summary'    => $hit['summary']
+                );
+            }
+        }
+
+        if ($this->db->table_exists('ai_telegram_inbox')) {
+            $conds = array(); $bind = array();
+            if ($fh !== '')  { $conds[] = "file_hash = ?";      $bind[] = $fh; }
+            if ($fui !== '') { $conds[] = "file_unique_id = ?"; $bind[] = $fui; }
+            if (!empty($conds)) {
+                $hit = $this->db->query("
+                    SELECT id, status, detected_action, record_ref, preview_summary, created_at
+                    FROM ai_telegram_inbox
+                    WHERE status IN ('Committed','Pending') AND (" . implode(' OR ', $conds) . ")
+                    ORDER BY FIELD(status,'Committed','Pending'), id DESC LIMIT 1
+                ", $bind)->row_array();
+                if ($hit) {
+                    return array(
+                        'state'      => $hit['status'],
+                        'inbox_id'   => intval($hit['id']),
+                        'module'     => $hit['detected_action'],
+                        'record_ref' => $hit['record_ref'] ?: ('Inbox #' . $hit['id']),
+                        'created_at' => $hit['created_at'],
+                        'summary'    => $hit['preview_summary']
+                    );
+                }
+            }
+        }
+        return null;
+    }
+
+    public function check_duplicate_payload($action, $payload)
+    {
+        if (!$this->db->table_exists('ai_action_log')) return null;
+        $ph = $this->compute_payload_hash($action, $payload);
+        $hit = $this->db->query("
+            SELECT log_id, module_name, record_ref, summary, created_at
+            FROM ai_action_log
+            WHERE status = 'Committed' AND payload_hash = ?
+            ORDER BY log_id DESC LIMIT 1
+        ", array($ph))->row_array();
+        return $hit ?: null;
     }
 
     public function get_recent_logs($limit = 40)
@@ -317,48 +454,214 @@ class Aimodel extends CI_Model
     }
 
     /* =====================================================================
-     * 4. UNIFIED QUERY / REPORT ENGINE (ALL 15 MODULES)
+     * 4. UNIFIED QUERY / REPORT ENGINE (ALL 15 MODULES + SMART ALIASES + HUMAN ANSWER)
      * ===================================================================== */
+    public function normalize_report_name($report)
+    {
+        $r = strtolower(trim((string)$report));
+        $r = str_replace(array(' ', '-'), '_', $r);
+        $aliases = array(
+            'product_list'            => 'products',
+            'all_products'            => 'products',
+            'items'                   => 'products',
+            'customer_list'           => 'customers',
+            'customers_list'          => 'customers',
+            'all_customers'           => 'customers',
+            'total_customers'         => 'customers',
+            'supplier_list'           => 'suppliers',
+            'suppliers_list'          => 'suppliers',
+            'vendors'                 => 'suppliers',
+            'machine_list'            => 'machines',
+            'machines_list'           => 'machines',
+            'grade_list'              => 'grades',
+            'store_stock'             => 'stock_store',
+            'stock_report'            => 'stock_store',
+            'rm_stock'                => 'stock_store',
+            'inventory'               => 'stock_store',
+            'fg_stock'                => 'stock_wip_fg',
+            'wip_stock'               => 'stock_wip_fg',
+            'order_list'              => 'pending_orders',
+            'customer_orders'         => 'pending_orders',
+            'orders'                  => 'pending_orders',
+            'plan_list'               => 'active_plans',
+            'production_plans'        => 'active_plans',
+            'production'              => 'production_report',
+            'prod_report'             => 'production_report',
+            'scrap'                   => 'scrap_report',
+            'qc_report'               => 'qc_fg_report',
+            'fg_qc'                   => 'qc_fg_report',
+            'spool_qc'                => 'qc_fg_report',
+            'rm_qc'                   => 'qc_rm_report',
+            'incoming_qc'             => 'qc_rm_report',
+            'purchase_orders'         => 'po_list',
+            'po_report'               => 'po_list',
+            'purchase_invoice_report' => 'purchase_invoices',
+            'purchase_invoice_list'   => 'purchase_invoices',
+            'grn_list'                => 'purchase_invoices',
+            'grn_report'              => 'purchase_invoices',
+            'purchase_bills'          => 'purchase_invoices',
+            'dispatch_invoice_report' => 'dispatch_report',
+            'dispatch_invoices'       => 'dispatch_report',
+            'sales_invoices'          => 'dispatch_report',
+            'sale_invoices'           => 'dispatch_report',
+            'sales_report'            => 'dispatch_report',
+            'invoices'                => 'dispatch_report',
+            'invoice_report'          => 'dispatch_report',
+            'maintenance'             => 'breakdowns',
+            'breakdown_report'        => 'breakdowns',
+            'rgp_list'                => 'gate_passes',
+            'gate_pass_list'          => 'gate_passes',
+            'energy'                  => 'energy_report',
+            'meter_report'            => 'energy_report',
+            'employees'               => 'hr_employees',
+            'employee_list'           => 'hr_employees',
+            'staff_list'              => 'hr_employees',
+            'attendance'              => 'hr_attendance',
+            'attendance_report'       => 'hr_attendance',
+            'accounts'                => 'accounts_summary',
+            'finance_summary'         => 'accounts_summary',
+            'cash_balance'            => 'accounts_summary',
+            'activity_timeline'       => 'timeline',
+            'factory_timeline'        => 'timeline',
+        );
+        if (isset($aliases[$r])) return $aliases[$r];
+        // Substring smart fallback
+        if (strpos($r, 'customer') !== false && strpos($r, 'order') === false) return 'customers';
+        if (strpos($r, 'supplier') !== false || strpos($r, 'vendor') !== false) return 'suppliers';
+        if (strpos($r, 'purchase') !== false && strpos($r, 'inv') !== false) return 'purchase_invoices';
+        if (strpos($r, 'dispatch') !== false || (strpos($r, 'sale') !== false && strpos($r, 'inv') !== false)) return 'dispatch_report';
+        if (strpos($r, 'product') !== false && strpos($r, 'plan') === false && strpos($r, 'prod') === false) return 'products';
+        return $r;
+    }
+
+    public function format_query_answer($rep, $res, $from = '', $to = '')
+    {
+        if (isset($res['error'])) return $res['error'];
+        $span = ($from && $to) ? " ({$from} to {$to})" : '';
+        switch ($rep) {
+            case 'customers':
+                $rows = $res['rows'] ?? array();
+                $names = array_slice(array_map(function($r){ return $r['name']; }, $rows), 0, 8);
+                return "👥 Total Active Customers: " . count($rows) . (!empty($names) ? ("\nNames: " . implode(', ', $names) . (count($rows) > 8 ? '...' : '')) : '');
+            case 'suppliers':
+                $rows = $res['rows'] ?? array();
+                $names = array_slice(array_map(function($r){ return $r['name']; }, $rows), 0, 8);
+                return "🏭 Total Active Suppliers: " . count($rows) . (!empty($names) ? ("\nNames: " . implode(', ', $names) . (count($rows) > 8 ? '...' : '')) : '');
+            case 'products':
+                $rows = $res['rows'] ?? array();
+                $by_t = array();
+                foreach ($rows as $r) { $t = $r['product_type'] ?: 'Other'; $by_t[$t] = ($by_t[$t] ?? 0) + 1; }
+                $parts = array(); foreach ($by_t as $k => $v) $parts[] = "{$k}: {$v}";
+                return "📦 Total Active Products: " . count($rows) . (!empty($parts) ? (" (" . implode(', ', $parts) . ")") : '');
+            case 'machines':
+                $rows = $res['rows'] ?? array();
+                return "⚙ Total Active Machines: " . count($rows);
+            case 'dispatch_report':
+                $k = $res['kpi'] ?? array();
+                return "🚚 Sales / Dispatch Invoices{$span}:\n"
+                     . "• Total Invoices: " . intval($k['bills_cnt'] ?? 0) . "\n"
+                     . "• Total Net Weight: " . number_format(floatval($k['net_kg'] ?? 0), 1) . " Kg\n"
+                     . "• Total Billed Value: ₹" . number_format(floatval($k['grand_amt'] ?? 0), 0) . "\n"
+                     . "• FG Ready Warehouse: " . number_format(floatval($k['total_fg_kg'] ?? 0), 1) . " Kg";
+            case 'purchase_invoices':
+                $rows = $res['rows'] ?? array();
+                $tot = 0.0; $active_cnt = 0;
+                foreach ($rows as $r) {
+                    if (($r['status'] ?? 'Active') === 'Active') { $active_cnt++; $tot += floatval($r['grandtotal'] ?? 0); }
+                }
+                return "📥 Purchase Invoices / GRN{$span}:\n"
+                     . "• Total Invoices: " . count($rows) . " (Active: {$active_cnt})\n"
+                     . "• Total Purchase Value: ₹" . number_format($tot, 0);
+            case 'po_list':
+                $rows = $res['rows'] ?? array();
+                $tot = 0.0; foreach ($rows as $r) $tot += floatval($r['grandtotal'] ?? 0);
+                return "🛒 Purchase Orders{$span}: " . count($rows) . " POs • Total Value: ₹" . number_format($tot, 0);
+            case 'production_report':
+                $k = $res['kpi'] ?? array();
+                return "⚙ Wire Rope & Strand Production{$span}:\n"
+                     . "• Total Output: " . number_format(floatval($k['total_kg'] ?? 0), 1) . " Kg (FG: " . number_format(floatval($k['fg_kg'] ?? 0), 1) . " Kg, WIP: " . number_format(floatval($k['wip_kg'] ?? 0), 1) . " Kg)\n"
+                     . "• Length: " . number_format(floatval($k['total_mtr'] ?? 0), 0) . " m • Spools: " . intval($k['total_spools'] ?? 0) . "\n"
+                     . "• Avg Efficiency: " . number_format(floatval($k['avg_eff'] ?? 0), 1) . "% • Scrap: " . number_format(floatval($k['total_scrap'] ?? 0), 1) . " Kg";
+            case 'stock_store':
+                $b = $res['buckets'] ?? array();
+                $rm = $b['RM'] ?? array(); $con = $b['Consumable'] ?? array();
+                return "🏬 Store Stock Summary:\n"
+                     . "• RM Wire: " . number_format(floatval($rm['store_qty'] ?? 0), 1) . " Kg (₹" . number_format(floatval($rm['est_val'] ?? 0), 0) . ")\n"
+                     . "• WIP Wire on Floor: " . number_format(floatval($res['total_wip_kg'] ?? 0), 1) . " Kg\n"
+                     . "• Consumables: " . intval($con['count'] ?? 0) . " SKUs • Low Stock Alerts: " . count($res['low_stock_alerts'] ?? array());
+            case 'pending_orders':
+                $ps = $res['data']['product_summary'] ?? array();
+                $pend = 0.0; $short = 0.0;
+                foreach ($ps as $x) { $pend += floatval($x['total_pending_qty'] ?? 0); $short += floatval($x['net_shortage_kg'] ?? 0); }
+                return "📝 Pending Customer Orders: " . count($res['data']['customer_queue'] ?? array()) . " lines • Pending: " . number_format($pend, 1) . " Kg • Net Shortage: " . number_format($short, 1) . " Kg";
+            case 'accounts_summary':
+                $cb = $res['cash_bank'] ?? array(); $cash = 0.0; foreach ($cb as $c) $cash += floatval($c['balance'] ?? 0);
+                $m = $res['metrics'] ?? array();
+                return "💰 Accounts Summary:\n"
+                     . "• Cash & Bank: ₹" . number_format($cash, 0) . "\n"
+                     . "• Receivables: ₹" . number_format(floatval($m['total_receivables'] ?? 0), 0) . " | Payables: ₹" . number_format(floatval($m['total_payables'] ?? 0), 0) . "\n"
+                     . "• Net Profit: ₹" . number_format(floatval($res['pl']['net_profit'] ?? 0), 0);
+            case 'hr_employees':
+                return "👥 Total Active Employees: " . count($res['rows'] ?? array());
+            case 'breakdowns':
+                $k = $res['kpi'] ?? array();
+                return "🔧 Machine Health{$span}: Availability " . number_format(floatval($k['avail_pct'] ?? 100), 1) . "% • Open Breakdowns: " . intval($k['open_bds_cnt'] ?? 0) . " • Downtime: " . number_format(floatval($k['downtime_hrs'] ?? 0), 1) . " Hrs";
+            case 'energy_report':
+                $k = $res['data']['kpi'] ?? array();
+                return "⚡ Gate Energy{$span}: " . number_format(floatval($k['total_kwh'] ?? 0), 0) . " kWh • Est. Bill: ₹" . number_format(floatval($k['total_cost'] ?? 0), 0) . " • Specific: " . number_format(floatval($k['spec_kwh_per_kg'] ?? 0), 2) . " kWh/Kg";
+            default:
+                $cnt = isset($res['rows']) ? count($res['rows']) : (isset($res['data']['count']) ? intval($res['data']['count']) : 0);
+                return "📊 Report `{$rep}`{$span}: {$cnt} record(s) found.";
+        }
+    }
+
     public function run_query($report, $params = array())
     {
-        $rep   = strtolower(trim((string)$report));
-        $from  = $this->safe_date($params['from_date'] ?? '', date('Y-m-d', strtotime('-29 days')));
+        $rep   = $this->normalize_report_name($report);
+        $from  = $this->safe_date($params['from_date'] ?? '', date('Y-m-01'));
         $to    = $this->safe_date($params['to_date'] ?? '', date('Y-m-d'));
         $limit = max(1, min(200, intval($params['limit'] ?? 50)));
         $q     = trim((string)($params['search'] ?? ($params['q'] ?? '')));
 
+        $res = null;
         switch ($rep) {
             case 'products':
                 $sql = "SELECT product_id, name, product_type, size, hsn_code, purchase_rate, sales_rate, reorder, status FROM product WHERE status='Active'";
                 $bind = array();
                 if ($q !== '') { $sql .= " AND (name LIKE ? OR size LIKE ? OR product_type LIKE ?)"; $bind = array("%$q%","%$q%","%$q%"); }
                 $sql .= " ORDER BY product_type, name LIMIT $limit";
-                return array('report' => $rep, 'rows' => $this->db->query($sql, $bind)->result_array());
+                $res = array('report' => $rep, 'total_count' => intval($this->db->query("SELECT COUNT(*) AS c FROM product WHERE status='Active'")->row()->c), 'rows' => $this->db->query($sql, $bind)->result_array());
+                break;
 
             case 'customers':
                 $sql = "SELECT id, name, gst_no, telphone, email, city, state, status FROM customer WHERE status='Active'";
                 $bind = array();
                 if ($q !== '') { $sql .= " AND (name LIKE ? OR gst_no LIKE ? OR city LIKE ?)"; $bind = array("%$q%","%$q%","%$q%"); }
                 $sql .= " ORDER BY name LIMIT $limit";
-                return array('report' => $rep, 'rows' => $this->db->query($sql, $bind)->result_array());
+                $res = array('report' => $rep, 'total_count' => intval($this->db->query("SELECT COUNT(*) AS c FROM customer WHERE status='Active'")->row()->c), 'rows' => $this->db->query($sql, $bind)->result_array());
+                break;
 
             case 'suppliers':
                 $sql = "SELECT id, name, gst_no, telphone, email, city, state, status FROM supplier WHERE status='Active'";
                 $bind = array();
                 if ($q !== '') { $sql .= " AND (name LIKE ? OR gst_no LIKE ? OR city LIKE ?)"; $bind = array("%$q%","%$q%","%$q%"); }
                 $sql .= " ORDER BY name LIMIT $limit";
-                return array('report' => $rep, 'rows' => $this->db->query($sql, $bind)->result_array());
+                $res = array('report' => $rep, 'total_count' => intval($this->db->query("SELECT COUNT(*) AS c FROM supplier WHERE status='Active'")->row()->c), 'rows' => $this->db->query($sql, $bind)->result_array());
+                break;
 
             case 'machines':
-                return array('report' => $rep, 'rows' => $this->db->query("SELECT mc_id, name, type, process_stage, no_of_bobbins, supported_constructions, status FROM machine_list WHERE status != 'Rejected' ORDER BY name LIMIT $limit")->result_array());
+                $res = array('report' => $rep, 'rows' => $this->db->query("SELECT mc_id, name, type, process_stage, no_of_bobbins, supported_constructions, status FROM machine_list WHERE status != 'Rejected' ORDER BY name LIMIT $limit")->result_array());
+                break;
 
             case 'grades':
-                return array('report' => $rep, 'rows' => $this->db->query("SELECT id, name FROM product_grade ORDER BY name")->result_array());
+                $res = array('report' => $rep, 'rows' => $this->db->query("SELECT id, name FROM product_grade ORDER BY name")->result_array());
+                break;
 
             case 'stock_store':
                 $this->load->model('Dashboardmodel');
                 $d = $this->Dashboardmodel->get_po_store_dashboard($from, $to);
-                return array('report' => $rep, 'total_wip_kg' => $d['total_wip_kg'], 'buckets' => $d['buckets'], 'low_stock_alerts' => $d['low_stock_alerts']);
+                $res = array('report' => $rep, 'total_wip_kg' => $d['total_wip_kg'], 'buckets' => $d['buckets'], 'low_stock_alerts' => $d['low_stock_alerts']);
+                break;
 
             case 'stock_wip_fg':
                 $rows = $this->db->query("
@@ -372,11 +675,13 @@ class Aimodel extends CI_Model
                     GROUP BY S.stock_dept, S.product_id, S.grade_id, S.spec_label
                     ORDER BY S.stock_dept, weight_kg DESC LIMIT $limit
                 ")->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'rows' => $rows);
+                break;
 
             case 'pending_orders':
                 $this->load->model('Dispatchmodel');
-                return array('report' => $rep, 'data' => $this->Dispatchmodel->get_order_demand_dashboard(true));
+                $res = array('report' => $rep, 'data' => $this->Dispatchmodel->get_order_demand_dashboard(true));
+                break;
 
             case 'active_plans':
                 $rows = $this->db->query("
@@ -386,18 +691,21 @@ class Aimodel extends CI_Model
                     WHERE P.status NOT IN ('Completed','Cancelled')
                     ORDER BY P.plan_id DESC LIMIT $limit
                 ")->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'rows' => $rows);
+                break;
 
             case 'production_report':
                 $this->load->model('Dashboardmodel');
                 $d = $this->Dashboardmodel->get_production_dashboard($from, $to);
-                return array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'kpi' => $d['kpi'], 'by_mc' => $d['by_mc'], 'by_op' => $d['by_op']);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'kpi' => $d['kpi'], 'by_mc' => $d['by_mc'], 'by_op' => $d['by_op']);
+                break;
 
             case 'scrap_report':
                 $rows = $this->db->table_exists('scrap_entry')
                     ? $this->db->query("SELECT S.*, M.name AS mc_name FROM scrap_entry S LEFT JOIN machine_list M ON M.mc_id = S.mc_no WHERE S.entry_date BETWEEN ? AND ? ORDER BY S.entry_date DESC LIMIT $limit", array($from, $to))->result_array()
                     : array();
-                return array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'rows' => $rows);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'rows' => $rows);
+                break;
 
             case 'qc_fg_report':
                 $rows = $this->db->query("
@@ -407,7 +715,8 @@ class Aimodel extends CI_Model
                     FROM qc_log_test Q LEFT JOIN product P ON P.product_id = Q.product_id LEFT JOIN machine_list M ON M.mc_id = Q.mc_no
                     WHERE Q.status='Active' AND Q.entry_date BETWEEN ? AND ? ORDER BY Q.id DESC LIMIT $limit
                 ", array($from, $to))->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'rows' => $rows);
+                break;
 
             case 'qc_rm_report':
                 $rows = $this->db->query("
@@ -416,11 +725,13 @@ class Aimodel extends CI_Model
                     FROM qc_rm_inspection R LEFT JOIN supplier S ON S.id = R.supplier_id LEFT JOIN product P ON P.product_id = R.product_id
                     WHERE R.status='Active' AND R.inspection_date BETWEEN ? AND ? ORDER BY R.id DESC LIMIT $limit
                 ", array($from, $to))->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'rows' => $rows);
+                break;
 
             case 'po_list':
                 $rows = $this->db->query("SELECT po_id, po_no, po_date, s_name, grandtotal, stage, status FROM po_entry WHERE status='Active' AND po_date BETWEEN ? AND ? ORDER BY po_id DESC LIMIT $limit", array($from, $to))->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'rows' => $rows);
+                break;
 
             case 'purchase_invoices':
                 $rows = $this->db->query("
@@ -428,48 +739,57 @@ class Aimodel extends CI_Model
                     FROM product_invoice_entry I LEFT JOIN supplier S ON S.id = I.supplier_id
                     WHERE I.invoice_date BETWEEN ? AND ? ORDER BY I.product_invoice_entry_id DESC LIMIT $limit
                 ", array($from, $to))->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'rows' => $rows);
+                break;
 
             case 'dispatch_report':
                 $this->load->model('Dashboardmodel');
                 $d = $this->Dashboardmodel->get_dispatch_fg_dashboard($from, $to);
-                return array('report' => $rep, 'kpi' => $d['kpi'], 'recent_dispatches' => $d['recent_dispatches'], 'top_customers' => $d['top_customers']);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'kpi' => $d['kpi'], 'recent_dispatches' => $d['recent_dispatches'], 'top_customers' => $d['top_customers']);
+                break;
 
             case 'breakdowns':
                 $this->load->model('Dashboardmodel');
                 $d = $this->Dashboardmodel->get_machine_dashboard($from, $to);
-                return array('report' => $rep, 'kpi' => $d['kpi'], 'open_bds' => $d['open_bds']);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'kpi' => $d['kpi'], 'open_bds' => $d['open_bds']);
+                break;
 
             case 'gate_passes':
                 $rows = $this->db->table_exists('gate_pass')
                     ? $this->db->query("SELECT id, pass_type, pass_no, pass_date, party_name, purpose_category, machine_name, total_qty, total_approx_value, return_status FROM gate_pass WHERE status='Active' ORDER BY id DESC LIMIT $limit")->result_array()
                     : array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'rows' => $rows);
+                break;
 
             case 'energy_report':
                 $this->load->model('Dashboardmodel');
-                return array('report' => $rep, 'data' => $this->Dashboardmodel->get_energy_dashboard($from, $to));
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'data' => $this->Dashboardmodel->get_energy_dashboard($from, $to));
+                break;
 
             case 'hr_employees':
-                return array('report' => $rep, 'rows' => $this->db->query("SELECT E.emp_code, CONCAT(E.first_name,' ',E.last_name) AS name, D.name AS dept, E.mob, E.current_shift, E.status FROM employee E LEFT JOIN department D ON D.department_id=E.department_id WHERE E.status='Active' ORDER BY E.emp_code LIMIT $limit")->result_array());
+                $res = array('report' => $rep, 'rows' => $this->db->query("SELECT E.emp_code, CONCAT(E.first_name,' ',E.last_name) AS name, D.name AS dept, E.mob, E.current_shift, E.status FROM employee E LEFT JOIN department D ON D.department_id=E.department_id WHERE E.status='Active' ORDER BY E.emp_code LIMIT $limit")->result_array());
+                break;
 
             case 'hr_attendance':
                 $rows = $this->db->query("SELECT entry_date, emp_code, shift, in_time, out_time, duty_type, ot_hours FROM daily_attendance WHERE entry_date BETWEEN ? AND ? ORDER BY entry_date DESC, emp_code ASC LIMIT $limit", array($from, $to))->result_array();
-                return array('report' => $rep, 'rows' => $rows);
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'rows' => $rows);
+                break;
 
             case 'accounts_summary':
                 $this->load->model('account/Account_model', 'Acc');
-                return array(
+                $res = array(
                     'report'    => $rep,
                     'cash_bank' => $this->Acc->get_cash_bank_balances(),
                     'pl'        => $this->Acc->get_profit_loss(),
                     'metrics'   => $this->Acc->get_financial_metrics(),
                     'tax'       => $this->Acc->get_tax_balance(),
                 );
+                break;
 
             case 'timeline':
                 $this->load->model('Dashboardmodel');
-                return array('report' => $rep, 'data' => $this->Dashboardmodel->get_factory_timeline($from, $to, $params['dept'] ?? 'ALL', $q));
+                $res = array('report' => $rep, 'from_date' => $from, 'to_date' => $to, 'data' => $this->Dashboardmodel->get_factory_timeline($from, $to, $params['dept'] ?? 'ALL', $q));
+                break;
 
             default:
                 return array('error' => 'Unknown report name: ' . $rep, 'available_reports' => array(
@@ -479,16 +799,21 @@ class Aimodel extends CI_Model
                     'hr_attendance','accounts_summary','timeline'
                 ));
         }
+
+        $res['answer_text'] = $this->format_query_answer($rep, $res, $from, $to);
+        return $res;
     }
 
     /* =====================================================================
      * 5. UNIFIED PREVIEW / COMMIT ACTION ENGINE (ALL 19 WRITE ACTIONS)
      * ===================================================================== */
-    public function execute_action($action, $payload = array(), $mode = 'preview', $source = 'API', $actor = 'AI')
+    public function execute_action($action, $payload = array(), $mode = 'preview', $source = 'API', $actor = 'AI', $file_hash = '')
     {
         $act = strtolower(trim((string)$action));
         $mode = (strtolower(trim((string)$mode)) === 'commit') ? 'commit' : 'preview';
         if (!is_array($payload)) $payload = array();
+        $file_hash    = trim((string)$file_hash);
+        $payload_hash = $this->compute_payload_hash($act, $payload);
 
         $module_map = array(
             'create_product'          => 'Product',
@@ -520,6 +845,30 @@ class Aimodel extends CI_Model
         }
 
         try {
+            // 1. Universal Duplicate Photo Check (blocks re-saving the exact same photo across ALL modules!)
+            if ($file_hash !== '') {
+                $dup_img = $this->check_duplicate_photo($file_hash);
+                if ($dup_img && ($dup_img['state'] ?? '') === 'Committed') {
+                    $res = $this->validation_fail(array(
+                        "Duplicate Photo Blocked: This exact photo was already saved to ERP ({$dup_img['module']} • Ref: {$dup_img['record_ref']} on {$dup_img['created_at']}). Same photo cannot create a 2nd entry!"
+                    ));
+                    $res['duplicate_photo'] = true;
+                    $res['action'] = $act; $res['module'] = $mod_name; $res['mode'] = $mode;
+                    return $res;
+                }
+            }
+
+            // 2. Universal Duplicate Payload Fingerprint Check (blocks identical data even from a 2nd photo angle!)
+            $dup_pay = $this->check_duplicate_payload($act, $payload);
+            if ($dup_pay) {
+                $res = $this->validation_fail(array(
+                    "Duplicate Entry Blocked: Identical {$mod_name} entry was already saved (Ref: {$dup_pay['record_ref']} on {$dup_pay['created_at']})."
+                ));
+                $res['duplicate_payload'] = true;
+                $res['action'] = $act; $res['module'] = $mod_name; $res['mode'] = $mode;
+                return $res;
+            }
+
             $res = $this->$method($payload, $mode, $actor);
             $res['action'] = $act;
             $res['module'] = $mod_name;
@@ -536,6 +885,8 @@ class Aimodel extends CI_Model
                 'summary'       => $res['summary'] ?? ($res['error'] ?? ''),
                 'request_json'  => $payload,
                 'response_json' => $res,
+                'file_hash'     => $file_hash,
+                'payload_hash'  => $payload_hash,
                 'created_by'    => $actor,
             ));
             return $res;
@@ -663,39 +1014,51 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 4: CREATE PURCHASE ORDER (PO) ---------- */
     private function _act_create_po($p, $mode, $actor)
     {
+        $errs = array();
         $sup = $this->resolve_supplier($p['supplier_id'] ?? ($p['supplier_name'] ?? ''));
-        if (!$sup) return array('ok' => false, 'error' => 'Supplier not found. Provide valid supplier_id or supplier_name.');
+        if (!$sup) $errs[] = 'Supplier is missing or not found in ERP.';
         $items = isset($p['items']) && is_array($p['items']) ? $p['items'] : array();
-        if (empty($items)) return array('ok' => false, 'error' => 'At least one PO item is required in items[].');
+        if (empty($items)) $errs[] = 'At least one PO item is required.';
 
-        $po_date = $this->safe_date($p['po_date'] ?? '', date('Y-m-d'));
+        $po_date = !empty($p['po_date']) ? $this->strict_date($p['po_date']) : date('Y-m-d');
+        if ($po_date === '') $errs[] = 'PO Date is incomplete or invalid.';
+
         $gst_per = $this->safe_num($p['gst_per'] ?? 18);
         $gst_type = strtoupper($this->safe_str($p['gst_type'] ?? 'IGST', 'IGST'));
         $resolved_items = array();
         $subtotal = 0.0;
 
-        foreach ($items as $it) {
+        foreach ($items as $idx => $it) {
+            $rn   = $idx + 1;
             $prod = $this->resolve_product($it['product_id'] ?? ($it['product_name'] ?? ''));
             $qty  = $this->safe_num($it['qty'] ?? 0);
             $rate = $this->safe_num($it['rate'] ?? ($prod ? $prod['purchase_rate'] : 0));
-            if ($qty <= 0) continue;
+            if (!$prod) { $errs[] = "PO Item #{$rn} ('" . $this->safe_str($it['product_name'] ?? '') . "') does not match any Active Product."; continue; }
+            if ($qty <= 0) { $errs[] = "PO Item #{$rn} ({$prod['name']}): Quantity must be > 0."; continue; }
+            if ($rate <= 0) { $errs[] = "PO Item #{$rn} ({$prod['name']}): Purchase Rate must be > 0."; continue; }
             $amt = round($qty * $rate, 2);
             $subtotal += $amt;
             $resolved_items[] = array(
-                'product_id'   => $prod ? intval($prod['product_id']) : 0,
-                'product_name' => $prod ? $prod['name'] : $this->safe_str($it['product_name'] ?? 'Item'),
-                'hsn'          => $this->safe_str($it['hsn'] ?? ($prod ? $prod['hsn_code'] : '7217')),
+                'product_id'   => intval($prod['product_id']),
+                'product_name' => $prod['name'],
+                'hsn'          => $this->safe_str($it['hsn'] ?? ($prod['hsn_code'] ?: '7217')),
                 'qty'          => $qty, 'rate' => $rate, 'amount' => $amt,
-                'unit_id'      => $prod ? intval($prod['unit_id']) : 1
+                'unit_id'      => intval($prod['unit_id']) ?: 1
             );
         }
-        if (empty($resolved_items)) return array('ok' => false, 'error' => 'No valid PO items with qty > 0.');
+        if (empty($resolved_items) && empty($errs)) $errs[] = 'No valid PO items with matched product, qty > 0, and rate > 0.';
 
-        $gst_amt = round($subtotal * ($gst_per / 100), 2);
-        $grand   = round($subtotal + $gst_amt, 0);
-        $roundoff = round($grand - ($subtotal + $gst_amt), 2);
         $next_id = intval($this->db->query("SELECT COALESCE(MAX(po_id),0)+1 AS n FROM po_entry")->row()->n);
-        $po_no   = $this->safe_str($p['po_no'] ?? ('PO-' . date('ym') . '-' . str_pad($next_id, 3, '0', STR_PAD_LEFT)));
+        $po_no   = !$this->is_blank_val($p['po_no'] ?? '') ? $this->safe_str($p['po_no']) : ('PO-' . date('ym') . '-' . str_pad($next_id, 3, '0', STR_PAD_LEFT));
+        if (!$this->is_blank_val($p['po_no'] ?? '')) {
+            $dup_po = $this->db->query("SELECT po_id FROM po_entry WHERE LOWER(po_no) = LOWER(?) AND status = 'Active' LIMIT 1", array($po_no))->row_array();
+            if ($dup_po) $errs[] = "Duplicate PO: PO No '{$po_no}' already exists (#{$dup_po['po_id']}).";
+        }
+        if (!empty($errs)) return $this->validation_fail($errs);
+
+        $gst_amt  = round($subtotal * ($gst_per / 100), 2);
+        $grand    = round($subtotal + $gst_amt, 0);
+        $roundoff = round($grand - ($subtotal + $gst_amt), 2);
 
         $preview = array(
             'po_no' => $po_no, 'po_date' => $po_date, 'supplier_id' => intval($sup['id']), 'supplier_name' => $sup['name'],
@@ -765,43 +1128,96 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 5: CREATE PURCHASE INVOICE / GRN (FROM SUPPLIER BILL PHOTO!) ---------- */
     private function _act_create_purchase_invoice($p, $mode, $actor)
     {
+        $errs = array();
         $sup = $this->resolve_supplier($p['supplier_id'] ?? ($p['supplier_name'] ?? ''));
-        if (!$sup) return array('ok' => false, 'error' => 'Supplier not found: ' . $this->safe_str($p['supplier_name'] ?? '') . '. Create supplier first or pass exact supplier_id.');
-        $items = isset($p['items']) && is_array($p['items']) ? $p['items'] : array();
-        if (empty($items)) return array('ok' => false, 'error' => 'At least one invoice item is required.');
+        if (!$sup) {
+            $errs[] = 'Supplier not found: "' . $this->safe_str($p['supplier_name'] ?? '') . '" (must match an Active Supplier in ERP).';
+        }
 
-        $inv_no   = $this->safe_str($p['invoice_no'] ?? ('INV-' . date('ymdHis')));
-        $inv_date = $this->safe_date($p['invoice_date'] ?? '', date('Y-m-d'));
+        // Strict Invoice No validation (NEVER auto-generate or accept blank/placeholder or PO No copied as Invoice No!)
+        $raw_inv_no = $this->safe_str($p['invoice_no'] ?? '');
+        $po_ref_no  = $this->safe_str($p['po_ref_no'] ?? ($p['po_no'] ?? ''));
+        if ($this->is_blank_val($raw_inv_no)) {
+            $errs[] = 'Invoice No is missing or blank on the document.';
+        } else {
+            if ($po_ref_no !== '' && strcasecmp($raw_inv_no, $po_ref_no) === 0) {
+                $errs[] = "Invoice No ('{$raw_inv_no}') is identical to PO No — Invoice No appears missing on the bill!";
+            } else {
+                // Also check if extracted invoice_no actually matches an existing PO No in po_entry!
+                $po_hit = $this->db->query("SELECT po_no FROM po_entry WHERE po_no = ? LIMIT 1", array($raw_inv_no))->row_array();
+                if ($po_hit && $this->is_blank_val($p['confirm_invoice_matches_po'] ?? '')) {
+                    $errs[] = "Invoice No ('{$raw_inv_no}') matches existing PO No '{$po_hit['po_no']}' — Invoice No appears missing on the bill!";
+                }
+            }
+        }
+
+        // Strict Invoice Date validation (must be a real complete date, NOT blank or ____/____/2026!)
+        $inv_date = $this->strict_date($p['invoice_date'] ?? '');
+        if ($inv_date === '') {
+            $errs[] = 'Invoice Date is missing or incomplete (valid DD-MM-YYYY or YYYY-MM-DD required).';
+        }
+
+        // Duplicate Purchase Invoice check for same supplier + invoice_no
+        if ($sup && $raw_inv_no !== '' && !$this->is_blank_val($raw_inv_no)) {
+            $dup = $this->db->query("SELECT product_invoice_entry_id FROM product_invoice_entry WHERE supplier_id = ? AND LOWER(invoice_no) = LOWER(?) AND status = 'Active' LIMIT 1", array(intval($sup['id']), $raw_inv_no))->row_array();
+            if ($dup) {
+                $errs[] = "Duplicate Invoice: Invoice No '{$raw_inv_no}' from {$sup['name']} is already entered (GRN #{$dup['product_invoice_entry_id']}).";
+            }
+        }
+
+        $items = isset($p['items']) && is_array($p['items']) ? $p['items'] : array();
+        if (empty($items)) {
+            $errs[] = 'At least one invoice item is required.';
+        }
+
+        $inv_no   = $raw_inv_no;
         $gst_per  = $this->safe_num($p['gst_per'] ?? 18);
         $gst_type = strtoupper($this->safe_str($p['gst_type'] ?? 'IGST'));
         $resolved_items = array();
         $subtotal = 0.0; $tot_wt = 0.0;
 
-        foreach ($items as $it) {
+        foreach ($items as $idx => $it) {
+            $row_no = $idx + 1;
             $prod = $this->resolve_product($it['product_id'] ?? ($it['product_name'] ?? ''));
             $qty  = $this->safe_num($it['qty'] ?? ($it['net_qty'] ?? 0));
             $rate = $this->safe_num($it['rate'] ?? ($prod ? $prod['purchase_rate'] : 0));
-            if ($qty <= 0) continue;
+            if (!$prod) {
+                $errs[] = "Item #{$row_no} ('" . $this->safe_str($it['product_name'] ?? '') . "') does not match any Active Product in ERP.";
+                continue;
+            }
+            if ($qty <= 0) {
+                $errs[] = "Item #{$row_no} ({$prod['name']}): Quantity must be > 0.";
+                continue;
+            }
+            if ($rate <= 0) {
+                $errs[] = "Item #{$row_no} ({$prod['name']}): Rate must be > 0.";
+                continue;
+            }
             $amt = round($qty * $rate, 2);
             $subtotal += $amt; $tot_wt += $qty;
-            $ptype = $prod ? $prod['product_type'] : 'RM';
+            $ptype = $prod['product_type'] ?: 'RM';
             $is_rm = (strtoupper(trim($ptype)) === 'RM' || stripos($ptype, 'Raw') !== false);
             $grade = $this->resolve_grade($it['grade_id'] ?? ($it['grade'] ?? ''));
             $resolved_items[] = array(
-                'product_id'   => $prod ? intval($prod['product_id']) : 0,
-                'product_name' => $prod ? $prod['name'] : $this->safe_str($it['product_name'] ?? 'Item'),
+                'product_id'   => intval($prod['product_id']),
+                'product_name' => $prod['name'],
                 'product_type' => $ptype,
                 'qc_hold'      => $is_rm ? 1 : 0,
                 'grade_id'     => $grade ? intval($grade['id']) : 0,
                 'grade_name'   => $grade ? $grade['name'] : $this->safe_str($it['grade'] ?? ''),
                 'lotno'        => $this->safe_str($it['lotno'] ?? ($it['heat_no'] ?? 'General')),
-                'hsn'          => $this->safe_str($it['hsn'] ?? ($prod ? $prod['hsn_code'] : '7217')),
-                'package'      => intval($it['packages'] ?? ($it['coils'] ?? 1)),
+                'hsn'          => $this->safe_str($it['hsn'] ?? ($prod['hsn_code'] ?: '7217')),
+                'package'      => max(1, intval($it['packages'] ?? ($it['coils'] ?? 1))),
                 'qty'          => $qty, 'rate' => $rate, 'amount' => $amt,
-                'unit_id'      => $prod ? intval($prod['unit_id']) : 1
+                'unit_id'      => intval($prod['unit_id']) ?: 1
             );
         }
-        if (empty($resolved_items)) return array('ok' => false, 'error' => 'No valid invoice line items with qty > 0.');
+        if (empty($resolved_items) && empty($errs)) {
+            $errs[] = 'No valid invoice line items with matched product, qty > 0, and rate > 0.';
+        }
+        if (!empty($errs)) {
+            return $this->validation_fail($errs);
+        }
 
         $gst_amt = round($subtotal * ($gst_per / 100), 2);
         $grand   = round($subtotal + $gst_amt, 0);
@@ -1031,15 +1447,20 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 8: CREATE PRODUCTION PLAN ---------- */
     private function _act_create_production_plan($p, $mode, $actor)
     {
+        $errs  = array();
         $prod  = $this->resolve_product($p['product_id'] ?? ($p['product_name'] ?? ''));
         $grade = $this->resolve_grade($p['grade_id'] ?? ($p['grade'] ?? ''));
         $cust  = $this->resolve_customer($p['customer_id'] ?? ($p['customer_name'] ?? ''));
         $mc    = $this->resolve_machine($p['mc_id'] ?? ($p['machine_name'] ?? ''));
         $qty   = $this->safe_num($p['target_qty'] ?? 0);
-        if ($qty <= 0) return array('ok' => false, 'error' => 'target_qty (Kg) must be > 0.');
+        $due   = !empty($p['due_date']) ? $this->strict_date($p['due_date']) : date('Y-m-d', strtotime('+7 days'));
+        if (!$prod) $errs[] = 'FG Product is missing or does not match an Active Product.';
+        if (!$grade) $errs[] = 'Material Grade (e.g. G304, 38B, 51A, 52B, 62A, 62B) is missing or invalid.';
+        if ($qty <= 0) $errs[] = 'Target Quantity (target_qty Kg) must be > 0.';
+        if ($due === '') $errs[] = 'Due Date is invalid.';
+        if (!empty($errs)) return $this->validation_fail($errs);
 
-        $spec = $prod ? $prod['name'] : $this->safe_str($p['spec_label'] ?? 'Wire Rope / Strand');
-        $due  = $this->safe_date($p['due_date'] ?? '', date('Y-m-d', strtotime('+7 days')));
+        $spec = $prod['name'];
         $next_id = intval($this->db->query("SELECT COALESCE(MAX(plan_id),0)+1 AS n FROM production_plan")->row()->n);
         $code = 'RP-' . date('M') . '-' . str_pad($next_id, 2, '0', STR_PAD_LEFT);
 
@@ -1066,18 +1487,38 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 9: CREATE PRODUCTION ENTRY (FROM PRODUCTION REGISTER PHOTO!) ---------- */
     private function _act_create_production_entry($p, $mode, $actor)
     {
+        $errs = array();
         $mc   = $this->resolve_machine($p['mc_id'] ?? ($p['machine_name'] ?? ''));
-        if (!$mc) return array('ok' => false, 'error' => 'Machine not found. Pass mc_id or machine_name (e.g. "165/6 Tubular-01").');
+        if (!$mc) $errs[] = 'Machine is missing or not found in ERP (e.g. "165/6 Tubular-01").';
         $plan = $this->resolve_plan($p['plan_id'] ?? ($p['plan_code'] ?? ''));
         $prod = $this->resolve_product($p['product_id'] ?? ($p['product_name'] ?? ($plan ? $plan['out_product_id'] : '')));
         $op   = $this->resolve_employee($p['operator_id'] ?? ($p['operator_name'] ?? ''));
+        if (!$prod && !$plan) $errs[] = 'Product or Plan is missing / not matched to an Active FG/WIP Product.';
 
-        $dt     = $this->safe_date($p['entry_date'] ?? '', date('Y-m-d'));
-        $shift  = strtoupper($this->safe_str($p['shift'] ?? 'A', 'A'));
+        $dt     = !empty($p['entry_date']) ? $this->strict_date($p['entry_date']) : '';
+        if ($dt === '') $errs[] = 'Production Date is missing or incomplete (DD-MM-YYYY or YYYY-MM-DD required).';
+        $shift  = strtoupper($this->safe_str($p['shift'] ?? ''));
+        if ($shift === 'DAY') $shift = 'A'; if ($shift === 'NIGHT') $shift = 'B';
+        if (!in_array($shift, array('A', 'B', 'C'), true)) $errs[] = 'Shift is missing or invalid (must be Shift A or Shift B).';
         $kg     = $this->safe_num($p['total_qty'] ?? ($p['qty_kg'] ?? 0));
-        if ($kg <= 0) return array('ok' => false, 'error' => 'total_qty (Kg) must be > 0.');
+        if ($kg <= 0) $errs[] = 'Produced Weight (total_qty Kg) is missing or must be > 0.';
+        $spools = intval($p['no_of_spools'] ?? ($p['spools'] ?? 0));
+        if ($spools <= 0) $errs[] = 'No. of Spools / Bobbins (no_of_spools) is missing or must be >= 1.';
         $mtr    = $this->safe_num($p['qty_in_meter'] ?? ($p['meters'] ?? 0));
-        $spools = intval($p['no_of_spools'] ?? ($p['spools'] ?? 1));
+        if ($mtr <= 0) $errs[] = 'Produced Length in Meters (qty_in_meter) is missing or must be > 0.';
+        // Duplicate production entry guard (same date + shift + machine + exact kg + spools)
+        if ($mc && $dt !== '' && $shift !== '' && $kg > 0) {
+            $dup_pr = $this->db->query("
+                SELECT entry_id FROM production_entry
+                WHERE entry_date = ? AND UPPER(shift) = ? AND mc_id = ?
+                  AND ABS(total_qty - ?) < 0.05 AND no_of_spools = ?
+                LIMIT 1
+            ", array($dt, $shift, intval($mc['mc_id']), $kg, $spools))->row_array();
+            if ($dup_pr) {
+                $errs[] = "Duplicate Production Entry: M/C {$mc['name']} on {$dt} (Shift {$shift}, {$kg} Kg, {$spools} spools) is already logged as Run #{$dup_pr['entry_id']}.";
+            }
+        }
+        if (!empty($errs)) return $this->validation_fail($errs);
         $scrap  = $this->safe_num($p['scrap_qty'] ?? 0);
         $down   = $this->safe_num($p['down_time'] ?? 0);
         $sh_hrs = $this->safe_num($p['shift_hours'] ?? 12);
@@ -1163,31 +1604,65 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 11: CREATE FG SPOOL-WISE QC TEST (FROM QC REGISTER PHOTO!) ---------- */
     private function _act_create_qc_fg_test($p, $mode, $actor)
     {
+        $errs = array();
         $spools = isset($p['spools']) && is_array($p['spools']) ? $p['spools'] : array();
-        if (empty($spools)) return array('ok' => false, 'error' => 'Provide spools[] array (each with coil_no, coil_weight, finish_size, uts/breaking_load, qc_decision).');
+        if (empty($spools)) $errs[] = 'Spools list is missing (provide spools[] with coil_no, coil_weight, finish_size, uts/breaking_load).';
 
         $prod  = $this->resolve_product($p['product_id'] ?? ($p['product_name'] ?? ''));
+        if (!$prod) $errs[] = 'FG Product is missing or not matched in Product Master.';
         $grade = $this->resolve_grade($p['grade_id'] ?? ($p['grade'] ?? ''));
+        if (!$grade) $errs[] = 'Grade is missing or not matched in Grade Master (e.g. G304, 38B, 51A, 52B, 62A, 62B).';
         $mc    = $this->resolve_machine($p['mc_id'] ?? ($p['machine_name'] ?? ''));
-        $dt    = $this->safe_date($p['entry_date'] ?? '', date('Y-m-d'));
+        if (!$mc) $errs[] = 'Machine Name/No is missing or not matched in Machine List.';
+        $dt    = !empty($p['entry_date']) ? $this->strict_date($p['entry_date']) : '';
+        if ($dt === '') $errs[] = 'QC Inspection Date is missing or incomplete (DD-MM-YYYY or YYYY-MM-DD required).';
+        $shift = strtoupper($this->safe_str($p['shift'] ?? ''));
+        if ($shift === 'DAY') $shift = 'A'; if ($shift === 'NIGHT') $shift = 'B';
+        if (!in_array($shift, array('A', 'B', 'C'), true)) $errs[] = 'Shift is missing or invalid (use A or B).';
 
         $pass = 0; $dev = 0; $fail = 0; $tot_wt = 0.0;
         $clean_spools = array();
+        $seen_spools  = array();
         foreach ($spools as $idx => $sp) {
+            $sno = $this->safe_str($sp['coil_no'] ?? ($sp['spool_no'] ?? ''));
+            $wt  = $this->safe_num($sp['coil_weight'] ?? ($sp['weight'] ?? 0));
+            $sz  = $this->safe_num($sp['finish_size'] ?? ($sp['dia'] ?? 0));
+            $bl  = $this->safe_num($sp['breaking_load'] ?? 0);
+            $uts = $this->safe_num($sp['uts'] ?? 0);
+            if ($this->is_blank_val($sno)) { $errs[] = 'Spool #' . ($idx + 1) . ': Spool/Coil No is missing.'; continue; }
+            $sno_low = strtolower($sno);
+            if (isset($seen_spools[$sno_low])) { $errs[] = "Duplicate Spool No '{$sno}' repeated in the same QC sheet."; continue; }
+            $seen_spools[$sno_low] = true;
+            if ($wt <= 0) { $errs[] = "Spool {$sno}: Weight (Kg) must be > 0."; continue; }
+            if ($sz <= 0) { $errs[] = "Spool {$sno}: Measured Diameter (finish_size mm) is missing."; continue; }
+            if ($bl <= 0 && $uts <= 0) { $errs[] = "Spool {$sno}: Breaking Load or UTS reading is missing."; continue; }
+
+            // Duplicate Spool QC check in DB (same date + product + coil_no already inspected!)
+            if ($prod && $dt !== '') {
+                $dup_sp = $this->db->query("
+                    SELECT T.id, L.qc_batch_no FROM qc_test1 T
+                    INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+                    WHERE L.status = 'Active' AND L.entry_date = ? AND L.product_id = ? AND LOWER(T.coil_no) = LOWER(?)
+                    LIMIT 1
+                ", array($dt, intval($prod['product_id']), $sno))->row_array();
+                if ($dup_sp) {
+                    $errs[] = "Duplicate QC Spool: Spool '{$sno}' on {$dt} is already saved in Batch {$dup_sp['qc_batch_no']}.";
+                    continue;
+                }
+            }
+
             $dec = ucfirst(strtolower($this->safe_str($sp['qc_decision'] ?? 'Pass', 'Pass')));
             if (!in_array($dec, array('Pass', 'Deviation', 'Fail'), true)) $dec = 'Pass';
             if ($dec === 'Pass') $pass++; elseif ($dec === 'Deviation') $dev++; else $fail++;
-            $wt = $this->safe_num($sp['coil_weight'] ?? ($sp['weight'] ?? 0));
             $tot_wt += $wt;
             $clean_spools[] = array(
-                'coil_no' => $this->safe_str($sp['coil_no'] ?? ($sp['spool_no'] ?? ('SP-' . ($idx + 1)))),
-                'coil_weight' => $wt, 'length_mtr' => $this->safe_num($sp['length_mtr'] ?? ($sp['length'] ?? 0)),
+                'coil_no' => $sno, 'coil_weight' => $wt, 'length_mtr' => $this->safe_num($sp['length_mtr'] ?? ($sp['length'] ?? 0)),
                 'no_of_joints' => intval($sp['no_of_joints'] ?? ($sp['joints'] ?? 0)),
-                'finish_size' => $this->safe_num($sp['finish_size'] ?? ($sp['dia'] ?? 0)),
-                'breaking_load' => $this->safe_num($sp['breaking_load'] ?? 0), 'uts' => $this->safe_num($sp['uts'] ?? 0),
+                'finish_size' => $sz, 'breaking_load' => $bl, 'uts' => $uts,
                 'qc_decision' => $dec, 'remarks' => $this->safe_str($sp['remarks'] ?? '')
             );
         }
+        if (!empty($errs)) return $this->validation_fail($errs);
 
         if ($mode === 'preview') {
             return array('ok' => true, 'summary' => "FG Spool QC Batch on {$dt}: " . count($clean_spools) . " Spools ({$tot_wt} Kg) — Pass: {$pass}, Dev: {$dev}, Fail: {$fail}", 'resolved' => array('entry_date' => $dt, 'product' => $prod ? $prod['name'] : '', 'grade' => $grade ? $grade['name'] : '', 'machine' => $mc ? $mc['name'] : '', 'spools' => $clean_spools));
@@ -1224,28 +1699,60 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 12: CREATE INCOMING RM QC (FROM MILL TC / RM REGISTER PHOTO!) ---------- */
     private function _act_create_qc_rm_test($p, $mode, $actor)
     {
-        $sup  = $this->resolve_supplier($p['supplier_id'] ?? ($p['supplier_name'] ?? ''));
-        $prod = $this->resolve_product($p['product_id'] ?? ($p['product_name'] ?? ''));
+        $errs  = array();
+        $sup   = $this->resolve_supplier($p['supplier_id'] ?? ($p['supplier_name'] ?? ''));
+        $prod  = $this->resolve_product($p['product_id'] ?? ($p['product_name'] ?? ''));
         $grade = $this->resolve_grade($p['grade_id'] ?? ($p['grade'] ?? ''));
         $coils = isset($p['coils']) && is_array($p['coils']) ? $p['coils'] : array();
-        if (empty($coils)) return array('ok' => false, 'error' => 'Provide coils[] array (each with coil_no, coil_weight, obs_dia, uts_kgf_mm2, qc_decision).');
+        $inv_no = $this->safe_str($p['invoice_no'] ?? '');
+        if (!$sup) $errs[] = 'Supplier is missing or not found in ERP.';
+        if (!$prod) $errs[] = 'RM Product is missing or not matched in Product Master.';
+        if (!$grade) $errs[] = 'Material Grade is missing or not matched in Grade Master.';
+        if ($this->is_blank_val($inv_no)) $errs[] = 'Supplier Invoice No is missing on RM QC / TC.';
+        if (empty($coils)) $errs[] = 'Coils list is missing (provide coils[] with coil_no, coil_weight, obs_dia, uts_kgf_mm2).';
 
-        $dt = $this->safe_date($p['inspection_date'] ?? '', date('Y-m-d'));
+        $dt = !empty($p['inspection_date']) ? $this->strict_date($p['inspection_date']) : '';
+        if ($dt === '') $errs[] = 'Inspection Date is missing or invalid.';
         $pass_q = 0.0; $dev_q = 0.0; $rej_q = 0.0; $pc = 0; $dc = 0; $rc = 0;
         $clean = array();
+        $seen_c = array();
         foreach ($coils as $idx => $c) {
+            $cno = $this->safe_str($c['coil_no'] ?? '');
+            $w   = $this->safe_num($c['coil_weight'] ?? ($c['weight'] ?? 0));
+            $dia = $this->safe_num($c['obs_dia'] ?? 0);
+            $uts = $this->safe_num($c['uts_kgf_mm2'] ?? 0);
+            if ($this->is_blank_val($cno)) { $errs[] = 'Coil #' . ($idx + 1) . ': Coil No is missing.'; continue; }
+            if (isset($seen_c[strtolower($cno)])) { $errs[] = "Duplicate Coil No '{$cno}' in same RM QC sheet."; continue; }
+            $seen_c[strtolower($cno)] = true;
+            if ($w <= 0) { $errs[] = "Coil {$cno}: Weight must be > 0."; continue; }
+            if ($dia <= 0) { $errs[] = "Coil {$cno}: Observed Dia (mm) is required."; continue; }
+            if ($uts <= 0) { $errs[] = "Coil {$cno}: UTS (Kgf/mm2) reading is required."; continue; }
+
+            if ($prod && !$this->is_blank_val($inv_no)) {
+                $dup_c = $this->db->query("
+                    SELECT C.id, Q.rm_qc_no FROM qc_rm_inspection_coils C
+                    INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+                    WHERE Q.status = 'Active' AND LOWER(Q.invoice_no) = LOWER(?) AND Q.product_id = ? AND LOWER(C.coil_no) = LOWER(?)
+                    LIMIT 1
+                ", array($inv_no, intval($prod['product_id']), $cno))->row_array();
+                if ($dup_c) {
+                    $errs[] = "Duplicate RM QC Coil: Coil '{$cno}' for Invoice '{$inv_no}' is already inspected in {$dup_c['rm_qc_no']}.";
+                    continue;
+                }
+            }
+
             $dec = ucfirst(strtolower($this->safe_str($c['qc_decision'] ?? 'Pass', 'Pass')));
             if ($dec === 'Fail') $dec = 'Reject';
             if (!in_array($dec, array('Pass', 'Deviation', 'Reject'), true)) $dec = 'Pass';
-            $w = $this->safe_num($c['coil_weight'] ?? ($c['weight'] ?? 0));
             if ($dec === 'Pass') { $pc++; $pass_q += $w; } elseif ($dec === 'Deviation') { $dc++; $dev_q += $w; } else { $rc++; $rej_q += $w; }
             $clean[] = array(
-                'coil_no' => $this->safe_str($c['coil_no'] ?? ('C-' . ($idx + 1))), 'heat_no' => $this->safe_str($c['heat_no'] ?? ($p['heat_no'] ?? '')),
-                'coil_weight' => $w, 'obs_dia' => $this->safe_num($c['obs_dia'] ?? 0), 'uts_kgf_mm2' => $this->safe_num($c['uts_kgf_mm2'] ?? 0),
+                'coil_no' => $cno, 'heat_no' => $this->safe_str($c['heat_no'] ?? ($p['heat_no'] ?? '')),
+                'coil_weight' => $w, 'obs_dia' => $dia, 'uts_kgf_mm2' => $uts,
                 'torsion_turns' => intval($c['torsion_turns'] ?? 0), 'zinc_coating' => $this->safe_num($c['zinc_coating'] ?? 0),
                 'qc_decision' => $dec, 'remarks' => $this->safe_str($c['remarks'] ?? '')
             );
         }
+        if (!empty($errs)) return $this->validation_fail($errs);
         $overall = ($rc > 0 && ($pc + $dc) === 0) ? 'Reject' : (($rc > 0) ? 'Partial' : (($dc > 0) ? 'Deviation' : 'Pass'));
         $post_qty = round($pass_q + $dev_q, 2);
 
@@ -1345,34 +1852,40 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 14: CREATE SALES DISPATCH INVOICE (DIRECT AI SALE INVOICE!) ---------- */
     private function _act_create_dispatch_invoice($p, $mode, $actor)
     {
+        $errs = array();
         $cust = $this->resolve_customer($p['customer_id'] ?? ($p['customer_name'] ?? ''));
-        if (!$cust) return array('ok' => false, 'error' => 'Customer not found. Provide customer_id or customer_name.');
+        if (!$cust) $errs[] = 'Customer not found: "' . $this->safe_str($p['customer_name'] ?? '') . '".';
         $items = isset($p['items']) && is_array($p['items']) ? $p['items'] : array();
         if (empty($items) && !empty($p['product_name'] ?? ($p['product_id'] ?? ''))) $items = array($p);
-        if (empty($items)) return array('ok' => false, 'error' => 'Provide items[] for the sales invoice.');
+        if (empty($items)) $errs[] = 'At least one item is required for Sales Invoice.';
 
-        $dt       = $this->safe_date($p['entry_date'] ?? '', date('Y-m-d'));
+        $dt       = !empty($p['entry_date']) ? $this->strict_date($p['entry_date']) : date('Y-m-d');
+        if ($dt === '') $errs[] = 'Invoice Date is invalid.';
         $gst_per  = $this->safe_num($p['gst_per'] ?? 18);
         $gst_type = strtoupper($this->safe_str($p['gst_type'] ?? 'CGST_SGST'));
         $res_items = array(); $subtotal = 0.0; $tot_kg = 0.0;
 
-        foreach ($items as $it) {
+        foreach ($items as $idx => $it) {
+            $rn    = $idx + 1;
             $prod  = $this->resolve_product($it['product_id'] ?? ($it['product_name'] ?? ''));
             $grade = $this->resolve_grade($it['grade_id'] ?? ($it['grade'] ?? ''));
             $qty   = $this->safe_num($it['qty'] ?? ($it['net_kg'] ?? 0));
             $rate  = $this->safe_num($it['rate'] ?? ($prod ? $prod['sales_rate'] : 0));
-            if (!$prod || $qty <= 0) continue;
+            if (!$prod) { $errs[] = "Item #{$rn} ('" . $this->safe_str($it['product_name'] ?? '') . "') does not match any Active FG Product."; continue; }
+            if ($qty <= 0) { $errs[] = "Item #{$rn} ({$prod['name']}): Dispatch Qty (Kg) must be > 0."; continue; }
+            if ($rate <= 0) { $errs[] = "Item #{$rn} ({$prod['name']}): Selling Rate (₹/Kg) must be > 0."; continue; }
             $amt = round($qty * $rate, 2);
             $subtotal += $amt; $tot_kg += $qty;
             $res_items[] = array(
                 'product_id' => intval($prod['product_id']), 'product_name' => $prod['name'],
                 'grade_id' => $grade ? intval($grade['id']) : 0, 'hsn' => $this->safe_str($it['hsn'] ?? ($prod['hsn_code'] ?: '7312')),
                 'qty' => $qty, 'rate' => $rate, 'total_amt' => $amt,
-                'package_no' => intval($it['packages'] ?? ($it['reels'] ?? 1)), 'gross_weight' => $this->safe_num($it['gross_weight'] ?? round($qty * 1.05, 2)),
+                'package_no' => max(1, intval($it['packages'] ?? ($it['reels'] ?? 1))), 'gross_weight' => $this->safe_num($it['gross_weight'] ?? round($qty * 1.05, 2)),
                 'packing_type' => $this->safe_str($it['packing_type'] ?? 'Wooden Reel')
             );
         }
-        if (empty($res_items)) return array('ok' => false, 'error' => 'No matching FG products with qty > 0.');
+        if (empty($res_items) && empty($errs)) $errs[] = 'No valid FG products with qty > 0 and rate > 0.';
+        if (!empty($errs)) return $this->validation_fail($errs);
 
         $is_igst = ($gst_type === 'IGST');
         $gst_amt = round($subtotal * ($gst_per / 100), 2);
@@ -1491,11 +2004,17 @@ class Aimodel extends CI_Model
     /* ---------- ACTION 17: CREATE ENERGY GATE READING (FROM METER PHOTO!) ---------- */
     private function _act_create_energy_reading($p, $mode, $actor)
     {
-        $dt = $this->safe_date($p['reading_date'] ?? '', date('Y-m-d'));
+        $errs = array();
+        $dt = !empty($p['reading_date']) ? $this->strict_date($p['reading_date']) : date('Y-m-d');
+        if ($dt === '') $errs[] = 'Reading Date is invalid.';
         $curr = $this->safe_num($p['curr_kwh'] ?? 0);
-        if ($curr <= 0) return array('ok' => false, 'error' => 'curr_kwh (current meter kWh reading) must be > 0.');
-        $last = $this->db->query("SELECT curr_kwh, rate_per_unit FROM energy_gate_reading WHERE company_id=? AND reading_date < ? ORDER BY reading_date DESC, id DESC LIMIT 1", array($this->cid(), $dt))->row_array();
+        if ($curr <= 0) $errs[] = 'Current Meter Reading (curr_kwh) must be > 0.';
+        $last = $this->db->query("SELECT curr_kwh, rate_per_unit FROM energy_gate_reading WHERE company_id=? AND reading_date < ? ORDER BY reading_date DESC, id DESC LIMIT 1", array($this->cid(), $dt ?: date('Y-m-d')))->row_array();
         $prev = isset($p['prev_kwh']) && $this->safe_num($p['prev_kwh']) > 0 ? $this->safe_num($p['prev_kwh']) : ($last ? floatval($last['curr_kwh']) : $curr);
+        if ($curr > 0 && $prev > 0 && $curr < $prev) {
+            $errs[] = "Current kWh ({$curr}) cannot be less than Previous Closing kWh ({$prev}).";
+        }
+        if (!empty($errs)) return $this->validation_fail($errs);
         $mf   = $this->safe_num($p['multiplying_factor'] ?? 1);
         $units = max(0, round(($curr - $prev) * $mf, 2));
         $rate = $this->safe_num($p['rate_per_unit'] ?? ($last ? floatval($last['rate_per_unit']) : 8.5));
@@ -1701,13 +2220,30 @@ class Aimodel extends CI_Model
     /* =====================================================================
      * 7. SHARED VISION / CHAT AI EXTRACTOR (USED BY WEB HUB + TELEGRAM BOT)
      * ===================================================================== */
-    public function vision_analyze($prompt = '', $file_b64 = '', $mime_type = '', $module_hint = 'auto', $company_id = 0, $source = 'Vision AI', $actor = 'AI')
+    public function vision_analyze($prompt = '', $file_b64 = '', $mime_type = '', $module_hint = 'auto', $company_id = 0, $source = 'Vision AI', $actor = 'AI', $file_hash = '')
     {
         $cid      = $company_id > 0 ? $company_id : $this->cid();
         $cfg      = $this->get_settings($cid);
         $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
         $provider = strtolower(trim((string)($cfg['llm_provider'] ?? 'gemini')));
         $model    = trim((string)($cfg['llm_model'] ?? 'gemini-3.1-flash-lite'));
+
+        // Compute SHA-256 photo hash automatically if not passed, and block already-committed duplicate photos BEFORE calling AI!
+        if ($file_hash === '' && $file_b64 !== '') {
+            $bin = base64_decode($file_b64, true);
+            if ($bin !== false && strlen($bin) > 0) $file_hash = hash('sha256', $bin);
+        }
+        if ($file_hash !== '') {
+            $dup = $this->check_duplicate_photo($file_hash);
+            if ($dup && ($dup['state'] ?? '') === 'Committed') {
+                return array(
+                    'ok'              => false,
+                    'duplicate_photo' => true,
+                    'file_hash'       => $file_hash,
+                    'error'           => "🚫 Duplicate Photo Blocked: Yeh photo pehle hi scan hokar ERP me save ho chuka hai ({$dup['module']} • Ref: {$dup['record_ref']} on {$dup['created_at']}). Same photo se 2nd entry allowed nahi hai!"
+                );
+            }
+        }
 
         if ($api_key === '') {
             return array(
@@ -1740,13 +2276,26 @@ class Aimodel extends CI_Model
             ? "IMPORTANT: This message came from a dedicated '{$module_hint}' channel/group. Prefer action='{$module_hint}' unless the user is clearly asking a read-only report question."
             : "Choose the most appropriate action automatically.";
 
+        $valid_reports = "products, customers, suppliers, machines, grades, stock_store, stock_wip_fg, pending_orders, active_plans, production_report, scrap_report, qc_fg_report, qc_rm_report, po_list, purchase_invoices, dispatch_report, breakdowns, gate_passes, energy_report, hr_employees, hr_attendance, accounts_summary, timeline";
+        $month_start   = date('Y-m-01');
+        $today_ymd     = date('Y-m-d');
+
         $sys_prompt = "You are Metalcore ERP AI Extraction & Command Engine for a Wire Rope & Strand factory.\n"
             . "{$hint_rule}\n"
+            . "Today's date is {$today_ymd}. This month is {$month_start} to {$today_ymd}.\n"
             . "Analyze the photo/PDF and/or Hinglish/English text and return ONLY valid JSON (no markdown fences) in ONE of two formats:\n"
             . "Format A (Create/Save ERP Entry):\n"
             . "{\"intent\":\"action\",\"action\":\"<action_name>\",\"explanation\":\"Short Hinglish/English summary\",\"payload\":{...exact fields...}}\n"
-            . "Format B (Read/Ask ERP Report):\n"
-            . "{\"intent\":\"query\",\"report\":\"<report_name>\",\"params\":{\"from_date\":\"YYYY-MM-DD\",\"to_date\":\"YYYY-MM-DD\",\"search\":\"\"},\"explanation\":\"What report is fetched\"}\n\n"
+            . "Format B (Read/Ask ERP Report — ONLY use exact report names from Valid Reports below!):\n"
+            . "{\"intent\":\"query\",\"report\":\"<EXACT_REPORT_NAME>\",\"params\":{\"from_date\":\"YYYY-MM-DD\",\"to_date\":\"YYYY-MM-DD\",\"search\":\"\"},\"explanation\":\"Short summary\"}\n\n"
+            . "STRICT DATA VALIDATION & NO-HALLUCINATION RULES (CRITICAL):\n"
+            . "1. NEVER invent, guess, or fabricate missing fields from a photo/document!\n"
+            . "2. If Invoice No. is blank/underscored (e.g. '___________'), set invoice_no to \"\" (empty string). NEVER copy PO No. or Order No. into invoice_no!\n"
+            . "3. If Invoice Date is blank/incomplete (e.g. '___ / ___ / 2026'), set invoice_date to \"\" (empty string). NEVER guess today's date for a blank printed invoice date!\n"
+            . "4. If qty, rate, coil_no, or weight is missing/unreadable, set it to 0 or \"\" and mention in explanation what is missing.\n"
+            . "5. For questions ('kitna', 'how many', 'total', 'list', 'batao', 'dikhao', 'report'), ALWAYS use intent='query' with one of these EXACT Valid Reports:\n"
+            . "Valid Reports: {$valid_reports}\n"
+            . "(Use 'dispatch_report' for sales/dispatch invoices, 'purchase_invoices' for purchase bills/GRNs, 'customers' for customer count/list, 'suppliers' for suppliers, 'products' for items.)\n\n"
             . "Live ERP Masters (match exact existing names/IDs where possible):\n" . json_encode($compact_ctx) . "\n\n"
             . "Supported Actions & Exact Payload Shapes:\n" . implode("\n", $tool_guide);
 
@@ -1780,12 +2329,13 @@ class Aimodel extends CI_Model
 
         $action  = (string)($parsed['action'] ?? ($module_hint !== 'auto' ? $module_hint : ''));
         $payload = is_array($parsed['payload'] ?? null) ? $parsed['payload'] : array();
-        $preview = $this->execute_action($action, $payload, 'preview', $source, $actor);
+        $preview = $this->execute_action($action, $payload, 'preview', $source, $actor, $file_hash);
 
         return array(
             'ok'          => true,
             'intent'      => 'action',
             'action'      => $action,
+            'file_hash'   => $file_hash,
             'explanation' => $parsed['explanation'] ?? '',
             'payload'     => $payload,
             'preview'     => $preview

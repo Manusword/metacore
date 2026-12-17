@@ -210,8 +210,9 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
                         </div>
 
                         <div id="aih_query_area" style="display:none;">
-                            <label class="aih-lbl">Live ERP Report Output</label>
-                            <pre id="aih_query_pre" class="aih-code" style="max-height:360px;"></pre>
+                            <div id="aih_query_ans" style="background:var(--erp-green-soft); color:var(--erp-text-strong); border-left:4px solid #10b981; border-radius:9px; padding:12px 14px; margin-bottom:10px; font-size:13px; font-weight:700; white-space:pre-line; line-height:1.6;"></div>
+                            <label class="aih-lbl">Raw ERP Report Data (JSON)</label>
+                            <pre id="aih_query_pre" class="aih-code" style="max-height:280px;"></pre>
                         </div>
                     </div>
                 </div>
@@ -245,6 +246,26 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
                             <button type="button" class="aih-btn primary" onclick="tgSaveBot()">Save &amp; Verify</button>
                         </div>
                         <div id="tg_save_msg" style="font-size:11.5px; margin-top:4px; font-weight:700;"></div>
+                    </div>
+
+                    <hr style="border-color:var(--erp-border);">
+
+                    <div class="mb-2" style="background:var(--erp-surface-2); border:1px solid var(--erp-border-strong); border-left:4px solid #10b981; border-radius:9px; padding:10px 12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                            <label class="aih-lbl" style="margin:0; color:var(--erp-text-strong);">🔒 Strict Whitelist Security Lock</label>
+                            <span id="tg_lock_badge" class="aih-pill <?php echo (!empty($cfg['telegram_strict_whitelist']) && !empty($cfg['telegram_allowed_user_ids'])) ? 'ok' : 'warn'; ?>">
+                                <?php echo (!empty($cfg['telegram_strict_whitelist']) && !empty($cfg['telegram_allowed_user_ids'])) ? 'LOCKED ✓' : 'Unlocked'; ?>
+                            </span>
+                        </div>
+                        <label style="font-size:11.5px; font-weight:700; display:block; margin-bottom:6px; cursor:pointer;">
+                            <input type="checkbox" id="tg_strict_chk" <?php echo !empty($cfg['telegram_strict_whitelist']) ? 'checked' : ''; ?>>
+                            Only allow Whitelisted Telegram User IDs (block all strangers!)
+                        </label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" id="tg_allowed_ids" class="aih-input" style="font-family:monospace; font-size:12px;" value="<?php echo htmlspecialchars($cfg['telegram_allowed_user_ids'] ?? ''); ?>" placeholder="e.g. 9079531521 (comma separated for multiple users)">
+                            <button type="button" class="aih-btn success" onclick="tgSaveSecurity()">Save Lock</button>
+                        </div>
+                        <div id="tg_sec_msg" style="font-size:11px; margin-top:4px; color:var(--erp-text-muted);">Sirf upar likhe Telegram User IDs hi bot se chat, photo scan ya Confirm kar sakte hain.</div>
                     </div>
 
                     <hr style="border-color:var(--erp-border);">
@@ -585,6 +606,7 @@ Photo Vision : POST <?php echo $api_base; ?>/vision_extract</div>
 var AIH_API = '<?php echo $api_base; ?>';
 var TG_API  = '<?php echo $tg_base; ?>';
 var TG_POLL_TIMER = null;
+var AIH_LAST_FILE_HASH = '';
 var AIH_TOOLS = <?php echo json_encode($tools); ?>;
 
 function tgSaveBot() {
@@ -686,6 +708,22 @@ function tgClearWebhook() {
      .done(function(r){ $('#tg_webhook_url').val(''); alert(r.message || 'Switched to Localhost Polling!'); });
 }
 
+function tgSaveSecurity() {
+    var strict = $('#tg_strict_chk').is(':checked') ? 1 : 0;
+    var ids    = $.trim($('#tg_allowed_ids').val() || '');
+    $.ajax({
+        url: TG_API + '/save_security', type: 'POST', contentType: 'application/json', dataType: 'json',
+        data: JSON.stringify({ strict: strict, allowed_user_ids: ids })
+    }).done(function(res) {
+        if (res && res.ok) {
+            $('#tg_allowed_ids').val(res.allowed_user_ids || '');
+            var locked = (res.strict && res.allowed_user_ids);
+            $('#tg_lock_badge').attr('class', 'aih-pill ' + (locked ? 'ok' : 'warn')).text(locked ? 'LOCKED ✓' : 'Unlocked');
+            $('#tg_sec_msg').css('color', 'var(--erp-green)').text(locked ? ('✓ Bot locked to User ID(s): ' + res.allowed_user_ids) : 'Whitelist disabled.');
+        }
+    });
+}
+
 function aihSwitchTab(btn, key) {
     $('.aih-tab').removeClass('active'); $(btn).addClass('active');
     $('.aih-pane').hide(); $('#aih_pane_' + key).show();
@@ -732,22 +770,32 @@ function aihRunVision() {
         }
         $('#aih_explanation').html('<b>AI Summary:</b> ' + (res.explanation || 'Data extracted successfully.'));
         if (res.intent === 'query') {
-            $('#aih_res_badge').attr('class', 'aih-pill info').text('Report: ' + res.report);
+            var qres = res.query_result || {};
+            $('#aih_res_badge').attr('class', 'aih-pill info').text('Report: ' + (qres.report || res.report));
             $('#aih_action_area').hide();
             $('#aih_query_area').show();
-            $('#aih_query_pre').text(JSON.stringify(res.query_result, null, 2));
+            $('#aih_query_ans').text(qres.answer_text || res.explanation || 'Report loaded.');
+            $('#aih_query_pre').text(JSON.stringify(qres, null, 2));
         } else {
             $('#aih_query_area').hide();
             $('#aih_action_area').show();
+            AIH_LAST_FILE_HASH = res.file_hash || '';
             $('#aih_det_action').val(res.action || '');
             $('#aih_det_payload').val(JSON.stringify(res.payload || {}, null, 2));
             var pv = res.preview || {};
             if (pv.ok) {
                 $('#aih_res_badge').attr('class', 'aih-pill ok').text('Preview Ready ✓');
                 $('#aih_prev_summary').css('color', 'var(--erp-green)').text(pv.summary || 'Valid');
+                $('#aih_commit_out').html('');
             } else {
-                $('#aih_res_badge').attr('class', 'aih-pill bad').text('Needs Edit');
-                $('#aih_prev_summary').css('color', 'var(--erp-red)').text(pv.error || 'Check fields');
+                $('#aih_res_badge').attr('class', 'aih-pill bad').text('Validation Blocked');
+                $('#aih_prev_summary').css('color', 'var(--erp-red)').text(pv.error || 'Check required fields');
+                if (pv.validation_errors && pv.validation_errors.length) {
+                    var html = '<div style="padding:10px 13px; border-radius:9px; background:var(--erp-red-soft); color:var(--erp-red); font-size:12px; font-weight:700;">🚫 Entry Blocked — Fix missing fields in JSON above:<ul style="margin:5px 0 0 18px;">';
+                    pv.validation_errors.forEach(function(er){ html += '<li>' + er + '</li>'; });
+                    html += '</ul></div>';
+                    $('#aih_commit_out').html(html);
+                }
             }
         }
     }).fail(function(xhr) {
@@ -770,7 +818,7 @@ function aihExecDetected(mode) {
 
     $.ajax({
         url: AIH_API + '/execute', type: 'POST', contentType: 'application/json', dataType: 'json',
-        data: JSON.stringify({ action: act, mode: mode, payload: payload })
+        data: JSON.stringify({ action: act, mode: mode, payload: payload, file_hash: AIH_LAST_FILE_HASH })
     }).done(function(res) {
         if (res.ok) {
             if (mode === 'preview') {
@@ -808,7 +856,7 @@ function aihRunTester(mode) {
     $('#aih_test_out').show().text('Running ' + mode + '...');
     $.ajax({
         url: AIH_API + '/execute', type: 'POST', contentType: 'application/json', dataType: 'json',
-        data: JSON.stringify({ action: act, mode: mode, payload: payload })
+        data: JSON.stringify({ action: act, mode: mode, payload: payload, file_hash: AIH_LAST_FILE_HASH })
     }).done(function(res) {
         $('#aih_test_out').text(JSON.stringify(res, null, 2));
     }).fail(function(xhr) {

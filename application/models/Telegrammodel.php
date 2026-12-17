@@ -105,6 +105,7 @@ class Telegrammodel extends CI_Model
         return array(
             'ok'         => true,
             'base64'     => base64_encode($bin),
+            'file_hash'  => hash('sha256', $bin),
             'mime_type'  => $mime,
             'local_file' => 'uploads/telegram_ai/' . $fname
         );
@@ -173,7 +174,7 @@ class Telegrammodel extends CI_Model
             'chat_type'     => $chat_type ?: 'group',
             'module_action' => $guess,
             'auto_commit'   => ($auto_commit !== null) ? (intval($auto_commit) ? 1 : 0) : 0,
-            'is_active'     => ($is_active !== null) ? (intval($is_active) ? 1 : 0) : 1,
+            'is_active'     => ($is_active !== null) ? (intval($is_active) ? 1 : 0) : 0,
             'last_seen_at'  => $now,
             'created_at'    => $now,
         );
@@ -229,6 +230,36 @@ class Telegrammodel extends CI_Model
         );
     }
 
+    /* ---------- STRICT USER-ID WHITELIST CHECK ---------- */
+    public function is_user_authorized($from_user_id, $company_id = 1)
+    {
+        $cfg = $this->Aimodel->get_settings($company_id > 0 ? $company_id : 1);
+        $strict = !isset($cfg['telegram_strict_whitelist']) || intval($cfg['telegram_strict_whitelist']) === 1;
+        $raw = trim((string)($cfg['telegram_allowed_user_ids'] ?? ''));
+        if (!$strict || $raw === '') return true;
+
+        $allowed = array_filter(array_map('trim', preg_split('/[\s,;]+/', $raw)));
+        if (empty($allowed)) return true;
+        $uid = trim((string)$from_user_id);
+        return ($uid !== '' && in_array($uid, $allowed, true));
+    }
+
+    public function save_security($strict, $allowed_ids, $company_id = 0)
+    {
+        $cid = $company_id > 0 ? $company_id : $this->cid();
+        $this->Aimodel->get_settings($cid);
+        $clean_ids = implode(',', array_values(array_unique(array_filter(array_map(function($x){
+            return preg_replace('/[^0-9\-]/', '', trim($x));
+        }, preg_split('/[\s,;]+/', (string)$allowed_ids))))));
+
+        $this->db->where('company_id', $cid)->update('ai_settings', array(
+            'telegram_strict_whitelist' => intval($strict) ? 1 : 0,
+            'telegram_allowed_user_ids' => $clean_ids,
+            'updated_at'                => date('Y-m-d H:i:s'),
+        ));
+        return array('ok' => true, 'strict' => intval($strict) ? 1 : 0, 'allowed_user_ids' => $clean_ids);
+    }
+
     /* ---------- PROCESS A SINGLE TELEGRAM UPDATE (POLL OR WEBHOOK) ---------- */
     public function process_single_update($u, $company_id = 1)
     {
@@ -238,11 +269,20 @@ class Telegrammodel extends CI_Model
 
         // 1. Handle Inline Button Callback (✅ Confirm & Save OR ❌ Cancel)
         if (!empty($u['callback_query'])) {
+            $cb_from = (string)($u['callback_query']['from']['id'] ?? '');
+            if (!$this->is_user_authorized($cb_from, $cid)) {
+                $this->tg_request($token, 'answerCallbackQuery', array('callback_query_id' => $u['callback_query']['id'] ?? '', 'text' => '🔒 Unauthorized user!', 'show_alert' => true));
+                return array('handled' => true, 'blocked' => true, 'note' => 'Blocked unauthorized callback from user ' . $cb_from);
+            }
             return $this->_handle_callback($u['callback_query'], $token, $cid);
         }
 
-        // 2. Handle Bot Added to a Group (auto-register group immediately!)
+        // 2. Handle Bot Added to a Group (only if added by authorized user!)
         if (!empty($u['my_chat_member']['chat'])) {
+            $add_from = (string)($u['my_chat_member']['from']['id'] ?? '');
+            if (!$this->is_user_authorized($add_from, $cid)) {
+                return array('handled' => true, 'blocked' => true, 'note' => 'Ignored unauthorized group add by ' . $add_from);
+            }
             $ch = $u['my_chat_member']['chat'];
             $grp = $this->upsert_group($ch['id'], $ch['title'] ?? ($ch['username'] ?? 'Group'), $ch['type'] ?? 'group', null, null, null, $cid);
             return array('handled' => true, 'note' => 'Discovered group: ' . ($grp['chat_title'] ?? ''));
@@ -251,6 +291,18 @@ class Telegrammodel extends CI_Model
         // 3. Handle Incoming Message / Channel Post (Photo / Document PDF / Text)
         $msg = $u['message'] ?? ($u['channel_post'] ?? ($u['edited_message'] ?? null));
         if (!$msg || empty($msg['chat'])) return array('handled' => false);
+
+        // HARD SECURITY GATE: Block any unauthorized Telegram User ID BEFORE touching ERP or AI!
+        $from_uid = (string)($msg['from']['id'] ?? $msg['chat']['id'] ?? '');
+        if (!$this->is_user_authorized($from_uid, $cid)) {
+            $this->tg_request($token, 'sendMessage', array(
+                'chat_id'             => (string)$msg['chat']['id'],
+                'text'                => "🔒 <b>Access Denied</b>\nThis is a private ERP bot locked by Strict Whitelist. Unauthorized users cannot access data or create entries.",
+                'parse_mode'          => 'HTML',
+                'reply_to_message_id' => intval($msg['message_id'] ?? 0)
+            ));
+            return array('handled' => true, 'blocked' => true, 'note' => 'Blocked unauthorized Telegram user ' . $from_uid);
+        }
 
         $chat_id    = (string)$msg['chat']['id'];
         $chat_type  = $msg['chat']['type'] ?? 'group';
@@ -282,17 +334,20 @@ class Telegrammodel extends CI_Model
         }
 
         // Detect photo or PDF document or explicit /erp text command
-        $file_id  = '';
-        $msg_type = '';
+        $file_id        = '';
+        $file_unique_id = '';
+        $msg_type       = '';
         if (!empty($msg['photo']) && is_array($msg['photo'])) {
-            $best    = end($msg['photo']);
-            $file_id = $best['file_id'] ?? '';
-            $msg_type = 'photo';
+            $best           = end($msg['photo']);
+            $file_id        = $best['file_id'] ?? '';
+            $file_unique_id = $best['file_unique_id'] ?? '';
+            $msg_type       = 'photo';
         } elseif (!empty($msg['document']['file_id'])) {
             $dmime = strtolower((string)($msg['document']['mime_type'] ?? ''));
             if (strpos($dmime, 'image/') === 0 || $dmime === 'application/pdf') {
-                $file_id  = $msg['document']['file_id'];
-                $msg_type = ($dmime === 'application/pdf') ? 'pdf' : 'photo';
+                $file_id        = $msg['document']['file_id'];
+                $file_unique_id = $msg['document']['file_unique_id'] ?? '';
+                $msg_type       = ($dmime === 'application/pdf') ? 'pdf' : 'photo';
             }
         } elseif ($text !== '' && ($chat_type === 'private' || stripos($text, '/erp') === 0 || stripos($text, '@') === 0)) {
             $msg_type = 'text';
@@ -310,22 +365,45 @@ class Telegrammodel extends CI_Model
             if ($dup) return array('handled' => false);
         }
 
-        // Download file if photo/pdf
-        $b64 = ''; $mime = ''; $local_file = '';
+        // Download file if photo/pdf + check duplicate photo BEFORE calling AI!
+        $b64 = ''; $mime = ''; $local_file = ''; $file_hash = '';
         if ($file_id !== '') {
+            // Fast check by Telegram file_unique_id first
+            if ($file_unique_id !== '') {
+                $dup0 = $this->Aimodel->check_duplicate_photo('', $file_unique_id);
+                if ($dup0) {
+                    $dmsg = ($dup0['state'] === 'Committed')
+                        ? ("🚫 <b>Duplicate Photo Blocked!</b>\nYeh photo pehle hi ERP me save ho chuka hai (<b>" . htmlspecialchars($dup0['record_ref']) . "</b>, " . htmlspecialchars($dup0['created_at']) . "). Same photo se 2nd entry nahi banegi.")
+                        : ("⚠️ <b>Duplicate Photo!</b>\nYeh photo abhi confirmation ke liye pending hai (Inbox #" . intval($dup0['inbox_id'] ?? 0) . "). Upar wale message par Confirm ya Cancel tap karein.");
+                    $this->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => $dmsg, 'parse_mode' => 'HTML', 'reply_to_message_id' => $msg_id));
+                    return array('handled' => true, 'note' => 'Blocked duplicate photo (' . $dup0['state'] . ')');
+                }
+            }
+
             $dl = $this->download_tg_file($token, $file_id);
             if (!$dl['ok']) {
                 $this->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => '❌ Could not download photo: ' . $dl['error'], 'reply_to_message_id' => $msg_id));
                 return array('handled' => true, 'note' => 'Download failed');
             }
             $b64        = $dl['base64'];
+            $file_hash  = $dl['file_hash'] ?? '';
             $mime       = $dl['mime_type'];
             $local_file = $dl['local_file'];
+
+            // Exact SHA-256 byte-hash check (catches re-uploaded identical photos even with different file_unique_id!)
+            $dup1 = $this->Aimodel->check_duplicate_photo($file_hash, $file_unique_id);
+            if ($dup1) {
+                $dmsg = ($dup1['state'] === 'Committed')
+                    ? ("🚫 <b>Duplicate Photo Blocked!</b>\nYeh photo pehle hi ERP me save ho chuka hai (<b>" . htmlspecialchars($dup1['record_ref']) . "</b>, " . htmlspecialchars($dup1['created_at']) . "). Same photo se 2nd entry nahi banegi.")
+                    : ("⚠️ <b>Duplicate Photo!</b>\nYeh photo abhi confirmation ke liye pending hai (Inbox #" . intval($dup1['inbox_id'] ?? 0) . "). Upar wale message par Confirm ya Cancel tap karein.");
+                $this->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => $dmsg, 'parse_mode' => 'HTML', 'reply_to_message_id' => $msg_id));
+                return array('handled' => true, 'note' => 'Blocked duplicate photo by SHA-256 (' . $dup1['state'] . ')');
+            }
         }
 
         // Run shared Vision AI Extractor!
         $module_hint = $grp['module_action'] ?: 'auto';
-        $ai = $this->Aimodel->vision_analyze($caption, $b64, $mime, $module_hint, $cid, 'Telegram Bot', 'TG:' . $sender);
+        $ai = $this->Aimodel->vision_analyze($caption, $b64, $mime, $module_hint, $cid, 'Telegram Bot', 'TG:' . $sender, $file_hash);
 
         $now = date('Y-m-d H:i:s');
         if (empty($ai['ok'])) {
@@ -339,25 +417,30 @@ class Telegrammodel extends CI_Model
             return array('handled' => true, 'note' => 'AI error: ' . $err);
         }
 
-        // If user asked a report question
+        // If user asked a report question -> reply with clean human-readable answer_text!
         if (($ai['intent'] ?? '') === 'query') {
-            $qsum = "📊 <b>" . htmlspecialchars($ai['report'] ?? 'Report') . "</b>\n" . htmlspecialchars($ai['explanation'] ?? '') . "\n\n<code>" . htmlspecialchars(substr(json_encode($ai['query_result'], JSON_UNESCAPED_UNICODE), 0, 1200)) . "</code>";
+            $qres = $ai['query_result'] ?? array();
+            $ans  = !empty($qres['answer_text'])
+                ? htmlspecialchars($qres['answer_text'])
+                : htmlspecialchars(substr(json_encode($qres, JSON_UNESCAPED_UNICODE), 0, 1000));
+            $qsum = $ans;
             $this->db->insert('ai_telegram_inbox', array(
                 'company_id' => $cid, 'update_id' => $upd_id, 'chat_id' => $chat_id, 'chat_title' => $grp['chat_title'],
                 'message_id' => $msg_id, 'sender_name' => $sender, 'msg_type' => $msg_type, 'caption_text' => $caption,
-                'detected_action' => 'query:' . ($ai['report'] ?? ''), 'explanation' => $ai['explanation'] ?? '',
+                'detected_action' => 'query:' . ($qres['report'] ?? ($ai['report'] ?? '')), 'explanation' => $qres['answer_text'] ?? ($ai['explanation'] ?? ''),
                 'status' => 'Info', 'created_at' => $now, 'processed_at' => $now
             ));
             $this->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => $qsum, 'parse_mode' => 'HTML', 'reply_to_message_id' => $msg_id));
             return array('handled' => true, 'note' => 'Replied report to ' . $grp['chat_title']);
         }
 
-        // Action intent: Preview or Auto-Commit!
+        // Action intent: Preview or Auto-Commit (ONLY if strict validation passes!)
         $action   = $ai['action'] ?? '';
         $payload  = $ai['payload'] ?? array();
         $preview  = $ai['preview'] ?? array();
         $prev_ok  = !empty($preview['ok']);
-        $prev_sum = $prev_ok ? ($preview['summary'] ?? 'Ready to save') : ('Validation Issue: ' . ($preview['error'] ?? 'Check payload'));
+        $val_errs = !empty($preview['validation_errors']) && is_array($preview['validation_errors']) ? $preview['validation_errors'] : array();
+        $prev_sum = $prev_ok ? ($preview['summary'] ?? 'Ready to save') : ($preview['error'] ?? 'Validation failed — missing required fields.');
 
         // Insert into ai_telegram_inbox
         $this->db->insert('ai_telegram_inbox', array(
@@ -370,6 +453,8 @@ class Telegrammodel extends CI_Model
             'msg_type'        => $msg_type,
             'caption_text'    => $caption,
             'file_id'         => $file_id,
+            'file_unique_id'  => $file_unique_id,
+            'file_hash'       => $file_hash,
             'local_file'      => $local_file,
             'detected_action' => $action,
             'explanation'     => $ai['explanation'] ?? '',
@@ -397,12 +482,22 @@ class Telegrammodel extends CI_Model
             return array('handled' => true, 'note' => 'Auto-saved #' . $inbox_id . ' (' . $action . ')');
         }
 
-        // Safe Preview + Inline Confirm / Cancel Buttons in Telegram!
-        $msg_txt = ($prev_ok ? "✨ <b>Metalcore AI Scanned Entry — Confirm?</b>\n" : "⚠️ <b>Metalcore AI Scanned — Needs Check</b>\n")
-                 . "📂 <b>Action:</b> <code>{$action}</code>\n"
-                 . "📝 <b>Preview:</b> " . htmlspecialchars($prev_sum) . "\n"
-                 . "💡 <b>AI Note:</b> " . htmlspecialchars($ai['explanation'] ?? '') . "\n"
-                 . "👤 <b>Sent By:</b> " . htmlspecialchars($sender) . " (Inbox #{$inbox_id})";
+        // Safe Preview + Inline Confirm / Cancel Buttons in Telegram (OR Blocked Validation Report!)
+        if ($prev_ok) {
+            $msg_txt = "✨ <b>Metalcore AI Scanned Entry — Confirm?</b>\n"
+                     . "📂 <b>Action:</b> <code>{$action}</code>\n"
+                     . "📝 <b>Preview:</b> " . htmlspecialchars($prev_sum) . "\n"
+                     . "💡 <b>AI Note:</b> " . htmlspecialchars($ai['explanation'] ?? '') . "\n"
+                     . "👤 <b>Sent By:</b> " . htmlspecialchars($sender) . " (Inbox #{$inbox_id})";
+        } else {
+            $bullets = !empty($val_errs)
+                ? ("• " . implode("\n• ", array_map('htmlspecialchars', $val_errs)))
+                : ("• " . htmlspecialchars($prev_sum));
+            $msg_txt = "🚫 <b>Entry Blocked — Validation Failed!</b>\n"
+                     . "📂 <b>Action:</b> <code>{$action}</code>\n"
+                     . "<b>Missing / Invalid Details:</b>\n" . $bullets . "\n\n"
+                     . "📌 Please send a complete bill/register photo OR resend with caption (e.g. <code>Invoice No SB-105, Date 17-12-2026</code>) — or edit &amp; approve from ERP Inbox #{$inbox_id}.";
+        }
 
         $send_params = array(
             'chat_id'             => $chat_id,
@@ -472,7 +567,7 @@ class Telegrammodel extends CI_Model
         if ($row['status'] === 'Committed') return array('ok' => true, 'record_id' => $row['record_id'], 'record_ref' => $row['record_ref'], 'summary' => 'Already saved (' . $row['record_ref'] . ')');
 
         $payload = is_array($override_payload) ? $override_payload : (json_decode((string)$row['payload_json'], true) ?: array());
-        $res = $this->Aimodel->execute_action($row['detected_action'], $payload, 'commit', 'Telegram Bot', $actor);
+        $res = $this->Aimodel->execute_action($row['detected_action'], $payload, 'commit', 'Telegram Bot', $actor, $row['file_hash'] ?? '');
         $now = date('Y-m-d H:i:s');
 
         if (!empty($res['ok'])) {
