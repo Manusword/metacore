@@ -91,6 +91,50 @@ class Ai_telegram extends CI_Controller
         }
     }
 
+    /* ---------- 3B. CPANEL 24x7 CRON POLLER (1-MIN CRON, 3-SEC LOOP, FIREWALL-PROOF) ---------- */
+    public function poll_cron()
+    {
+        if (!is_cli()) { show_404(); return; }
+
+        $lock_path = APPPATH . 'cache/tg_cron.lock';
+        $fp = @fopen($lock_path, 'c+');
+        if (!$fp || !flock($fp, LOCK_EX | LOCK_NB)) {
+            return; // Another cron instance is already running
+        }
+
+        $cid = 1;
+        $end_time = time() + 54; // Run safely inside 1-minute cron window
+
+        try {
+            while (time() < $end_time) {
+                if (isset($this->db)) {
+                    $this->db->reconnect();
+                }
+                $res = $this->Telegrammodel->poll_updates($cid);
+                if (empty($res['ok'])) {
+                    $err = strtolower((string)($res['error'] ?? ''));
+                    // If a dead webhook is blocking getUpdates, auto-delete webhook so outbound polling works immediately
+                    if (strpos($err, 'webhook') !== false) {
+                        $token = $this->Telegrammodel->get_token($cid);
+                        if ($token !== '') {
+                            $this->Telegrammodel->tg_request($token, 'deleteWebhook', array('drop_pending_updates' => false));
+                            $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_webhook_url' => ''));
+                            continue;
+                        }
+                    }
+                    sleep(5);
+                } else {
+                    sleep(3);
+                }
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'Ai_telegram poll_cron error: ' . $e->getMessage());
+        }
+
+        flock($fp, LOCK_UN);
+        fclose($fp);
+    }
+
     /* ---------- 4. SAVE BOT TOKEN & TEST CONNECTION ---------- */
     public function save_bot()
     {
