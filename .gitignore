@@ -29,3 +29,14 @@ user_guide_src/cilexer/pycilexer.egg-info/*
 *.sublime-project
 /tests/tests/
 /tests/results/
+
+# Production Secrets & Runtime Files (never overwrite live server secrets/uploads)
+application/config/live_db.php
+metalcore_live_upload.sql
+*.sql.gz
+*.bak
+.env
+toggle_log.txt
+uploads/*
+!uploads/.htaccess
+!uploads/index.html

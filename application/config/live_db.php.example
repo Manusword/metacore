@@ -2,9 +2,8 @@
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 /**
- * LIVE PRODUCTION DATABASE CREDENTIALS FOR https://metalcoreind.com/erp/
- * Upload hone ke baad sirf niche ke 3 fields (username, password, database)
- * apne cPanel MySQL Databases ke hisab se update kar dein!
+ * LIVE PRODUCTION DATABASE CREDENTIALS TEMPLATE FOR https://metalcoreind.com/erp/
+ * Copy this file to application/config/live_db.php on cPanel (never commit live_db.php to Git).
  */
 return array(
     'hostname' => 'localhost',

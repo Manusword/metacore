@@ -1,0 +1,11 @@
+---
+deployment:
+  tasks:
+    - /bin/mkdir -p $HOME/public_html/erp
+    - /bin/mkdir -p $HOME/public_html/erp/application/cache/sessions
+    - /bin/mkdir -p $HOME/public_html/erp/application/logs
+    - /bin/mkdir -p $HOME/public_html/erp/uploads
+    - /bin/chmod 755 $HOME/public_html/erp/application/cache $HOME/public_html/erp/application/cache/sessions $HOME/public_html/erp/application/logs $HOME/public_html/erp/uploads
+    - /usr/bin/rsync -av --exclude='.git' --exclude='.gitignore' --exclude='.cpanel.yml' --exclude='.agents' --exclude='application/config/live_db.php' --exclude='application/cache/' --exclude='application/logs/' --exclude='uploads/' --exclude='*.sql' --exclude='*.bat' --exclude='*.vbs' --exclude='toggle_log.txt' ./ $HOME/public_html/erp/
+    - /bin/cp -f .htaccess $HOME/public_html/erp/.htaccess
+    - /bin/cp -f uploads/.htaccess $HOME/public_html/erp/uploads/.htaccess
