@@ -626,7 +626,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     <div class="user col align-self-end" >
                        
                         <?php 
-                               if(strlen($empData[0]['profile_pic'])>0)
+                               if(!empty($empData[0]['profile_pic']) && strlen((string)$empData[0]['profile_pic'])>0)
                                 {
                                     ?>
                                         <img  src="<?php echo base_url();?>pic/employee/dp/<?php echo $empData[0]['profile_pic'];?>" id="userDropdown" alt="" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" >

@@ -73,24 +73,48 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 $active_group = 'default';
 $query_builder = TRUE;
 
+$__db_host = isset($_SERVER['HTTP_HOST']) ? strtolower((string)$_SERVER['HTTP_HOST']) : '';
+$__db_is_local = (PHP_SAPI === 'cli' && is_dir('C:/xampp'))
+	|| $__db_host === 'localhost'
+	|| strpos($__db_host, 'localhost:') === 0
+	|| $__db_host === '127.0.0.1'
+	|| strpos($__db_host, '127.0.0.1:') === 0;
+
+if ($__db_is_local) {
+	$__db_creds = array(
+		'hostname' => 'localhost',
+		'username' => 'root',
+		'password' => '',
+		'database' => 'metalcore',
+	);
+} else {
+	$__live_cfg_file = APPPATH . 'config/live_db.php';
+	$__db_creds = file_exists($__live_cfg_file) ? include($__live_cfg_file) : array(
+		'hostname' => 'localhost',
+		'username' => 'root',
+		'password' => '',
+		'database' => 'metalcore',
+	);
+}
+
 $db['default'] = array(
 	'dsn'	=> '',
-	'hostname' => 'localhost',
-	'username' => 'root',
-	'password' => '',
-	'database' => 'metalcore',
+	'hostname' => $__db_creds['hostname'],
+	'username' => $__db_creds['username'],
+	'password' => $__db_creds['password'],
+	'database' => $__db_creds['database'],
 	'dbdriver' => 'mysqli',
 	'dbprefix' => '',
 	'pconnect' => FALSE,
 	'db_debug' => (ENVIRONMENT !== 'production'),
 	'cache_on' => FALSE,
 	'cachedir' => '',
-	'char_set' => 'utf8',
-	'dbcollat' => 'utf8_general_ci',
+	'char_set' => 'utf8mb4',
+	'dbcollat' => 'utf8mb4_unicode_ci',
 	'swap_pre' => '',
 	'encrypt' => FALSE,
 	'compress' => FALSE,
 	'stricton' => FALSE,
 	'failover' => array(),
-	'save_queries' => TRUE
+	'save_queries' => (ENVIRONMENT !== 'production')
 );

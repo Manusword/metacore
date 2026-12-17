@@ -1,0 +1,41 @@
+# Metalcore ERP — Production & Localhost Dual-Compatible .htaccess
+# Live URL: https://metalcoreind.com/erp/
+
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1. Force HTTPS on live domain metalcoreind.com (skipped automatically on localhost)
+    RewriteCond %{HTTP_HOST} metalcoreind\.com$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # 2. Block direct web access to internal folders & sensitive files
+    RewriteRule ^(application|system|\.agents|\.git)(/|$) - [F,L,NC]
+    RewriteRule \.(sql|bat|vbs|log|md|env|ini|sh|bak)$ - [F,L,NC]
+
+    # 3. Allow direct access to real files & folders (assets, uploads, index.php)
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php/$1 [L]
+</IfModule>
+
+# Security Headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Block sensitive dot-files & database dumps directly
+<FilesMatch "(^\.|\.(sql|log|bat|vbs|md|bak|env)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

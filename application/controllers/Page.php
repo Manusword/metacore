@@ -9,9 +9,10 @@ class Page extends CI_Controller {
 	function __construct() 
 	{
         parent::__construct();
-		$this->load->model('base');
+		$this->load->model('Base');
+		$this->load->model('Company');
 		$user_email=$this->session->userdata('login_username');
-		if(!$user_email>0){redirect('welcome/');}
+		if(empty($user_email)){redirect('Welcome/');}
 	}//function close
 
 

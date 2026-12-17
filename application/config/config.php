@@ -25,13 +25,17 @@ date_default_timezone_set('Asia/Kolkata');
 */
 $protocol = 'http';
 if ((isset($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') || 
-    (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') ||
-    (isset($_SERVER['HTTP_FRONT_END_HTTPS']) && $_SERVER['HTTP_FRONT_END_HTTPS'] === 'on') ||
-    (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443)) {
+    (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') ||
+    (isset($_SERVER['HTTP_FRONT_END_HTTPS']) && strtolower($_SERVER['HTTP_FRONT_END_HTTPS']) === 'on') ||
+    (isset($_SERVER['HTTP_CF_VISITOR']) && strpos((string)$_SERVER['HTTP_CF_VISITOR'], '"https"') !== false) ||
+    (isset($_SERVER['SERVER_PORT']) && $_SERVER['SERVER_PORT'] == 443) ||
+    (isset($_SERVER['HTTP_HOST']) && stripos((string)$_SERVER['HTTP_HOST'], 'metalcoreind.com') !== false)) {
     $protocol = 'https';
 }
 if (PHP_SAPI === 'cli' || empty($_SERVER['HTTP_HOST'])) {
-    $config['base_url'] = 'http://localhost/class/metalcore/';
+    $config['base_url'] = is_dir('C:/xampp') ? 'http://localhost/class/metalcore/' : 'https://metalcoreind.com/erp/';
+} elseif (stripos((string)$_SERVER['HTTP_HOST'], 'metalcoreind.com') !== false) {
+    $config['base_url'] = 'https://' . $_SERVER['HTTP_HOST'] . '/erp/';
 } else {
     $config['base_url'] = $protocol . '://' . $_SERVER['HTTP_HOST'] . str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']);
 }
@@ -390,10 +394,29 @@ $config['encryption_key'] = 'keepcoding';
 | except for 'cookie_prefix' and 'cookie_httponly', which are ignored here.
 |
 */
+$__sess_dir = APPPATH . 'cache/sessions';
+if (!is_dir($__sess_dir) && is_writable(APPPATH . 'cache')) {
+	@mkdir($__sess_dir, 0755, TRUE);
+}
+$__ini_sess_path = trim((string)ini_get('session.save_path'));
+if (strpos($__ini_sess_path, ';') !== FALSE) {
+	$__parts = explode(';', $__ini_sess_path);
+	$__ini_sess_path = end($__parts);
+}
+if (is_dir($__sess_dir) && is_writable($__sess_dir)) {
+	$__chosen_sess_path = $__sess_dir;
+} elseif (is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache')) {
+	$__chosen_sess_path = APPPATH . 'cache';
+} elseif ($__ini_sess_path !== '' && is_dir($__ini_sess_path) && is_writable($__ini_sess_path)) {
+	$__chosen_sess_path = $__ini_sess_path;
+} else {
+	$__chosen_sess_path = sys_get_temp_dir();
+}
+
 $config['sess_driver'] = 'files';
 $config['sess_cookie_name'] = 'ci_session';
-$config['sess_expiration'] = 7200;
-$config['sess_save_path'] = is_writable(APPPATH . 'cache') ? APPPATH . 'cache/' : sys_get_temp_dir();
+$config['sess_expiration'] = 28800;
+$config['sess_save_path'] = $__chosen_sess_path;
 $config['sess_match_ip'] = FALSE;
 $config['sess_time_to_update'] = 300;
 $config['sess_regenerate_destroy'] = FALSE;
@@ -416,8 +439,8 @@ $config['sess_regenerate_destroy'] = FALSE;
 $config['cookie_prefix']	= '';
 $config['cookie_domain']	= '';
 $config['cookie_path']		= '/';
-$config['cookie_secure']	= FALSE;
-$config['cookie_httponly'] 	= FALSE;
+$config['cookie_secure']	= ($protocol === 'https');
+$config['cookie_httponly'] 	= TRUE;
 
 /*
 |--------------------------------------------------------------------------

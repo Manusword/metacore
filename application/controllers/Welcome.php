@@ -21,49 +21,55 @@ class Welcome extends CI_Controller {
 	public function login()
 	{
 		$result = array();
-		$this->load->view('main/link_top',$result);
 		$result['company'] = $this->Company->prime_company();
-		$today_date_time=date("Y-m-d H:i:s");
-		
-		
-		//adding details in user name 
-		if(isset($_REQUEST['username']) and isset($_REQUEST['password']) )
+
+		// Process login BEFORE loading any HTML views so headers/cookies/redirect never collide
+		if (isset($_REQUEST['username']) && isset($_REQUEST['password']))
 		{
-			$username  = $_REQUEST['username'];
-			$password  = md5($_REQUEST['password']);
-			
-			//check username or pass word is valid or not
-			$out  = $this->Base->check_id_pass_valid($username,$password);
-			if($out['status'] == 'FALSE')
+			$username = trim((string)$_REQUEST['username']);
+			$password = md5((string)$_REQUEST['password']);
+
+			if ($username === '' || $_REQUEST['password'] === '')
 			{
-				$result['msg'] = $out['msg'];
-				$this->load->view('main/login',$result);
+				$result['msg'] = "Please Enter username and password";
 			}
 			else
 			{
-				//check login form same net or diff
-				$out  = $this->Base->check_login_status($username);
-				if($out['status'] == 'FALSE')
+				// Check username and password validity
+				$out = $this->Base->check_id_pass_valid($username, $password);
+				if ($out['status'] == 'FALSE')
 				{
 					$result['msg'] = $out['msg'];
-					$this->load->view('main/login',$result);
 				}
 				else
 				{
-					//creating session
-					$this->Base->create_session($username);
-					redirect('Welcome/home');
-					
+					// Check account active & IP permission
+					$out = $this->Base->check_login_status($username);
+					if ($out['status'] == 'FALSE')
+					{
+						$result['msg'] = $out['msg'];
+					}
+					else
+					{
+						// Creating session & flushing before redirect so cPanel/PHP-FPM persists it reliably
+						$this->Base->create_session($username);
+						if (session_status() === PHP_SESSION_ACTIVE) {
+							session_write_close();
+						}
+						redirect('Welcome/home');
+						return;
+					}
 				}
-			}//if($out['status'] == 'FALSE')
+			}
 		}
 		else
 		{
-			$result['msg'] ="Please Enter username and password";
-			$this->load->view('main/login',$result);
-		}//username password not valid
-		$this->load->view('main/link_bottom',$result);
-	
+			$result['msg'] = "Please Enter username and password";
+		}
+
+		$this->load->view('main/link_top', $result);
+		$this->load->view('main/login', $result);
+		$this->load->view('main/link_bottom', $result);
 	}//function close
 
 
@@ -165,9 +171,6 @@ class Welcome extends CI_Controller {
 
 	public function home()
 	{
-		//morning mail 
-		$this->daily_mail_send();
-		//morning mail
 		$this->Base->check_session();
 		$login_emp_id = intval($this->session->userdata('login_emp_id'));
 		$user_theme = 'dark';

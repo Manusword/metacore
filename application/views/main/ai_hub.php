@@ -284,12 +284,13 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
                     <hr style="border-color:var(--erp-border);">
 
                     <div>
-                        <label class="aih-lbl">Optional: Live HTTPS Webhook (Only if hosted on HTTPS domain / ngrok)</label>
+                        <label class="aih-lbl">🌐 Live 24x7 HTTPS Webhook (For https://metalcoreind.com/erp/ — Works Even When PC Is OFF!)</label>
                         <div style="display:flex; gap:6px;">
-                            <input type="text" id="tg_webhook_url" class="aih-input" value="<?php echo htmlspecialchars($cfg['telegram_webhook_url'] ?? ''); ?>" placeholder="https://yourdomain.com/metalcore/index.php/Ai_telegram/webhook">
-                            <button type="button" class="aih-btn" onclick="tgSetWebhook()">Set</button>
+                            <input type="text" id="tg_webhook_url" class="aih-input" value="<?php echo htmlspecialchars(!empty($cfg['telegram_webhook_url']) ? $cfg['telegram_webhook_url'] : 'https://metalcoreind.com/erp/index.php/Ai_telegram/webhook'); ?>" placeholder="https://metalcoreind.com/erp/index.php/Ai_telegram/webhook">
+                            <button type="button" class="aih-btn primary" onclick="tgSetWebhook()">Activate Live</button>
                             <button type="button" class="aih-btn" onclick="tgClearWebhook()">Local Poll</button>
                         </div>
+                        <div style="font-size:11px; color:var(--erp-text-muted); margin-top:4px;">Live server par upload karne ke baad sirf <b>Activate Live</b> click karein — 24x7 Telegram instant chalega (no .bat/.vbs needed!).</div>
                     </div>
                 </div>
             </div>

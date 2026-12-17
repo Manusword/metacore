@@ -2936,7 +2936,7 @@ class Customer extends CI_Controller {
 		//---api
 		//getting data form RKS ERP
 		//$url = "https://rkserp.com/online/index.php/Welcome/daily_production_mail_content";
-		$url = "http://localhost/class/rks/index.php/Customer/party_mail_type_body?customer_id=13&mail_type=1";
+		$url = base_url('index.php/Customer/party_mail_type_body?customer_id=13&mail_type=1');
 		$ch = curl_init($url);
 		curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 		$body = curl_exec($ch);

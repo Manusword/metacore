@@ -32,9 +32,14 @@ class Base extends CI_Model
     
     public function check_id_pass_valid($username,$password)
 	{
-        $sql = "SELECT id FROM employee WHERE username='$username' and pwd='$password' ";
-        $query = $this->db->query($sql);
-        $user = $query->result_array();
+        $username = trim((string)$username);
+        $query = $this->db->select('id')
+            ->from('employee')
+            ->where('username', $username)
+            ->where('pwd', $password)
+            ->limit(1)
+            ->get();
+        $user = $query ? $query->result_array() : array();
         if(!empty($user))
         {
             //valid user name or password
@@ -56,39 +61,42 @@ class Base extends CI_Model
 
     public function check_login_status($username)
 	{
-        $sql = "SELECT * FROM employee WHERE username='$username'  ";
-        $query = $this->db->query($sql);
-        $user = $query->result_array();
-        $user_status = $user[0]['status'];
-        $emp_id = $user[0]['id'];
-        $user_login_from_other_ip =$user[0]['login_from_other_ip'];
+        $username = trim((string)$username);
+        $query = $this->db->from('employee')->where('username', $username)->limit(1)->get();
+        $user = $query ? $query->result_array() : array();
+        if (empty($user)) {
+            return array('status' => 'FALSE', 'msg' => 'Invalid Username and Password');
+        }
+        $user_status = isset($user[0]['status']) ? $user[0]['status'] : '';
+        $emp_id = intval($user[0]['id']);
+        $emp_company_id = !empty($user[0]['company_id']) ? intval($user[0]['company_id']) : 1;
+        $user_login_from_other_ip = isset($user[0]['login_from_other_ip']) ? intval($user[0]['login_from_other_ip']) : 0;
         if($user_status != 'Active')
         {
             //if not active
             $out['status'] = 'FALSE';
             $out['msg'] = "You are not allow form login";
-            $this->Base->update_login_ip($emp_id,'in',"not login. Emp $user_status for Login");
+            $this->Base->update_login_ip($emp_id,'in',"inactive",$emp_company_id);
         }
         else  //if  active
         {
             //not able login form anywhere
             $ip = $this->input->ip_address();
-            //$sql = "SELECT details10 FROM company_profile WHERE id=2 ";
-            $sql = "SELECT login_ip_from FROM company WHERE company_id = 1 ";
-            $query = $this->db->query($sql);
-            $ip_details = $query->result_array();
-            $login_from_ip_all = explode(',',$ip_details[0]['login_ip_from']);
-            if(in_array($ip,$login_from_ip_all) or $user_login_from_other_ip == 1)
+            $query = $this->db->select('login_ip_from')->from('company')->where('company_id', $emp_company_id)->limit(1)->get();
+            $ip_details = $query ? $query->result_array() : array();
+            $raw_ips = (!empty($ip_details) && isset($ip_details[0]['login_ip_from'])) ? (string)$ip_details[0]['login_ip_from'] : '';
+            $login_from_ip_all = array_map('trim', explode(',', $raw_ips));
+            if(in_array($ip, $login_from_ip_all, true) || $user_login_from_other_ip == 1)
             {
                 //login form anywhere
                 $out['status'] = 'TRUE';
-                $this->Base->update_login_ip($emp_id,'in','login');//creating histor
+                $this->Base->update_login_ip($emp_id,'in','login',$emp_company_id);//creating history
             }
             else
             {
                 $out['status'] = 'FALSE';
                 $out['msg'] = "Sorry! You can't login from outside.";
-                $this->Base->update_login_ip($emp_id,'in','try from diff net');
+                $this->Base->update_login_ip($emp_id,'in','diff_net',$emp_company_id);
             }// if($user_login_from_other_ip != 1)
 
         }//if($user_status != 'Active')
@@ -100,18 +108,22 @@ class Base extends CI_Model
 
     public function create_session($username)
 	{
-        $sql = "SELECT id,first_name,last_name,department_id,emp_code,role_in_department,owner,company_id FROM employee WHERE username='$username' ";
-        $query = $this->db->query($sql);
-        $user = $query->result_array();
+        $username = trim((string)$username);
+        $query = $this->db->select('id,first_name,last_name,department_id,emp_code,role_in_department,owner,company_id')
+            ->from('employee')
+            ->where('username', $username)
+            ->limit(1)
+            ->get();
+        $user = $query ? $query->result_array() : array();
         if(!empty($user))
         {
             $emp_id= $user[0]['id'];
             $emp_code= $user[0]['emp_code'];
-            $user_name= $user[0]['first_name'].' '.$user[0]['last_name'];
+            $user_name= trim($user[0]['first_name'].' '.$user[0]['last_name']);
             $department_id= $user[0]['department_id'];
-            $role_in_department= $user[0]['role_in_department'];
+            $role_in_department= !empty($user[0]['role_in_department']) ? $user[0]['role_in_department'] : 1;
             $owner= $user[0]['owner'];
-            $company_id= $user[0]['company_id'];
+            $company_id= !empty($user[0]['company_id']) ? $user[0]['company_id'] : 1;
            
             //----------------employee details
             $newdata = array(
@@ -124,7 +136,6 @@ class Base extends CI_Model
                                 'company_id'                  => $company_id,
                                 'logged_in' 		          => TRUE
                             );
-            $this->session->sess_expiration = '32140800';
             $this->session->set_userdata($newdata);
         }//user
         
@@ -162,26 +173,49 @@ class Base extends CI_Model
 
 
     //update_login_ip
-	function update_login_ip($emp_id,$in_out,$status)
+	function update_login_ip($emp_id,$in_out,$status,$company_id = null)
 	{
         $today_date_time = date("Y-m-d H:i:s");
-        $ip = $this->input->ip_address();
+        $ip_full = (string)$this->input->ip_address();
+        $ip_short = substr($ip_full, 0, 30);
+        $in_out_short = substr((string)$in_out, 0, 10);
+        $status_short = substr((string)$status, 0, 10);
+
+        if ($company_id === null || intval($company_id) <= 0) {
+            $company_id = intval($this->session->userdata('company_id'));
+        }
+        if ($company_id <= 0) {
+            $company_id = 1;
+        }
 
 		if($in_out == 'in')
 		{
-			$data2 = array('last_online'=>"$today_date_time",'login_ip'=>"$ip");
+			$data2 = array('last_online'=>$today_date_time,'login_ip'=>$ip_short);
 		}
 		elseif($in_out == 'out')
 		{
-			$data2 = array('last_logout'=>"$today_date_time",'logout_ip'=>"$ip");
+			$data2 = array('last_logout'=>$today_date_time,'logout_ip'=>$ip_short);
+		}
+		else
+		{
+			$data2 = array();
 		}
 		
 		//updating employee table
-		$where2=array('id'=>"$emp_id");   
-		$this->Mymodel->update('employee',$data2,$where2);
+		if (!empty($data2)) {
+			$where2=array('id'=>intval($emp_id));   
+			$this->Mymodel->update('employee',$data2,$where2);
+		}
 
-		//insert into history
-		$data3  = array('emp_id'=>"$emp_id",'last_online'=>"$today_date_time",'login_ip'=>"$ip",'in_out'=>"$in_out",'status'=>"$status");
+		//insert into history (include NOT NULL company_id & safe column lengths for strict MySQL)
+		$data3  = array(
+			'company_id'  => $company_id,
+			'emp_id'      => intval($emp_id),
+			'last_online' => $today_date_time,
+			'login_ip'    => substr($ip_full, 0, 100),
+			'in_out'      => $in_out_short,
+			'status'      => $status_short
+		);
 		$this->Mymodel->insertdata('login_his',$data3);
 
     }//function close

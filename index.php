@@ -53,7 +53,17 @@
  *
  * NOTE: If you change these, also change the error_reporting() code below
  */
-	define('ENVIRONMENT', isset($_SERVER['CI_ENV']) ? $_SERVER['CI_ENV'] : 'development');
+	$__host = isset($_SERVER['HTTP_HOST']) ? strtolower((string)$_SERVER['HTTP_HOST']) : '';
+	$__is_local = (PHP_SAPI === 'cli' && is_dir('C:/xampp'))
+		|| $__host === 'localhost'
+		|| strpos($__host, 'localhost:') === 0
+		|| $__host === '127.0.0.1'
+		|| strpos($__host, '127.0.0.1:') === 0;
+	define('ENVIRONMENT', isset($_SERVER['CI_ENV']) ? $_SERVER['CI_ENV'] : ($__is_local ? 'development' : 'production'));
+	date_default_timezone_set('Asia/Kolkata');
+	if (function_exists('mysqli_report')) {
+		mysqli_report(MYSQLI_REPORT_OFF);
+	}
 
 /*
  *---------------------------------------------------------------
