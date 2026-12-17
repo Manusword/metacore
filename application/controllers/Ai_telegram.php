@@ -91,48 +91,86 @@ class Ai_telegram extends CI_Controller
         }
     }
 
-    /* ---------- 3B. CPANEL 24x7 CRON POLLER (1-MIN CRON, 3-SEC LOOP, FIREWALL-PROOF) ---------- */
+    /* ---------- 3B. CPANEL 24x7 CRON POLLER (CLI OR TOKEN-PROTECTED HTTPS CRON) ---------- */
     public function poll_cron()
     {
         if (!is_cli()) { show_404(); return; }
+        $this->_run_cron_loop(54);
+    }
 
+    public function poll_tick($key = '')
+    {
+        $cid = 1;
+        $token = $this->Telegrammodel->get_token($cid);
+        $expected = ($token !== '') ? substr(sha1('mc_tg_cron_' . $token), 0, 20) : '';
+        $provided = trim((string)($key !== '' ? $key : $this->input->get('key')));
+        if ($expected === '' || !hash_equals($expected, $provided)) {
+            $this->json_out(array('ok' => false, 'error' => 'Unauthorized'), 403);
+        }
+        if (function_exists('set_time_limit')) @set_time_limit(65);
+        $once = ($this->input->get('once') === '1');
+        $stats = $this->_run_cron_loop($once ? 0 : 50);
+        $this->json_out($stats);
+    }
+
+    private function _run_cron_loop($duration_sec = 50)
+    {
         $lock_path = APPPATH . 'cache/tg_cron.lock';
         $fp = @fopen($lock_path, 'c+');
         if (!$fp || !flock($fp, LOCK_EX | LOCK_NB)) {
-            return; // Another cron instance is already running
+            return array('ok' => true, 'skipped' => 'already_running');
         }
 
         $cid = 1;
-        $end_time = time() + 54; // Run safely inside 1-minute cron window
+        $end_time = time() + max(0, intval($duration_sec));
+        $total_processed = 0;
+        $loops = 0;
+        $last_err = '';
+        $webhook_cleared = false;
 
         try {
-            while (time() < $end_time) {
+            do {
+                $loops++;
                 if (isset($this->db)) {
                     $this->db->reconnect();
                 }
                 $res = $this->Telegrammodel->poll_updates($cid);
                 if (empty($res['ok'])) {
-                    $err = strtolower((string)($res['error'] ?? ''));
-                    // If a dead webhook is blocking getUpdates, auto-delete webhook so outbound polling works immediately
-                    if (strpos($err, 'webhook') !== false) {
+                    $last_err = (string)($res['error'] ?? 'poll_failed');
+                    // If a blocked webhook is preventing getUpdates, auto-delete webhook once
+                    if (stripos($last_err, 'webhook') !== false) {
                         $token = $this->Telegrammodel->get_token($cid);
                         if ($token !== '') {
                             $this->Telegrammodel->tg_request($token, 'deleteWebhook', array('drop_pending_updates' => false));
                             $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_webhook_url' => ''));
+                            $webhook_cleared = true;
+                            $last_err = '';
                             continue;
                         }
                     }
-                    sleep(5);
+                    if ($duration_sec > 0 && time() < $end_time) sleep(5);
                 } else {
-                    sleep(3);
+                    $total_processed += intval($res['processed'] ?? 0);
+                    $last_err = '';
+                    if ($duration_sec > 0 && time() < $end_time) sleep(3);
                 }
-            }
+            } while ($duration_sec > 0 && time() < $end_time);
         } catch (Throwable $e) {
-            log_message('error', 'Ai_telegram poll_cron error: ' . $e->getMessage());
+            $last_err = $e->getMessage();
+            log_message('error', 'Ai_telegram cron loop error: ' . $last_err);
         }
 
         flock($fp, LOCK_UN);
         fclose($fp);
+
+        return array(
+            'ok'              => ($last_err === ''),
+            'loops'           => $loops,
+            'processed'       => $total_processed,
+            'webhook_cleared' => $webhook_cleared,
+            'error'           => $last_err,
+            'time'            => date('Y-m-d H:i:s'),
+        );
     }
 
     /* ---------- 4. SAVE BOT TOKEN & TEST CONNECTION ---------- */
