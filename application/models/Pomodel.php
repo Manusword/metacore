@@ -133,6 +133,43 @@ class Pomodel extends CI_Model
         return $query->result_array();
     }//function close
 
+    //Batch fetch PO items grouped by po_entry_id (for expandable items drawer in PO list)
+    public function get_po_items_grouped_by_po_ids($po_ids)
+    {
+        $grouped = array();
+        if (empty($po_ids) || !is_array($po_ids)) {
+            return $grouped;
+        }
+        $clean_ids = array();
+        foreach ($po_ids as $id) {
+            $i = intval($id);
+            if ($i > 0) $clean_ids[$i] = $i;
+        }
+        if (empty($clean_ids)) {
+            return $grouped;
+        }
+        $in_list = implode(',', $clean_ids);
+        $sql = "
+            SELECT A.po_entry_id, A.po_entry_details_id, A.product_id, A.goodsdetails, A.hsn,
+                   A.qunt, A.rate, A.disc, A.net, A.amount, A.rev_qunt, A.rev_amount,
+                   A.itemsgst, A.itemcgst, A.itemigst, A.itemgstrs, A.stage AS item_stage,
+                   COALESCE(P.name, CONCAT('Product #', A.product_id)) AS pname,
+                   COALESCE(U.name, '') AS uname
+            FROM po_entry_details A
+            LEFT JOIN product P ON P.product_id = A.product_id
+            LEFT JOIN unit U ON U.unit_id = A.unitname_id
+            WHERE A.po_entry_id IN ($in_list)
+            ORDER BY A.po_entry_id ASC, A.po_entry_details_id ASC
+        ";
+        $rows = $this->db->query($sql)->result_array();
+        foreach ($rows as $r) {
+            $pid = intval($r['po_entry_id']);
+            if (!isset($grouped[$pid])) $grouped[$pid] = array();
+            $grouped[$pid][] = $r;
+        }
+        return $grouped;
+    }//function close
+
 
     //get PO product details form po_entry_details_id
 	public function get_po_product_details_with_podetails_id($po_entry_details_id)

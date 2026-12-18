@@ -9,9 +9,13 @@
     $cnt_approved = 0;
     $cnt_sent = 0;
     $cnt_rejected = 0;
+    $po_ids_for_items = array();
 
     if (!empty($res2)) {
         foreach ($res2 as $row_k) {
+            if (!empty($row_k['po_id'])) {
+                $po_ids_for_items[] = (int)$row_k['po_id'];
+            }
             $sum_taxable += isset($row_k['total']) ? floatval($row_k['total']) : 0;
             $sum_gst += isset($row_k['gstcharge']) ? floatval($row_k['gstcharge']) : 0;
             $sum_grand += isset($row_k['grandtotal']) ? floatval($row_k['grandtotal']) : 0;
@@ -27,6 +31,7 @@
             }
         }
     }
+    $po_items_map = !empty($po_ids_for_items) ? $this->Pomodel->get_po_items_grouped_by_po_ids($po_ids_for_items) : array();
 ?>
 
 <style>
@@ -177,6 +182,52 @@
     .po-btn-mail    { background-color: #0891b2; border-color: #0e7490; }
     .po-btn-edit    { background-color: #f59e0b; border-color: #d97706; color: #111111 !important; }
     .po-btn-edit:hover { color: #111111 !important; }
+
+    .po-items-toggle-btn {
+        background-color: var(--erp-surface-2);
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong);
+        border-radius: 5px;
+        padding: 4px 10px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+    }
+    .po-items-toggle-btn:hover, .po-items-toggle-btn.active {
+        background-color: #e37209;
+        border-color: #e37209;
+        color: #ffffff !important;
+    }
+    .po-item-detail-row > td {
+        background-color: var(--erp-surface) !important;
+        padding: 10px 14px !important;
+        border-left: 3px solid #e37209 !important;
+    }
+    .po-item-subtable {
+        width: 100%;
+        background-color: var(--erp-surface-card);
+        border: 1px solid var(--erp-border-strong);
+        border-collapse: collapse;
+        margin-bottom: 0;
+    }
+    .po-item-subtable th {
+        background-color: var(--erp-surface-2) !important;
+        color: #e37209 !important;
+        border: 1px solid var(--erp-border-strong) !important;
+        padding: 6px 8px !important;
+        font-size: 0.71rem !important;
+        text-transform: uppercase;
+        white-space: nowrap;
+    }
+    .po-item-subtable td {
+        border: 1px solid var(--erp-border) !important;
+        padding: 6px 8px !important;
+        font-size: 0.8rem !important;
+        color: var(--erp-text) !important;
+        vertical-align: middle !important;
+    }
 </style>
 
 <div class="po-kpi-strip">
@@ -213,6 +264,7 @@
                 <th>PO No.</th>
                 <th class="text-center">Type</th>
                 <th>Supplier</th>
+                <th class="text-center">Items</th>
                 <th>Order By / Dept</th>
                 <th class="text-right">Taxable (₹)</th>
                 <th class="text-right">GST (₹)</th>
@@ -224,7 +276,7 @@
         <tbody>
         <?php if (empty($res2)): ?>
             <tr>
-                <td colspan="11" class="text-center py-4" style="color: var(--erp-text-muted);">
+                <td colspan="12" class="text-center py-4" style="color: var(--erp-text-muted);">
                     No Purchase Orders found for this filter.
                 </td>
             </tr>
@@ -306,6 +358,12 @@
                             <small style="color: var(--erp-text-muted);"><?php echo htmlspecialchars($r['gst_type'], ENT_QUOTES, 'UTF-8'); ?></small>
                         <?php endif; ?>
                     </td>
+                    <td class="text-center" style="white-space: nowrap;">
+                        <?php $row_items = isset($po_items_map[$po_id]) ? $po_items_map[$po_id] : array(); ?>
+                        <button type="button" class="po-items-toggle-btn" id="po_items_btn_<?php echo $po_id; ?>" onclick="togglePoListItems(<?php echo $po_id; ?>)" title="Click to view PO item details">
+                            📦 Items (<?php echo count($row_items); ?>) <span class="po-arrow">▾</span>
+                        </button>
+                    </td>
                     <td>
                         <div><?php echo !empty($r['order_by']) ? htmlspecialchars($r['order_by'], ENT_QUOTES, 'UTF-8') : '-'; ?></div>
                         <?php if (!empty($r['department'])): ?>
@@ -334,7 +392,7 @@
                                 $rec_cls = ($tot_item > 0 && $rec_item >= $tot_item) ? 'po-status-done' : (($rec_item > 0) ? 'po-status-partial' : 'po-status-pending');
                             ?>
                             <div style="margin-top:4px;">
-                                <span class="po-status-pill <?php echo $rec_cls; ?>" style="font-size: 0.69rem !important; padding: 2px 6px !important;">Rec: <?php echo $rec_item; ?>/<?php echo $tot_item; ?></span>
+                                <span class="po-status-pill <?php echo $rec_cls; ?>" style="font-size: 0.69rem !important; padding: 2px 6px !important; cursor:pointer;" onclick="togglePoListItems(<?php echo $po_id; ?>)" title="Click to view item-wise received details">Rec: <?php echo $rec_item; ?>/<?php echo $tot_item; ?> ▾</span>
                             </div>
                         <?php elseif ($po_stage === 3): ?>
                             <span class="po-status-pill po-status-rejected">❌ Rejected</span>
@@ -394,6 +452,79 @@
                         </div>
                     </td>
                 </tr>
+
+                <!-- Expandable PO Item Details Drawer -->
+                <tr class="po-item-detail-row" id="po_list_items_<?php echo $po_id; ?>" style="display:none;">
+                    <td colspan="12">
+                        <?php if (empty($row_items)): ?>
+                            <div class="text-center py-2" style="color: var(--erp-text-muted); font-size: 0.82rem;">No line items found for PO #<?php echo $po_no_js; ?>.</div>
+                        <?php else: ?>
+                            <div class="table-responsive">
+                                <table class="po-item-subtable">
+                                    <thead>
+                                        <tr>
+                                            <th class="text-center" style="width:36px;">#</th>
+                                            <th>Item / Product</th>
+                                            <th class="text-center">HSN</th>
+                                            <th class="text-right">Ordered Qty</th>
+                                            <th class="text-center">Unit</th>
+                                            <th class="text-right">Rate (₹)</th>
+                                            <th class="text-right">Net Rate (₹)</th>
+                                            <th class="text-right">Taxable (₹)</th>
+                                            <th class="text-right">GST (₹)</th>
+                                            <th class="text-right">Received</th>
+                                            <th class="text-right">Pending</th>
+                                            <th class="text-center">Item Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    <?php
+                                        $it_idx = 1;
+                                        foreach ($row_items as $it):
+                                            $it_ord = floatval($it['qunt'] ?? 0);
+                                            $it_rec = floatval($it['rev_qunt'] ?? 0);
+                                            $it_pend = max(0, $it_ord - $it_rec);
+                                            $it_rate = floatval($it['rate'] ?? 0);
+                                            $it_net = ($it['net'] !== '' && $it['net'] !== null) ? floatval($it['net']) : $it_rate;
+                                            $it_amt = floatval($it['amount'] ?? 0);
+                                            $it_gst = floatval($it['itemgstrs'] ?? 0);
+                                            $it_done = ($it_ord > 0 && $it_rec >= $it_ord) || ((int)($it['item_stage'] ?? 0) === 1);
+                                            $it_part = (!$it_done && $it_rec > 0);
+                                    ?>
+                                        <tr>
+                                            <td class="text-center" style="color: var(--erp-text-muted) !important;"><?php echo $it_idx++; ?>.</td>
+                                            <td>
+                                                <strong style="color: var(--erp-text-strong);"><?php echo htmlspecialchars($it['pname'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                                                <?php if (!empty($it['goodsdetails'])): ?>
+                                                    <br><small style="color: var(--erp-text-muted);"><?php echo htmlspecialchars($it['goodsdetails'], ENT_QUOTES, 'UTF-8'); ?></small>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-center" style="font-family:monospace;"><?php echo !empty($it['hsn']) ? htmlspecialchars($it['hsn'], ENT_QUOTES, 'UTF-8') : '-'; ?></td>
+                                            <td class="text-right font-weight-bold" style="color: var(--erp-text-strong) !important;"><?php echo number_format($it_ord, 2); ?></td>
+                                            <td class="text-center"><?php echo !empty($it['uname']) ? htmlspecialchars($it['uname'], ENT_QUOTES, 'UTF-8') : '-'; ?></td>
+                                            <td class="text-right">₹<?php echo number_format($it_rate, 2); ?></td>
+                                            <td class="text-right">₹<?php echo number_format($it_net, 2); ?></td>
+                                            <td class="text-right font-weight-bold">₹<?php echo number_format($it_amt, 2); ?></td>
+                                            <td class="text-right" style="color: var(--erp-amber) !important;">₹<?php echo number_format($it_gst, 2); ?></td>
+                                            <td class="text-right font-weight-bold" style="color: var(--erp-green) !important;"><?php echo number_format($it_rec, 2); ?></td>
+                                            <td class="text-right font-weight-bold" style="color: <?php echo ($it_pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($it_pend, 2); ?></td>
+                                            <td class="text-center">
+                                                <?php if ($it_done): ?>
+                                                    <span class="po-status-pill po-status-done" style="font-size:0.7rem !important; padding:2px 7px !important;">✓ Received</span>
+                                                <?php elseif ($it_part): ?>
+                                                    <span class="po-status-pill po-status-partial" style="font-size:0.7rem !important; padding:2px 7px !important;">Partial</span>
+                                                <?php else: ?>
+                                                    <span class="po-status-pill po-status-pending" style="font-size:0.7rem !important; padding:2px 7px !important;">Pending</span>
+                                                <?php endif; ?>
+                                            </td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    </td>
+                </tr>
                 <?php
                 $i++;
             }
@@ -403,7 +534,7 @@
         <?php if (!empty($res2)): ?>
         <tfoot>
             <tr>
-                <td colspan="6" class="text-right">Total (<?php echo $po_count; ?> POs):</td>
+                <td colspan="7" class="text-right">Total (<?php echo $po_count; ?> POs):</td>
                 <td class="text-right">₹<?php echo number_format($sum_taxable, 2); ?></td>
                 <td class="text-right" style="color: var(--erp-amber) !important;">₹<?php echo number_format($sum_gst, 2); ?></td>
                 <td class="text-right" style="color: var(--erp-green) !important;">₹<?php echo number_format($sum_grand, 2); ?></td>
@@ -413,3 +544,17 @@
         <?php endif; ?>
     </table>
 </div>
+
+<script>
+window.togglePoListItems = function(poId) {
+    var $row = $('#po_list_items_' + poId);
+    var $btn = $('#po_items_btn_' + poId);
+    if ($row.is(':visible')) {
+        $row.hide();
+        $btn.removeClass('active').find('.po-arrow').text('▾');
+    } else {
+        $row.show();
+        $btn.addClass('active').find('.po-arrow').text('▴');
+    }
+};
+</script>
