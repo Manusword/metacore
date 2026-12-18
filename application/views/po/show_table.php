@@ -387,7 +387,7 @@
                         <?php elseif ($po_stage === 4): ?>
                             <span class="po-status-pill po-status-approved">✅ Approved</span>
                         <?php elseif ($po_stage >= 5): ?>
-                            <span class="po-status-pill po-status-sent">📨 Sent</span>
+                            <span class="po-status-pill po-status-approved">✅ Approved</span>
                             <?php
                                 $rec_cls = ($tot_item > 0 && $rec_item >= $tot_item) ? 'po-status-done' : (($rec_item > 0) ? 'po-status-partial' : 'po-status-pending');
                             ?>
@@ -406,6 +406,23 @@
 
                     <!-- Unified Action & Contact Column -->
                     <td class="text-center">
+                        <?php if ($po_stage >= 5):
+                            $sent_ts_raw = !empty($r['last_mail_sent_at']) ? trim((string)$r['last_mail_sent_at']) : '';
+                            $sent_dt_raw = (!empty($r['mail_send_date']) && $r['mail_send_date'] !== '0000-00-00' && $r['mail_send_date'] !== '0000-00-00 00:00:00') ? trim((string)$r['mail_send_date']) : '';
+                            if ($sent_ts_raw !== '') {
+                                $sent_dt_fmt = date('d-m-Y h:i A', strtotime($sent_ts_raw));
+                            } elseif ($sent_dt_raw !== '') {
+                                $sent_dt_fmt = (strlen($sent_dt_raw) > 10) ? date('d-m-Y h:i A', strtotime($sent_dt_raw)) : date('d-m-Y', strtotime($sent_dt_raw));
+                            } else {
+                                $sent_dt_fmt = '';
+                            }
+                        ?>
+                            <div style="margin-bottom: 5px;">
+                                <span class="po-status-pill po-status-sent" style="font-size: 0.72rem !important; padding: 3px 8px !important;">
+                                    📨 Sent<?php if ($sent_dt_fmt !== '') echo ' • ' . htmlspecialchars($sent_dt_fmt, ENT_QUOTES, 'UTF-8'); ?>
+                                </span>
+                            </div>
+                        <?php endif; ?>
                         <div class="po-act-wrap">
                             <?php if (in_array($po_stage, array(1, 2, 11), true)): ?>
                                 <!-- Pending: Open full PO review & Approve/Reject page in new tab -->

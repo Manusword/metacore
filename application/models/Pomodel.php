@@ -46,9 +46,13 @@ class Pomodel extends CI_Model
             $st = $this->db->escape_str((string)$stage);
             $stage_cond = " AND A.stage='$st' ";
         }
+        $mail_dt_col = $this->db->table_exists('erp_email_log')
+            ? "(SELECT MAX(sent_at) FROM erp_email_log WHERE module_key = 'send_po' AND ref_no = A.po_no AND status = 'Sent') AS last_mail_sent_at,"
+            : "NULL AS last_mail_sent_at,";
         $sql = "   SELECT A.*, B.name as sname,
                    COALESCE(NULLIF(A.s_person_mob,''), B.con_mob1, '') AS supplier_tel,
                    COALESCE(NULLIF(A.s_email,''), B.email, B.con_email1, '') AS supplier_email,
+                   {$mail_dt_col}
                    (SELECT COUNT(*) FROM po_entry_details WHERE po_entry_id = A.po_id) AS total_item,
                    (SELECT COUNT(*) FROM po_entry_details WHERE po_entry_id = A.po_id AND stage = 1) AS rec_item
                    FROM po_entry as A
@@ -294,14 +298,19 @@ class Pomodel extends CI_Model
     //PO search
     public function po_serach_query($search)
     {
+        $mail_dt_col = $this->db->table_exists('erp_email_log')
+            ? "(SELECT MAX(sent_at) FROM erp_email_log WHERE module_key = 'send_po' AND ref_no = A.po_no AND status = 'Sent') AS last_mail_sent_at,"
+            : "NULL AS last_mail_sent_at,";
         $sql="  SELECT  
                 A.po_id,A.po_date,A.po_validity,A.expected_delivery_date,A.po_no,A.po_type,A.supplier_id,
                 A.indent_ref,A.quotation_ref,A.quotation_date,A.s_person_name,A.s_person_mob,A.s_email,
+                A.mail_send_date,A.mail_send_by,
                 A.total,A.gstcharge,A.gst_type,A.grandtotal,A.stage,A.out_print_option_set,
                 A.reject_by,A.comment,A.order_by,A.department,A.text_edited,A.invoice_entry_disable,
                 S.name as sname,
                 COALESCE(NULLIF(A.s_person_mob,''), S.con_mob1, '') AS supplier_tel,
                 COALESCE(NULLIF(A.s_email,''), S.email, S.con_email1, '') AS supplier_email,
+                {$mail_dt_col}
                 (select count(*) from po_entry_details WHERE po_entry_id=A.po_id ) AS total_item,
                 (select count(*) from po_entry_details WHERE po_entry_id=A.po_id and stage=1 ) AS rec_item
                 FROM po_entry as A 

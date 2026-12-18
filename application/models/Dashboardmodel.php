@@ -2040,6 +2040,51 @@ class Dashboardmodel extends CI_Model
                 ));
             }
 
+            // PO Emails Sent to Supplier (from erp_email_log)
+            if ($this->db->table_exists('erp_email_log')) {
+                $po_mails = $this->db->query("
+                    SELECT E.id, E.ref_no, E.to_email, E.cc_email, E.subject, E.status, E.sent_by, E.sent_at,
+                           P.po_id, P.grandtotal, P.po_type,
+                           COALESCE(NULLIF(S.name,''), P.s_name, 'Supplier') AS sup_name,
+                           COALESCE(NULLIF(P.s_person_name,''), S.con_name1, '') AS sup_contact,
+                           COALESCE(NULLIF(P.s_person_mob,''), S.con_mob1, '') AS sup_mob,
+                           COALESCE(S.city, '') AS sup_city
+                    FROM erp_email_log E
+                    LEFT JOIN po_entry P ON P.po_no = E.ref_no
+                    LEFT JOIN supplier S ON S.id = P.supplier_id
+                    WHERE E.module_key = 'send_po' AND DATE(E.sent_at) BETWEEN ? AND ?
+                    ORDER BY E.sent_at DESC, E.id DESC
+                ", array($from_date, $to_date))->result_array();
+                foreach ($po_mails as $em) {
+                    $dt_only = substr((string)$em['sent_at'], 0, 10);
+                    $tm_fmt  = date('h:i A', strtotime((string)$em['sent_at']));
+                    $sup_parts = array();
+                    if (!empty($em['sup_contact'])) $sup_parts[] = 'Attn: ' . $em['sup_contact'];
+                    if (!empty($em['sup_mob']))     $sup_parts[] = 'Mob: ' . $em['sup_mob'];
+                    if (!empty($em['sup_city']))    $sup_parts[] = $em['sup_city'];
+                    if (!empty($em['grandtotal']))  $sup_parts[] = 'PO Amt: ₹' . number_format(floatval($em['grandtotal']), 2);
+                    $is_ok = (strtolower((string)$em['status']) === 'sent');
+                    $push(array(
+                        'id'         => 'po_mail_' . $em['id'],
+                        'date'       => $dt_only,
+                        'time'       => $tm_fmt,
+                        'sort_ts'    => (string)$em['sent_at'],
+                        'dept'       => 'PURCHASE',
+                        'dept_label' => 'Purchase / PO',
+                        'color'      => '#0284c7',
+                        'icon'       => '📧',
+                        'category'   => 'PO Email Sent',
+                        'ref_no'     => 'PO ' . $em['ref_no'],
+                        'title'      => 'PO #' . $em['ref_no'] . ' emailed to ' . $em['sup_name'] . ' (' . $em['to_email'] . ')',
+                        'subtitle'   => (!empty($sup_parts) ? (implode(' • ', $sup_parts) . ' • ') : '') . 'Subject: ' . $em['subject'],
+                        'meta'       => 'Sent by: ' . ($em['sent_by'] ?: 'System') . (!empty($em['cc_email']) ? (' • CC: ' . $em['cc_email']) : ''),
+                        'badge_text' => $is_ok ? 'Mail Sent' : 'Mail Failed',
+                        'badge_tone' => $is_ok ? 'ok' : 'bad',
+                        'route'      => 'Po/new_po_list',
+                    ));
+                }
+            }
+
             $invs = $this->db->query("
                 SELECT I.product_invoice_entry_id, I.invoice_no, I.invoice_date, I.po_ref_no, I.grandtotal,
                        I.amount_weight_sum, I.status, COALESCE(S.name, 'Supplier') AS sup_name
