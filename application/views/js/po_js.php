@@ -726,6 +726,7 @@ $(document).ready(function(e) {
 			});
 		});
 	}
+	window.runPoListSearch = runPoListSearch;
 
 	window.poFilterStageTab = function(stage, btnEl) {
 		$('#po_search_stage').val(stage);
@@ -996,8 +997,9 @@ $(document).ready(function(e) {
 					{	
 						if(data=='Save')
 						{
-						fun_message('success',data,'PO Approved Successfully','toast-bottom-right');
-						$('#take_action').hide();
+						fun_message('success',data,(current_status=='4' ? 'PO Sent to Supplier Successfully' : 'PO Approved Successfully'),'toast-bottom-right');
+						$('#take_action').html('<div class="alert alert-success mb-0" style="font-weight:700;">✅ ' + (current_status=='4' ? 'PO Sent to Supplier Successfully!' : 'PO Approved Successfully! You can now send it to supplier from PO List.') + '</div>');
+						try { if (window.opener && typeof window.opener.runPoListSearch === 'function') { window.opener.runPoListSearch(); } } catch(e) {}
 						}
 						else
 						{
@@ -1036,7 +1038,8 @@ $(document).ready(function(e) {
 						if(data=='Save')
 							{
 							fun_message('success',data,'PO Rejected Successfully','toast-bottom-right');
-							$('#take_action').hide();
+							$('#take_action').html('<div class="alert alert-danger mb-0" style="font-weight:700;">❌ PO Rejected Successfully!</div>');
+							try { if (window.opener && typeof window.opener.runPoListSearch === 'function') { window.opener.runPoListSearch(); } } catch(e) {}
 						}
 						else
 						{

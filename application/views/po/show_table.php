@@ -169,8 +169,7 @@
         line-height: 1.25;
     }
     .po-act-btn:hover { opacity: 0.9; color: #ffffff !important; }
-    .po-btn-approve { background-color: #16a34a; border-color: #15803d; }
-    .po-btn-reject  { background-color: #dc2626; border-color: #b91c1c; }
+    .po-btn-action  { background-color: #e37209; border-color: #c86106; }
     .po-btn-send    { background-color: #0284c7; border-color: #0369a1; }
     .po-btn-print   { background-color: #52525b; border-color: #3f3f46; }
     .po-btn-call    { background-color: #2563eb; border-color: #1d4ed8; }
@@ -351,13 +350,10 @@
                     <td class="text-center">
                         <div class="po-act-wrap">
                             <?php if (in_array($po_stage, array(1, 2, 11), true)): ?>
-                                <!-- Pending: Direct Approve / Reject -->
-                                <button type="button" class="po-act-btn po-btn-approve" onclick="poQuickAction(<?php echo $po_id; ?>, 'approve', '<?php echo $po_no_js; ?>')" title="Approve PO directly">
-                                    ✓ Approve
-                                </button>
-                                <button type="button" class="po-act-btn po-btn-reject" onclick="poQuickRejectModal(<?php echo $po_id; ?>, '<?php echo $po_no_js; ?>')" title="Reject PO">
-                                    ✕ Reject
-                                </button>
+                                <!-- Pending: Open full PO review & Approve/Reject page in new tab -->
+                                <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Po/po_action/' . $po_id); ?>" class="po-act-btn po-btn-action" title="Open PO Action (Approve / Reject) in new tab">
+                                    ⚡ Action
+                                </a>
                             <?php elseif ($po_stage === 4): ?>
                                 <!-- Approved: Next Step Send to Supplier + Print + Contact -->
                                 <button type="button" class="po-act-btn po-btn-send" onclick="poQuickAction(<?php echo $po_id; ?>, 'send_supplier', '<?php echo $po_no_js; ?>')" title="Mark PO as Sent to Supplier">

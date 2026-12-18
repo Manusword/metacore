@@ -224,6 +224,7 @@
                 <input type="hidden" name="current_status" id="current_status" value="<?php if(isset($po_row['stage'])) echo $po_row['stage']; ?>">
 
                 <div id="take_action">
+                    <?php if (in_array($stage_val, array(1, 2, 11, 4), true)): ?>
                     <div class="form-group">
                         <label for="comment" style="color: var(--erp-text-label); font-weight: 600;">Remarks / Comment</label>
                         <textarea class="form-control" name="comment" id="comment" rows="3" placeholder="Enter approval or rejection comment (optional)..."></textarea>
@@ -236,7 +237,7 @@
                         </label>
                     </div>
 
-                    <?php if (isset($po_row['stage']) && $po_row['stage'] != 4): ?>
+                    <?php if ($stage_val != 4): ?>
                         <div class="form-row">
                             <div class="col-md-6 mb-2">
                                 <button type="button" id="po_accept" name="accept" class="btn btn-success btn-block font-weight-bold py-2">
@@ -253,6 +254,16 @@
                         <button type="button" id="po_accept" name="accept" class="btn btn-success btn-block font-weight-bold py-2">
                             <i class="fa fa-check mr-1"></i> Send PO to Supplier
                         </button>
+                    <?php endif; ?>
+                    <?php elseif ($stage_val == 3): ?>
+                        <div class="alert alert-danger mb-0" style="font-weight: 600;">
+                            ❌ This PO has already been <strong>Rejected</strong><?php if (!empty($po_row['comment'])) echo ' — ' . htmlspecialchars($po_row['comment'], ENT_QUOTES, 'UTF-8'); ?>.
+                        </div>
+                    <?php elseif ($stage_val >= 5): ?>
+                        <div class="alert alert-info mb-0 d-flex justify-content-between align-items-center flex-wrap" style="font-weight: 600; gap: 8px;">
+                            <span>📨 This PO has already been <strong>Sent to Supplier</strong>.</span>
+                            <a target="_blank" href="<?php echo base_url('index.php/Welcome/print_po/' . $po_row['po_id']); ?>" class="btn btn-sm btn-primary font-weight-bold">🖨 Print PO</a>
+                        </div>
                     <?php endif; ?>
                 </div>
             </div>
