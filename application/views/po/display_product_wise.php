@@ -12,6 +12,17 @@
         font-size: 1.5rem;
         color: var(--erp-text-strong);
     }
+    .pst-outline-btn {
+        background-color: var(--erp-surface-2) !important;
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important;
+        font-weight: 600;
+    }
+    .pst-outline-btn:hover {
+        background-color: #e37209 !important;
+        border-color: #e37209 !important;
+        color: #ffffff !important;
+    }
     .pst-filter-card {
         background-color: var(--erp-surface-raised);
         border: 1px solid var(--erp-border-strong);
@@ -34,10 +45,10 @@
     <div class="pst-header">
         <h1>PO Status &amp; Pending Tracker</h1>
         <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-            <button type="button" onClick="fun_export_xls()" class="btn btn-outline-light btn-sm">
+            <button type="button" onClick="fun_export_xls()" class="btn btn-sm pst-outline-btn">
                 <i class="nav-icon i-File-Excel mr-1"></i> Export Excel
             </button>
-            <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add_invoice2" class="btn btn-outline-light btn-sm">
+            <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add_invoice2" class="btn btn-sm pst-outline-btn">
                 + Receive Against PO
             </a>
             <a href="<?php echo base_url();?>index.php/Welcome/home?Po/add" class="btn btn-primary btn-sm" style="background-color: #e37209; border-color: #e37209; color: #ffffff !important;">

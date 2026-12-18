@@ -276,6 +276,43 @@ class Po extends CI_Controller {
 			? $comp['po_print_term_condition']
 			: '';
 
+		// Load supplier RFQ / Quotation / Indent lists for picker popup
+		$result['rfq_list'] = array();
+		if ($this->db->table_exists('erp_rfq_comparisons')) {
+			$result['rfq_list'] = $this->db->query("
+				SELECT R.*,
+				       COALESCE(P.name, R.product_name, '') AS prod_label,
+				       COALESCE(P.hsn_code, '7217') AS prod_hsn,
+				       COALESCE(P.unit_id, 1) AS prod_unit_id,
+				       COALESCE(P.product_type, 'RM') AS prod_type
+				FROM erp_rfq_comparisons R
+				LEFT JOIN product P ON P.product_id = R.product_id
+				WHERE R.company_id = ?
+				ORDER BY R.id DESC
+				LIMIT 100
+			", array(intval($company_id)))->result_array();
+		}
+		$result['sales_quote_list'] = array();
+		if ($this->db->table_exists('erp_quotations')) {
+			$result['sales_quote_list'] = $this->db->query("
+				SELECT id, quote_no, quote_date, customer_name, grand_total, status, remarks
+				FROM erp_quotations
+				WHERE company_id = ?
+				ORDER BY id DESC
+				LIMIT 100
+			", array(intval($company_id)))->result_array();
+		}
+		$result['indent_list'] = array();
+		if ($this->db->table_exists('erp_purchase_indents')) {
+			$result['indent_list'] = $this->db->query("
+				SELECT id, indent_no, indent_date, product_name, grade_name, req_qty, needed_by, status, linked_po_no
+				FROM erp_purchase_indents
+				WHERE company_id = ?
+				ORDER BY id DESC
+				LIMIT 100
+			", array(intval($company_id)))->result_array();
+		}
+
 		$seg3 = (string)$this->uri->segment(3);
 		$seg4 = intval($this->uri->segment(4));
 
@@ -756,11 +793,12 @@ class Po extends CI_Controller {
 	
 	public function new_po_list()
 	{
-		$stage = 1;//new po
-		$result['po_search_stage']=$stage;
-		$result['supplier']=$this->Suppliermodel->get_all_active_supplier();
-		$result['res2']=$this->Pomodel->get_po_list_from_stage($stage);
-		$this->load->view('po/new_po_list',$result);
+		$stage = 'ALL'; // Unified PO Register: shows Pending, Approved, Sent, Rejected on one page
+		$result['po_search_stage'] = $stage;
+		$result['unified_mode'] = true;
+		$result['supplier'] = $this->Suppliermodel->get_all_active_supplier();
+		$result['res2'] = $this->Pomodel->get_po_list_from_stage($stage);
+		$this->load->view('po/new_po_list', $result);
 	}//function close
 	
 	public function po_reject_display()
@@ -819,10 +857,18 @@ class Po extends CI_Controller {
 	{
 		$today=date("Y-m-d");
 		$result['supplier']=$this->Suppliermodel->get_all_active_supplier();
+		$result['unified_mode'] = (!empty($_REQUEST['unified_mode']) && $_REQUEST['unified_mode'] == '1');
 		if(isset($_REQUEST['search1']))
 		{
-			$where = " and A.status='Active' "; 
-			if(!empty($_REQUEST['po_search_stage'])){$po_search_stage=$this->db->escape_str($_REQUEST['po_search_stage']);$result['po_search_stage'] = $po_search_stage;$where.=" and  A.stage='$po_search_stage'  ";}
+			$where = " and A.status='Active' ";
+			$po_search_stage = isset($_REQUEST['po_search_stage']) ? trim((string)$_REQUEST['po_search_stage']) : '';
+			$result['po_search_stage'] = $po_search_stage;
+			if ($po_search_stage === 'PENDING') {
+				$where .= " and A.stage IN ('1','2','11') ";
+			} elseif ($po_search_stage !== '' && strtoupper($po_search_stage) !== 'ALL') {
+				$st_esc = $this->db->escape_str($po_search_stage);
+				$where .= " and A.stage='$st_esc' ";
+			}
 			if(!empty($_REQUEST['po_type'])){$po_type=$this->db->escape_str(trim($_REQUEST['po_type']));$where.=" and A.po_type='$po_type' ";}
 			if(!empty($_REQUEST['pono'])){$pono=$this->db->escape_like_str(trim($_REQUEST['pono']));$where.=" and  A.po_no LIKE '%$pono%'   ";}
 			if(!empty($_REQUEST['name'])){$name=$this->db->escape_str($_REQUEST['name']);$where.=" and  A.supplier_id ='$name'   ";}
@@ -832,18 +878,102 @@ class Po extends CI_Controller {
 				$search_date2 = $this->Base->change_date_ymd($_REQUEST['search_date2']);
 				$where.="  and A.po_date between '$search_date1' and '$search_date2'  ";
 			}
-			$where.=" GROUP BY A.po_id ORDER by A.po_no DESC ";
+			$where.=" GROUP BY A.po_id ORDER by A.po_date DESC, A.po_id DESC ";
 			$result['res2'] = $this->Pomodel->po_serach_query($where);
 			$this->load->view('po/show_table',$result);
 		}
 		else
 		{
-			$search_date1= date('Y-m-d');
-			$search_date2= date('Y-m-d');
-			$where = " and A.status='Active' and A.po_date between '$search_date1' and '$search_date2' GROUP BY A.po_id ORDER by A.po_no DESC ";
+			$result['po_search_stage'] = 'ALL';
+			$where = " and A.status='Active' GROUP BY A.po_id ORDER by A.po_date DESC, A.po_id DESC ";
 			$result['res2'] = $this->Pomodel->po_serach_query($where);
 			$this->load->view('po/show_table',$result);
 		}
+	}//function close
+
+	/**
+	 * Inline one-click PO Status Action (Approve / Reject / Send to Supplier)
+	 * Keeps PO on Po/new_po_list without bouncing across separate pages.
+	 * Approval always bypasses stage 11 (MD) and goes straight to stage 4 (Approved).
+	 */
+	public function quick_po_status_action()
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		$po_id   = intval($this->input->post('po_id'));
+		$op      = strtolower(trim((string)$this->input->post('op')));
+		$comment = trim((string)$this->input->post('comment'));
+		$emp_id  = $this->session->userdata('login_emp_id');
+		$uname   = (string)$this->session->userdata('login_username');
+		$now     = date('Y-m-d H:i:s');
+
+		if ($po_id <= 0 || !in_array($op, array('approve', 'reject', 'send_supplier'), true)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid PO action request.'));
+			return;
+		}
+		$po_rows = $this->Pomodel->get_po_details_with_id($po_id);
+		if (empty($po_rows)) {
+			echo json_encode(array('status' => 'error', 'message' => 'PO not found.'));
+			return;
+		}
+		$po = $po_rows[0];
+		$po_no = !empty($po['po_no']) ? $po['po_no'] : ('#' . $po_id);
+
+		if ($op === 'approve') {
+			// Direct approval -> stage 4 (bypasses stage 11 per project rules)
+			$upd = array(
+				'stage'             => '4',
+				'dept_aproved_by'   => (string)$emp_id,
+				'dept_aproved_date' => $now,
+				'aproved_by'        => (string)$emp_id,
+				'aproved_date'      => $now,
+				'comment'           => $comment !== '' ? $comment : (string)($po['comment'] ?? ''),
+				'update_by'         => (string)$emp_id,
+				'update_date'       => $now,
+			);
+			$this->Mymodel->update('po_entry', $upd, array('po_id' => (string)$po_id));
+			$msg = 'PO #' . $po_no . ' Approved! Ready to Send to Supplier.';
+			$new_stage = 4;
+		} elseif ($op === 'reject') {
+			$upd = array(
+				'stage'       => '3',
+				'reject_by'   => $uname !== '' ? $uname : (string)$emp_id,
+				'reject_date' => $now,
+				'comment'     => $comment !== '' ? $comment : 'Rejected',
+				'update_by'   => (string)$emp_id,
+				'update_date' => $now,
+			);
+			$this->Mymodel->update('po_entry', $upd, array('po_id' => (string)$po_id));
+			$msg = 'PO #' . $po_no . ' Rejected.';
+			$new_stage = 3;
+		} else {
+			// send_supplier -> stage 5
+			$upd = array(
+				'stage'          => '5',
+				'mail_send_by'   => (string)$emp_id,
+				'mail_send_date' => $now,
+				'update_by'      => (string)$emp_id,
+				'update_date'    => $now,
+			);
+			$this->Mymodel->update('po_entry', $upd, array('po_id' => (string)$po_id));
+			$msg = 'PO #' . $po_no . ' Sent to Supplier!';
+			$new_stage = 5;
+		}
+
+		// Audit log if available
+		if ($this->db->table_exists('erp_audit_log')) {
+			$this->load->model('Erpmodulesmodel');
+			$this->Erpmodulesmodel->log_audit('PO', strtoupper($op), 'PO #' . $po_no . ' -> stage ' . $new_stage . ($comment !== '' ? (' (' . $comment . ')') : ''));
+		}
+
+		echo json_encode(array(
+			'status'    => 'success',
+			'op'        => $op,
+			'po_id'     => $po_id,
+			'po_no'     => $po_no,
+			'new_stage' => $new_stage,
+			'message'   => $msg,
+			'print_url' => base_url('index.php/Welcome/print_po/' . $po_id),
+		));
 	}//function close
 
 

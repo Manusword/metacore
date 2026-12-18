@@ -699,6 +699,7 @@ $(document).ready(function(e) {
 	//-----------------------------------------------search
  	function runPoListSearch() {
 		var po_search_stage=$('#po_search_stage').val();
+		var unified_mode=$('#po_unified_mode').val() || '';
 		var search_date1=$('#search_date1').val();
 		var search_date2=$('#search_date2').val();
 		var po_type=$('#po_filter_type').val() || '';
@@ -710,6 +711,7 @@ $(document).ready(function(e) {
 			jQuery.post("<?php echo base_url().'index.php/Po/po_search';?>", 
 			{
 				po_search_stage:po_search_stage,
+				unified_mode:unified_mode,
 				search_date1:search_date1,
 				search_date2:search_date2,
 				po_type:po_type,
@@ -724,6 +726,104 @@ $(document).ready(function(e) {
 			});
 		});
 	}
+
+	window.poFilterStageTab = function(stage, btnEl) {
+		$('#po_search_stage').val(stage);
+		$('#poStageTabs .po-stage-tab').removeClass('active');
+		if (btnEl) {
+			$(btnEl).addClass('active');
+		}
+		runPoListSearch();
+	};
+
+	window.poQuickAction = function(poId, op, poNo) {
+		var confirmTxt = '';
+		if (op === 'approve') {
+			confirmTxt = 'Approve PO #' + poNo + '?';
+		} else if (op === 'send_supplier') {
+			confirmTxt = 'Mark PO #' + poNo + ' as Sent to Supplier?';
+		}
+		if (confirmTxt && !window.confirm(confirmTxt)) {
+			return;
+		}
+		$('.loader').show();
+		jQuery.post("<?php echo base_url('index.php/Po/quick_po_status_action'); ?>", {
+			po_id: poId,
+			op: op,
+			comment: ''
+		}, function(resp) {
+			$('.loader').hide();
+			var res = resp;
+			if (typeof resp === 'string') {
+				try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+			}
+			if (res && res.status === 'success') {
+				if (op === 'send_supplier') {
+					$('#poResIcon').text('📨');
+					$('#poResTitle').text('Sent to Supplier!');
+					$('#poResMsg').text(res.message || ('PO #' + poNo + ' has been marked as Sent to Supplier.'));
+					if (res.print_url) {
+						$('#poResPrintBtn').attr('href', res.print_url).show();
+					} else {
+						$('#poResPrintBtn').hide();
+					}
+					$('#poStatusResultModal').modal('show');
+				} else {
+					$('#poResIcon').text('✅');
+					$('#poResTitle').text('PO Approved!');
+					$('#poResMsg').text(res.message || ('PO #' + poNo + ' Approved!'));
+					$('#poResPrintBtn').hide();
+					$('#poStatusResultModal').modal('show');
+				}
+				runPoListSearch();
+			} else {
+				alert((res && res.message) ? res.message : 'Unable to update PO status.');
+			}
+		}).fail(function() {
+			$('.loader').hide();
+			alert('Server error while updating PO status.');
+		});
+	};
+
+	window.poQuickRejectModal = function(poId, poNo) {
+		$('#poRejectTargetId').val(poId);
+		$('#poRejectTargetNo').text('#' + poNo);
+		$('#poRejectCommentInput').val('');
+		$('#poQuickRejectModal').modal('show');
+		setTimeout(function() { $('#poRejectCommentInput').focus(); }, 220);
+	};
+
+	window.poConfirmRejectSubmit = function() {
+		var poId = $('#poRejectTargetId').val();
+		var comment = $.trim($('#poRejectCommentInput').val() || '');
+		if (!poId) return;
+		$('#poQuickRejectModal').modal('hide');
+		$('.loader').show();
+		jQuery.post("<?php echo base_url('index.php/Po/quick_po_status_action'); ?>", {
+			po_id: poId,
+			op: 'reject',
+			comment: comment
+		}, function(resp) {
+			$('.loader').hide();
+			var res = resp;
+			if (typeof resp === 'string') {
+				try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+			}
+			if (res && res.status === 'success') {
+				$('#poResIcon').text('❌');
+				$('#poResTitle').text('PO Rejected');
+				$('#poResMsg').text(res.message || 'PO has been rejected.');
+				$('#poResPrintBtn').hide();
+				$('#poStatusResultModal').modal('show');
+				runPoListSearch();
+			} else {
+				alert((res && res.message) ? res.message : 'Unable to reject PO.');
+			}
+		}).fail(function() {
+			$('.loader').hide();
+			alert('Server error while rejecting PO.');
+		});
+	};
 
  	$('#po_list_search').off('click').on('click', function(){
 		runPoListSearch();
@@ -742,6 +842,11 @@ $(document).ready(function(e) {
 		$('#po_filter_type').val('');
 		$('#name').val('');
 		$('#pono').val('');
+		if ($('#po_unified_mode').val() === '1') {
+			$('#po_search_stage').val('ALL');
+			$('#poStageTabs .po-stage-tab').removeClass('active');
+			$('#poStageTabs .po-stage-tab[data-stage="ALL"]').addClass('active');
+		}
 		runPoListSearch();
 	});//search close
 

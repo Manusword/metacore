@@ -170,7 +170,7 @@ $stage_meta = array(
         border: 1px solid var(--erp-border) !important;
         padding: 6px 8px !important;
         font-size: 0.81rem;
-        color: #e5e7eb;
+        color: var(--erp-text);
         vertical-align: middle;
     }
     .pst-subtable tr.pst-item-matched td {
@@ -196,13 +196,13 @@ $stage_meta = array(
     .pst-age-high { background-color: rgba(239,68,68,0.22); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.45); }
 
     .pst-items-btn {
-        background-color: var(--erp-surface-3);
-        color: #ffffff !important;
-        border: 1px solid #5c677d;
+        background-color: var(--erp-surface-2);
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong);
         border-radius: 5px;
         padding: 4px 10px;
         font-size: 0.78rem;
-        font-weight: 600;
+        font-weight: 700;
         cursor: pointer;
         white-space: nowrap;
     }
@@ -397,7 +397,7 @@ $stage_meta = array(
                             <div style="font-family: monospace; color: #e37209; font-weight: 700; font-size: 0.94rem;">#<?php echo htmlspecialchars($po_no, ENT_QUOTES, 'UTF-8'); ?></div>
                             <span class="pst-pill <?php echo $st_cls; ?>" style="margin-top: 3px;"><?php echo $st_label; ?></span>
                             <?php if ($po_type !== ''): ?>
-                                <span class="pst-pill" style="background-color: var(--erp-surface-3); color:#e5e7eb; margin-left:3px;"><?php echo htmlspecialchars($po_type, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <span class="pst-pill" style="background-color: var(--erp-surface-2); color: var(--erp-text-strong); border: 1px solid var(--erp-border-strong); margin-left:3px;"><?php echo htmlspecialchars($po_type, ENT_QUOTES, 'UTF-8'); ?></span>
                             <?php endif; ?>
                         </td>
 

@@ -82,11 +82,134 @@
             text-transform: uppercase;
             letter-spacing: 0.5px;
             margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .po-form-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .po-form-header h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--erp-text-strong);
+        }
+        .po-card-box {
+            background-color: var(--erp-surface-raised);
+            border: 1px solid var(--erp-border-strong);
+            border-radius: 10px;
+            padding: 18px 20px;
+            margin-bottom: 18px;
+        }
+        .po-card-box label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--erp-text-label);
+            margin-bottom: 4px;
+        }
+        .po-totals-box {
+            background-color: var(--erp-surface);
+            border: 1px solid var(--erp-border-strong);
+            border-radius: 8px;
+            padding: 16px 18px;
+        }
+        .po-totals-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+        .po-totals-row label {
+            margin: 0;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--erp-text);
+        }
+        .po-rfq-pick-btn {
+            background-color: #e37209 !important;
+            border-color: #e37209 !important;
+            color: #ffffff !important;
+            font-weight: 700;
+            font-size: 0.78rem;
+            padding: 0 10px;
+            white-space: nowrap;
+        }
+        .po-rfq-pick-btn:hover {
+            background-color: #c86106 !important;
+            color: #ffffff !important;
+        }
+        #poRfqPickerModal .modal-content {
+            background-color: var(--erp-surface-raised);
+            color: var(--erp-text);
+            border: 1px solid var(--erp-border-strong);
+        }
+        #poRfqPickerModal .modal-header {
+            border-bottom: 1px solid var(--erp-border-strong);
+            background-color: var(--erp-surface-alt);
+        }
+        #poRfqPickerModal .modal-title {
+            color: var(--erp-text-strong);
+            font-weight: 700;
+        }
+        #poRfqPickerModal .close {
+            color: var(--erp-text-strong);
+            opacity: 0.85;
+        }
+        #poRfqPickerModal table th {
+            background-color: var(--erp-surface-alt);
+            color: var(--erp-text-strong);
+            border-color: var(--erp-border-strong);
+            font-size: 0.76rem;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        #poRfqPickerModal table td {
+            border-color: var(--erp-border);
+            color: var(--erp-text);
+            vertical-align: middle;
+            font-size: 0.84rem;
+        }
+        .po-save-bar {
+            background-color: var(--erp-surface);
+            border: 1px solid var(--erp-border-strong);
+            border-radius: 8px;
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 18px;
+        }
+        .po-ready-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            margin: 0;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.92rem;
+            color: var(--erp-text-strong);
         }
         </style>
         <div class="main-content">
-                <div class="breadcrumb">
-                    <h1>Purchase Order</h1>
+                <div class="po-form-header">
+                    <h1><?php echo !empty($res2[0]['po_id']) ? ('Edit Purchase Order #' . htmlspecialchars($res2[0]['po_no'], ENT_QUOTES, 'UTF-8')) : 'New Purchase Order'; ?></h1>
+                    <div class="d-flex align-items-center" style="gap: 8px;">
+                        <button type="button" class="btn btn-sm po-rfq-pick-btn" onclick="openPoRfqPicker()" style="padding: 6px 12px; border-radius: 6px;">
+                            📋 Pick Quotation / RFQ
+                        </button>
+                        <a href="javascript:void(0)" onclick="showPage('Po/new_po_list')" class="btn btn-sm btn-secondary" style="padding: 6px 12px; border-radius: 6px; font-weight: 600;">
+                            📄 PO Register
+                        </a>
+                    </div>
                 </div>
                 <?php if (!empty($prefill_notice)): ?>
                 <div class="alert alert-info" style="font-weight:600; font-size:13px; margin-bottom:12px;">
@@ -96,7 +219,7 @@
                 <div class="separator-breadcrumb border-top" ></div>
                 <div class="row">
                     <div class="col-md-12">
-                      <div class="card mb-4">
+                      <div class="card mb-4" style="background-color: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);">
                             <div class="card-body">
                               <!--<div class="card-title" >New Purchase Order</div>-->
                                     <div class="form-row">
@@ -107,6 +230,7 @@
                                         <input type="hidden" name="current_stage" id="current_stage"  value="<?php if(isset($res2[0]['stage']))echo $res2[0]['stage'];?>">
                                             
                                         <div class="col-md-12" >
+                                            <div class="po-section-label">1. Supplier &amp; Purchase Order Details</div>
                                             <div class="panel panel-info">
                                                 <?php
                                                     $po_row = isset($res2[0]) ? $res2[0] : array();
@@ -176,7 +300,12 @@
 
                                                         <div class="col-md-2 form-group">
                                                             <label>Quotation Ref:</label>
-                                                            <input type="text" class="form-control" id="com_qut_ref" name="com_qut_ref" value="<?php if(isset($res2[0]['quotation_ref'])) echo htmlspecialchars($res2[0]['quotation_ref'], ENT_QUOTES, 'UTF-8');?>">
+                                                            <div class="input-group">
+                                                                <input type="text" class="form-control" id="com_qut_ref" name="com_qut_ref" placeholder="Ref / Pick RFQ" value="<?php if(isset($res2[0]['quotation_ref'])) echo htmlspecialchars($res2[0]['quotation_ref'], ENT_QUOTES, 'UTF-8');?>">
+                                                                <div class="input-group-append">
+                                                                    <button type="button" class="btn po-rfq-pick-btn" onclick="openPoRfqPicker()" title="Select Quotation / RFQ from popup">🔍</button>
+                                                                </div>
+                                                            </div>
                                                         </div>
 
                                                         <div class="col-md-2 form-group">
@@ -186,7 +315,12 @@
 
                                                         <div class="col-md-2 form-group">
                                                             <label>Indent Ref:</label>
-                                                            <input type="text" class="form-control" id="com_indent_ref" name="com_indent_ref" value="<?php if(isset($res2[0]['indent_ref'])) echo htmlspecialchars($res2[0]['indent_ref'], ENT_QUOTES, 'UTF-8');?>">
+                                                            <div class="input-group">
+                                                                <input type="text" class="form-control" id="com_indent_ref" name="com_indent_ref" placeholder="Ref / Pick Indent" value="<?php if(isset($res2[0]['indent_ref'])) echo htmlspecialchars($res2[0]['indent_ref'], ENT_QUOTES, 'UTF-8');?>">
+                                                                <div class="input-group-append">
+                                                                    <button type="button" class="btn po-rfq-pick-btn" onclick="openPoRfqPicker('indent')" title="Select Purchase Indent from popup">🔍</button>
+                                                                </div>
+                                                            </div>
                                                         </div>
 
                                                         <div class="col-md-2 form-group">
@@ -223,11 +357,7 @@
                                         <div class="col-md-12" >
                                             <div class="panel panel-white">
                                              <div class="col-md-12" style=" margin-top:10px;" ><hr></div>
-                                                <!--
-                                                <div class="panel-heading clearfix">
-                                                    <h4 class="panel-title">Product Details</h4>
-                                                </div>
-                                                -->
+                                             <div class="po-section-label">2. Ordered Items &amp; Rates</div>
                                                 <div class="panel-body">
 
                                                             
@@ -537,135 +667,106 @@
                                         </div><!---12 end-->
 
                                                             
-                                        <div class="col-md-12" style="margin-top:50px;">
-                                            <div class="panel panel-white">
-                                                <!--
-                                                <div class="panel-heading clearfix">
-                                                    <h4 class="panel-title">Tax</h4>
+                                        <div class="col-md-12" style="margin-top:24px;">
+                                            <hr>
+                                            <div class="po-section-label">3. Tax &amp; Grand Total Summary</div>
+                                            <!--------------------------------gst ajex---->  
+                                            <div id="gst_type_div"> 
+                                                    <input type="hidden" name="gst_type"  id="gst_type" value="<?php if(isset($res2[0]['gst_type']))echo $res2[0]['gst_type'];?>">
+                                            </div>
+                                            <!--------------------------------gst ajex---->
+                                            <div class="row justify-content-end">
+                                                <div class="col-lg-8 col-md-12">
+                                                    <div class="po-totals-box">
+                                                        <div class="form-group row align-items-center mb-2">
+                                                            <label class="col-sm-4 col-form-label font-weight-bold">Sub Total <span style="color:red;">*</span></label>
+                                                            <div class="col-sm-4"></div>
+                                                            <div class="col-sm-4">
+                                                                <input type="text" class="form-control text-right font-weight-bold" id="total_old" value="<?php if(isset($res2[0]['total_old']) and $res2[0]['total_old']>0){if(isset($res2[0]['total_old'])){echo $res2[0]['total_old'];}}else{if(isset($res2[0]['total'])){echo $res2[0]['total'];}}?>" onKeyUp="new_dis()">
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row align-items-center mb-2">
+                                                            <label class="col-sm-3 col-form-label">Discount (%)</label>
+                                                            <div class="col-sm-2">
+                                                                <input type="text" class="form-control text-right" id="dis_per" value="<?php if(isset($res2[0]['dis_per']))echo $res2[0]['dis_per'];?>" placeholder="%" onKeyUp="new_dis()">
+                                                            </div>
+                                                            <div class="col-sm-3">
+                                                                <input type="text" class="form-control text-right" id="dis_amt" value="<?php if(isset($res2[0]['dis_amt']))echo $res2[0]['dis_amt'];?>" placeholder="Disc. Amt" readonly>
+                                                            </div>
+                                                            <div class="col-sm-4">
+                                                                <input type="text" class="form-control text-right font-weight-bold" id="total" value="<?php if(isset($res2[0]['total']))echo $res2[0]['total'];?>" placeholder="Taxable Total" title="Total After Discount" onKeyUp="fun_grand_total()">
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row align-items-center mb-2">
+                                                            <label class="col-sm-3 col-form-label">GST Breakup (S / C / I)</label>
+                                                            <div class="col-sm-3">
+                                                                <input type="text" class="form-control text-right" id="sgst_total" name="sgst_total" readonly placeholder="SGST" title="Total SGST" value="<?php if(isset($res2[0]['sgst_total'])) echo $res2[0]['sgst_total']; else echo '0.00';?>">
+                                                            </div>
+                                                            <div class="col-sm-3">
+                                                                <input type="text" class="form-control text-right" id="cgst_total" name="cgst_total" readonly placeholder="CGST" title="Total CGST" value="<?php if(isset($res2[0]['cgst_total'])) echo $res2[0]['cgst_total']; else echo '0.00';?>">
+                                                            </div>
+                                                            <div class="col-sm-3">
+                                                                <input type="text" class="form-control text-right" id="igst_total" name="igst_total" readonly placeholder="IGST" title="Total IGST" value="<?php if(isset($res2[0]['igst_total'])) echo $res2[0]['igst_total']; else echo '0.00';?>">
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row align-items-center mb-2">
+                                                            <label class="col-sm-8 col-form-label">Add: Total GST Amount</label>
+                                                            <div class="col-sm-4">
+                                                                <input type="text" class="form-control text-right" id="gstcharge" name="gstcharge" value="<?php if(isset($res2[0]['gstcharge']))echo $res2[0]['gstcharge'];?>" onKeyUp="fun_grand_total()">
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row align-items-center mb-2">
+                                                            <label class="col-sm-3 col-form-label font-weight-bold">Freight / FFC</label>
+                                                            <div class="col-sm-3">
+                                                                <input type="text" class="form-control text-right" id="ffc_charge" name="ffc_charge" placeholder="FFC Charge" value="<?php if(isset($res2[0]['ffc_charge']))echo $res2[0]['ffc_charge'];?>">
+                                                            </div>
+                                                            <div class="col-sm-2">
+                                                                <input type="text" class="form-control text-right" id="ffc_gst_per" name="ffc_gst_per" value="<?php if(isset($res2[0]['ffc_gst_per']))echo $res2[0]['ffc_gst_per'];?>" placeholder="GST %" onKeyUp="fun_ffc_gst(this.value)">
+                                                            </div>
+                                                            <div class="col-sm-2">
+                                                                <input type="text" class="form-control text-right" id="ffc_gst_amt" name="ffc_gst_amt" value="<?php if(isset($res2[0]['ffc_gst_amt']))echo $res2[0]['ffc_gst_amt'];?>" placeholder="GST" readonly>
+                                                            </div>
+                                                            <div class="col-sm-2">
+                                                                <input type="text" class="form-control text-right" id="ffc_amt" name="ffc_amt" value="<?php if(isset($res2[0]['ffc_amt']))echo $res2[0]['ffc_amt'];?>" placeholder="Total" onKeyUp="fun_grand_total()">
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row align-items-center mb-2">
+                                                            <label class="col-sm-8 col-form-label">Less: Rounded Off (-)</label>
+                                                            <div class="col-sm-4">
+                                                                <input type="text" class="form-control text-right" id="roundoff" name="roundoff" placeholder="0.00" onKeyUp="fun_grand_total()" value="<?php if(isset($res2[0]['roundoff']))echo $res2[0]['roundoff'];?>">
+                                                            </div>
+                                                        </div>
+
+                                                        <div class="form-group row align-items-center mb-0 pt-2" style="border-top: 2px solid #e37209;">
+                                                            <label class="col-sm-2 col-form-label font-weight-bold" style="color: #e37209;">Grand Total</label>
+                                                            <div class="col-sm-6">
+                                                                <input type="text" class="form-control" name="rs_word" id="rs_word" placeholder="Amount in words..." value="<?php if(isset($res2[0]['amount_word']))echo htmlspecialchars($res2[0]['amount_word'], ENT_QUOTES, 'UTF-8');?>" required>
+                                                            </div>
+                                                            <div class="col-sm-4">
+                                                                <div class="input-group">
+                                                                    <div class="input-group-prepend">
+                                                                        <span class="input-group-text font-weight-bold" style="background-color: #e37209; color: #fff; border-color: #e37209;">₹</span>
+                                                                    </div>
+                                                                    <input type="text" class="form-control text-right font-weight-bold" style="font-size: 1.05rem; color: var(--erp-green) !important;" id="grandtotal" name="grandtotal" readonly value="<?php if(isset($res2[0]['grandtotal']))echo $res2[0]['grandtotal'];?>">
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                                -->
-                                                <div class="panel-body">
-                                                <div class="col-md-12" style=" margin-top:10px;" ><hr></div>
-                                                  
-                                                    
-                                                    <div class="col-md-12" style=" margin-top:10px;">
-                                                        <div class="col-sm-4" style="float:left"></div>
-                                                            <label for="input-Default" class="col-sm-4 control-label" style="float:left"><b>Total <span style="color:red;">*</span></b></label>
-                                                        <div class="col-sm-2" style="float:left"></div>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="total_old"   value="<?php if(isset($res2[0]['total_old']) and $res2[0]['total_old']>0){if(isset($res2[0]['total_old'])){echo $res2[0]['total_old'];}}else{if(isset($res2[0]['total'])){echo $res2[0]['total'];}}?>"  onKeyUp="new_dis()">
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="col-md-12"  style=" margin-top:10px;" >
-                                                        <div class="col-sm-4" style="float:left"></div>
-                                                         <label for="input-Default" class="col-sm-2 control-label" style="float:left">Discount (%)</label>
-                                                        
-                                                        <div class="col-sm-1" style="float:left">
-                                                            <input type="text" class="form-control" id="dis_per"  value="<?php if(isset($res2[0]['dis_per']))echo $res2[0]['dis_per'];?>" placeholder="%" onKeyUp="new_dis()" >
-                                                        </div>
-                                                        
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="dis_amt"  value="<?php if(isset($res2[0]['dis_amt']))echo $res2[0]['dis_amt'];?>"    readonly>
-                                                        </div>
-                                                        
-                                                        <div class="col-sm-1" style="float:left">
-                                                            Total After Discount
-                                                        </div>
-                                                
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="total"   value="<?php if(isset($res2[0]['total']))echo $res2[0]['total'];?>"   onKeyUp="fun_grand_total()">
-                                                        </div>
-                                                    </div>
-
-                                                    <!--------------------------------gst ajex---->  
-                                                    <div id="gst_type_div"> 
-                                                            <input type="hidden" name="gst_type"  id="gst_type" value="<?php if(isset($res2[0]['gst_type']))echo $res2[0]['gst_type'];?>">
-                                                    </div>
-                                                    <!--------------------------------gst ajex----> 
-                                                    
-                                                    <div class="col-md-12" style="margin-top:10px;">
-                                                        <div class="col-sm-4" style="float:left"></div>
-                                                        <label for="input-Default" class="col-sm-2 control-label" style="float:left">
-                                                            GST Breakup (S / C / I)
-                                                        </label>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="sgst_total" name="sgst_total" readonly placeholder="SGST" title="Total SGST" value="<?php if(isset($res2[0]['sgst_total'])) echo $res2[0]['sgst_total']; else echo '0.00';?>">
-                                                        </div>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="cgst_total" name="cgst_total" readonly placeholder="CGST" title="Total CGST" value="<?php if(isset($res2[0]['cgst_total'])) echo $res2[0]['cgst_total']; else echo '0.00';?>">
-                                                        </div>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="igst_total" name="igst_total" readonly placeholder="IGST" title="Total IGST" value="<?php if(isset($res2[0]['igst_total'])) echo $res2[0]['igst_total']; else echo '0.00';?>">
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="col-md-12" style="margin-top:10px;">
-                                                        <div class="col-sm-4" style="float:left"></div>
-                                                        <label for="input-Default" class="col-sm-4 control-label" style="float:left">
-                                                            Add: Total GST Amount
-                                                        </label>
-                                                        <div class="col-sm-2" style="float:left">
-                                                        </div>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="gstcharge" name="gstcharge" value="<?php if(isset($res2[0]['gstcharge']))echo $res2[0]['gstcharge'];?>"   onKeyUp="fun_grand_total()" >
-                                                        </div>
-                                                    </div>
-
-                                                    <div class="col-md-12" style=" margin-top:10px;" >
-                                                            <div class="col-sm-4" style="float:left"></div>
-                                                            <label for="input-Default" class="col-sm-2 control-label" style="float:left"><b>FFC<span style="color:red;">*</span></b></label>
-                                                            
-                                                            <div class="col-sm-2" style="float:left">
-                                                                <input type="text" class="form-control" id="ffc_charge" name="ffc_charge" placeholder="FFC Charge"  value="<?php if(isset($res2[0]['ffc_charge']))echo $res2[0]['ffc_charge'];?>" >
-                                                            </div>
-                                                        
-                                                            <div class="col-sm-1" style="float:left">
-                                                            <input type="text" class="form-control" id="ffc_gst_per" name="ffc_gst_per"  value="<?php if(isset($res2[0]['ffc_gst_per']))echo $res2[0]['ffc_gst_per'];?>" placeholder="%" onKeyUp="fun_ffc_gst(this.value)">
-                                                            </div>
-                                                        
-                                                            <div class="col-sm-1" style="float:left">
-                                                            <input type="text" class="form-control" id="ffc_gst_amt" name="ffc_gst_amt"  value="<?php if(isset($res2[0]['ffc_gst_amt']))echo $res2[0]['ffc_gst_amt'];?>" readonly>
-                                                            </div>
-                                                        
-                                                            <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="ffc_amt" name="ffc_amt"  value="<?php if(isset($res2[0]['ffc_amt']))echo $res2[0]['ffc_amt'];?>"   onKeyUp="fun_grand_total()">
-                                                            </div>
-                                                    </div>
-                                    
-                                                    <div class="col-md-12"style="margin-top:10px;" >
-                                                        <div class="col-sm-4" style="float:left"></div>
-                                                        <label for="input-Default" class="col-sm-4 control-label" style="float:left">Less: Rounded Off (-) </label>
-                                                        <div class="col-sm-2" style="float:left"></div>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="roundoff" name="roundoff" placeholder=".00"  onKeyUp="fun_grand_total()" value="<?php if(isset($res2[0]['roundoff']))echo $res2[0]['roundoff'];?>">
-                                                        </div>
-                                                    </div> 
-
-                                                    <div class="col-md-12" style=" margin-top:10px;" >
-                                                        <div class="col-sm-3" style="float:left"></div>
-                                                        <label for="input-Default" class="col-sm-1 control-label" style="float:left">Grand Total</label>
-                                                        <div class="col-sm-5" style="float:left">
-                                                                <input type="text" class="form-control" name="rs_word" id="rs_word" style="width:100%" value="<?php if(isset($res2[0]['amount_word']))echo htmlspecialchars($res2[0]['amount_word'], ENT_QUOTES, 'UTF-8');?>" required>
-                                                        </div>
-                                                        
-                                                        <div class="col-sm-1" style="float:left"><span style="float:right; line-height:36px;">₹</span></div>
-                                                        <div class="col-sm-2" style="float:left">
-                                                            <input type="text" class="form-control" id="grandtotal" name="grandtotal" readonly value="<?php if(isset($res2[0]['grandtotal']))echo $res2[0]['grandtotal'];?>">
-                                                        </div>
-                                                    </div>
-                                        
-                                    
-                                                </div><!---panel body end-->
-                                            </div><!---panel white end-->
+                                            </div>
                                         </div><!---12 end--> 
 
 
-                                        <div class="col-md-12" style="margin-top:30px">
+                                        <div class="col-md-12" style="margin-top:24px">
                                             <div class="panel panel-white">
                                                 <div class="panel-body">  
                                                         <div class="col-md-12" style=" margin-top:10px;" ><hr></div>
-                                                        <div class="po-section-label">Terms, Delivery &amp; Internal Details</div>
+                                                        <div class="po-section-label">4. Terms, Delivery &amp; Internal Details</div>
                                                         <?php
                                                             $mtc_val = isset($res2[0]['mtc_required']) ? $res2[0]['mtc_required'] : 'No';
                                                             $terms_val = isset($res2[0]['terms_conditions']) ? $res2[0]['terms_conditions'] : (isset($default_terms) ? $default_terms : '');
@@ -736,18 +837,18 @@
 
                                         
    
-                                        <div class="col-md-12" style=" margin-top:10px;" ><hr></div>
-                                               
-                                               
-                                            <div class="col-md-12" style="margin-top:50px;"> 
-                                                                       
-                                              <div class="box-footer">
-                                                    <div class="col-md" align="center" ><span id="wait" style="color:orange; display:none;"><div class="spinner spinner-info mr-3"></div></span>
-                                                      Ready To Save <input type="checkbox"  id="chk" name="checkbox[]"    style="float:center">
-                                                      <button type="button" class="btn btn-success" id="po_save" style="margin-left:50px;float:center" >Save</button>
-                                                    </div>
-                                                </div>
-                                            </div>   
+                                        <div class="col-md-12" style="margin-top:18px;">
+                                            <div class="po-save-bar">
+                                                <span id="wait" style="color:#e37209; display:none;"><div class="spinner spinner-info mr-2"></div></span>
+                                                <label class="po-ready-label" for="chk">
+                                                    <input type="checkbox" id="chk" name="checkbox[]" style="width:18px; height:18px; accent-color:#e37209;">
+                                                    Ready To Save
+                                                </label>
+                                                <button type="button" class="btn btn-success px-4 font-weight-bold" id="po_save">
+                                                    💾 <?php echo !empty($res2[0]['po_id']) ? 'Update Purchase Order' : 'Save Purchase Order'; ?>
+                                                </button>
+                                            </div>
+                                        </div>
                           
                                     </div>
                                     
@@ -758,7 +859,275 @@
                     
                 </div><!-- end of main-content -->   
 
+<!-- Quotation / RFQ / Indent Picker Modal -->
+<div class="modal fade" id="poRfqPickerModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header py-2 px-3">
+                <h5 class="modal-title">📋 Select Quotation / RFQ / Purchase Indent</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap" style="gap: 10px;">
+                    <div class="d-flex flex-wrap" style="gap: 6px;" id="poPickerTabBtns">
+                        <button type="button" class="btn btn-sm font-weight-bold po-picker-tab-btn" data-tab="rfq" onclick="switchPoPickerTab('rfq')" style="background:#e37209;color:#fff;">
+                            ⚖ Supplier RFQs (<?php echo isset($rfq_list) ? count($rfq_list) : 0; ?>)
+                        </button>
+                        <button type="button" class="btn btn-sm font-weight-bold po-picker-tab-btn" data-tab="quote" onclick="switchPoPickerTab('quote')" style="background:var(--erp-surface-2);color:var(--erp-text-strong);border:1px solid var(--erp-border-strong);">
+                            📄 Quotations (<?php echo isset($sales_quote_list) ? count($sales_quote_list) : 0; ?>)
+                        </button>
+                        <button type="button" class="btn btn-sm font-weight-bold po-picker-tab-btn" data-tab="indent" onclick="switchPoPickerTab('indent')" style="background:var(--erp-surface-2);color:var(--erp-text-strong);border:1px solid var(--erp-border-strong);">
+                            📝 Purchase Indents (<?php echo isset($indent_list) ? count($indent_list) : 0; ?>)
+                        </button>
+                    </div>
+                    <div class="d-flex align-items-center" style="gap: 8px;">
+                        <input type="text" id="poRfqFilterInput" class="form-control form-control-sm" style="width: 260px;" placeholder="🔍 Filter by No, Product, Party..." oninput="filterPoRfqRows(this.value)">
+                        <a href="javascript:void(0)" onclick="$('#poRfqPickerModal').modal('hide'); showPage('Commercial/procurement');" class="btn btn-sm btn-outline-warning font-weight-bold">
+                            + New RFQ / Indent
+                        </a>
+                    </div>
+                </div>
 
+                <!-- Tab 1: Supplier RFQs -->
+                <div id="poPickerTab_rfq" class="po-picker-pane">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm table-hover mb-0" id="poRfqPickerTable">
+                            <thead>
+                                <tr>
+                                    <th>RFQ / Quote No</th>
+                                    <th>Date</th>
+                                    <th>Product &amp; Grade</th>
+                                    <th class="text-right">Qty (Kg)</th>
+                                    <th>L1 Supplier</th>
+                                    <th class="text-right">Rate (₹)</th>
+                                    <th class="text-center">Status</th>
+                                    <th class="text-center" style="width: 110px;">Select</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (empty($rfq_list)): ?>
+                                <tr>
+                                    <td colspan="8" class="text-center py-4" style="color: var(--erp-text-muted);">
+                                        No Supplier RFQs found yet. Create one in <strong>Commercial → Procurement</strong> or switch to the <strong>Quotations / Indents</strong> tab above.
+                                    </td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($rfq_list as $rfq):
+                                    $rfq_id = intval($rfq['id']);
+                                    $rfq_no = (string)($rfq['rfq_no'] ?? '');
+                                    $rfq_dt = (!empty($rfq['rfq_date']) && $rfq['rfq_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($rfq['rfq_date']) : '-';
+                                    $rfq_prod = (string)($rfq['prod_label'] ?: ($rfq['product_name'] ?? ''));
+                                    $rfq_grade = (string)($rfq['grade_name'] ?? '');
+                                    $rfq_qty = floatval($rfq['qty_kg'] ?? 0);
+                                    $rfq_sup = (string)($rfq['selected_supplier_name'] ?? '-');
+                                    $rfq_rate = floatval($rfq['selected_rate'] ?? 0);
+                                    $rfq_st = (string)($rfq['status'] ?? 'Open');
+                                    $search_blob = strtolower($rfq_no . ' ' . $rfq_prod . ' ' . $rfq_grade . ' ' . $rfq_sup . ' ' . $rfq_st);
+                                ?>
+                                <tr class="po-rfq-row" data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <td style="font-family:monospace; font-weight:700; color:#e37209;"><?php echo htmlspecialchars($rfq_no, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td style="white-space:nowrap;"><?php echo htmlspecialchars($rfq_dt, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td>
+                                        <strong style="color: var(--erp-text-strong);"><?php echo htmlspecialchars($rfq_prod, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                        <?php if ($rfq_grade !== ''): ?>
+                                            <span class="badge badge-info ml-1"><?php echo htmlspecialchars($rfq_grade, ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-right font-weight-bold"><?php echo number_format($rfq_qty, 2); ?></td>
+                                    <td><?php echo htmlspecialchars($rfq_sup, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td class="text-right font-weight-bold" style="color: var(--erp-green);">₹<?php echo number_format($rfq_rate, 2); ?></td>
+                                    <td class="text-center">
+                                        <span class="badge <?php echo (stripos($rfq_st, 'PO') !== false) ? 'badge-success' : 'badge-warning text-dark'; ?>">
+                                            <?php echo htmlspecialchars($rfq_st, ENT_QUOTES, 'UTF-8'); ?>
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-sm btn-success font-weight-bold" onclick="pickPoRfq(<?php echo $rfq_id; ?>)">
+                                            ✓ Select
+                                        </button>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Quotations -->
+                <div id="poPickerTab_quote" class="po-picker-pane" style="display:none;">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Quotation No</th>
+                                    <th>Date</th>
+                                    <th>Party / Reference</th>
+                                    <th class="text-right">Grand Total (₹)</th>
+                                    <th class="text-center">Status</th>
+                                    <th class="text-center" style="width: 110px;">Select</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (empty($sales_quote_list)): ?>
+                                <tr>
+                                    <td colspan="6" class="text-center py-4" style="color: var(--erp-text-muted);">No Quotations found.</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($sales_quote_list as $sq):
+                                    $q_no = (string)($sq['quote_no'] ?? '');
+                                    $q_dt = (!empty($sq['quote_date']) && $sq['quote_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($sq['quote_date']) : '';
+                                    $q_party = (string)($sq['customer_name'] ?? '-');
+                                    $q_amt = floatval($sq['grand_total'] ?? 0);
+                                    $q_st = (string)($sq['status'] ?? 'Draft');
+                                    $search_blob = strtolower($q_no . ' ' . $q_party . ' ' . $q_st);
+                                ?>
+                                <tr class="po-rfq-row" data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <td style="font-family:monospace; font-weight:700; color:#e37209;"><?php echo htmlspecialchars($q_no, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td style="white-space:nowrap;"><?php echo htmlspecialchars($q_dt ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td><strong style="color: var(--erp-text-strong);"><?php echo htmlspecialchars($q_party, ENT_QUOTES, 'UTF-8'); ?></strong></td>
+                                    <td class="text-right font-weight-bold" style="color: var(--erp-green);">₹<?php echo number_format($q_amt, 2); ?></td>
+                                    <td class="text-center"><span class="badge badge-info"><?php echo htmlspecialchars($q_st, ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-sm btn-success font-weight-bold" onclick="pickPoQuoteRef('<?php echo htmlspecialchars($q_no, ENT_QUOTES, 'UTF-8'); ?>', '<?php echo htmlspecialchars($q_dt, ENT_QUOTES, 'UTF-8'); ?>')">
+                                            ✓ Select
+                                        </button>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 3: Purchase Indents -->
+                <div id="poPickerTab_indent" class="po-picker-pane" style="display:none;">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-sm table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Indent No</th>
+                                    <th>Date</th>
+                                    <th>Product &amp; Grade</th>
+                                    <th class="text-right">Req Qty</th>
+                                    <th>Needed By</th>
+                                    <th class="text-center">Status</th>
+                                    <th class="text-center" style="width: 110px;">Select</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (empty($indent_list)): ?>
+                                <tr>
+                                    <td colspan="7" class="text-center py-4" style="color: var(--erp-text-muted);">No Purchase Indents found.</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php foreach ($indent_list as $ind):
+                                    $ind_id = intval($ind['id']);
+                                    $ind_no = (string)($ind['indent_no'] ?? '');
+                                    $ind_dt = (!empty($ind['indent_date']) && $ind['indent_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($ind['indent_date']) : '-';
+                                    $ind_need = (!empty($ind['needed_by']) && $ind['needed_by'] !== '0000-00-00') ? $this->Base->change_date_dmy($ind['needed_by']) : '-';
+                                    $ind_prod = (string)($ind['product_name'] ?? '');
+                                    $ind_grade = (string)($ind['grade_name'] ?? '');
+                                    $ind_qty = floatval($ind['req_qty'] ?? 0);
+                                    $ind_st = (string)($ind['status'] ?? 'Pending');
+                                    $search_blob = strtolower($ind_no . ' ' . $ind_prod . ' ' . $ind_grade . ' ' . $ind_st);
+                                ?>
+                                <tr class="po-rfq-row" data-search="<?php echo htmlspecialchars($search_blob, ENT_QUOTES, 'UTF-8'); ?>">
+                                    <td style="font-family:monospace; font-weight:700; color:#e37209;"><?php echo htmlspecialchars($ind_no, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td style="white-space:nowrap;"><?php echo htmlspecialchars($ind_dt, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td>
+                                        <strong style="color: var(--erp-text-strong);"><?php echo htmlspecialchars($ind_prod, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                        <?php if ($ind_grade !== ''): ?>
+                                            <span class="badge badge-info ml-1"><?php echo htmlspecialchars($ind_grade, ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-right font-weight-bold"><?php echo number_format($ind_qty, 2); ?></td>
+                                    <td style="white-space:nowrap;"><?php echo htmlspecialchars($ind_need, ENT_QUOTES, 'UTF-8'); ?></td>
+                                    <td class="text-center">
+                                        <span class="badge <?php echo ($ind_st === 'Approved' || stripos($ind_st, 'PO') !== false) ? 'badge-success' : 'badge-warning text-dark'; ?>">
+                                            <?php echo htmlspecialchars($ind_st, ENT_QUOTES, 'UTF-8'); ?>
+                                        </span>
+                                    </td>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-sm btn-success font-weight-bold" onclick="pickPoIndent(<?php echo $ind_id; ?>)">
+                                            ✓ Select
+                                        </button>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function switchPoPickerTab(tab) {
+    $('.po-picker-pane').hide();
+    $('#poPickerTab_' + tab).show();
+    $('#poPickerTabBtns .po-picker-tab-btn').each(function(){
+        if ($(this).attr('data-tab') === tab) {
+            $(this).css({ background: '#e37209', color: '#ffffff', borderColor: '#e37209' });
+        } else {
+            $(this).css({ background: 'var(--erp-surface-2)', color: 'var(--erp-text-strong)', borderColor: 'var(--erp-border-strong)' });
+        }
+    });
+}
+function openPoRfqPicker(defaultTab) {
+    var tab = defaultTab || (<?php echo !empty($rfq_list) ? "'rfq'" : (!empty($sales_quote_list) ? "'quote'" : "'indent'"); ?>);
+    switchPoPickerTab(tab);
+    $('#poRfqFilterInput').val('');
+    filterPoRfqRows('');
+    $('#poRfqPickerModal').modal('show');
+    setTimeout(function(){ $('#poRfqFilterInput').focus(); }, 250);
+}
+function filterPoRfqRows(q) {
+    var needle = $.trim((q || '').toLowerCase());
+    $('#poRfqPickerModal tbody tr.po-rfq-row').each(function(){
+        var blob = ($(this).attr('data-search') || '').toLowerCase();
+        $(this).toggle(needle === '' || blob.indexOf(needle) !== -1);
+    });
+}
+function pickPoRfq(rfqId) {
+    $('#poRfqPickerModal').modal('hide');
+    $('.modal-backdrop').remove();
+    $('body').removeClass('modal-open');
+    if (typeof showPage === 'function') {
+        showPage('Po/add/rfq/' + rfqId);
+    } else {
+        window.location.href = "<?php echo base_url('index.php/Welcome/home?Po/add/rfq/'); ?>" + rfqId;
+    }
+}
+function pickPoIndent(indentId) {
+    $('#poRfqPickerModal').modal('hide');
+    $('.modal-backdrop').remove();
+    $('body').removeClass('modal-open');
+    if (typeof showPage === 'function') {
+        showPage('Po/add/indent/' + indentId);
+    } else {
+        window.location.href = "<?php echo base_url('index.php/Welcome/home?Po/add/indent/'); ?>" + indentId;
+    }
+}
+function pickPoQuoteRef(quoteNo, quoteDate) {
+    $('#com_qut_ref').val(quoteNo);
+    if (quoteDate) {
+        $('#quotation_date').val(quoteDate);
+    }
+    $('#poRfqPickerModal').modal('hide');
+}
+<?php if (!empty($prefill_notice)): ?>
+setTimeout(function() {
+    if (typeof fun_net_total === 'function') {
+        fun_net_total();
+    }
+}, 200);
+<?php endif; ?>
+</script>
 
 <?php $this->load->view('js/po_js');?>
 

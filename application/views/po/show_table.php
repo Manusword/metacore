@@ -5,11 +5,26 @@
     $sum_taxable = 0.00;
     $sum_gst = 0.00;
     $sum_grand = 0.00;
+    $cnt_pending = 0;
+    $cnt_approved = 0;
+    $cnt_sent = 0;
+    $cnt_rejected = 0;
+
     if (!empty($res2)) {
         foreach ($res2 as $row_k) {
             $sum_taxable += isset($row_k['total']) ? floatval($row_k['total']) : 0;
             $sum_gst += isset($row_k['gstcharge']) ? floatval($row_k['gstcharge']) : 0;
             $sum_grand += isset($row_k['grandtotal']) ? floatval($row_k['grandtotal']) : 0;
+            $st_k = isset($row_k['stage']) ? (int)$row_k['stage'] : 1;
+            if (in_array($st_k, array(1, 2, 11), true)) {
+                $cnt_pending++;
+            } elseif ($st_k === 4) {
+                $cnt_approved++;
+            } elseif ($st_k >= 5) {
+                $cnt_sent++;
+            } elseif ($st_k === 3) {
+                $cnt_rejected++;
+            }
         }
     }
 ?>
@@ -43,6 +58,11 @@
         color: var(--erp-text-strong);
         margin-top: 2px;
     }
+    .po-kpi-sub {
+        font-size: 0.74rem;
+        color: var(--erp-text-muted);
+        margin-top: 2px;
+    }
     .po-report-table {
         background-color: var(--erp-input-ro) !important;
         color: var(--erp-text) !important;
@@ -63,7 +83,7 @@
         border-color: var(--erp-border) !important;
         padding: 9px 10px !important;
         vertical-align: middle !important;
-        font-size: 0.86rem;
+        font-size: 0.85rem;
     }
     .po-report-table tbody tr:hover td {
         background-color: var(--erp-row-hover) !important;
@@ -79,41 +99,97 @@
     .po-type-con { background-color: #d97706 !important; color: #ffffff !important; }
     .po-type-fg { background-color: #059669 !important; color: #ffffff !important; }
     .po-type-other { background-color: #52525b !important; color: #ffffff !important; }
+
     .po-status-pill {
         display: inline-block;
-        font-size: 0.8rem !important;
+        font-size: 0.76rem !important;
         font-weight: 700 !important;
-        padding: 5px 10px !important;
+        padding: 4px 9px !important;
         border-radius: 5px;
-        line-height: 1.2;
+        line-height: 1.25;
         letter-spacing: 0.2px;
+        white-space: nowrap;
+    }
+    .po-status-wait {
+        background-color: rgba(245, 158, 11, 0.18);
+        color: var(--erp-amber) !important;
+        border: 1px solid #f59e0b;
+    }
+    .po-status-approved {
+        background-color: rgba(34, 197, 94, 0.18);
+        color: var(--erp-green) !important;
+        border: 1px solid #22c55e;
+    }
+    .po-status-sent {
+        background-color: rgba(14, 165, 233, 0.18);
+        color: var(--erp-cyan-bright) !important;
+        border: 1px solid #0ea5e9;
+    }
+    .po-status-rejected {
+        background-color: rgba(239, 68, 68, 0.18);
+        color: var(--erp-red) !important;
+        border: 1px solid #ef4444;
     }
     .po-status-done {
-        background-color: rgba(34, 197, 94, 0.22);
+        background-color: rgba(34, 197, 94, 0.18);
         color: var(--erp-green) !important;
         border: 1px solid #22c55e;
     }
     .po-status-partial {
-        background-color: rgba(245, 158, 11, 0.22);
+        background-color: rgba(245, 158, 11, 0.18);
         color: var(--erp-amber) !important;
         border: 1px solid #f59e0b;
     }
     .po-status-pending {
-        background-color: var(--erp-surface-3);
+        background-color: var(--erp-surface-2);
+        color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong);
+    }
+
+    .po-act-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        justify-content: center;
+        align-items: center;
+    }
+    .po-act-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-decoration: none !important;
         color: #ffffff !important;
-        border: 1px solid #64748b;
+        border: 1px solid transparent;
+        cursor: pointer;
+        white-space: nowrap;
+        line-height: 1.25;
     }
-    .po-status-expired {
-        background-color: rgba(239, 68, 68, 0.22);
-        color: var(--erp-red) !important;
-        border: 1px solid #ef4444;
-    }
+    .po-act-btn:hover { opacity: 0.9; color: #ffffff !important; }
+    .po-btn-approve { background-color: #16a34a; border-color: #15803d; }
+    .po-btn-reject  { background-color: #dc2626; border-color: #b91c1c; }
+    .po-btn-send    { background-color: #0284c7; border-color: #0369a1; }
+    .po-btn-print   { background-color: #52525b; border-color: #3f3f46; }
+    .po-btn-call    { background-color: #2563eb; border-color: #1d4ed8; }
+    .po-btn-wa      { background-color: #15803d; border-color: #166534; }
+    .po-btn-mail    { background-color: #0891b2; border-color: #0e7490; }
+    .po-btn-edit    { background-color: #f59e0b; border-color: #d97706; color: #111111 !important; }
+    .po-btn-edit:hover { color: #111111 !important; }
 </style>
 
 <div class="po-kpi-strip">
     <div class="po-kpi-box">
         <div class="po-kpi-label">Total POs</div>
         <div class="po-kpi-val"><?php echo $po_count; ?></div>
+        <div class="po-kpi-sub">
+            <span style="color: var(--erp-amber);"><?php echo $cnt_pending; ?> Pending</span> &bull;
+            <span style="color: var(--erp-green);"><?php echo $cnt_approved; ?> Approved</span> &bull;
+            <span style="color: var(--erp-cyan-bright);"><?php echo $cnt_sent; ?> Sent</span> &bull;
+            <span style="color: var(--erp-red);"><?php echo $cnt_rejected; ?> Rejected</span>
+        </div>
     </div>
     <div class="po-kpi-box" style="border-left-color: #38bdf8;">
         <div class="po-kpi-label">Taxable Value</div>
@@ -133,7 +209,7 @@
     <table class="table table-bordered table-sm po-report-table" id="printed_table">
         <thead>
             <tr>
-                <th class="text-center" style="width: 45px;">#</th>
+                <th class="text-center" style="width: 42px;">#</th>
                 <th>PO Date / Validity</th>
                 <th>PO No.</th>
                 <th class="text-center">Type</th>
@@ -142,47 +218,55 @@
                 <th class="text-right">Taxable (₹)</th>
                 <th class="text-right">GST (₹)</th>
                 <th class="text-right">Grand Total (₹)</th>
-                <?php if (isset($po_search_stage) && $po_search_stage == 3): ?>
-                    <th>Rejected By</th>
-                    <th>Comment</th>
-                    <th class="text-center">Re-Send</th>
-                <?php else: ?>
-                    <th class="text-center">Action</th>
-                <?php endif; ?>
-                <th class="text-center" style="width: 70px;">Edit</th>
-                <?php if (isset($po_search_stage) && $po_search_stage > 3): ?>
-                    <th class="text-center" style="width: 75px;">Print</th>
-                <?php endif; ?>
+                <th class="text-center">Status</th>
+                <th class="text-center" style="min-width: 220px;">Action &amp; Contact</th>
             </tr>
         </thead>
         <tbody>
         <?php if (empty($res2)): ?>
             <tr>
-                <td colspan="<?php echo (isset($po_search_stage) && $po_search_stage == 3) ? 13 : ((isset($po_search_stage) && $po_search_stage > 3) ? 12 : 11); ?>" class="text-center py-4" style="color: var(--erp-text-muted);">
+                <td colspan="11" class="text-center py-4" style="color: var(--erp-text-muted);">
                     No Purchase Orders found for this filter.
                 </td>
             </tr>
         <?php else: ?>
             <?php
             $i = 1;
-            $today_date = date('Y-m-d');
-            $po_expire_days = $this->Company->po_expire_after_days();
-            $has_expire_access = ($this->Company->check_po_expire_access_in_this_user($emp_id) == "TRUE");
-
             foreach ($res2 as $r)
             {
+                $po_id = isset($r['po_id']) ? (int)$r['po_id'] : 0;
+                $po_no = isset($r['po_no']) ? (string)$r['po_no'] : '';
+                $po_no_js = htmlspecialchars($po_no, ENT_QUOTES, 'UTF-8');
+                $po_stage = isset($r['stage']) ? (int)$r['stage'] : 1;
                 $is_disabled = (isset($r['invoice_entry_disable']) && $r['invoice_entry_disable'] == 1);
                 $po_type = isset($r['po_type']) ? trim($r['po_type']) : '';
+                $supplier_name = isset($r['sname']) ? (string)$r['sname'] : '';
+                $supplier_tel = isset($r['supplier_tel']) ? trim((string)$r['supplier_tel']) : '';
+                $supplier_email = isset($r['supplier_email']) ? trim((string)$r['supplier_email']) : '';
+                $po_date_dmy = !empty($r['po_date']) ? $this->Base->change_date_dmy($r['po_date']) : '-';
+                $grand_amt = isset($r['grandtotal']) ? floatval($r['grandtotal']) : 0.0;
+                $rec_item = !empty($r['rec_item']) ? (int)$r['rec_item'] : 0;
+                $tot_item = !empty($r['total_item']) ? (int)$r['total_item'] : 0;
+
+                // Build Call / WhatsApp / Email URLs (matching Po/po_product_status)
+                $tel_digits = preg_replace('/[^0-9]/', '', $supplier_tel);
+                if (strlen($tel_digits) === 10) {
+                    $tel_digits = '91' . $tel_digits;
+                }
+                $wa_msg = "Hello {$supplier_name},\n*Purchase Order - PO No: {$po_no}* (Date: {$po_date_dmy})\nTotal Amount: Rs. " . number_format($grand_amt, 2) . "\nKindly confirm receipt & share dispatch schedule.\n- MetalCore Industries";
+                $wa_url = ($tel_digits !== '') ? ("https://api.whatsapp.com/send?phone={$tel_digits}&text=" . urlencode($wa_msg)) : '';
+                $mail_url = ($supplier_email !== '') ? ("mailto:{$supplier_email}?subject=" . rawurlencode("Purchase Order #{$po_no} - MetalCore Industries") . "&body=" . rawurlencode($wa_msg)) : '';
+                $print_url = base_url('index.php/Welcome/print_po/' . $po_id);
                 ?>
                 <tr <?php if ($is_disabled) echo 'style="opacity: 0.75;" title="PO DISABLED"'; ?>>
                     <td class="text-center" style="color: var(--erp-text-muted);">
                         <?php echo $i; ?>.
                         <?php if (isset($r['text_edited']) && $r['text_edited'] == 1): ?>
-                            <br><span class="badge badge-info" style="font-size: 0.68rem;">Edited</span>
+                            <br><span class="badge badge-info" style="font-size: 0.65rem;">Edited</span>
                         <?php endif; ?>
                     </td>
                     <td style="white-space: nowrap;">
-                        <div style="color: var(--erp-text-strong); font-weight: 600;"><?php if (isset($r['po_date'])) echo $this->Base->change_date_dmy($r['po_date']); ?></div>
+                        <div style="color: var(--erp-text-strong); font-weight: 600;"><?php echo $po_date_dmy; ?></div>
                         <?php if (!empty($r['po_validity']) && $r['po_validity'] !== '0000-00-00'): ?>
                             <small style="color: var(--erp-text-muted);">Valid: <?php echo $this->Base->change_date_dmy($r['po_validity']); ?></small>
                         <?php endif; ?>
@@ -191,15 +275,15 @@
                         <?php endif; ?>
                     </td>
                     <td style="white-space: nowrap;">
-                        <span style="font-family: monospace; color: #e37209; font-weight: 700; font-size: 0.92rem;"><?php if (isset($r['po_no'])) echo htmlspecialchars($r['po_no'], ENT_QUOTES, 'UTF-8'); ?></span>
-                        <?php if (isset($r['total_item']) && $r['total_item'] > 0): ?>
-                            <br><small style="color: var(--erp-text-muted);"><?php echo (int)$r['total_item']; ?> item<?php echo ((int)$r['total_item'] > 1 ? 's' : ''); ?></small>
+                        <span style="font-family: monospace; color: #e37209; font-weight: 700; font-size: 0.92rem;"><?php echo $po_no_js; ?></span>
+                        <?php if ($tot_item > 0): ?>
+                            <br><small style="color: var(--erp-text-muted);"><?php echo $tot_item; ?> item<?php echo ($tot_item > 1 ? 's' : ''); ?></small>
                         <?php endif; ?>
                         <?php if (!empty($r['indent_ref'])): ?>
                             <br><a href="javascript:void(0)" onclick="showPage('Commercial/procurement')" class="badge badge-info" style="font-size:0.68rem; margin-top:2px;">Indent: <?php echo htmlspecialchars($r['indent_ref'], ENT_QUOTES, 'UTF-8'); ?></a>
                         <?php endif; ?>
-                        <?php if (!empty($r['quotation_ref']) && stripos((string)$r['quotation_ref'], 'RFQ-') === 0): ?>
-                            <br><a href="javascript:void(0)" onclick="showPage('Commercial/procurement')" class="badge badge-success" style="font-size:0.68rem; margin-top:2px;">RFQ: <?php echo htmlspecialchars($r['quotation_ref'], ENT_QUOTES, 'UTF-8'); ?></a>
+                        <?php if (!empty($r['quotation_ref'])): ?>
+                            <br><span class="badge badge-success" style="font-size:0.68rem; margin-top:2px;">Ref: <?php echo htmlspecialchars($r['quotation_ref'], ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
                     </td>
                     <td class="text-center">
@@ -213,12 +297,12 @@
                         } elseif ($po_type !== '') {
                             echo '<span class="badge po-type-other" style="padding: 4px 8px;">' . htmlspecialchars($po_type, ENT_QUOTES, 'UTF-8') . '</span>';
                         } else {
-                            echo '<span style="color:#777777;">-</span>';
+                            echo '<span style="color: var(--erp-text-muted);">-</span>';
                         }
                         ?>
                     </td>
                     <td>
-                        <div style="color: var(--erp-text-strong); font-weight: 600;"><?php if (isset($r['sname'])) echo htmlspecialchars($r['sname'], ENT_QUOTES, 'UTF-8'); ?></div>
+                        <div style="color: var(--erp-text-strong); font-weight: 600;"><?php echo htmlspecialchars($supplier_name, ENT_QUOTES, 'UTF-8'); ?></div>
                         <?php if (!empty($r['gst_type'])): ?>
                             <small style="color: var(--erp-text-muted);"><?php echo htmlspecialchars($r['gst_type'], ENT_QUOTES, 'UTF-8'); ?></small>
                         <?php endif; ?>
@@ -236,85 +320,83 @@
                         <?php echo '₹' . number_format(isset($r['gstcharge']) ? floatval($r['gstcharge']) : 0, 2); ?>
                     </td>
                     <td class="text-right font-weight-bold" style="white-space: nowrap; color: var(--erp-green);">
-                        <?php echo '₹' . number_format(isset($r['grandtotal']) ? floatval($r['grandtotal']) : 0, 2); ?>
+                        <?php echo '₹' . number_format($grand_amt, 2); ?>
                     </td>
 
-                    <?php if (isset($po_search_stage) && $po_search_stage == 3): ?>
-                        <td><?php if (isset($r['reject_by'])) echo htmlspecialchars($r['reject_by'], ENT_QUOTES, 'UTF-8'); ?></td>
-                        <td style="color: var(--erp-red);"><?php if (isset($r['comment'])) echo htmlspecialchars($r['comment'], ENT_QUOTES, 'UTF-8'); ?></td>
-                    <?php endif; ?>
-
-                    <td class="text-center" style="white-space: nowrap;">
-                        <?php
-                        if (isset($r['stage']) && $r['stage'] > 0) {
-                            $button_name = "NO";
-                            $btn_class = "btn-primary";
-                            $is_expired = false;
-
-                            if ($r['stage'] == '1' || $r['stage'] == '3') {
-                                $button_name = ($r['stage'] == '1') ? "Approve / Reject" : "Resend";
-                                $btn_class = ($r['stage'] == '1') ? "btn-success" : "btn-warning text-dark";
-                                $newdate = $this->Base->add_no_of_days_in_date_ymd($r['po_date'], $po_expire_days);
-                                if (!($r['po_date'] <= $today_date && $today_date <= $newdate)) {
-                                    if (!$has_expire_access) {
-                                        $button_name = "NO";
-                                        $is_expired = true;
-                                    }
-                                }
-                            } elseif ($r['stage'] == '2') {
-                                $button_name = "Approve / Reject";
-                                $btn_class = "btn-success";
-                            } elseif ($r['stage'] == '11') {
-                                $button_name = "Approve / Reject (MD)";
-                                $btn_class = "btn-success";
-                            } elseif ($r['stage'] == '4') {
-                                $button_name = "Send to Supplier";
-                                $btn_class = "btn-info";
-                            } elseif ($r['stage'] == '5') {
-                                $button_name = "NO";
-                            }
-
-                            if ($button_name != 'NO') {
-                                ?>
-                                <a target="_blank" class="btn btn-sm <?php echo $btn_class; ?>" style="padding: 4px 10px; font-weight: 600; color: var(--erp-text-strong) !important;" href="<?php echo base_url().'index.php/Welcome/home?';?>Po/po_action/<?php echo $r['po_id'];?>">
-                                    <?php echo $button_name; ?>
-                                </a>
-                                <?php
-                            } elseif ($is_expired) {
-                                echo '<span class="po-status-pill po-status-expired">Expired</span>';
-                            } else {
-                                $rec_item = !empty($r['rec_item']) ? (int)$r['rec_item'] : 0;
-                                $tot_item = !empty($r['total_item']) ? (int)$r['total_item'] : 0;
-                                if ($tot_item > 0 && $rec_item >= $tot_item) {
-                                    $rec_cls = 'po-status-done';
-                                } elseif ($rec_item > 0) {
-                                    $rec_cls = 'po-status-partial';
-                                } else {
-                                    $rec_cls = 'po-status-pending';
-                                }
-                                echo '<span class="po-status-pill '.$rec_cls.'">Received: '.$rec_item.' / '.$tot_item.'</span>';
-                            }
-                        }
-                        ?>
-                    </td>
-
+                    <!-- Unified Status Column -->
                     <td class="text-center">
-                        <?php if (!$is_disabled): ?>
-                            <a target="_blank" href="<?php echo base_url().'index.php/Welcome/home?';?>Po/add/<?php if (isset($r['po_id'])) echo $r['po_id']; ?>" class="btn btn-sm btn-warning" style="padding: 4px 10px; color: #111111 !important; font-weight: 600;" title="Edit PO">
-                                <i class="nav-icon i-Pen-2"></i>
-                            </a>
-                        <?php else: ?>
-                            <span class="badge badge-danger">Disabled</span>
+                        <?php if (in_array($po_stage, array(1, 2, 11), true)): ?>
+                            <span class="po-status-pill po-status-wait">⏳ Pending</span>
+                        <?php elseif ($po_stage === 4): ?>
+                            <span class="po-status-pill po-status-approved">✅ Approved</span>
+                        <?php elseif ($po_stage >= 5): ?>
+                            <span class="po-status-pill po-status-sent">📨 Sent</span>
+                            <?php
+                                $rec_cls = ($tot_item > 0 && $rec_item >= $tot_item) ? 'po-status-done' : (($rec_item > 0) ? 'po-status-partial' : 'po-status-pending');
+                            ?>
+                            <div style="margin-top:4px;">
+                                <span class="po-status-pill <?php echo $rec_cls; ?>" style="font-size: 0.69rem !important; padding: 2px 6px !important;">Rec: <?php echo $rec_item; ?>/<?php echo $tot_item; ?></span>
+                            </div>
+                        <?php elseif ($po_stage === 3): ?>
+                            <span class="po-status-pill po-status-rejected">❌ Rejected</span>
+                            <?php if (!empty($r['comment'])): ?>
+                                <div style="font-size: 0.72rem; color: var(--erp-red); margin-top: 3px; max-width: 150px; margin-left: auto; margin-right: auto; white-space: normal;">
+                                    <?php echo htmlspecialchars($r['comment'], ENT_QUOTES, 'UTF-8'); ?>
+                                </div>
+                            <?php endif; ?>
                         <?php endif; ?>
                     </td>
 
-                    <?php if (isset($po_search_stage) && $po_search_stage > 3): ?>
-                        <td class="text-center">
-                            <a target="_blank" href="<?php echo base_url();?>index.php/Welcome/print_po/<?php echo $r['po_id'];?>" class="btn btn-sm btn-info" style="padding: 4px 10px; font-weight: 600; color: #ffffff !important;">
-                                Print
-                            </a>
-                        </td>
-                    <?php endif; ?>
+                    <!-- Unified Action & Contact Column -->
+                    <td class="text-center">
+                        <div class="po-act-wrap">
+                            <?php if (in_array($po_stage, array(1, 2, 11), true)): ?>
+                                <!-- Pending: Direct Approve / Reject -->
+                                <button type="button" class="po-act-btn po-btn-approve" onclick="poQuickAction(<?php echo $po_id; ?>, 'approve', '<?php echo $po_no_js; ?>')" title="Approve PO directly">
+                                    ✓ Approve
+                                </button>
+                                <button type="button" class="po-act-btn po-btn-reject" onclick="poQuickRejectModal(<?php echo $po_id; ?>, '<?php echo $po_no_js; ?>')" title="Reject PO">
+                                    ✕ Reject
+                                </button>
+                            <?php elseif ($po_stage === 4): ?>
+                                <!-- Approved: Next Step Send to Supplier + Print + Contact -->
+                                <button type="button" class="po-act-btn po-btn-send" onclick="poQuickAction(<?php echo $po_id; ?>, 'send_supplier', '<?php echo $po_no_js; ?>')" title="Mark PO as Sent to Supplier">
+                                    📤 Send to Supplier
+                                </button>
+                            <?php endif; ?>
+
+                            <?php if ($po_stage >= 4): ?>
+                                <a target="_blank" href="<?php echo $print_url; ?>" class="po-act-btn po-btn-print" title="Print PO">
+                                    🖨 Print
+                                </a>
+                                <?php if ($supplier_tel !== ''): ?>
+                                    <a href="tel:<?php echo htmlspecialchars($supplier_tel, ENT_QUOTES, 'UTF-8'); ?>" class="po-act-btn po-btn-call" title="Call <?php echo htmlspecialchars($supplier_tel, ENT_QUOTES, 'UTF-8'); ?>">
+                                        📞 Call
+                                    </a>
+                                    <a href="<?php echo $wa_url; ?>" target="_blank" class="po-act-btn po-btn-wa" title="WhatsApp Supplier">
+                                        💬 WA
+                                    </a>
+                                <?php endif; ?>
+                                <?php if ($supplier_email !== ''): ?>
+                                    <a href="<?php echo $mail_url; ?>" class="po-act-btn po-btn-mail" title="Email <?php echo htmlspecialchars($supplier_email, ENT_QUOTES, 'UTF-8'); ?>">
+                                        ✉ Mail
+                                    </a>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <a target="_blank" href="<?php echo $print_url; ?>" class="po-act-btn po-btn-print" title="Preview / Print PO">
+                                    🖨 Print
+                                </a>
+                            <?php endif; ?>
+
+                            <?php if (!$is_disabled): ?>
+                                <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Po/add/' . $po_id); ?>" class="po-act-btn po-btn-edit" title="Edit PO">
+                                    <i class="nav-icon i-Pen-2"></i>
+                                </a>
+                            <?php else: ?>
+                                <span class="badge badge-danger">Disabled</span>
+                            <?php endif; ?>
+                        </div>
+                    </td>
                 </tr>
                 <?php
                 $i++;
@@ -329,7 +411,7 @@
                 <td class="text-right">₹<?php echo number_format($sum_taxable, 2); ?></td>
                 <td class="text-right" style="color: var(--erp-amber) !important;">₹<?php echo number_format($sum_gst, 2); ?></td>
                 <td class="text-right" style="color: var(--erp-green) !important;">₹<?php echo number_format($sum_grand, 2); ?></td>
-                <td colspan="<?php echo (isset($po_search_stage) && $po_search_stage == 3) ? 4 : ((isset($po_search_stage) && $po_search_stage > 3) ? 3 : 2); ?>"></td>
+                <td colspan="2"></td>
             </tr>
         </tfoot>
         <?php endif; ?>

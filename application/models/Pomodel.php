@@ -36,15 +36,25 @@ class Pomodel extends CI_Model
    
 
 
-    //get PO list form stage
-	public function get_po_list_from_stage($stage)
+    //get PO list form stage (supports 'ALL', 'PENDING', or numeric stage)
+	public function get_po_list_from_stage($stage = 'ALL')
 	{
+        $stage_cond = '';
+        if ($stage === 'PENDING') {
+            $stage_cond = " AND A.stage IN ('1','2','11') ";
+        } elseif ($stage !== 'ALL' && $stage !== '' && $stage !== null) {
+            $st = $this->db->escape_str((string)$stage);
+            $stage_cond = " AND A.stage='$st' ";
+        }
         $sql = "   SELECT A.*, B.name as sname,
+                   COALESCE(NULLIF(A.s_person_mob,''), B.con_mob1, '') AS supplier_tel,
+                   COALESCE(NULLIF(A.s_email,''), B.email, B.con_email1, '') AS supplier_email,
                    (SELECT COUNT(*) FROM po_entry_details WHERE po_entry_id = A.po_id) AS total_item,
                    (SELECT COUNT(*) FROM po_entry_details WHERE po_entry_id = A.po_id AND stage = 1) AS rec_item
                    FROM po_entry as A
                    LEFT JOIN supplier as B ON A.supplier_id = B.id
-                   where A.status='Active' and A.stage='$stage' ORDER by A.po_no DESC
+                   WHERE A.status='Active' {$stage_cond}
+                   ORDER BY A.po_date DESC, A.po_id DESC
                 ";
         $query = $this->db->query($sql);
         return $query->result_array();
@@ -249,9 +259,12 @@ class Pomodel extends CI_Model
     {
         $sql="  SELECT  
                 A.po_id,A.po_date,A.po_validity,A.expected_delivery_date,A.po_no,A.po_type,A.supplier_id,
+                A.indent_ref,A.quotation_ref,A.quotation_date,A.s_person_name,A.s_person_mob,A.s_email,
                 A.total,A.gstcharge,A.gst_type,A.grandtotal,A.stage,A.out_print_option_set,
                 A.reject_by,A.comment,A.order_by,A.department,A.text_edited,A.invoice_entry_disable,
                 S.name as sname,
+                COALESCE(NULLIF(A.s_person_mob,''), S.con_mob1, '') AS supplier_tel,
+                COALESCE(NULLIF(A.s_email,''), S.email, S.con_email1, '') AS supplier_email,
                 (select count(*) from po_entry_details WHERE po_entry_id=A.po_id ) AS total_item,
                 (select count(*) from po_entry_details WHERE po_entry_id=A.po_id and stage=1 ) AS rec_item
                 FROM po_entry as A 
