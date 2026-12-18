@@ -142,8 +142,11 @@ class Erpmailmodel extends CI_Model
             $subject = $cfg['from_name'] . ' Notification';
         }
 
+        // Build raw RFC-2822 MIME message once (used for SMTP delivery + IMAP Sent folder sync)
+        $raw_mime = $this->_build_raw_mime($cfg, $to_list, $cc_list, $subject, $html_body);
+
         // Primary: direct stream_socket_client SMTP (handles SSL 465 & TLS 587 cleanly on PHP 8 Windows + cPanel)
-        $res = $this->_send_via_smtp_socket($cfg, $to_list, $cc_list, $subject, $html_body);
+        $res = $this->_send_via_smtp_socket($cfg, $to_list, $cc_list, $raw_mime);
 
         // Fallback: CodeIgniter Email library if socket attempt failed
         if (!$res['ok']) {
@@ -154,6 +157,17 @@ class Erpmailmodel extends CI_Model
                 $res['error'] = $res['error'] . ' | CI fallback: ' . $ci_res['error'];
             }
         }
+
+        // Auto-sync copy to IMAP Sent folder (so sent emails appear in Outlook / Webmail Sent Items)
+        $imap_synced = false;
+        if ($res['ok']) {
+            $imap_res = $this->_append_to_imap_sent($cfg, $raw_mime);
+            $imap_synced = !empty($imap_res['ok']);
+            if ($imap_synced) {
+                $res['message'] .= ' (Saved in Sent folder)';
+            }
+        }
+        $res['imap_synced'] = $imap_synced;
 
         // Persist email log
         $this->ensure_log_table();
@@ -242,7 +256,33 @@ class Erpmailmodel extends CI_Model
         return array(true, $resp);
     }
 
-    private function _send_via_smtp_socket($cfg, $to_list, $cc_list, $subject, $html_body)
+    private function _build_raw_mime($cfg, $to_list, $cc_list, $subject, $html_body)
+    {
+        $host = $cfg['server'];
+        $enc_from_name = '=?UTF-8?B?' . base64_encode($cfg['from_name']) . '?=';
+        $enc_subject   = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+        $msg_id        = '<' . uniqid('mc_', true) . '@' . preg_replace('/^mail\./i', '', $host) . '>';
+
+        $headers = array();
+        $headers[] = 'Date: ' . date('r');
+        $headers[] = 'Message-ID: ' . $msg_id;
+        $headers[] = 'From: ' . $enc_from_name . ' <' . $cfg['username'] . '>';
+        if ($cfg['reply_to'] !== '' && filter_var($cfg['reply_to'], FILTER_VALIDATE_EMAIL)) {
+            $headers[] = 'Reply-To: ' . $cfg['reply_to'];
+        }
+        $headers[] = 'To: ' . implode(', ', $to_list);
+        if (!empty($cc_list)) {
+            $headers[] = 'Cc: ' . implode(', ', $cc_list);
+        }
+        $headers[] = 'Subject: ' . $enc_subject;
+        $headers[] = 'MIME-Version: 1.0';
+        $headers[] = 'Content-Type: text/html; charset=UTF-8';
+        $headers[] = 'Content-Transfer-Encoding: base64';
+
+        return implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($html_body), 76, "\r\n");
+    }
+
+    private function _send_via_smtp_socket($cfg, $to_list, $cc_list, $raw_mime)
     {
         $host = $cfg['server'];
         $port = intval($cfg['port']);
@@ -309,27 +349,9 @@ class Erpmailmodel extends CI_Model
         list($ok, $resp) = $this->_smtp_cmd($fp, 'DATA', array(354));
         if (!$ok) { fclose($fp); return array('ok' => false, 'message' => '', 'error' => 'SMTP DATA rejected: ' . $resp); }
 
-        $enc_from_name = '=?UTF-8?B?' . base64_encode($cfg['from_name']) . '?=';
-        $enc_subject   = '=?UTF-8?B?' . base64_encode($subject) . '?=';
-        $msg_id        = '<' . uniqid('mc_', true) . '@' . preg_replace('/^mail\./i', '', $host) . '>';
-
-        $headers = array();
-        $headers[] = 'Date: ' . date('r');
-        $headers[] = 'Message-ID: ' . $msg_id;
-        $headers[] = 'From: ' . $enc_from_name . ' <' . $cfg['username'] . '>';
-        if ($cfg['reply_to'] !== '' && filter_var($cfg['reply_to'], FILTER_VALIDATE_EMAIL)) {
-            $headers[] = 'Reply-To: ' . $cfg['reply_to'];
-        }
-        $headers[] = 'To: ' . implode(', ', $to_list);
-        if (!empty($cc_list)) {
-            $headers[] = 'Cc: ' . implode(', ', $cc_list);
-        }
-        $headers[] = 'Subject: ' . $enc_subject;
-        $headers[] = 'MIME-Version: 1.0';
-        $headers[] = 'Content-Type: text/html; charset=UTF-8';
-        $headers[] = 'Content-Transfer-Encoding: base64';
-
-        $payload = implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($html_body), 76, "\r\n") . "\r\n.";
+        // Dot-stuff lines beginning with '.' per RFC 5321
+        $stuffed = preg_replace('/^\./m', '..', $raw_mime);
+        $payload = rtrim($stuffed, "\r\n") . "\r\n.";
         list($ok, $resp) = $this->_smtp_cmd($fp, $payload, array(250));
         $this->_smtp_cmd($fp, 'QUIT', array(221, 250));
         fclose($fp);
@@ -338,5 +360,114 @@ class Erpmailmodel extends CI_Model
             return array('ok' => false, 'message' => '', 'error' => 'SMTP message delivery failed: ' . $resp);
         }
         return array('ok' => true, 'message' => 'Email sent successfully to ' . implode(', ', $to_list), 'error' => '');
+    }
+
+    private function _imap_read($fp, $tag = null)
+    {
+        $out = '';
+        while (!feof($fp)) {
+            $line = fgets($fp, 2048);
+            if ($line === false) break;
+            $out .= $line;
+            if ($tag === null) {
+                break;
+            }
+            if (strpos($line, $tag . ' ') === 0) {
+                break;
+            }
+        }
+        return trim($out);
+    }
+
+    /**
+     * Appends a copy of the sent RFC-2822 email into the mailbox's IMAP Sent folder
+     * so it syncs automatically into Outlook / Webmail Sent Items.
+     */
+    private function _append_to_imap_sent($cfg, $raw_mime)
+    {
+        $imap_host = !empty($cfg['imap_server']) ? $cfg['imap_server'] : $cfg['server'];
+        $imap_port = !empty($cfg['imap_port']) ? intval($cfg['imap_port']) : 993;
+        if ($imap_host === '' || $cfg['username'] === '' || $cfg['password'] === '') {
+            return array('ok' => false, 'error' => 'IMAP config incomplete');
+        }
+
+        $remote = (($imap_port === 993) ? 'ssl://' : 'tcp://') . $imap_host . ':' . $imap_port;
+        $ctx = stream_context_create(array(
+            'ssl' => array(
+                'verify_peer'       => false,
+                'verify_peer_name'  => false,
+                'allow_self_signed' => true,
+            ),
+        ));
+
+        $errno = 0;
+        $errstr = '';
+        $fp = @stream_socket_client($remote, $errno, $errstr, 10, STREAM_CLIENT_CONNECT, $ctx);
+        if (!$fp) {
+            return array('ok' => false, 'error' => "IMAP connect failed: {$errstr}");
+        }
+        stream_set_timeout($fp, 15);
+
+        $greet = $this->_imap_read($fp, null);
+        if (stripos($greet, '* OK') !== 0) {
+            fclose($fp);
+            return array('ok' => false, 'error' => 'IMAP greeting failed');
+        }
+
+        $u = str_replace(array('\\', '"'), array('\\\\', '\\"'), $cfg['username']);
+        $p = str_replace(array('\\', '"'), array('\\\\', '\\"'), $cfg['password']);
+        fwrite($fp, "A1 LOGIN \"{$u}\" \"{$p}\"\r\n");
+        $login_resp = $this->_imap_read($fp, 'A1');
+        if (stripos($login_resp, 'A1 OK') === false) {
+            fclose($fp);
+            return array('ok' => false, 'error' => 'IMAP login failed');
+        }
+
+        // Auto-detect Sent folder via \Sent special-use attribute (e.g. INBOX.Sent, Sent, Sent Items)
+        fwrite($fp, "A2 LIST \"\" \"*\"\r\n");
+        $list_resp = $this->_imap_read($fp, 'A2');
+        $sent_folder = 'INBOX.Sent';
+        $fallback_sent = '';
+        foreach (preg_split('/\r?\n/', $list_resp) as $ln) {
+            if (stripos($ln, '* LIST ') === 0) {
+                if (preg_match('/\(([^)]*)\)\s+"[^"]*"\s+(?:"([^"]+)"|(\S+))/', $ln, $m)) {
+                    $flags = $m[1];
+                    $fname = !empty($m[2]) ? $m[2] : $m[3];
+                    if (stripos($flags, '\\Sent') !== false) {
+                        $sent_folder = $fname;
+                        break;
+                    }
+                    if ($fallback_sent === '' && preg_match('/(^|\.)Sent(\s+Items)?$/i', $fname)) {
+                        $fallback_sent = $fname;
+                    }
+                }
+            }
+        }
+        if ($sent_folder === 'INBOX.Sent' && $fallback_sent !== '' && stripos($list_resp, 'INBOX.Sent') === false) {
+            $sent_folder = $fallback_sent;
+        }
+
+        // Normalize CRLF for IMAP literal size accuracy
+        $mime_crlf = preg_replace("/\r?\n/", "\r\n", rtrim($raw_mime, "\r\n")) . "\r\n";
+        $len = strlen($mime_crlf);
+        $folder_esc = str_replace(array('\\', '"'), array('\\\\', '\\"'), $sent_folder);
+
+        fwrite($fp, "A3 APPEND \"{$folder_esc}\" (\\Seen) {{$len}}\r\n");
+        $cont = $this->_imap_read($fp, null);
+        if (strpos($cont, '+') !== 0) {
+            fwrite($fp, "A4 LOGOUT\r\n");
+            fclose($fp);
+            return array('ok' => false, 'error' => 'IMAP APPEND rejected: ' . $cont);
+        }
+
+        fwrite($fp, $mime_crlf . "\r\n");
+        $app_resp = $this->_imap_read($fp, 'A3');
+        fwrite($fp, "A4 LOGOUT\r\n");
+        fclose($fp);
+
+        if (stripos($app_resp, 'A3 OK') === false) {
+            return array('ok' => false, 'error' => 'IMAP APPEND failed: ' . $app_resp);
+        }
+        return array('ok' => true, 'folder' => $sent_folder);
     }
 }
