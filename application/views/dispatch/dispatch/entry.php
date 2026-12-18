@@ -571,6 +571,39 @@ if ($is_edit && $cur_customer > 0) {
                         <input type="text" class="form-control" id="dsp_eway_bill_no" placeholder="If Bill > ₹50,000" value="<?php echo htmlspecialchars($cur_eway); ?>">
                     </div>
 
+                    <!-- Returnable Bobbins / Reels Sent (Auto-Synced to Plantops/reels) -->
+                    <div class="col-md-12 mb-2 mt-1">
+                        <div style="background:var(--erp-surface-2); border:1px dashed var(--erp-accent); border-radius:8px; padding:10px 12px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <span style="font-size:11.5px; font-weight:800; color:var(--erp-accent-text); text-transform:uppercase;">🛞 Returnable Bobbins / Reels Sent (Auto-Syncs with Reels Ledger)</span>
+                                <a href="javascript:void(0)" onclick="showPage('Plantops/reels')" style="font-size:11px; color:var(--erp-cyan); font-weight:700;">Manage Reels Ledger ↗</a>
+                            </div>
+                            <div class="form-row">
+                                <div class="col-md-6 mb-1">
+                                    <label class="dsp-lbl">Reel / Bobbin Type</label>
+                                    <select class="form-control" id="dsp_reel_id">
+                                        <option value="0">-- None / Non-Returnable --</option>
+                                        <?php if (!empty($reels_master)) { foreach ($reels_master as $rm) {
+                                            $sel_r = (!empty($linked_reel['reel_id']) && intval($linked_reel['reel_id']) === intval($rm['id'])) ? 'selected' : '';
+                                        ?>
+                                            <option value="<?php echo intval($rm['id']); ?>" <?php echo $sel_r; ?>>
+                                                <?php echo htmlspecialchars($rm['reel_code'] . ' — ' . $rm['reel_name'] . ' (In-Plant: ' . intval($rm['in_plant_qty']) . ')'); ?>
+                                            </option>
+                                        <?php } } ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-3 mb-1">
+                                    <label class="dsp-lbl">Bobbins / Reels Qty</label>
+                                    <input type="number" min="0" class="form-control" id="dsp_reel_qty" placeholder="0" value="<?php echo !empty($linked_reel['qty']) ? intval($linked_reel['qty']) : '0'; ?>">
+                                </div>
+                                <div class="col-md-3 mb-1">
+                                    <label class="dsp-lbl">Return Due Date</label>
+                                    <input type="date" class="form-control" id="dsp_reel_due_date" value="<?php echo !empty($linked_reel['due_return_date']) ? htmlspecialchars($linked_reel['due_return_date']) : date('Y-m-d', strtotime('+30 days')); ?>">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="col-md-12 mb-1">
                         <label class="dsp-lbl">Dispatch Remarks / Special Instructions</label>
                         <textarea class="form-control" rows="3" id="dsp_remarks" placeholder="Test certificate attached, wooden reel returnable, weighbridge slip no..."><?php echo htmlspecialchars($cur_remarks); ?></textarea>
@@ -1533,6 +1566,9 @@ if ($is_edit && $cur_customer > 0) {
             roundoff: $('#dsp_roundoff').val() || 0,
             grandtotal: $('#dsp_grandtotal').val() || 0,
             grandtotal2: $('#dsp_grandtotal2').val() || 0,
+            reel_id: $('#dsp_reel_id').val() || 0,
+            reel_qty: $('#dsp_reel_qty').val() || 0,
+            reel_due_date: $('#dsp_reel_due_date').val() || '',
             remarks: $('#dsp_remarks').val()
         }, function(resp) {
             var r = $.trim(resp);

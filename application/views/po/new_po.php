@@ -88,6 +88,11 @@
                 <div class="breadcrumb">
                     <h1>Purchase Order</h1>
                 </div>
+                <?php if (!empty($prefill_notice)): ?>
+                <div class="alert alert-info" style="font-weight:600; font-size:13px; margin-bottom:12px;">
+                    ✨ <?php echo htmlspecialchars($prefill_notice); ?>
+                </div>
+                <?php endif; ?>
                 <div class="separator-breadcrumb border-top" ></div>
                 <div class="row">
                     <div class="col-md-12">

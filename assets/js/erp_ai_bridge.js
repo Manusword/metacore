@@ -152,7 +152,5 @@
         fillForm: fillForm,
         openScanner: openScanner
     };
-
-    if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', mountFab);
-    else mountFab();
+    // Floating right-corner AI launcher button intentionally disabled (AI Hub remains accessible via menu)
 })(window, document);

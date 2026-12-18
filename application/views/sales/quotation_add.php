@@ -87,22 +87,26 @@ $its = !empty($quote['items']) ? $quote['items'] : array();
         </div>
 
         <div class="mc-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                <h5 style="margin:0; font-size:15px; font-weight:700; color:var(--erp-text-strong);">Wire Rope & Strand Items</h5>
-                <button type="button" class="btn btn-sm btn-success" onclick="addQtnRow()">+ Add Item Row</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                <h5 style="margin:0; font-size:15px; font-weight:700; color:var(--erp-text-strong);">Wire Rope & Strand Items <small style="font-weight:500; color:var(--erp-text-muted);">(Linked with Customer Master Agreed Rates & Invoice Names ★)</small></h5>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button type="button" id="btn_load_cust_rates" class="btn btn-sm btn-outline-info" style="display:none;" onclick="loadAllCustomerAssignedItems()">★ Load Customer Assigned Items</button>
+                    <button type="button" class="btn btn-sm btn-success" onclick="addQtnRow()">+ Add Item Row</button>
+                </div>
             </div>
+            <div id="qtn_cust_rate_strip" style="display:none; margin-bottom:10px; padding:8px 12px; border-radius:8px; background:var(--erp-cyan-soft); border:1px solid var(--erp-cyan); font-size:12px; color:var(--erp-text-strong);"></div>
             <div style="overflow-x:auto;">
                 <table class="mc-tbl" id="qtn_tbl">
                     <thead>
                         <tr>
-                            <th style="width:24%;">Product (FG)</th>
-                            <th style="width:11%;">Grade</th>
-                            <th style="width:11%;">Construction</th>
-                            <th style="width:10%;">Qty (Kg)</th>
-                            <th style="width:10%;">Est. Cost ₹</th>
-                            <th style="width:11%;">Quote Rate ₹</th>
-                            <th style="width:11%;">Line Total</th>
-                            <th style="width:8%;">Notes</th>
+                            <th style="width:22%;">Product (FG)</th>
+                            <th style="width:10%;">Grade</th>
+                            <th style="width:10%;">Construction</th>
+                            <th style="width:9%;">Qty (Kg)</th>
+                            <th style="width:9%;">Est. Cost ₹</th>
+                            <th style="width:10%;">Quote Rate ₹</th>
+                            <th style="width:10%;">Line Total</th>
+                            <th style="width:16%;">Customer Invoice Name / Alias</th>
                             <th style="width:4%;"></th>
                         </tr>
                     </thead>
@@ -117,6 +121,12 @@ $its = !empty($quote['items']) ? $quote['items'] : array();
                         <div class="col-md-4 mb-2"><label class="mc-lbl">Delivery Terms</label><input type="text" name="delivery_terms" class="mc-inp" value="<?php echo htmlspecialchars($h['delivery_terms'] ?? 'Within 7-10 Days'); ?>"></div>
                         <div class="col-md-4 mb-2"><label class="mc-lbl">Freight</label><input type="text" name="freight_terms" class="mc-inp" value="<?php echo htmlspecialchars($h['freight_terms'] ?? 'Extra as actual'); ?>"></div>
                         <div class="col-md-12 mb-2"><label class="mc-lbl">Special Terms / Remarks</label><input type="text" name="remarks" class="mc-inp" value="<?php echo htmlspecialchars($h['remarks'] ?? 'MTC & Spool QC Test Certificate included with dispatch.'); ?>"></div>
+                        <div class="col-md-12 mt-1">
+                            <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; color:var(--erp-cyan); cursor:pointer;">
+                                <input type="checkbox" name="sync_to_customer_master" value="1" checked style="width:16px; height:16px;">
+                                🔄 Two-Way Sync: Also save/update agreed Product Rate & Customer Invoice Name in Customer Master (Customer/add)
+                            </label>
+                        </div>
                     </div>
                 </div>
                 <div class="col-md-5">
@@ -141,14 +151,55 @@ $its = !empty($quote['items']) ? $quote['items'] : array();
 var QTN_FG = <?php echo json_encode($fg_products); ?>;
 var QTN_GRADES = <?php echo json_encode($grades); ?>;
 var QTN_INIT = <?php echo json_encode($its); ?>;
+var QTN_CUST_RATES = {};
 
 function pickQtnCustomer() {
+    var cid = parseInt($('#qtn_cust_id').val() || 0);
     var s = $('#qtn_cust_id option:selected');
-    if ($('#qtn_cust_id').val() != '0') {
+    QTN_CUST_RATES = {};
+    $('#btn_load_cust_rates').hide();
+    $('#qtn_cust_rate_strip').hide();
+    if (cid > 0) {
         $('#qtn_cust_name').val(s.data('name') || '');
         $('#qtn_cust_gst').val(s.data('gst') || '');
         $('#qtn_cust_phone').val(s.data('phone') || '');
+        $.getJSON('<?php echo base_url("index.php/Sales/get_customer_rates_ajax"); ?>', { customer_id: cid }, function(res) {
+            if (!res || res.status !== 'success' || !res.rates || !res.rates.length) return;
+            var chips = [];
+            res.rates.forEach(function(r) {
+                QTN_CUST_RATES[parseInt(r.product_id)] = r;
+                chips.push('<b>' + $('<div>').text(r.product_name).html() + '</b>: ₹' + parseFloat(r.rate).toFixed(2) + (r.custname ? (' <i>("' + $('<div>').text(r.custname).html() + '")</i>') : ''));
+            });
+            $('#btn_load_cust_rates').show();
+            $('#qtn_cust_rate_strip').html('★ <b>Customer Master Assigned Rates (' + res.rates.length + '):</b> ' + chips.join(' &nbsp;|&nbsp; ')).show();
+            // Refresh existing rows with customer rate & invoice alias if matching product already selected
+            $('#qtn_tbody tr').each(function() {
+                var pid = parseInt($(this).find('.q-pid').val() || 0);
+                if (pid > 0 && QTN_CUST_RATES[pid]) {
+                    $(this).find('.q-rate').val(parseFloat(QTN_CUST_RATES[pid].rate).toFixed(2));
+                    if (QTN_CUST_RATES[pid].custname) $(this).find('.q-notes').val(QTN_CUST_RATES[pid].custname);
+                }
+            });
+            recalcQtn();
+        });
     }
+}
+function loadAllCustomerAssignedItems() {
+    var keys = Object.keys(QTN_CUST_RATES);
+    if (!keys.length) return;
+    $('#qtn_tbody').empty();
+    keys.forEach(function(k) {
+        var r = QTN_CUST_RATES[k];
+        var m = (r.product_name || '').match(/\(([^)]+)\)/);
+        addQtnRow({
+            product_id: r.product_id,
+            product_name: r.product_name,
+            construction: m ? m[1] : '',
+            qty_kg: 500,
+            rate_per_kg: parseFloat(r.rate || 0),
+            item_notes: r.custname || r.product_name
+        });
+    });
 }
 function addQtnRow(d) {
     d = d || {};
@@ -170,7 +221,7 @@ function addQtnRow(d) {
         '<td><input type="number" step="0.01" name="item_cost[]" class="mc-inp q-cost" value="' + (d.cost_per_kg || 0) + '" oninput="recalcQtn()"></td>' +
         '<td><input type="number" step="0.01" name="item_rate[]" class="mc-inp q-rate" value="' + (d.rate_per_kg || 0) + '" oninput="recalcQtn()"></td>' +
         '<td><b class="q-tot">₹0.00</b></td>' +
-        '<td><input type="text" name="item_notes[]" class="mc-inp" value="' + $('<div>').text(d.item_notes || '').html() + '"></td>' +
+        '<td><input type="text" name="item_notes[]" class="mc-inp q-notes" value="' + $('<div>').text(d.item_notes || '').html() + '" placeholder="Invoice print name"></td>' +
         '<td><button type="button" class="btn btn-xs btn-outline-danger" onclick="$(this).closest(\'tr\').remove(); recalcQtn();">×</button></td>' +
     '</tr>');
     $('#qtn_tbody').append(tr);
@@ -180,12 +231,19 @@ function qtnProdChanged(el) {
     var tr = $(el).closest('tr');
     var opt = $(el).find('option:selected');
     var name = opt.data('name') || '';
+    var pid = parseInt($(el).val() || 0);
     tr.find('.q-pname').val(name);
     var m = name.match(/\(([^)]+)\)/);
     if (m) tr.find('.q-const').val(m[1]);
+    // Priority 1: Customer Master agreed rate & invoice name (customer_rate)
     var rate = parseFloat(opt.data('rate')) || 0;
+    if (pid > 0 && QTN_CUST_RATES[pid]) {
+        rate = parseFloat(QTN_CUST_RATES[pid].rate) || rate;
+        if (QTN_CUST_RATES[pid].custname) {
+            tr.find('.q-notes').val(QTN_CUST_RATES[pid].custname);
+        }
+    }
     if (rate > 0) tr.find('.q-rate').val(rate.toFixed(2));
-    var pid = $(el).val();
     if (pid > 0) {
         $.getJSON('<?php echo base_url("index.php/Sales/get_bom_cost_ajax"); ?>', { product_id: pid }, function(res) {
             if (res && res.data && res.data.rm_cost_per_kg > 0) {
@@ -227,4 +285,5 @@ function saveQuotation(e) {
     return false;
 }
 if (QTN_INIT.length) { QTN_INIT.forEach(addQtnRow); } else { addQtnRow(); }
+if (parseInt($('#qtn_cust_id').val() || 0) > 0) { pickQtnCustomer(); }
 </script>

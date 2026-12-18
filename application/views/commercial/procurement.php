@@ -89,7 +89,7 @@
                                         <button type="button" class="btn btn-xs btn-success" onclick="setIndStatus(<?php echo $in['id']; ?>, 'Approved')">Approve</button>
                                         <button type="button" class="btn btn-xs btn-outline-danger" onclick="setIndStatus(<?php echo $in['id']; ?>, 'Rejected')">Reject</button>
                                     <?php elseif ($in['status'] === 'Approved'): ?>
-                                        <button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add')">Create PO</button>
+                                        <button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add/indent/<?php echo intval($in['id']); ?>')">📝 Create PO (Pre-Filled)</button>
                                     <?php endif; ?>
                                 </td>
                             </tr>
@@ -163,7 +163,7 @@
                                     <?php endforeach; ?>
                                 </td>
                                 <td><span class="mc-badge green">🏆 <?php echo htmlspecialchars($r['selected_supplier_name']); ?> @ ₹<?php echo number_format($r['selected_rate'], 2); ?></span></td>
-                                <td><button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add')">Create PO</button></td>
+                                <td><button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add/rfq/<?php echo intval($r['id']); ?>')">📝 Create PO (Pre-Filled)</button></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>

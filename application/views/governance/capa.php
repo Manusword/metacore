@@ -46,9 +46,21 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                     <label class="mc-lbl">Product (Wire Rope / Strand)</label>
                     <select name="product_name" class="mc-inp"><option value="">-- Select --</option><?php foreach ($products as $p): ?><option><?php echo htmlspecialchars($p['name']); ?></option><?php endforeach; ?></select>
                 </div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Grade</label><select name="grade_name" class="mc-inp"><option value="">--</option><?php foreach ($grades as $g): ?><option><?php echo htmlspecialchars($g['name']); ?></option><?php endforeach; ?></select></div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Invoice / Spool No</label><input type="text" name="invoice_no" class="mc-inp" placeholder="Inv / Spool #"></div>
+                <div class="col-md-2 mb-2"><label class="mc-lbl">Grade</label><select name="grade_name" id="capa_grade" class="mc-inp"><option value="">--</option><?php foreach ($grades as $g): ?><option><?php echo htmlspecialchars($g['name']); ?></option><?php endforeach; ?></select></div>
+                <div class="col-md-2 mb-2"><label class="mc-lbl">Dispatch Invoice No</label><input type="text" name="invoice_no" id="capa_inv" class="mc-inp" placeholder="Inv #"></div>
+                <div class="col-md-2 mb-2">
+                    <label class="mc-lbl">Bobbin / Spool No (Trace)</label>
+                    <input type="text" name="spool_batch_no" id="capa_spool" list="capa_spool_dl" class="mc-inp" placeholder="e.g. 12 or Batch #">
+                    <datalist id="capa_spool_dl">
+                        <?php if (!empty($spools)): foreach ($spools as $sp): ?>
+                            <option value="<?php echo htmlspecialchars($sp['coil_no'] ?: $sp['id']); ?>"><?php echo htmlspecialchars('Spool #' . $sp['id'] . ' • ' . $sp['qc_batch_no'] . ' • ' . $sp['product_name'] . ' (' . $sp['grade_name'] . ') • ' . $sp['qc_decision'] . ($sp['dispatch_no'] ? (' • Inv#' . $sp['dispatch_no']) : '')); ?></option>
+                        <?php endforeach; endif; ?>
+                    </datalist>
+                </div>
                 <div class="col-md-2 mb-2"><label class="mc-lbl">Affected Qty (Kg)</label><input type="number" step="0.1" name="affected_qty_kg" class="mc-inp" value="0"></div>
+                <div class="col-md-2 mb-2" style="display:flex; align-items:flex-end;">
+                    <button type="button" class="btn btn-sm btn-info" style="width:100%;" onclick="openCapaTrace(0, $('#capa_spool').val(), $('#capa_inv').val(), $('select[name=product_name]').val(), $('#capa_grade').val())">🔍 Trace Prod & QC</button>
+                </div>
                 <div class="col-md-2 mb-2">
                     <label class="mc-lbl">Severity</label>
                     <select name="severity" class="mc-inp"><option>Major</option><option>Critical</option><option>Minor</option></select>
@@ -83,12 +95,13 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                         <tr>
                             <td><b><?php echo htmlspecialchars($c['capa_no']); ?></b></td>
                             <td><?php echo htmlspecialchars($c['complaint_date']); ?></td>
-                            <td><b><?php echo htmlspecialchars($c['customer_name']); ?></b><br><small><?php echo htmlspecialchars($c['product_name'] . ' ' . $c['grade_name']); ?></small></td>
+                            <td><b><?php echo htmlspecialchars($c['customer_name']); ?></b><br><small><?php echo htmlspecialchars($c['product_name'] . ' ' . $c['grade_name']); ?><?php if (!empty($c['spool_batch_no'])): ?> • <b style="color:var(--erp-cyan);">Spool: <?php echo htmlspecialchars($c['spool_batch_no']); ?></b><?php endif; ?></small></td>
                             <td><?php echo htmlspecialchars($c['defect_category']); ?><br><span class="mc-badge <?php echo $scls; ?>"><?php echo htmlspecialchars($c['severity']); ?></span></td>
                             <td style="max-width:240px;"><small><?php echo htmlspecialchars($c['d4_root_cause'] ?: $c['d2_problem_desc']); ?></small></td>
                             <td><?php echo htmlspecialchars($c['target_close_date']); ?><br><small><?php echo htmlspecialchars($c['owner_name']); ?></small></td>
                             <td><span class="mc-badge <?php echo $c['status'] === 'Closed' ? 'green' : 'amber'; ?>"><?php echo htmlspecialchars($c['status']); ?></span></td>
                             <td style="white-space:nowrap;">
+                                <button type="button" class="btn btn-xs btn-info" onclick="openCapaTrace(<?php echo intval($c['id']); ?>, '', '', '', '')">🔍 Trace Prod &amp; QC</button>
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Governance/capa_print/' . $c['id']); ?>">🖨 8D PDF</a>
                                 <?php if ($c['status'] !== 'Closed'): ?>
                                     <button type="button" class="btn btn-xs btn-success" onclick="closeCapa(<?php echo $c['id']; ?>)">✓ Close</button>
@@ -99,6 +112,20 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                 </tbody>
             </table>
         </div>
+    </div>
+</div>
+
+<!-- Deep Production, QC & Neighboring Bobbins Traceability Popup -->
+<div id="capa_trace_modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.68); z-index:9999; align-items:center; justify-content:center; padding:14px;">
+    <div style="background:var(--erp-surface-card); color:var(--erp-text); border:1px solid var(--erp-border); border-radius:12px; width:96%; max-width:1050px; max-height:90vh; overflow-y:auto; padding:18px; box-shadow:0 24px 60px rgba(0,0,0,0.5);">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--erp-border); padding-bottom:10px; margin-bottom:12px;">
+            <div>
+                <h5 style="margin:0; font-weight:800; color:var(--erp-text-strong);">🔍 Production, QC &amp; Neighboring Bobbins Traceability</h5>
+                <div id="ct_reason" style="font-size:12px; color:var(--erp-cyan); margin-top:2px;"></div>
+            </div>
+            <button type="button" onclick="$('#capa_trace_modal').hide();" style="background:none; border:none; font-size:24px; color:var(--erp-text-muted); cursor:pointer;">&times;</button>
+        </div>
+        <div id="ct_body">Loading traceability...</div>
     </div>
 </div>
 
@@ -114,5 +141,78 @@ function closeCapa(id) {
     var rc = prompt('Final Root Cause Summary (optional):', ''); if (rc === null) return;
     var ca = prompt('Verified Corrective Action (optional):', ''); if (ca === null) return;
     $.post('<?php echo base_url("index.php/Governance/capa_close"); ?>', { id: id, root_cause: rc, corrective: ca }, function() { showPage('Governance/capa'); }, 'json');
+}
+function ctEsc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
+function openCapaTrace(capaId, spoolNo, invNo, prodName, gradeName) {
+    $('#capa_trace_modal').css('display', 'flex');
+    $('#ct_reason').text('Searching Production & QC records...');
+    $('#ct_body').html('<div style="padding:20px; text-align:center; color:var(--erp-text-muted);">Loading...</div>');
+    $.getJSON('<?php echo base_url("index.php/Governance/capa_trace_ajax"); ?>', {
+        capa_id: capaId, spool_no: spoolNo, invoice_no: invNo, product_name: prodName, grade_name: gradeName
+    }, function(res) {
+        if (!res || !res.found) {
+            $('#ct_reason').text('Not Found');
+            $('#ct_body').html('<div class="alert alert-warning">' + ctEsc(res ? res.message : 'No linked Production/QC record found.') + '</div>');
+            return;
+        }
+        $('#ct_reason').text(res.match_reason || 'Traceability Linked');
+        var q = res.qc_log || {};
+        var p = res.production || null;
+        var html = '<div class="row mb-3">';
+        // Card 1: Production Run
+        html += '<div class="col-md-6 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:12px; height:100%;">';
+        html += '<div style="font-size:12px; font-weight:800; color:var(--erp-accent-text); text-transform:uppercase; margin-bottom:8px;">🏭 1. Production Run Details (Kisne &amp; Kis Machine Par Banaya)</div>';
+        if (p) {
+            html += '<div style="font-size:12.5px; line-height:1.7;">' +
+                '<b>Machine:</b> ' + ctEsc((p.machine_code ? p.machine_code + ' — ' : '') + (p.machine_name || ('M/C #' + p.mc_id))) + '<br>' +
+                '<b>Operator:</b> <span style="color:var(--erp-cyan); font-weight:700;">' + ctEsc(p.operator_name || p.operator_id || q.operator1 || '-') + '</span>' + (p.helper_name ? (' &nbsp;|&nbsp; <b>Helper:</b> ' + ctEsc(p.helper_name)) : '') + '<br>' +
+                '<b>Production Date / Shift:</b> ' + ctEsc(p.entry_date) + ' • Shift <b>' + ctEsc(p.shift) + '</b><br>' +
+                '<b>Output:</b> ' + ctEsc(p.total_qty) + ' Kg (' + ctEsc(p.no_of_spools) + ' spools) • <b>Eff:</b> ' + ctEsc(p.eff_per) + '% • <b>Scrap:</b> ' + ctEsc(p.scrap_qty) + ' Kg<br>' +
+                (parseFloat(p.down_time || 0) > 0 ? ('<span style="color:var(--erp-red);"><b>Downtime:</b> ' + ctEsc(p.down_time) + ' hrs (' + ctEsc(p.down_type + ' ' + (p.down_reason || '')) + ')</span>') : '<span style="color:var(--erp-green);">No Machine Breakdown / Downtime recorded</span>') +
+                '</div>';
+        } else {
+            html += '<div style="font-size:12.5px; line-height:1.7;">' +
+                '<b>Machine (from QC):</b> ' + ctEsc((q.machine_code ? q.machine_code + ' — ' : '') + (q.machine_name || '-')) + '<br>' +
+                '<b>Operator (from QC):</b> ' + ctEsc(q.operator1 || '-') + '<br>' +
+                '<b>Date / Shift:</b> ' + ctEsc(q.entry_date || '-') + ' • Shift ' + ctEsc(q.shift || '-') +
+                '</div>';
+        }
+        html += '</div></div>';
+
+        // Card 2: QC Batch
+        html += '<div class="col-md-6 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:12px; height:100%;">';
+        html += '<div style="font-size:12px; font-weight:800; color:var(--erp-cyan); text-transform:uppercase; margin-bottom:8px;">🔬 2. QC Batch &amp; Inspection Summary</div>';
+        html += '<div style="font-size:12.5px; line-height:1.7;">' +
+            '<b>QC Batch No:</b> ' + ctEsc(q.qc_batch_no || '-') + ' &nbsp;|&nbsp; <b>QC Date:</b> ' + ctEsc(q.entry_date || '-') + '<br>' +
+            '<b>Product &amp; Grade:</b> ' + ctEsc(q.product_name || '-') + ' (<b>' + ctEsc(q.grade_name || '-') + '</b> • ' + ctEsc(q.construction || '') + ')<br>' +
+            '<b>QC Inspector:</b> <span style="color:var(--erp-green); font-weight:700;">' + ctEsc(q.inspector_name || q.save_by || '-') + '</span><br>' +
+            '<b>Batch Spools (' + (res.batch_total || 0) + '):</b> <span style="color:var(--erp-green);">' + (q.total_pass_coils || 0) + ' Pass</span> / <span style="color:var(--erp-amber);">' + (q.total_deviation_coils || 0) + ' Dev</span> / <span style="color:var(--erp-red);">' + (q.total_fail_coils || 0) + ' Fail</span>' +
+            '</div>';
+        html += '</div></div></div>';
+
+        // Section 3: Complained Bobbin + Neighboring Bobbins Table (Previous 3 + Target + Next 3)
+        html += '<div style="font-size:12.5px; font-weight:800; color:var(--erp-text-strong); margin:8px 0;">🧵 3. Target Bobbin &amp; Neighboring Bobbins (Is Bobbin + Aage-Piche Wale Bobbins — Same Production Batch)</div>';
+        html += '<div style="overflow-x:auto;"><table class="mc-tbl"><thead><tr><th>Position</th><th>Bobbin / Spool</th><th>Wt (Kg)</th><th>Len (m) / Jnt</th><th>Dia (mm)</th><th>BL (kN / kgf)</th><th>UTS</th><th>Elong / Zinc</th><th>QC Result</th><th>Dispatch / Customer (Recall Check)</th></tr></thead><tbody>';
+        (res.neighbors || []).forEach(function(n) {
+            var isT = !!n.is_target;
+            var d = (n.qc_decision || 'Pass');
+            var bcls = d === 'Pass' ? 'green' : (d === 'Deviation' ? 'amber' : 'red');
+            var bg = isT ? 'background:rgba(227,114,9,0.16); border-left:4px solid #e37209;' : '';
+            html += '<tr style="' + bg + '">' +
+                '<td><b>' + (isT ? '★ TARGET' : ctEsc(n.rel_pos)) + '</b></td>' +
+                '<td><b>#' + ctEsc(n.coil_no || n.id) + '</b> <small>(ID ' + n.id + ')</small></td>' +
+                '<td>' + parseFloat(n.coil_weight || 0).toFixed(2) + '</td>' +
+                '<td>' + parseFloat(n.length_mtr || 0).toFixed(0) + 'm / ' + (n.no_of_joints || 0) + 'j</td>' +
+                '<td>' + parseFloat(n.finish_size || 0).toFixed(3) + '</td>' +
+                '<td>' + parseFloat(n.breaking_load_kn || 0).toFixed(2) + ' kN<br><small>' + parseFloat(n.breaking_load || 0).toFixed(0) + ' kgf</small></td>' +
+                '<td>' + parseFloat(n.uts || 0).toFixed(0) + '</td>' +
+                '<td>' + parseFloat(n.elongation_pct || 0).toFixed(1) + '% / ' + parseFloat(n.zinc_coating || 0).toFixed(0) + '</td>' +
+                '<td><span class="mc-badge ' + bcls + '">' + ctEsc(d) + '</span>' + (n.nc_reason ? ('<br><small style="color:var(--erp-red);">' + ctEsc(n.nc_reason) + '</small>') : '') + '</td>' +
+                '<td>' + (n.disp_no ? ('<b>Inv #' + ctEsc(n.disp_no) + '</b><br><small>' + ctEsc(n.disp_customer) + '</small>') : '<span style="color:var(--erp-green);">In Plant FG Stock</span>') + '</td>' +
+            '</tr>';
+        });
+        html += '</tbody></table></div>';
+        $('#ct_body').html(html);
+    });
 }
 </script>

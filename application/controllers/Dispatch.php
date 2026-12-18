@@ -733,15 +733,70 @@ class Dispatch extends CI_Controller {
 			->order_by('transporter_name', 'ASC')
 			->get('transport_master')
 			->result_array();
+		$this->load->model('Plantopsmodel');
+		$result['reels_master'] = $this->Plantopsmodel->get_reels();
+		$result['linked_reel'] = array();
 		$result['next_invoice_no'] = $this->Dispatchmodel->get_next_bill_no(date('Y-m-d'));
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = intval($this->uri->segment(3));
 			$result['res2'] = $this->Dispatchmodel->get_customer_dispatch_data_with_id($id);
 			$result['res3'] = $this->Dispatchmodel->get_customer_dispatch_details_data_with_id($id);
+			if (!empty($result['res2'])) {
+				$dno_ref = (string)($result['res2'][0]['dispatch_no'] ?? '');
+				$lr = $this->db->query("SELECT * FROM erp_reel_movements WHERE company_id = ? AND move_type = 'Issue to Customer' AND (remarks LIKE ? OR ref_invoice_no = ?) ORDER BY id DESC LIMIT 1", array($company_id, '%Dispatch #' . $id . '%', $dno_ref))->row_array();
+				if (!empty($lr)) $result['linked_reel'] = $lr;
+			}
 		}
 		$this->load->view('dispatch/dispatch/entry',$result);
 	}//function close
+
+	private function sync_dispatch_reels($dispatch_id, $dispatch_no, $customer_id, $entry_date, $reel_id, $reel_qty, $due_date = '')
+	{
+		$this->load->model('Erpmodulesmodel');
+		$this->Erpmodulesmodel->ensure_all_tables();
+		$cid = intval($this->session->userdata('company_id')) ?: 1;
+		$tag = 'Dispatch #' . intval($dispatch_id);
+
+		// 1. Revert any previously auto-linked reel issue for this dispatch (safe for edits & cancellations)
+		$prev_rows = $this->db->query("SELECT * FROM erp_reel_movements WHERE company_id = ? AND move_type = 'Issue to Customer' AND remarks LIKE ?", array($cid, '%' . $tag . '%'))->result_array();
+		foreach ($prev_rows as $pr) {
+			$old_rid = intval($pr['reel_id']);
+			$old_q   = intval($pr['qty']);
+			if ($old_rid > 0 && $old_q > 0) {
+				$this->db->query("UPDATE erp_reel_master SET in_plant_qty = in_plant_qty + ?, with_customer_qty = GREATEST(0, with_customer_qty - ?) WHERE id = ?", array($old_q, $old_q, $old_rid));
+			}
+			$this->db->delete('erp_reel_movements', array('id' => intval($pr['id'])));
+		}
+
+		// 2. Record new reel issue if reel_id & reel_qty provided
+		$reel_id = intval($reel_id);
+		$reel_qty = intval($reel_qty);
+		if ($reel_id <= 0 || $reel_qty <= 0) return;
+
+		$reel = $this->db->get_where('erp_reel_master', array('id' => $reel_id, 'company_id' => $cid))->row_array();
+		if (empty($reel)) return;
+
+		$cust = $this->db->select('name')->get_where('customer', array('id' => intval($customer_id)))->row_array();
+		$cust_name = $cust['name'] ?? ('Customer #' . intval($customer_id));
+
+		$this->db->query("UPDATE erp_reel_master SET in_plant_qty = GREATEST(0, in_plant_qty - ?), with_customer_qty = with_customer_qty + ? WHERE id = ?", array($reel_qty, $reel_qty, $reel_id));
+		$this->db->insert('erp_reel_movements', array(
+			'company_id'      => $cid,
+			'move_date'       => $entry_date ?: date('Y-m-d'),
+			'move_type'       => 'Issue to Customer',
+			'reel_id'         => $reel_id,
+			'customer_id'     => intval($customer_id),
+			'customer_name'   => $cust_name,
+			'ref_invoice_no'  => (string)$dispatch_no,
+			'qty'             => $reel_qty,
+			'due_return_date' => ($due_date !== '') ? $due_date : date('Y-m-d', strtotime(($entry_date ?: date('Y-m-d')) . ' +30 days')),
+			'deposit_amount'  => floatval($reel['deposit_value']) * $reel_qty,
+			'remarks'         => 'Auto-linked from ' . $tag,
+			'created_by'      => (string)($this->session->userdata('login_username') ?: 'Dispatch'),
+		));
+		$this->Erpmodulesmodel->log_audit('Reels', 'DISPATCH_ISSUE', (string)$dispatch_no, "Issued $reel_qty x {$reel['reel_name']} to $cust_name ($tag)");
+	}
 
 	// AJAX: Get QC-tested available spools for an order item (Product + Grade) sorted ascending,
 	// live-compared against Internal & selected Customer External QC Standards (Green / Orange / Red)
@@ -1376,6 +1431,14 @@ class Dispatch extends CI_Controller {
 			$this->load->model('account/Account_model', 'Acc');
 			$this->Acc->sync_dispatch_voucher($new_id, $customer_id, $entry_date, $vr_no, $grandtotal2);
 
+			// Sync Returnable Bobbins / Reels Sent with Plantops/reels ledger
+			$this->sync_dispatch_reels(
+				$new_id, $vr_no, $customer_id, $entry_date,
+				intval($this->input->post('reel_id')),
+				intval($this->input->post('reel_qty')),
+				trim((string)$this->input->post('reel_due_date'))
+			);
+
 			//-----------------Mail
 			//if($type_of_bill=='Tax Invoice'){ $this->Dispatchmodel->mail_dispatch($new_id,'New');}
 			echo "Save";
@@ -1417,6 +1480,8 @@ class Dispatch extends CI_Controller {
 					
 					// 2. Release all QC spools tagged to this cancelled/returned dispatch
 					$this->sync_dispatched_spools($id, $entry_date, array());
+					// 2b. Revert any returnable reels issued on this cancelled dispatch
+					$this->sync_dispatch_reels($id, $vr_no, $customer_id, $entry_date, 0, 0, '');
 
 					// 3. Delete Accounts Voucher
 					$this->load->model('account/Account_model', 'Acc');
@@ -1634,6 +1699,14 @@ class Dispatch extends CI_Controller {
 			// Sync with Accounting Voucher
 			$this->load->model('account/Account_model', 'Acc');
 			$this->Acc->sync_dispatch_voucher($id, $customer_id, $entry_date, $vr_no, $grandtotal2);
+
+			// Sync Returnable Bobbins / Reels Sent with Plantops/reels ledger
+			$this->sync_dispatch_reels(
+				$id, $vr_no, $customer_id, $entry_date,
+				intval($this->input->post('reel_id')),
+				intval($this->input->post('reel_qty')),
+				trim((string)$this->input->post('reel_due_date'))
+			);
 
 			//-----------------Mail
 			//if($type_of_bill=='Tax Invoice'){ $this->Dispatchmodel->mail_dispatch($new_id,'Update');}

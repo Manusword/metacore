@@ -168,6 +168,14 @@ class Sales extends CI_Controller
         $this->load->view('sales/quotation_list', array('rows' => $rows, 'kpi' => $kpi, 'filter_status' => $status));
     }
 
+    public function get_customer_rates_ajax()
+    {
+        header('Content-Type: application/json');
+        $cust_id = intval($this->input->get_post('customer_id'));
+        $rows = $this->Salesmodel->get_customer_assigned_rates($cust_id);
+        echo json_encode(array('status' => 'success', 'rates' => $rows));
+    }
+
     public function quotation_save()
     {
         header('Content-Type: application/json');
@@ -272,8 +280,15 @@ class Sales extends CI_Controller
             $it['quotation_id'] = $id;
             $this->db->insert('erp_quotation_items', $it);
         }
-        $this->Erpmodulesmodel->log_audit('Quotation', ($this->input->post('id') ? 'UPDATE' : 'CREATE'), $qno, "Quotation $qno for $cust_name (Rs.$grand)");
-        echo json_encode(array('status' => 'success', 'id' => $id, 'quote_no' => $qno));
+
+        // Two-way sync back to Customer Master (customer_rate) if enabled
+        $synced_cnt = 0;
+        if ($cust_id > 0 && intval($this->input->post('sync_to_customer_master')) === 1) {
+            $synced_cnt = $this->Salesmodel->sync_customer_rates_from_quote($cust_id, $items);
+        }
+
+        $this->Erpmodulesmodel->log_audit('Quotation', ($this->input->post('id') ? 'UPDATE' : 'CREATE'), $qno, "Quotation $qno for $cust_name (Rs.$grand" . ($synced_cnt > 0 ? ", synced $synced_cnt rate(s) to Customer Master" : "") . ")");
+        echo json_encode(array('status' => 'success', 'id' => $id, 'quote_no' => $qno, 'synced_rates' => $synced_cnt));
     }
 
     public function quotation_status()
@@ -289,7 +304,8 @@ class Sales extends CI_Controller
     }
 
     /**
-     * 1-Click Convert Quotation -> Customer Order Schedule (dispatch_schedule)
+     * 1-Click Convert Quotation -> Customer Order Schedule (customer_schedule + customer_schedule_details)
+     * Also syncs agreed product rates & invoice names into customer_rate!
      */
     public function quotation_convert_order()
     {
@@ -304,57 +320,85 @@ class Sales extends CI_Controller
             return;
         }
         $hdr = $q['header'];
-        if (intval($hdr['customer_id']) <= 0) {
+        $cust_id = intval($hdr['customer_id']);
+        if ($cust_id <= 0) {
             echo json_encode(array('status' => 'error', 'message' => 'Please link an active ERP Customer to this quotation before converting to Order Schedule.'));
             return;
         }
-        if (!$this->db->table_exists('dispatch_schedule')) {
-            echo json_encode(array('status' => 'error', 'message' => 'dispatch_schedule table not found.'));
-            return;
-        }
 
-        $ds_fields = array_flip($this->db->list_fields('dispatch_schedule'));
-        $created_ids = array();
-        $cid = $this->Salesmodel->cid();
+        // Sync agreed rates & customer invoice names into Customer Master first
+        $this->Salesmodel->sync_customer_rates_from_quote($cust_id, $q['items']);
 
-        foreach ($q['items'] as $it) {
-            // Find grade_id from product_grade
-            $gid = 0;
-            if (!empty($it['grade_name'])) {
-                $gr = $this->db->query("SELECT id FROM product_grade WHERE name = ? LIMIT 1", array($it['grade_name']))->row_array();
-                $gid = intval($gr['id'] ?? 0);
+        $now = date('Y-m-d H:i:s');
+        $today = date('Y-m-d');
+        $user = (string)($this->session->userdata('login_emp_id') ?: '1');
+        $po_val = ($po_no !== '') ? substr($po_no, 0, 20) : substr($hdr['quote_no'], 0, 20);
+
+        $sch_id = 0;
+        if ($this->db->table_exists('customer_schedule') && $this->db->table_exists('customer_schedule_details')) {
+            $this->db->insert('customer_schedule', array(
+                'schedule_save_date' => $today,
+                'customer_id'        => $cust_id,
+                'customer_po'        => $po_val,
+                'actual_month'       => date('Y-m'),
+                'customer_po_date'   => $today,
+                'type_of_bill'       => 'Tax Invoice',
+                'discount_offer'     => '0',
+                'remarks'            => 'Converted from Quotation ' . $hdr['quote_no'],
+                'stage'              => 0,
+                'sch_edit'           => 0,
+                'total_amt'          => (string)round(floatval($hdr['subtotal']), 2),
+                'status'             => 'Active',
+                'plan_remarks'       => '',
+                'save_by'            => $user,
+                'save_date'          => $now,
+                'update_by'          => $user,
+                'update_date'        => $now,
+                'supply'             => 0,
+                'priority'           => 'Normal',
+            ));
+            $sch_id = intval($this->db->insert_id());
+
+            foreach ($q['items'] as $it) {
+                $gid = 0;
+                if (!empty($it['grade_name']) && $this->db->table_exists('product_grade')) {
+                    $gr = $this->db->query("SELECT id FROM product_grade WHERE name = ? LIMIT 1", array($it['grade_name']))->row_array();
+                    $gid = intval($gr['id'] ?? 0);
+                }
+                $this->db->insert('customer_schedule_details', array(
+                    'schedule_id'   => $sch_id,
+                    'customer_id'   => $cust_id,
+                    'product_id'    => intval($it['product_id']),
+                    'product_grade' => (string)($gid > 0 ? $gid : $it['grade_name']),
+                    'rate'          => (string)floatval($it['rate_per_kg']),
+                    'forecast_qty'  => (string)floatval($it['qty_kg']),
+                    'order_qty'     => (string)floatval($it['qty_kg']),
+                    'unit'          => 'Kgs',
+                    'amt'           => (string)round(floatval($it['line_total']), 2),
+                    'from_date'     => $today,
+                    'to_date'       => $due,
+                    'send_qty'      => '0',
+                    'send_amt'      => '0',
+                    'stage'         => 0,
+                    'oil'           => 'Dry',
+                    'proremarks'    => trim((string)($it['item_notes'] ?? '')),
+                    'plan_remarks'  => '',
+                    'save_by'       => $user,
+                    'save_date'     => $today,
+                    'update_by'     => $user,
+                    'update_date'   => $today,
+                    'priority'      => 'Normal',
+                    'packing_type'  => 'Wooden Reel',
+                ));
             }
-            $cand = array(
-                'company_id'     => $cid,
-                'customer_id'    => intval($hdr['customer_id']),
-                'product_id'     => intval($it['product_id']),
-                'grade'          => $gid > 0 ? $gid : $it['grade_name'],
-                'grade_id'       => $gid,
-                'grade_name'     => $it['grade_name'],
-                'qty'            => floatval($it['qty_kg']),
-                'rate'           => floatval($it['rate_per_kg']),
-                'po_no'          => $po_no !== '' ? $po_no : $hdr['quote_no'],
-                'entry_date'     => date('Y-m-d'),
-                'schedule_date'  => $due,
-                'dispatch_date'  => $due,
-                'priority'       => 'Normal',
-                'status'         => 'Pending',
-                'remarks'        => 'Converted from Quotation ' . $hdr['quote_no'],
-            );
-            $ins = array();
-            foreach ($cand as $k => $v) {
-                if (isset($ds_fields[$k])) $ins[$k] = $v;
-            }
-            $this->db->insert('dispatch_schedule', $ins);
-            $created_ids[] = intval($this->db->insert_id());
         }
 
         $this->db->where('id', $id)->update('erp_quotations', array(
             'status'                 => 'Won',
-            'converted_schedule_ids' => implode(',', $created_ids),
+            'converted_schedule_ids' => (string)$sch_id,
         ));
-        $this->Erpmodulesmodel->log_audit('Quotation', 'CONVERT_ORDER', $hdr['quote_no'], 'Converted to Customer Order Schedule IDs: ' . implode(',', $created_ids));
-        echo json_encode(array('status' => 'success', 'schedule_ids' => $created_ids, 'message' => 'Converted ' . count($created_ids) . ' item(s) to Customer Order Schedule!'));
+        $this->Erpmodulesmodel->log_audit('Quotation', 'CONVERT_ORDER', $hdr['quote_no'], "Converted Quotation {$hdr['quote_no']} -> Customer Order Schedule #$sch_id (PO: $po_val) + synced Customer Master rates");
+        echo json_encode(array('status' => 'success', 'schedule_id' => $sch_id, 'message' => "Converted to Customer Order Schedule #$sch_id & synced rates to Customer Master!"));
     }
 
     public function quotation_print($id = 0)

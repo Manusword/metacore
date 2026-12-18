@@ -252,6 +252,12 @@ foreach ($rows as $r) {
                                 <i class="nav-icon i-Billing"></i> Print
                             </a>
                             <?php if ($cancel_st === 0) { ?>
+                            <a href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(16,185,129,0.5);color:#10b981 !important;" title="Download NIC E-Way Bill JSON for Portal Upload">
+                                ⬇ EWB JSON
+                            </a>
+                            <button type="button" onclick="openDlGstModal(<?php echo $did; ?>, '<?php echo htmlspecialchars($r['dispatch_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['vehicle_no'] ?? '', ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['eway_bill_no'] ?? '', ENT_QUOTES); ?>');" class="dl-act-btn" style="border-color:rgba(56,189,248,0.5);color:#0ea5e9 !important;" title="Save E-Way Bill No / E-Invoice IRN & Ack No">
+                                🇮🇳 GST/EWB
+                            </button>
                             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(227,114,9,0.45);color:#e37209 !important;" title="Record Customer Sales Return (Full / Partial / Spool)">
                                 &#8617; Return
                             </a>
@@ -346,3 +352,58 @@ foreach ($rows as $r) {
         </table>
     </div>
 </div>
+
+<!-- Quick GST / E-Way Bill / IRN Modal inside Dispatch List -->
+<div id="dl_gst_modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.62); z-index:9999; align-items:center; justify-content:center;">
+    <div style="background:var(--erp-surface-card); color:var(--erp-text); border:1px solid var(--erp-border); border-radius:12px; width:92%; max-width:500px; padding:18px; box-shadow:0 20px 50px rgba(0,0,0,0.45);">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--erp-border); padding-bottom:8px; margin-bottom:12px;">
+            <h5 style="margin:0; font-weight:800; color:var(--erp-text-strong);">🇮🇳 GST / E-Way Bill &amp; IRN — Bill <span id="dl_gst_bno"></span></h5>
+            <button type="button" onclick="$('#dl_gst_modal').hide();" style="background:none; border:none; font-size:20px; color:var(--erp-text-muted); cursor:pointer;">&times;</button>
+        </div>
+        <input type="hidden" id="dl_gst_did" value="0">
+        <div class="form-row">
+            <div class="col-md-6 mb-2"><label style="font-size:12px; font-weight:700;">Vehicle No</label><input type="text" id="dl_gst_veh" class="form-control"></div>
+            <div class="col-md-6 mb-2"><label style="font-size:12px; font-weight:700;">Approx Distance (KM)</label><input type="number" id="dl_gst_dist" class="form-control" value="50"></div>
+            <div class="col-md-12 mb-2"><label style="font-size:12px; font-weight:700;">E-Way Bill No (12-Digit)</label><input type="text" id="dl_gst_ewb" class="form-control" placeholder="Enter generated EWB No"></div>
+            <div class="col-md-12 mb-2"><label style="font-size:12px; font-weight:700;">E-Invoice IRN (Optional)</label><input type="text" id="dl_gst_irn" class="form-control" placeholder="64-char IRN hash"></div>
+            <div class="col-md-12 mb-2"><label style="font-size:12px; font-weight:700;">Ack No (Optional)</label><input type="text" id="dl_gst_ack" class="form-control"></div>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap;">
+            <a id="dl_gst_json_btn" href="#" class="btn btn-sm btn-success">⬇ Download EWB JSON</a>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="btn btn-sm btn-outline-info" onclick="$('#dl_gst_modal').hide(); showPage('Commercial/gst_hub');">Open Full GST Hub</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="saveDlGstModal();">💾 Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+function openDlGstModal(did, bno, veh, ewb) {
+    $('#dl_gst_did').val(did);
+    $('#dl_gst_bno').text('#' + bno);
+    $('#dl_gst_veh').val(veh || '');
+    $('#dl_gst_ewb').val(ewb || '');
+    $('#dl_gst_irn').val('');
+    $('#dl_gst_ack').val('');
+    $('#dl_gst_json_btn').attr('href', '<?php echo base_url("index.php/Commercial/download_ewb_json/"); ?>' + did);
+    $('#dl_gst_modal').css('display', 'flex');
+}
+function saveDlGstModal() {
+    var did = $('#dl_gst_did').val();
+    $.post('<?php echo base_url("index.php/Commercial/gst_dispatch_save"); ?>', {
+        dispatch_id: did,
+        vehicle_no: $('#dl_gst_veh').val(),
+        distance_km: $('#dl_gst_dist').val(),
+        ewb_no: $('#dl_gst_ewb').val(),
+        irn_no: $('#dl_gst_irn').val(),
+        ack_no: $('#dl_gst_ack').val()
+    }, function(r) {
+        if (r && r.status === 'success') {
+            $('#dl_gst_modal').hide();
+            if (typeof fun_message === 'function') fun_message('success', 'GST Saved', 'E-Way Bill / IRN saved for Dispatch #' + did, 'toast-bottom-right');
+        } else {
+            alert('Unable to save GST details');
+        }
+    }, 'json');
+}
+</script>

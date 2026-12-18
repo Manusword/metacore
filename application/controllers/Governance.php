@@ -136,8 +136,22 @@ class Governance extends CI_Controller
             'customers' => $m['customers'],
             'products'  => $m['products'],
             'grades'    => $m['grades'],
+            'spools'    => $m['spools'],
         );
         $this->load->view('governance/capa', $data);
+    }
+
+    public function capa_trace_ajax()
+    {
+        header('Content-Type: application/json');
+        $res = $this->Governancemodel->get_capa_traceability(
+            intval($this->input->get_post('capa_id')),
+            trim((string)$this->input->get_post('spool_no')),
+            trim((string)$this->input->get_post('invoice_no')),
+            trim((string)$this->input->get_post('product_name')),
+            trim((string)$this->input->get_post('grade_name'))
+        );
+        echo json_encode($res);
     }
 
     public function capa_save()

@@ -137,23 +137,24 @@ class Salesmodel extends CI_Model
             $weighted_rm_rate = $is_ss ? 265.00 : 118.00;
         }
 
-        // Live avg kWh per Kg over last 30 days
+        // Live avg kWh per Kg over last 30 days (from energy_gate_reading)
         $avg_kwh_per_kg = 0.35;
         $avg_power_rate = 9.00;
-        if ($this->db->table_exists('energy_meter_reading')) {
+        if ($this->db->table_exists('energy_gate_reading')) {
             $en = $this->db->query("
-                SELECT COALESCE(SUM(total_units_kwh), 0) AS kwh,
-                       COALESCE(AVG(NULLIF(unit_rate, 0)), 9.00) AS rate
-                FROM energy_meter_reading
+                SELECT COALESCE(SUM(units_kwh), 0) AS kwh,
+                       COALESCE(SUM(total_cost), 0) AS cost
+                FROM energy_gate_reading
                 WHERE reading_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
             ")->row_array();
             $kwh = floatval($en['kwh'] ?? 0);
-            if (!empty($en['rate']) && floatval($en['rate']) > 0) {
-                $avg_power_rate = round(floatval($en['rate']), 2);
+            $cst = floatval($en['cost'] ?? 0);
+            if ($kwh > 0 && $cst > 0) {
+                $avg_power_rate = round($cst / $kwh, 2);
             }
             if ($kwh > 0 && $this->db->table_exists('production_entry')) {
                 $pr = $this->db->query("
-                    SELECT COALESCE(SUM(CAST(qty1 AS DECIMAL(12,2)) + CAST(qty2 AS DECIMAL(12,2))), 0) AS kg
+                    SELECT COALESCE(SUM(CAST(total_qty AS DECIMAL(12,2))), 0) AS kg
                     FROM production_entry
                     WHERE entry_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
                 ")->row_array();
@@ -280,5 +281,65 @@ class Salesmodel extends CI_Model
         if (empty($hdr)) return null;
         $items = $this->db->query("SELECT * FROM erp_quotation_items WHERE quotation_id = ? ORDER BY id ASC", array(intval($id)))->result_array();
         return array('header' => $hdr, 'items' => $items);
+    }
+
+    /**
+     * Fetch customer's assigned products, agreed rates, and custom invoice names from customer_rate (Customer/add)
+     */
+    public function get_customer_assigned_rates($customer_id)
+    {
+        $customer_id = intval($customer_id);
+        if ($customer_id <= 0 || !$this->db->table_exists('customer_rate')) {
+            return array();
+        }
+        return $this->db->query("
+            SELECT CR.customer_rate_id, CR.customer_id, CR.product_id,
+                   CAST(COALESCE(NULLIF(CR.rate,''), '0') AS DECIMAL(12,2)) AS rate,
+                   COALESCE(CR.custname, '') AS custname,
+                   COALESCE(P.name, CONCAT('Product #', CR.product_id)) AS product_name,
+                   COALESCE(P.size, '') AS size
+            FROM customer_rate CR
+            LEFT JOIN product P ON P.product_id = CR.product_id
+            WHERE CR.customer_id = ?
+            ORDER BY CR.customer_rate_id ASC
+        ", array($customer_id))->result_array();
+    }
+
+    /**
+     * Two-way sync: upsert negotiated product rate & customer invoice name from Quotation back into customer_rate
+     */
+    public function sync_customer_rates_from_quote($customer_id, $items)
+    {
+        $customer_id = intval($customer_id);
+        if ($customer_id <= 0 || empty($items) || !$this->db->table_exists('customer_rate')) {
+            return 0;
+        }
+        $synced = 0;
+        $user = (string)($this->session->userdata('login_emp_id') ?: '1');
+        $today = date('Y-m-d');
+        foreach ($items as $it) {
+            $pid = intval($it['product_id'] ?? 0);
+            $rate = floatval($it['rate_per_kg'] ?? 0);
+            if ($pid <= 0 || $rate <= 0) continue;
+            $inv_name = trim((string)($it['item_notes'] ?? ''));
+            if ($inv_name === '') $inv_name = trim((string)($it['product_name'] ?? ''));
+            $ex = $this->db->get_where('customer_rate', array('customer_id' => $customer_id, 'product_id' => $pid))->row_array();
+            if (!empty($ex)) {
+                $upd = array('rate' => (string)$rate, 'save_by' => $user, 'save_date' => $today);
+                if ($inv_name !== '') $upd['custname'] = $inv_name;
+                $this->db->where('customer_rate_id', $ex['customer_rate_id'])->update('customer_rate', $upd);
+            } else {
+                $this->db->insert('customer_rate', array(
+                    'customer_id' => $customer_id,
+                    'product_id'  => $pid,
+                    'rate'        => (string)$rate,
+                    'custname'    => $inv_name,
+                    'save_by'     => $user,
+                    'save_date'   => $today,
+                ));
+            }
+            $synced++;
+        }
+        return $synced;
     }
 }

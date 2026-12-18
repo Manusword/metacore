@@ -276,9 +276,102 @@ class Po extends CI_Controller {
 			? $comp['po_print_term_condition']
 			: '';
 
-		if(strlen($this->uri->segment(3))>0)
+		$seg3 = (string)$this->uri->segment(3);
+		$seg4 = intval($this->uri->segment(4));
+
+		if ($seg3 === 'indent' && $seg4 > 0 && $this->db->table_exists('erp_purchase_indents'))
 		{
-			$id = $this->uri->segment(3);
+			$ind = $this->db->get_where('erp_purchase_indents', array('id' => $seg4))->row_array();
+			if (!empty($ind)) {
+				$pid = intval($ind['product_id']);
+				$prod = ($pid > 0) ? $this->db->get_where('product', array('product_id' => $pid))->row_array() : array();
+				$ptype = !empty($prod['product_type']) ? $prod['product_type'] : 'RM';
+				$rate  = !empty($prod['purchase_rate']) ? floatval($prod['purchase_rate']) : 0.0;
+				$qty   = floatval($ind['req_qty']);
+				$amt   = round($qty * $rate, 2);
+				$gst_amt = round($amt * 0.18, 2);
+				$unit_id = !empty($prod['unit_id']) ? intval($prod['unit_id']) : 1;
+
+				$result['res2'] = array(array(
+					'po_type'                => $ptype,
+					'indent_ref'             => $ind['indent_no'],
+					'expected_delivery_date' => $ind['needed_by'] ?: '',
+					'remarks'                => trim('From Indent ' . $ind['indent_no'] . ($ind['remarks'] ? (' — ' . $ind['remarks']) : '')),
+				));
+				$result['res3'] = array(array(
+					'po_entry_details_id' => 0,
+					'product_id'          => $pid,
+					'goodsdetails'        => trim(($ind['grade_name'] ? ('Grade: ' . $ind['grade_name'] . ' ') : '') . ($ind['remarks'] ?: '')),
+					'hsn'                 => !empty($prod['hsn_code']) ? $prod['hsn_code'] : '7217',
+					'unitname_id'         => $unit_id,
+					'qunt'                => $qty,
+					'rate'                => $rate,
+					'disc'                => 0,
+					'net'                 => $rate,
+					'amount'              => $amt,
+					'itemsgst'            => 9,
+					'itemcgst'            => 9,
+					'itemigst'            => 0,
+					'itemgstrs'           => $gst_amt,
+				));
+				$result['prefill_notice'] = 'Pre-filled from Approved Purchase Indent ' . $ind['indent_no'] . ' — please select Supplier & verify rate.';
+			}
+		}
+		elseif ($seg3 === 'rfq' && $seg4 > 0 && $this->db->table_exists('erp_rfq_comparisons'))
+		{
+			$rfq = $this->db->get_where('erp_rfq_comparisons', array('id' => $seg4))->row_array();
+			if (!empty($rfq)) {
+				$pid = intval($rfq['product_id']);
+				$sid = intval($rfq['selected_supplier_id']);
+				$prod = ($pid > 0) ? $this->db->get_where('product', array('product_id' => $pid))->row_array() : array();
+				$ptype = !empty($prod['product_type']) ? $prod['product_type'] : 'RM';
+				$rate  = floatval($rfq['selected_rate']);
+				$qty   = floatval($rfq['qty_kg']);
+				$amt   = round($qty * $rate, 2);
+				$gst_amt = round($amt * 0.18, 2);
+				$unit_id = !empty($prod['unit_id']) ? intval($prod['unit_id']) : 1;
+
+				$gst_type = 'CGST_SGST';
+				if ($sid > 0) {
+					$sup_res = $this->Suppliermodel->get_supplier_with_id($sid);
+					if (!empty($sup_res)) {
+						$result['selected_supplier'] = $sup_res[0];
+						$gst_type = $this->Suppliermodel->get_supplier_gst_type($sid);
+						$result['selected_supplier']['computed_gst_type'] = $gst_type;
+					}
+				}
+				$is_igst = (stripos((string)$gst_type, 'IGST') !== false);
+
+				$result['res2'] = array(array(
+					'supplier_id'    => $sid > 0 ? $sid : '',
+					'po_type'        => $ptype,
+					'quotation_ref'  => $rfq['rfq_no'],
+					'quotation_date' => $rfq['rfq_date'],
+					'gst_type'       => $gst_type,
+					'remarks'        => trim('From L1 RFQ ' . $rfq['rfq_no'] . ' (' . $rfq['selected_supplier_name'] . ') ' . ($rfq['remarks'] ?: '')),
+				));
+				$result['res3'] = array(array(
+					'po_entry_details_id' => 0,
+					'product_id'          => $pid,
+					'goodsdetails'        => trim(($rfq['grade_name'] ? ('Grade: ' . $rfq['grade_name'] . ' ') : '') . ($rfq['remarks'] ?: '')),
+					'hsn'                 => !empty($prod['hsn_code']) ? $prod['hsn_code'] : '7217',
+					'unitname_id'         => $unit_id,
+					'qunt'                => $qty,
+					'rate'                => $rate,
+					'disc'                => 0,
+					'net'                 => $rate,
+					'amount'              => $amt,
+					'itemsgst'            => $is_igst ? 0 : 9,
+					'itemcgst'            => $is_igst ? 0 : 9,
+					'itemigst'            => $is_igst ? 18 : 0,
+					'itemgstrs'           => $gst_amt,
+				));
+				$result['prefill_notice'] = 'Pre-filled from L1 RFQ ' . $rfq['rfq_no'] . ' (Winner: ' . $rfq['selected_supplier_name'] . ' @ ₹' . number_format($rate, 2) . '/Kg).';
+			}
+		}
+		elseif(strlen($seg3)>0 && is_numeric($seg3))
+		{
+			$id = $seg3;
 			$result['res2'] = $this->Pomodel->get_po_details_with_id($id);
 			$result['res3'] = $this->Pomodel->get_po_product_details_with_id($id);
 			if (!empty($result['res2']) && !empty($result['res2'][0]['supplier_id'])) {

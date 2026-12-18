@@ -256,6 +256,13 @@ class Commercial extends CI_Controller
         } else {
             $this->db->insert('erp_gst_dispatch_meta', $row);
         }
+        // Keep dispatch.eway_bill_no & vehicle_no in sync with Dispatch List
+        $d_upd = array();
+        if ($ewb !== '') $d_upd['eway_bill_no'] = $ewb;
+        if (!empty($row['vehicle_no'])) $d_upd['vehicle_no'] = $row['vehicle_no'];
+        if (!empty($d_upd) && $this->db->table_exists('dispatch')) {
+            $this->db->where('dispatch_id', $did)->update('dispatch', $d_upd);
+        }
         $this->Erpmodulesmodel->log_audit('GSTHub', 'EWB_IRN', 'Dispatch #' . $did, "Updated EWB:$ewb / IRN:" . substr($irn, 0, 18));
         echo json_encode(array('status' => 'success'));
     }

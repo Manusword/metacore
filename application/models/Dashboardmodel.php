@@ -2314,6 +2314,190 @@ class Dashboardmodel extends CI_Model
             }
         }
 
+        // 11. EXTENDED 12 FACTORY MODULES (Sales, PlantOps, Commercial, Governance)
+        if ($want('DISPATCH') && $this->db->table_exists('erp_product_costing')) {
+            $rows = $this->db->query("SELECT * FROM erp_product_costing WHERE company_id = ? AND costing_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['costing_date'] . ' 12:00:00');
+                $push(array(
+                    'id' => 'cst_' . $r['id'], 'date' => $r['costing_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'DISPATCH', 'dept_label' => 'Sales & Costing', 'color' => '#f97316', 'icon' => '💰',
+                    'category' => 'Product Costing', 'ref_no' => $r['costing_no'],
+                    'title' => 'Costing ' . $r['costing_no'] . ' — ' . $r['product_name'] . ' (Mfg ₹' . number_format($r['total_mfg_cost_per_kg'], 2) . '/Kg)',
+                    'subtitle' => 'RM ₹' . number_format($r['rm_cost_per_kg'], 2) . ' • Suggested Sale ₹' . number_format($r['suggested_sale_rate'], 2) . '/Kg (' . $r['margin_pct'] . '% margin)',
+                    'meta' => 'By: ' . ($r['created_by'] ?: 'Admin'), 'badge_text' => '₹' . number_format($r['suggested_sale_rate'], 0) . '/Kg', 'badge_tone' => 'info', 'route' => 'Sales/costing',
+                ));
+            }
+        }
+        if ($want('DISPATCH') && $this->db->table_exists('erp_quotations')) {
+            $rows = $this->db->query("SELECT * FROM erp_quotations WHERE company_id = ? AND quote_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['quote_date'] . ' 12:30:00');
+                $push(array(
+                    'id' => 'qtn_' . $r['id'], 'date' => $r['quote_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'DISPATCH', 'dept_label' => 'Sales CRM', 'color' => '#3b82f6', 'icon' => '📝',
+                    'category' => 'Sales Quotation', 'ref_no' => $r['quote_no'],
+                    'title' => 'Quotation ' . $r['quote_no'] . ' for ' . $r['customer_name'] . ' — ₹' . number_format($r['grand_total'], 0),
+                    'subtitle' => 'Status: ' . $r['status'] . ($r['converted_schedule_ids'] ? (' • Converted to Order #' . $r['converted_schedule_ids']) : '') . ' • Valid till ' . ($r['valid_until'] ?: '-'),
+                    'meta' => 'By: ' . ($r['created_by'] ?: 'Sales'), 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Won' ? 'ok' : 'info'), 'route' => 'Sales/quotation_list',
+                ));
+            }
+        }
+        if ($want('DISPATCH') && $this->db->table_exists('erp_reel_movements')) {
+            $rows = $this->db->query("SELECT M.*, COALESCE(R.reel_name,'Reel') AS rname FROM erp_reel_movements M LEFT JOIN erp_reel_master R ON R.id = M.reel_id WHERE M.company_id = ? AND M.move_date BETWEEN ? AND ? ORDER BY M.id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['move_date'] . ' 15:00:00');
+                $push(array(
+                    'id' => 'rl_' . $r['id'], 'date' => $r['move_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'DISPATCH', 'dept_label' => 'Reels Ledger', 'color' => '#a855f7', 'icon' => '🛞',
+                    'category' => $r['move_type'], 'ref_no' => $r['ref_invoice_no'] ?: ('Reel #' . $r['id']),
+                    'title' => $r['move_type'] . ': ' . intval($r['qty']) . ' × ' . $r['rname'] . ($r['customer_name'] ? (' — ' . $r['customer_name']) : ''),
+                    'subtitle' => ($r['remarks'] ?: 'Returnable reel tracking') . ($r['due_return_date'] ? (' • Return Due: ' . $r['due_return_date']) : ''),
+                    'meta' => 'By: ' . ($r['created_by'] ?: 'Admin'), 'badge_text' => intval($r['qty']) . ' Reels', 'badge_tone' => ($r['move_type'] === 'Return from Customer' ? 'ok' : 'warn'), 'route' => 'Plantops/reels',
+                ));
+            }
+        }
+        if ($want('MAINTENANCE') && $this->db->table_exists('erp_pm_logs')) {
+            $rows = $this->db->query("SELECT L.*, COALESCE(S.machine_name,'Machine') AS mname, COALESCE(S.task_title,'PM Task') AS ttitle FROM erp_pm_logs L LEFT JOIN erp_pm_schedules S ON S.id = L.schedule_id WHERE L.company_id = ? AND L.done_date BETWEEN ? AND ? ORDER BY L.id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['done_date'] . ' 14:00:00');
+                $push(array(
+                    'id' => 'pm_' . $r['id'], 'date' => $r['done_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'MAINTENANCE', 'dept_label' => 'Preventive Maint.', 'color' => '#10b981', 'icon' => '🛠️',
+                    'category' => 'PM Completed', 'ref_no' => 'PM #' . $r['id'],
+                    'title' => $r['mname'] . ' — ' . $r['ttitle'],
+                    'subtitle' => ($r['findings'] ?: 'Checklist OK') . ' • Next Due: ' . ($r['next_due_date'] ?: '-'),
+                    'meta' => 'Tech: ' . ($r['done_by'] ?: 'Maintenance'), 'badge_text' => 'PM Done', 'badge_tone' => 'ok', 'route' => 'Plantops/pm_calibration',
+                ));
+            }
+        }
+        if ($want('QC') && $this->db->table_exists('erp_calibrations')) {
+            $rows = $this->db->query("SELECT * FROM erp_calibrations WHERE company_id = ? AND last_cal_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['last_cal_date'] . ' 11:30:00');
+                $push(array(
+                    'id' => 'cal_' . $r['id'], 'date' => $r['last_cal_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'QC', 'dept_label' => 'QC Calibration', 'color' => '#06b6d4', 'icon' => '🎯',
+                    'category' => 'Instrument Calibration', 'ref_no' => $r['instrument_code'],
+                    'title' => 'Calibrated ' . $r['instrument_name'] . ' (' . $r['instrument_code'] . ')',
+                    'subtitle' => 'Agency: ' . ($r['cal_agency'] ?: 'NABL Lab') . ' • Cert: ' . ($r['cert_no'] ?: '-') . ' • Valid Till: ' . $r['due_date'],
+                    'meta' => $r['department'], 'badge_text' => $r['status'], 'badge_tone' => 'ok', 'route' => 'Plantops/pm_calibration',
+                ));
+            }
+        }
+        if ($want('STORE') && $this->db->table_exists('erp_stock_audits')) {
+            $rows = $this->db->query("SELECT * FROM erp_stock_audits WHERE company_id = ? AND audit_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['audit_date'] . ' 16:00:00');
+                $push(array(
+                    'id' => 'aud_' . $r['id'], 'date' => $r['audit_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'STORE', 'dept_label' => 'Stock Audit', 'color' => '#14b8a6', 'icon' => '📊',
+                    'category' => 'Physical Stock Audit', 'ref_no' => $r['audit_no'],
+                    'title' => 'Stock Audit ' . $r['audit_no'] . ' (' . $r['category'] . ' • ' . intval($r['total_items']) . ' items)',
+                    'subtitle' => 'Net Variance: ' . number_format($r['total_variance_kg'], 2) . ' Kg (₹' . number_format($r['total_variance_val'], 0) . ')',
+                    'meta' => 'By: ' . ($r['conducted_by'] ?: 'Store'), 'badge_text' => $r['status'], 'badge_tone' => 'info', 'route' => 'Plantops/qr_audit',
+                ));
+            }
+        }
+        if ($want('PURCHASE') && $this->db->table_exists('erp_purchase_indents')) {
+            $rows = $this->db->query("SELECT * FROM erp_purchase_indents WHERE company_id = ? AND indent_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['indent_date'] . ' 10:30:00');
+                $push(array(
+                    'id' => 'ind_' . $r['id'], 'date' => $r['indent_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'PURCHASE', 'dept_label' => 'Procurement', 'color' => '#8b5cf6', 'icon' => '🛒',
+                    'category' => 'Purchase Indent', 'ref_no' => $r['indent_no'],
+                    'title' => 'Indent ' . $r['indent_no'] . ': ' . number_format($r['req_qty'], 1) . ' ' . $r['unit_name'] . ' ' . $r['product_name'],
+                    'subtitle' => 'Dept: ' . $r['department'] . ' • Priority: ' . $r['priority'] . ' • Needed: ' . ($r['needed_by'] ?: '-'),
+                    'meta' => 'By: ' . ($r['requested_by'] ?: 'Store'), 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Approved' ? 'ok' : 'warn'), 'route' => 'Commercial/procurement',
+                ));
+            }
+        }
+        if ($want('PURCHASE') && $this->db->table_exists('erp_rfq_comparisons')) {
+            $rows = $this->db->query("SELECT * FROM erp_rfq_comparisons WHERE company_id = ? AND rfq_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['rfq_date'] . ' 11:45:00');
+                $push(array(
+                    'id' => 'rfq_' . $r['id'], 'date' => $r['rfq_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'PURCHASE', 'dept_label' => 'Procurement', 'color' => '#6366f1', 'icon' => '⚖️',
+                    'category' => 'RFQ Comparison', 'ref_no' => $r['rfq_no'],
+                    'title' => 'RFQ ' . $r['rfq_no'] . ' — L1 Winner: ' . $r['selected_supplier_name'] . ' @ ₹' . number_format($r['selected_rate'], 2) . '/Kg',
+                    'subtitle' => $r['product_name'] . ' • Qty: ' . number_format($r['qty_kg'], 1) . ' Kg',
+                    'meta' => 'By: ' . ($r['created_by'] ?: 'Purchase'), 'badge_text' => 'L1 Locked', 'badge_tone' => 'ok', 'route' => 'Commercial/procurement',
+                ));
+            }
+        }
+        if ($want('PURCHASE') && $this->db->table_exists('erp_jobwork_challans')) {
+            $rows = $this->db->query("SELECT * FROM erp_jobwork_challans WHERE company_id = ? AND challan_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['challan_date'] . ' 13:00:00');
+                $push(array(
+                    'id' => 'jw_' . $r['id'], 'date' => $r['challan_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'PURCHASE', 'dept_label' => 'Job Work 57F4', 'color' => '#d97706', 'icon' => '🏭',
+                    'category' => 'Job Work (' . $r['process_type'] . ')', 'ref_no' => $r['challan_no'],
+                    'title' => 'Job Work ' . $r['challan_no'] . ' to ' . $r['vendor_name'] . ' (' . number_format($r['issued_qty_kg'], 1) . ' Kg)',
+                    'subtitle' => $r['material_desc'] . ' • Received: ' . number_format($r['received_qty_kg'], 1) . ' Kg',
+                    'meta' => 'Status: ' . $r['status'], 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Closed' ? 'ok' : 'warn'), 'route' => 'Commercial/jobwork',
+                ));
+            }
+        }
+        if ($want('GATEPASS') && $this->db->table_exists('erp_gate_vehicles')) {
+            $rows = $this->db->query("SELECT * FROM erp_gate_vehicles WHERE company_id = ? AND entry_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['in_time'] ?: ($r['entry_date'] . ' 09:00:00');
+                $push(array(
+                    'id' => 'gveh_' . $r['id'], 'date' => $r['entry_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'GATEPASS', 'dept_label' => 'Main Gate', 'color' => '#ec4899', 'icon' => '🚛',
+                    'category' => 'Gate Vehicle (' . $r['direction'] . ')', 'ref_no' => $r['gate_entry_no'],
+                    'title' => 'Vehicle ' . $r['vehicle_no'] . ' — ' . ($r['party_name'] ?: $r['direction']) . ' (Net ' . number_format($r['net_wt_kg'], 1) . ' Kg)',
+                    'subtitle' => ($r['material_summary'] ?: 'Gate weighment') . ' • Driver: ' . ($r['driver_name'] ?: '-'),
+                    'meta' => 'Status: ' . $r['status'], 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Exited' ? 'ok' : 'warn'), 'route' => 'Governance/gate_register',
+                ));
+            }
+        }
+        if ($want('GATEPASS') && $this->db->table_exists('erp_gate_visitors')) {
+            $rows = $this->db->query("SELECT * FROM erp_gate_visitors WHERE company_id = ? AND visit_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['in_time'] ?: ($r['visit_date'] . ' 10:00:00');
+                $push(array(
+                    'id' => 'gvis_' . $r['id'], 'date' => $r['visit_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'GATEPASS', 'dept_label' => 'Main Gate', 'color' => '#f472b6', 'icon' => '🪪',
+                    'category' => 'Visitor Pass', 'ref_no' => $r['pass_no'],
+                    'title' => 'Visitor ' . $r['visitor_name'] . ($r['visitor_company'] ? (' (' . $r['visitor_company'] . ')') : '') . ' to meet ' . ($r['whom_to_meet'] ?: 'Office'),
+                    'subtitle' => $r['purpose'] ?: 'Factory visit',
+                    'meta' => 'Badge: ' . ($r['badge_no'] ?: '-'), 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Checked Out' ? 'ok' : 'info'), 'route' => 'Governance/gate_register',
+                ));
+            }
+        }
+        if ($want('QC') && $this->db->table_exists('erp_capa_complaints')) {
+            $rows = $this->db->query("SELECT * FROM erp_capa_complaints WHERE company_id = ? AND complaint_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['complaint_date'] . ' 15:30:00');
+                $push(array(
+                    'id' => 'capa_' . $r['id'], 'date' => $r['complaint_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'QC', 'dept_label' => 'QC / ISO CAPA', 'color' => '#ef4444', 'icon' => '🎯',
+                    'category' => '8D CAPA (' . $r['severity'] . ')', 'ref_no' => $r['capa_no'],
+                    'title' => 'CAPA ' . $r['capa_no'] . ' — ' . $r['customer_name'] . ' (' . $r['defect_category'] . ')',
+                    'subtitle' => $r['product_name'] . ($r['spool_batch_no'] ? (' • Spool ' . $r['spool_batch_no']) : '') . ' • Owner: ' . $r['owner_name'],
+                    'meta' => 'Status: ' . $r['status'], 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Closed' ? 'ok' : 'bad'), 'route' => 'Governance/capa',
+                ));
+            }
+        }
+        if ($want('ACCOUNTS') && $this->db->table_exists('erp_db_backups')) {
+            $rows = $this->db->query("SELECT * FROM erp_db_backups WHERE company_id = ? AND DATE(created_at) BETWEEN ? AND ? ORDER BY id DESC LIMIT 15", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $dt = substr((string)$r['created_at'], 0, 10);
+                $push(array(
+                    'id' => 'bkp_' . $r['id'], 'date' => $dt, 'time' => date('h:i A', strtotime($r['created_at'])), 'sort_ts' => $r['created_at'],
+                    'dept' => 'ACCOUNTS', 'dept_label' => 'System Safety', 'color' => '#22c55e', 'icon' => '💾',
+                    'category' => 'DB Backup', 'ref_no' => $r['file_name'],
+                    'title' => 'Full Database Backup Taken (' . number_format($r['size_kb'], 1) . ' KB • ' . intval($r['tables_count']) . ' tables)',
+                    'subtitle' => $r['file_name'], 'meta' => 'By: ' . ($r['created_by'] ?: 'Admin'),
+                    'badge_text' => 'Backed Up', 'badge_tone' => 'ok', 'route' => 'Governance/system_hub',
+                ));
+            }
+        }
+
         // Sort newest first by date + timestamp
         usort($events, function($a, $b) {
             $c = strcmp((string)$b['date'], (string)$a['date']);

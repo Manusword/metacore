@@ -25,8 +25,13 @@ foreach ($reels as $r) {
 </style>
 
 <div class="mc-mod">
-    <h3 style="margin:0 0 4px; font-size:20px; font-weight:800; color:var(--erp-text-strong);">🛞 Returnable Bobbins, Reels & Wooden Drums Ledger</h3>
-    <div style="font-size:12px; color:var(--erp-text-muted); margin-bottom:14px;">Track Steel Bobbins, Wooden Drums & Spools inside factory vs pending with Customers + Deposit Exposure</div>
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+            <h3 style="margin:0 0 4px; font-size:20px; font-weight:800; color:var(--erp-text-strong);">🛞 Returnable Bobbins, Reels & Wooden Drums Ledger</h3>
+            <div style="font-size:12px; color:var(--erp-text-muted);">Auto-linked with Dispatch Entry — track Steel Bobbins, Wooden Drums & Spools inside factory vs pending with Customers</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Dispatch/add_dispatch')">🚚 New Dispatch (with Reels)</button>
+    </div>
 
     <div class="row mb-3">
         <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Total Reels Owned</div><div class="k-val"><?php echo $tot_owned; ?></div></div></div>
