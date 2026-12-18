@@ -803,12 +803,12 @@
                                                             </div>
                                                             
                                                             <div class="col-md-2 form-group">
-                                                                <label>Order By <span style="color:red;">*</span></label>
+                                                                <label>Order By</label>
                                                                 <input type="text" class="form-control" id="order_by" name="order_by" value="<?php if(isset($res2[0]['order_by'])){echo htmlspecialchars($res2[0]['order_by'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
                                                             
                                                             <div class="col-md-2 form-group">
-                                                                <label>Department <span style="color:red;">*</span></label>
+                                                                <label>Department</label>
                                                                 <input type="text" class="form-control" id="department" name="department" value="<?php if(isset($res2[0]['department'])){echo htmlspecialchars($res2[0]['department'], ENT_QUOTES, 'UTF-8');}?>">
                                                             </div>
                                                             

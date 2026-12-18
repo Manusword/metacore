@@ -580,8 +580,8 @@ $(document).ready(function(e) {
 			var mod_of_dis=$('#mod_of_dis').val();
 			var loading_charge=$('#loading_charge').val();
 			var mtc_required=$('#mtc_required').val() || 'No';
-			var order_by=$('#order_by').val();if(order_by==''){$('#order_by').focus();fun_message('warning','Warning','Enter Order By name','toast-bottom-right');return false;}
-			var department=$('#department').val();if(department==''){$('#department').focus();fun_message('warning','Warning','Enter department name','toast-bottom-right');return false;}
+			var order_by=$('#order_by').val() || '';
+			var department=$('#department').val() || '';
 			var mc_no=$('#mc_no').val();
 
 			if (!jQuery("#chk").is(":checked")) {
