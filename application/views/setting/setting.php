@@ -100,44 +100,204 @@
             </div>
 
             <!-- ================= EMAIL ================= -->
+            <?php
+                $com_row = !empty($com[0]) ? $com[0] : array();
+                $mail_enabled = isset($com_row['mail_enabled']) && $com_row['mail_enabled'] !== '' ? $com_row['mail_enabled'] : 'Yes';
+                $mail_encryption = !empty($com_row['mail_encryption']) ? $com_row['mail_encryption'] : 'ssl';
+                $mail_from_name = !empty($com_row['mail_from_name']) ? $com_row['mail_from_name'] : (!empty($com_row['full_name']) ? $com_row['full_name'] : 'MetalCore Industries');
+                $mail_reply_to = isset($com_row['mail_reply_to']) ? $com_row['mail_reply_to'] : '';
+                $mail_imap_server = !empty($com_row['mail_imap_server']) ? $com_row['mail_imap_server'] : (!empty($com_row['mail_server']) ? $com_row['mail_server'] : '');
+                $mail_imap_port = !empty($com_row['mail_imap_port']) ? $com_row['mail_imap_port'] : '993';
+                $mail_pop3_port = !empty($com_row['mail_pop3_port']) ? $com_row['mail_pop3_port'] : '995';
+                $saved_modules = array();
+                if (!empty($com_row['mail_modules_json'])) {
+                    $dec = json_decode($com_row['mail_modules_json'], true);
+                    if (is_array($dec)) $saved_modules = $dec;
+                }
+                $email_module_catalog = array(
+                    'send_indent'            => array('label' => 'Send Purchase Indent',       'desc' => 'Purchase Indent approval / supplier enquiry mail', 'group' => 'Procurement'),
+                    'send_po'                => array('label' => 'Send Purchase Order (PO)',   'desc' => 'Send approved PO PDF / details to Supplier',       'group' => 'Procurement'),
+                    'send_jobwork'           => array('label' => 'Send Job Work Challan',      'desc' => 'Job Work / 57F4 issue & return notifications',     'group' => 'Store & Gate'),
+                    'send_rgp'               => array('label' => 'RGP (Returnable Gate Pass)', 'desc' => 'Returnable Gate Pass (RGP / NGP) dispatch mail',   'group' => 'Store & Gate'),
+                    'send_nrgp'              => array('label' => 'NRGP (Non-Returnable Pass)', 'desc' => 'Non-Returnable Gate Pass notification mail',       'group' => 'Store & Gate'),
+                    'send_dispatch_invoice'  => array('label' => 'Dispatch Sale Invoice',      'desc' => 'Send Tax Invoice & dispatch details to Customer',  'group' => 'Sales & Dispatch'),
+                    'send_schedule_vs_supply'=> array('label' => 'Sale Schedule vs Supply',    'desc' => 'Customer order schedule vs supply status summary', 'group' => 'Sales & Dispatch'),
+                    'send_bobbin_details'    => array('label' => 'Sale Bobbin / Spool Details','desc' => 'Spool / coil packing & weight details with bill',  'group' => 'Sales & Dispatch'),
+                    'send_tc'                => array('label' => 'Test Certificate (TC / MTC)','desc' => 'FG Quality Test Certificate to Customer',          'group' => 'Quality (QC)'),
+                );
+            ?>
+            <style>
+                .mail-sec-title {
+                    font-size: 0.8rem;
+                    font-weight: 700;
+                    text-transform: uppercase;
+                    letter-spacing: 0.5px;
+                    color: #e37209;
+                    margin: 18px 0 10px;
+                    padding-bottom: 5px;
+                    border-bottom: 1px solid var(--erp-border-strong);
+                }
+                .mail-mod-grid {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+                    gap: 10px;
+                }
+                .mail-mod-card {
+                    display: flex;
+                    align-items: flex-start;
+                    gap: 10px;
+                    padding: 10px 12px;
+                    border-radius: 8px;
+                    border: 1px solid var(--erp-border-strong);
+                    background-color: var(--erp-surface);
+                    cursor: pointer;
+                    margin: 0;
+                    transition: border-color 0.15s ease, background-color 0.15s ease;
+                }
+                .mail-mod-card:hover {
+                    border-color: #e37209;
+                }
+                .mail-mod-card input[type="checkbox"] {
+                    width: 17px;
+                    height: 17px;
+                    margin-top: 2px;
+                    accent-color: #e37209;
+                    cursor: pointer;
+                    flex-shrink: 0;
+                }
+                .mail-mod-title {
+                    font-weight: 700;
+                    font-size: 0.86rem;
+                    color: var(--erp-text-strong);
+                    line-height: 1.25;
+                }
+                .mail-mod-desc {
+                    font-size: 0.74rem;
+                    color: var(--erp-text-muted);
+                    margin-top: 2px;
+                    line-height: 1.3;
+                }
+                .mail-mod-tag {
+                    display: inline-block;
+                    font-size: 0.65rem;
+                    font-weight: 700;
+                    padding: 1px 6px;
+                    border-radius: 4px;
+                    background-color: var(--erp-surface-2);
+                    color: #e37209;
+                    border: 1px solid var(--erp-border);
+                    margin-top: 4px;
+                }
+            </style>
             <div class="tab-pane fade" id="tab-email">
                 <div class="card">
                     <div class="card-body">
-                        <h4>Email / SMTP</h4>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap:8px;">
+                            <h4 class="mb-0">Email / SMTP &amp; Module Controls</h4>
+                            <span class="badge <?php echo ($mail_enabled === 'Yes') ? 'badge-success' : 'badge-secondary'; ?>" style="padding:5px 10px; font-size:0.78rem;">
+                                <?php echo ($mail_enabled === 'Yes') ? '● Email Active' : '○ Email Disabled'; ?>
+                            </span>
+                        </div>
 
+                        <!-- Outgoing SMTP -->
+                        <div class="mail-sec-title">1. Outgoing Mail Server (SMTP)</div>
                         <div class="row">
-                            <div class="col-md-4">
-                                <label>Enable Email</label> 
-                                <!-- NOT in USE -->
+                            <div class="col-md-3 form-group">
+                                <label>Enable Email (Master)</label>
                                 <select id="smtp_enabled" class="form-control">
-                                    <option value="No">No</option>
-                                    <option value="Yes">Yes</option>
+                                    <option value="Yes" <?php if($mail_enabled === 'Yes') echo 'selected'; ?>>Yes (Enabled)</option>
+                                    <option value="No" <?php if($mail_enabled !== 'Yes') echo 'selected'; ?>>No (Disabled)</option>
                                 </select>
                             </div>
 
-                            <div class="col-md-4">
-                                <label>SMTP Server</label>
-                                <input type="text" id="smtp_server" class="form-control" value="<?php if(!empty($com[0])) echo $com[0]['mail_server'];?>">
+                            <div class="col-md-4 form-group">
+                                <label>Outgoing Server (SMTP Host)</label>
+                                <input type="text" id="smtp_server" class="form-control" placeholder="mail.metalcoreind.com" value="<?php echo htmlspecialchars((string)($com_row['mail_server'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
                             </div>
 
-                            <div class="col-md-4">
+                            <div class="col-md-2 form-group">
                                 <label>SMTP Port</label>
-                                <input type="number" id="smtp_port" class="form-control" value="<?php if(!empty($com[0])) echo $com[0]['mail_port'];?>">
+                                <input type="number" id="smtp_port" class="form-control" placeholder="465" value="<?php echo htmlspecialchars((string)($com_row['mail_port'] ?? '465'), ENT_QUOTES, 'UTF-8'); ?>">
                             </div>
 
-                            <div class="col-md-6">
-                                <label>Email ID</label>
-                                <input type="text" id="smtp_email" class="form-control" value="<?php if(!empty($com[0])) echo $com[0]['mail_username'];?>">
+                            <div class="col-md-3 form-group">
+                                <label>Encryption</label>
+                                <select id="smtp_encryption" class="form-control">
+                                    <option value="ssl" <?php if($mail_encryption === 'ssl') echo 'selected'; ?>>SSL (Port 465)</option>
+                                    <option value="tls" <?php if($mail_encryption === 'tls') echo 'selected'; ?>>TLS / STARTTLS (Port 587)</option>
+                                    <option value="none" <?php if($mail_encryption === 'none') echo 'selected'; ?>>None</option>
+                                </select>
                             </div>
 
-                            <div class="col-md-6">
+                            <div class="col-md-4 form-group">
+                                <label>Email Username</label>
+                                <input type="text" id="smtp_email" class="form-control" placeholder="info@metalcoreind.com" value="<?php echo htmlspecialchars((string)($com_row['mail_username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                            </div>
+
+                            <div class="col-md-4 form-group">
                                 <label>Password</label>
-                                <input type="text" id="smtp_password" class="form-control" value="<?php if(!empty($com[0])) echo $com[0]['mail_pass'];?>">
+                                <div class="input-group">
+                                    <input type="password" id="smtp_password" class="form-control" value="<?php echo htmlspecialchars((string)($com_row['mail_pass'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <div class="input-group-append">
+                                        <button type="button" class="btn btn-outline-secondary" onclick="toggleSmtpPass(this)" title="Show / Hide Password">👁</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-4 form-group">
+                                <label>Sender / From Name</label>
+                                <input type="text" id="smtp_from_name" class="form-control" placeholder="MetalCore Industries" value="<?php echo htmlspecialchars((string)$mail_from_name, ENT_QUOTES, 'UTF-8'); ?>">
+                            </div>
+
+                            <div class="col-md-4 form-group">
+                                <label>Reply-To Email (Optional)</label>
+                                <input type="email" id="smtp_reply_to" class="form-control" placeholder="info@metalcoreind.com" value="<?php echo htmlspecialchars((string)$mail_reply_to, ENT_QUOTES, 'UTF-8'); ?>">
                             </div>
                         </div>
 
+                        <!-- Incoming Mail Server (IMAP / POP3) -->
+                        <div class="mail-sec-title">2. Incoming Mail Server (IMAP / POP3)</div>
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label>Incoming Server</label>
+                                <input type="text" id="mail_imap_server" class="form-control" placeholder="mail.metalcoreind.com" value="<?php echo htmlspecialchars((string)$mail_imap_server, ENT_QUOTES, 'UTF-8'); ?>">
+                            </div>
+                            <div class="col-md-3 form-group">
+                                <label>IMAP Port (SSL)</label>
+                                <input type="number" id="mail_imap_port" class="form-control" placeholder="993" value="<?php echo htmlspecialchars((string)$mail_imap_port, ENT_QUOTES, 'UTF-8'); ?>">
+                            </div>
+                            <div class="col-md-3 form-group">
+                                <label>POP3 Port (SSL)</label>
+                                <input type="number" id="mail_pop3_port" class="form-control" placeholder="995" value="<?php echo htmlspecialchars((string)$mail_pop3_port, ENT_QUOTES, 'UTF-8'); ?>">
+                            </div>
+                        </div>
+
+                        <!-- Module Enable Checkboxes -->
+                        <div class="d-flex justify-content-between align-items-center mail-sec-title">
+                            <span>3. Enable Email By Module (Where Email Should Be Active)</span>
+                            <div style="display:flex; gap:6px; text-transform:none; letter-spacing:0;">
+                                <button type="button" class="btn btn-xs btn-outline-success py-0 px-2" style="font-size:0.74rem; font-weight:600;" onclick="toggleAllMailModules(true)">Select All</button>
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size:0.74rem; font-weight:600;" onclick="toggleAllMailModules(false)">Unselect All</button>
+                            </div>
+                        </div>
+
+                        <div class="mail-mod-grid" id="emailModulesGrid">
+                            <?php foreach ($email_module_catalog as $mkey => $minfo):
+                                $is_checked = !empty($saved_modules[$mkey]);
+                            ?>
+                            <label class="mail-mod-card" for="mail_mod_<?php echo $mkey; ?>">
+                                <input type="checkbox" class="mail-module-chk" id="mail_mod_<?php echo $mkey; ?>" data-key="<?php echo $mkey; ?>" <?php echo $is_checked ? 'checked' : ''; ?>>
+                                <div>
+                                    <div class="mail-mod-title"><?php echo htmlspecialchars($minfo['label'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <div class="mail-mod-desc"><?php echo htmlspecialchars($minfo['desc'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <span class="mail-mod-tag"><?php echo htmlspecialchars($minfo['group'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                </div>
+                            </label>
+                            <?php endforeach; ?>
+                        </div>
+
                         <div class="text-center mt-4">
-                            <button class="btn btn-success" onclick="saveEmail()">Save Email Page</button>
+                            <button type="button" class="btn btn-success px-4 font-weight-bold" onclick="saveEmail()">💾 Save Email Settings</button>
                         </div>
                     </div>
                 </div>
@@ -296,13 +456,40 @@ function savePrint() {
     });
 }
 
+function toggleSmtpPass(btn) {
+    var inp = document.getElementById('smtp_password');
+    if (!inp) return;
+    if (inp.type === 'password') {
+        inp.type = 'text';
+        btn.textContent = '🙈';
+    } else {
+        inp.type = 'password';
+        btn.textContent = '👁';
+    }
+}
+
+function toggleAllMailModules(state) {
+    $('#emailModulesGrid .mail-module-chk').prop('checked', !!state);
+}
+
 function saveEmail() {
+    var modules = {};
+    $('#emailModulesGrid .mail-module-chk').each(function () {
+        modules[$(this).attr('data-key')] = $(this).is(':checked') ? 1 : 0;
+    });
     postSettings('email', {
         enabled: $('#smtp_enabled').val(),
         server: $('#smtp_server').val(),
         port: $('#smtp_port').val(),
+        encryption: $('#smtp_encryption').val(),
         email: $('#smtp_email').val(),
-        password: $('#smtp_password').val()
+        password: $('#smtp_password').val(),
+        from_name: $('#smtp_from_name').val(),
+        reply_to: $('#smtp_reply_to').val(),
+        imap_server: $('#mail_imap_server').val(),
+        imap_port: $('#mail_imap_port').val(),
+        pop3_port: $('#mail_pop3_port').val(),
+        modules: modules
     });
 }
 

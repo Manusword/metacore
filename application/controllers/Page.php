@@ -358,15 +358,35 @@ class Page extends CI_Controller {
 
 
 
+	// Auto-ensure extended email configuration columns exist in `company` table (safe for localhost & live cPanel)
+	private function _ensure_email_columns()
+	{
+		$cols = array_flip($this->db->list_fields('company'));
+		$alter = array(
+			'mail_enabled'      => "ALTER TABLE `company` ADD COLUMN `mail_enabled` VARCHAR(3) NOT NULL DEFAULT 'Yes' AFTER `mail_type`",
+			'mail_encryption'   => "ALTER TABLE `company` ADD COLUMN `mail_encryption` VARCHAR(10) NOT NULL DEFAULT 'ssl' AFTER `mail_port`",
+			'mail_from_name'    => "ALTER TABLE `company` ADD COLUMN `mail_from_name` VARCHAR(100) NULL DEFAULT NULL AFTER `mail_username`",
+			'mail_reply_to'     => "ALTER TABLE `company` ADD COLUMN `mail_reply_to` VARCHAR(100) NULL DEFAULT NULL AFTER `mail_from_name`",
+			'mail_imap_server'  => "ALTER TABLE `company` ADD COLUMN `mail_imap_server` VARCHAR(100) NULL DEFAULT NULL AFTER `mail_pass`",
+			'mail_imap_port'    => "ALTER TABLE `company` ADD COLUMN `mail_imap_port` VARCHAR(10) NOT NULL DEFAULT '993' AFTER `mail_imap_server`",
+			'mail_pop3_port'    => "ALTER TABLE `company` ADD COLUMN `mail_pop3_port` VARCHAR(10) NOT NULL DEFAULT '995' AFTER `mail_imap_port`",
+			'mail_modules_json' => "ALTER TABLE `company` ADD COLUMN `mail_modules_json` TEXT NULL AFTER `mail_pop3_port`",
+		);
+		foreach ($alter as $col => $sql) {
+			if (!isset($cols[$col])) {
+				$this->db->query($sql);
+			}
+		}
+	}
+
 	//Setting
 	public function setting()
 	{
-		$company_id = $this->session->userdata('company_id');  
-		// $where2="1=1";
-		// $result['com'] = $this->Mymodel->select_where('company_profile',$where2);
-		$where2=" company_id = '$company_id' ";
-		$result['com'] = $this->Mymodel->select_where('company',$where2);
-		$this->load->view('setting/setting',$result);
+		$this->_ensure_email_columns();
+		$company_id = $this->session->userdata('company_id');
+		$where2 = " company_id = '$company_id' ";
+		$result['com'] = $this->Mymodel->select_where('company', $where2);
+		$this->load->view('setting/setting', $result);
 	}//function close
 
 	public function save_settings()
@@ -409,14 +429,32 @@ class Page extends CI_Controller {
 
 			/* ================= EMAIL ================= */
 			case 'email':
-
-				$this->db->update('company', [
-					// 'details1' => $this->input->post('enabled'),
-					'mail_server' => $this->input->post('server'),
-					'mail_port' => $this->input->post('port'),
-					'mail_username' => $this->input->post('email'),
-					'mail_pass' => $this->input->post('password') // encrypt later
-				]);
+				$this->_ensure_email_columns();
+				$modules_raw = $this->input->post('modules');
+				$modules_clean = array();
+				if (is_array($modules_raw)) {
+					foreach ($modules_raw as $mk => $mv) {
+						$k = preg_replace('/[^a-z0-9_]/i', '', (string)$mk);
+						if ($k !== '') {
+							$modules_clean[$k] = ($mv == '1' || $mv === 'true' || $mv === true) ? 1 : 0;
+						}
+					}
+				}
+				$this->db->where(array('company_id' => $company_id));
+				$this->db->update('company', array(
+					'mail_enabled'      => ($this->input->post('enabled') === 'Yes') ? 'Yes' : 'No',
+					'mail_server'       => trim((string)$this->input->post('server')),
+					'mail_port'         => trim((string)$this->input->post('port')),
+					'mail_encryption'   => in_array($this->input->post('encryption'), array('ssl', 'tls', 'none'), true) ? $this->input->post('encryption') : 'ssl',
+					'mail_username'     => trim((string)$this->input->post('email')),
+					'mail_from_name'    => trim((string)$this->input->post('from_name')),
+					'mail_reply_to'     => trim((string)$this->input->post('reply_to')),
+					'mail_pass'         => (string)$this->input->post('password'),
+					'mail_imap_server'  => trim((string)$this->input->post('imap_server')),
+					'mail_imap_port'    => trim((string)$this->input->post('imap_port')),
+					'mail_pop3_port'    => trim((string)$this->input->post('pop3_port')),
+					'mail_modules_json' => json_encode($modules_clean),
+				));
 				break;
 
 			/* ================= SECURITY ================= */
