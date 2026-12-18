@@ -44,26 +44,62 @@
                     <?php if (empty($rows)): ?>
                         <tr><td colspan="8" style="text-align:center; padding:24px; color:var(--erp-text-muted);">No quotations yet. Click <b>+ New Quotation</b> to create your first Wire Rope / Strand quote.</td></tr>
                     <?php else: foreach ($rows as $r):
+                        $qid = intval($r['id']);
+                        $q_its = isset($items_map[$qid]) ? $items_map[$qid] : array();
                         $cls = ($r['status'] === 'Won') ? 'green' : (($r['status'] === 'Lost' || $r['status'] === 'Cancelled') ? 'red' : (($r['status'] === 'Negotiation') ? 'amber' : 'cyan'));
                     ?>
                         <tr>
                             <td><b><?php echo htmlspecialchars($r['quote_no']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['enquiry_ref']); ?></small></td>
                             <td><?php echo htmlspecialchars($r['quote_date']); ?><br><small style="color:var(--erp-text-muted);">Valid: <?php echo htmlspecialchars($r['valid_until']); ?></small></td>
                             <td><b><?php echo htmlspecialchars($r['customer_name']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['contact_person'] . ' ' . $r['contact_phone']); ?></small></td>
-                            <td><?php echo intval($r['item_count']); ?> items • <b><?php echo number_format($r['total_kg'], 1); ?> Kg</b></td>
+                            <td>
+                                <button type="button" class="btn btn-xs btn-outline-info" onclick="toggleQtnItems(<?php echo $qid; ?>, this)" style="font-weight:700;">
+                                    📦 <?php echo count($q_its); ?> Item<?php echo count($q_its) !== 1 ? 's' : ''; ?> ▾
+                                </button>
+                                <div style="font-size:11.5px; font-weight:700; margin-top:3px;"><?php echo number_format($r['total_kg'], 1); ?> Kg</div>
+                            </td>
                             <td><b>₹<?php echo number_format($r['grand_total'], 2); ?></b></td>
                             <td><?php echo htmlspecialchars($r['followup_date'] ?: '—'); ?></td>
                             <td>
                                 <span class="mc-badge <?php echo $cls; ?>"><?php echo htmlspecialchars($r['status']); ?></span>
                                 <?php if (!empty($r['converted_schedule_ids'])): ?>
-                                    <br><small style="color:var(--erp-green);">Order #<?php echo htmlspecialchars($r['converted_schedule_ids']); ?></small>
+                                    <br><a href="javascript:void(0)" onclick="showPage('Dispatch/schedule_list')" style="font-size:11px; color:var(--erp-green); font-weight:700;">Order #<?php echo htmlspecialchars($r['converted_schedule_ids']); ?> ↗</a>
                                 <?php endif; ?>
                             </td>
                             <td style="white-space:nowrap;">
-                                <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Sales/quotation_print/' . $r['id']); ?>">🖨 Print</a>
-                                <button type="button" class="btn btn-xs btn-outline-primary" onclick="showPage('Sales/quotation_add/<?php echo $r['id']; ?>')">Edit</button>
+                                <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Sales/quotation_print/' . $qid); ?>">🖨 Print</a>
+                                <button type="button" class="btn btn-xs btn-outline-primary" onclick="showPage('Sales/quotation_add/<?php echo $qid; ?>')">Edit</button>
                                 <?php if (empty($r['converted_schedule_ids']) && $r['status'] !== 'Lost'): ?>
-                                    <button type="button" class="btn btn-xs btn-success" onclick="convertQtnOrder(<?php echo $r['id']; ?>, '<?php echo htmlspecialchars($r['quote_no']); ?>')">✅ Convert to Order</button>
+                                    <button type="button" class="btn btn-xs btn-success" onclick="convertQtnOrder(<?php echo $qid; ?>, '<?php echo htmlspecialchars($r['quote_no']); ?>')">✅ Convert to Order</button>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <tr id="qtn_items_row_<?php echo $qid; ?>" style="display:none; background:var(--erp-surface-2);">
+                            <td colspan="8" style="padding:10px 14px;">
+                                <?php if (empty($q_its)): ?>
+                                    <div style="color:var(--erp-text-muted); font-size:12px;">No items in this quotation.</div>
+                                <?php else: ?>
+                                    <table class="mc-tbl" style="font-size:12px; background:var(--erp-surface-card); border:1px solid var(--erp-border);">
+                                        <thead>
+                                            <tr><th>#</th><th>Wire Rope / Strand Product</th><th>Grade</th><th>Constr.</th><th>Qty (Kg)</th><th>Est. Cost ₹</th><th>Quote Rate ₹</th><th>Margin</th><th>Line Total</th><th>Buyer Invoice Name</th></tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php $k = 1; foreach ($q_its as $it): ?>
+                                                <tr>
+                                                    <td><?php echo $k++; ?></td>
+                                                    <td><b><?php echo htmlspecialchars($it['product_name']); ?></b></td>
+                                                    <td><span class="mc-badge cyan"><?php echo htmlspecialchars($it['grade_name'] ?: '—'); ?></span></td>
+                                                    <td><?php echo htmlspecialchars($it['construction'] ?: '—'); ?></td>
+                                                    <td><b><?php echo number_format($it['qty_kg'], 2); ?></b></td>
+                                                    <td>₹<?php echo number_format($it['cost_per_kg'], 2); ?></td>
+                                                    <td><b>₹<?php echo number_format($it['rate_per_kg'], 2); ?></b></td>
+                                                    <td><?php echo floatval($it['margin_pct']) != 0 ? (number_format($it['margin_pct'], 1) . '%') : '—'; ?></td>
+                                                    <td><b>₹<?php echo number_format($it['line_total'], 2); ?></b></td>
+                                                    <td><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($it['item_notes'] ?: '—'); ?></small></td>
+                                                </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -75,6 +111,12 @@
 </div>
 
 <script>
+function toggleQtnItems(qid, btn) {
+    var row = $('#qtn_items_row_' + qid);
+    row.toggle();
+    var vis = row.is(':visible');
+    $(btn).text($(btn).text().replace(vis ? '▾' : '▴', vis ? '▴' : '▾'));
+}
 function convertQtnOrder(id, qno) {
     var po = prompt('Enter Customer PO No for Quotation ' + qno + ' (or leave blank to use ' + qno + '):', qno);
     if (po === null) return;

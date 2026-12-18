@@ -195,6 +195,12 @@
                         <?php if (isset($r['total_item']) && $r['total_item'] > 0): ?>
                             <br><small style="color: var(--erp-text-muted);"><?php echo (int)$r['total_item']; ?> item<?php echo ((int)$r['total_item'] > 1 ? 's' : ''); ?></small>
                         <?php endif; ?>
+                        <?php if (!empty($r['indent_ref'])): ?>
+                            <br><a href="javascript:void(0)" onclick="showPage('Commercial/procurement')" class="badge badge-info" style="font-size:0.68rem; margin-top:2px;">Indent: <?php echo htmlspecialchars($r['indent_ref'], ENT_QUOTES, 'UTF-8'); ?></a>
+                        <?php endif; ?>
+                        <?php if (!empty($r['quotation_ref']) && stripos((string)$r['quotation_ref'], 'RFQ-') === 0): ?>
+                            <br><a href="javascript:void(0)" onclick="showPage('Commercial/procurement')" class="badge badge-success" style="font-size:0.68rem; margin-top:2px;">RFQ: <?php echo htmlspecialchars($r['quotation_ref'], ENT_QUOTES, 'UTF-8'); ?></a>
+                        <?php endif; ?>
                     </td>
                     <td class="text-center">
                         <?php

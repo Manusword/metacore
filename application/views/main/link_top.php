@@ -44,6 +44,7 @@ $gull_theme_file = ($user_theme === 'light') ? 'lite-purple.min.css' : 'dark-pur
 
 
     <style>
+        #mcAiFabBtn { display: none !important; visibility: hidden !important; pointer-events: none !important; }
         /* ====================================================================
            UNIFIED SEMANTIC THEME ENGINE (DARK + LIGHT VIA CSS VARIABLES)
            ==================================================================== */

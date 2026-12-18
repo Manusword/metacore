@@ -110,47 +110,19 @@
         }
     }
 
-    function updateFabLabel() {
-        var btn = d.getElementById('mcAiFabBtn');
-        if (!btn) return;
-        var r = getCurrentRoute().toLowerCase();
-        if (r.indexOf('welcome/ai_hub') !== -1 || r.indexOf('welcome/ai') !== -1) {
-            btn.style.display = 'none';
-            return;
-        }
-        btn.style.display = 'inline-flex';
-        var h = detectHint();
-        btn.innerHTML = '<span>✨</span><span>' + h.label + '</span>';
-    }
-
-    function mountFab() {
-        if (d.getElementById('mcAiFabBtn')) return;
-        var btn = d.createElement('button');
-        btn.id = 'mcAiFabBtn';
-        btn.type = 'button';
-        btn.title = 'Open Metalcore AI Photo Scanner & Copilot for this module';
-        btn.setAttribute('style',
-            'position:fixed; right:18px; bottom:18px; z-index:9990; display:inline-flex; align-items:center; gap:7px;' +
-            'padding:9px 15px; border-radius:999px; border:1px solid rgba(255,255,255,0.22);' +
-            'background:linear-gradient(135deg,#e37209,#f59e0b); color:#ffffff; font-size:12.5px; font-weight:800;' +
-            'box-shadow:0 8px 24px rgba(227,114,9,0.38); cursor:pointer; transition:transform .15s;'
-        );
-        btn.onmouseenter = function () { btn.style.transform = 'translateY(-2px)'; };
-        btn.onmouseleave = function () { btn.style.transform = 'translateY(0)'; };
-        btn.onclick = openScanner;
-        d.body.appendChild(btn);
-        updateFabLabel();
-        // Watch URL changes inside SPA showPage()
-        setInterval(updateFabLabel, 1200);
+    function removeAnyFab() {
+        var old = d.getElementById('mcAiFabBtn');
+        if (old && old.parentNode) old.parentNode.removeChild(old);
     }
 
     w.MetalcoreAI = {
-        version: '1.0',
+        version: '1.1',
         getCurrentRoute: getCurrentRoute,
         detectHint: detectHint,
         inspectForm: inspectForm,
         fillForm: fillForm,
         openScanner: openScanner
     };
-    // Floating right-corner AI launcher button intentionally disabled (AI Hub remains accessible via menu)
+    if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', removeAnyFab);
+    else removeAnyFab();
 })(window, document);

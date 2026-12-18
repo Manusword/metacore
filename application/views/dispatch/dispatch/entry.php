@@ -580,16 +580,20 @@ if ($is_edit && $cur_customer > 0) {
                             </div>
                             <div class="form-row">
                                 <div class="col-md-6 mb-1">
-                                    <label class="dsp-lbl">Reel / Bobbin Type</label>
+                                    <label class="dsp-lbl">Reel / Bobbin Type (Returnable / Non-Returnable)</label>
                                     <select class="form-control" id="dsp_reel_id">
-                                        <option value="0">-- None / Non-Returnable --</option>
-                                        <?php if (!empty($reels_master)) { foreach ($reels_master as $rm) {
-                                            $sel_r = (!empty($linked_reel['reel_id']) && intval($linked_reel['reel_id']) === intval($rm['id'])) ? 'selected' : '';
-                                        ?>
-                                            <option value="<?php echo intval($rm['id']); ?>" <?php echo $sel_r; ?>>
-                                                <?php echo htmlspecialchars($rm['reel_code'] . ' — ' . $rm['reel_name'] . ' (In-Plant: ' . intval($rm['in_plant_qty']) . ')'); ?>
-                                            </option>
-                                        <?php } } ?>
+                                        <option value="0">-- Non-Returnable Packing (No Return Tracking) --</option>
+                                        <?php if (!empty($reels_master)) { ?>
+                                            <optgroup label="♻️ Returnable Steel Bobbins &amp; Wooden/Steel Drums">
+                                            <?php foreach ($reels_master as $rm) {
+                                                $sel_r = (!empty($linked_reel['reel_id']) && intval($linked_reel['reel_id']) === intval($rm['id'])) ? 'selected' : '';
+                                            ?>
+                                                <option value="<?php echo intval($rm['id']); ?>" <?php echo $sel_r; ?>>
+                                                    ♻️ [Returnable] <?php echo htmlspecialchars($rm['reel_code'] . ' — ' . $rm['reel_name'] . ' (In-Plant: ' . intval($rm['in_plant_qty']) . ')'); ?>
+                                                </option>
+                                            <?php } ?>
+                                            </optgroup>
+                                        <?php } ?>
                                     </select>
                                 </div>
                                 <div class="col-md-3 mb-1">

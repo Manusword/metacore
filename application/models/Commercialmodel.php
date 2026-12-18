@@ -27,7 +27,31 @@ class Commercialmodel extends CI_Model
     /* ---------- MODULE 6: INDENT, RFQ & SUPPLIER SCORECARD ---------- */
     public function get_indents()
     {
-        return $this->db->query("SELECT * FROM erp_purchase_indents WHERE company_id = ? ORDER BY id DESC LIMIT 100", array($this->cid()))->result_array();
+        $rows = $this->db->query("SELECT * FROM erp_purchase_indents WHERE company_id = ? ORDER BY id DESC LIMIT 100", array($this->cid()))->result_array();
+        if (!empty($rows) && $this->db->table_exists('po_entry')) {
+            foreach ($rows as &$r) {
+                $r['linked_po_id'] = 0;
+                $po = null;
+                if (!empty($r['linked_po_no'])) {
+                    $po = $this->db->select('po_id, po_no')->get_where('po_entry', array('po_no' => $r['linked_po_no']))->row_array();
+                }
+                if (empty($po) && !empty($r['indent_no'])) {
+                    $po = $this->db->select('po_id, po_no')->where('indent_ref', $r['indent_no'])->order_by('po_id', 'DESC')->limit(1)->get('po_entry')->row_array();
+                    if (!empty($po)) {
+                        $r['linked_po_no'] = $po['po_no'];
+                        if ($r['status'] !== 'PO Created') {
+                            $r['status'] = 'PO Created';
+                            $this->db->where('id', $r['id'])->update('erp_purchase_indents', array('status' => 'PO Created', 'linked_po_no' => $po['po_no']));
+                        }
+                    }
+                }
+                if (!empty($po)) {
+                    $r['linked_po_id'] = intval($po['po_id']);
+                }
+            }
+            unset($r);
+        }
+        return $rows;
     }
 
     public function get_rfqs()
@@ -35,7 +59,17 @@ class Commercialmodel extends CI_Model
         $rows = $this->db->query("SELECT * FROM erp_rfq_comparisons WHERE company_id = ? ORDER BY id DESC LIMIT 60", array($this->cid()))->result_array();
         foreach ($rows as &$r) {
             $r['quotes'] = json_decode((string)$r['quotes_json'], true) ?: array();
+            $r['linked_po_id'] = 0;
+            $r['linked_po_no'] = '';
+            if ($this->db->table_exists('po_entry') && !empty($r['rfq_no'])) {
+                $po = $this->db->select('po_id, po_no')->where('quotation_ref', $r['rfq_no'])->order_by('po_id', 'DESC')->limit(1)->get('po_entry')->row_array();
+                if (!empty($po)) {
+                    $r['linked_po_id'] = intval($po['po_id']);
+                    $r['linked_po_no'] = (string)$po['po_no'];
+                }
+            }
         }
+        unset($r);
         return $rows;
     }
 

@@ -554,7 +554,22 @@ class Po extends CI_Controller {
 						}//amount
 					}//for loop
 				}//id
-			
+
+			// Auto-link created PO back to Purchase Indent / RFQ Comparison (Commercial/procurement)
+			if ($po_entry_id > 0) {
+				if ($com_indent_ref !== '' && $this->db->table_exists('erp_purchase_indents')) {
+					$this->db->where('indent_no', $com_indent_ref)->update('erp_purchase_indents', array(
+						'status'       => 'PO Created',
+						'linked_po_no' => (string)$po_save_no,
+					));
+				}
+				if ($com_qut_ref !== '' && $this->db->table_exists('erp_rfq_comparisons')) {
+					$this->db->where('rfq_no', $com_qut_ref)->update('erp_rfq_comparisons', array(
+						'status' => 'PO Created (' . $po_save_no . ')',
+					));
+				}
+			}
+
 			//send mail
 			//po email list
 			//$po_email_list = $this->Company->po_email_list();

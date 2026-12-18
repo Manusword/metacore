@@ -154,6 +154,14 @@ class Sales extends CI_Controller
         $this->ensure_spa('Sales/quotation_list');
         $status = trim((string)$this->input->get_post('status'));
         $rows = $this->Salesmodel->get_quotations($status);
+        $items_map = array();
+        if (!empty($rows)) {
+            $qids = array_map(function($r) { return intval($r['id']); }, $rows);
+            $all_its = $this->db->query("SELECT * FROM erp_quotation_items WHERE quotation_id IN (" . implode(',', $qids) . ") ORDER BY id ASC")->result_array();
+            foreach ($all_its as $it) {
+                $items_map[intval($it['quotation_id'])][] = $it;
+            }
+        }
         $kpi = array('total' => 0, 'open_val' => 0.0, 'won_val' => 0.0, 'won_cnt' => 0, 'followup_due' => 0);
         $today = date('Y-m-d');
         foreach ($rows as $r) {
@@ -165,7 +173,7 @@ class Sales extends CI_Controller
                 $kpi['followup_due']++;
             }
         }
-        $this->load->view('sales/quotation_list', array('rows' => $rows, 'kpi' => $kpi, 'filter_status' => $status));
+        $this->load->view('sales/quotation_list', array('rows' => $rows, 'items_map' => $items_map, 'kpi' => $kpi, 'filter_status' => $status));
     }
 
     public function get_customer_rates_ajax()
@@ -287,8 +295,48 @@ class Sales extends CI_Controller
             $synced_cnt = $this->Salesmodel->sync_customer_rates_from_quote($cust_id, $items);
         }
 
-        $this->Erpmodulesmodel->log_audit('Quotation', ($this->input->post('id') ? 'UPDATE' : 'CREATE'), $qno, "Quotation $qno for $cust_name (Rs.$grand" . ($synced_cnt > 0 ? ", synced $synced_cnt rate(s) to Customer Master" : "") . ")");
-        echo json_encode(array('status' => 'success', 'id' => $id, 'quote_no' => $qno, 'synced_rates' => $synced_cnt));
+        // If this Quotation was ALREADY converted to Customer Order Schedule(s), sync updated Grade / Rate / Qty / Notes!
+        $sch_synced = 0;
+        if ($id > 0 && $this->db->table_exists('customer_schedule_details')) {
+            $qrow = $this->db->select('converted_schedule_ids')->get_where('erp_quotations', array('id' => $id))->row_array();
+            $sids_raw = trim((string)($qrow['converted_schedule_ids'] ?? ''));
+            if ($sids_raw !== '') {
+                $sids = array_filter(array_map('intval', explode(',', $sids_raw)));
+                foreach ($sids as $sid) {
+                    $this->db->where('schedule_id', $sid)->update('customer_schedule', array(
+                        'total_amt'   => (string)round($subtotal, 2),
+                        'update_by'   => (string)($this->session->userdata('login_emp_id') ?: '1'),
+                        'update_date' => date('Y-m-d H:i:s'),
+                    ));
+                    foreach ($items as $it) {
+                        $pid = intval($it['product_id']);
+                        if ($pid <= 0) continue;
+                        $gid = 0;
+                        if (!empty($it['grade_name']) && $this->db->table_exists('product_grade')) {
+                            $gr = $this->db->query("SELECT id FROM product_grade WHERE name = ? LIMIT 1", array($it['grade_name']))->row_array();
+                            $gid = intval($gr['id'] ?? 0);
+                        }
+                        $upd_det = array(
+                            'rate'        => (string)floatval($it['rate_per_kg']),
+                            'order_qty'   => (string)floatval($it['qty_kg']),
+                            'amt'         => (string)round(floatval($it['line_total']), 2),
+                            'proremarks'  => trim((string)($it['item_notes'] ?? '')),
+                            'update_date' => date('Y-m-d'),
+                        );
+                        if ($gid > 0) {
+                            $upd_det['product_grade'] = (string)$gid;
+                        } elseif (!empty($it['grade_name'])) {
+                            $upd_det['product_grade'] = (string)$it['grade_name'];
+                        }
+                        $this->db->where('schedule_id', $sid)->where('product_id', $pid)->update('customer_schedule_details', $upd_det);
+                        if ($this->db->affected_rows() > 0) $sch_synced++;
+                    }
+                }
+            }
+        }
+
+        $this->Erpmodulesmodel->log_audit('Quotation', ($this->input->post('id') ? 'UPDATE' : 'CREATE'), $qno, "Quotation $qno for $cust_name (Rs.$grand" . ($synced_cnt > 0 ? ", synced $synced_cnt rate(s) to Customer Master" : "") . ($sch_synced > 0 ? ", synced $sch_synced item(s) to Order Schedule" : "") . ")");
+        echo json_encode(array('status' => 'success', 'id' => $id, 'quote_no' => $qno, 'synced_rates' => $synced_cnt, 'synced_schedule' => $sch_synced));
     }
 
     public function quotation_status()
@@ -407,6 +455,19 @@ class Sales extends CI_Controller
         if (empty($q)) { show_404(); return; }
         $cid = $this->Salesmodel->cid();
         $company = $this->db->query("SELECT * FROM company WHERE company_id = ? LIMIT 1", array($cid))->row_array();
-        $this->load->view('sales/quotation_print', array('q' => $q, 'company' => $company ?: array()));
+        $customer = array();
+        if (!empty($q['header']['customer_id'])) {
+            $customer = $this->db->get_where('customer', array('id' => intval($q['header']['customer_id'])))->row_array() ?: array();
+        }
+        // Attach HSN code from product master for each item
+        foreach ($q['items'] as &$it) {
+            $it['hsn_code'] = '7312';
+            if (!empty($it['product_id'])) {
+                $pr = $this->db->select('hsn_code')->get_where('product', array('product_id' => intval($it['product_id'])))->row_array();
+                if (!empty($pr['hsn_code'])) $it['hsn_code'] = $pr['hsn_code'];
+            }
+        }
+        unset($it);
+        $this->load->view('sales/quotation_print', array('q' => $q, 'company' => $company ?: array(), 'customer' => $customer));
     }
 }

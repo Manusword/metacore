@@ -83,9 +83,19 @@
                                 <td><b><?php echo number_format($in['req_qty'], 2); ?> <?php echo htmlspecialchars($in['unit_name']); ?></b></td>
                                 <td><?php echo htmlspecialchars($in['needed_by']); ?></td>
                                 <td><span class="mc-badge <?php echo $in['priority'] === 'Urgent' ? 'red' : ($in['priority'] === 'High' ? 'amber' : 'cyan'); ?>"><?php echo htmlspecialchars($in['priority']); ?></span></td>
-                                <td><span class="mc-badge <?php echo $cls; ?>"><?php echo htmlspecialchars($in['status']); ?></span></td>
+                                <td>
+                                    <span class="mc-badge <?php echo $cls; ?>"><?php echo htmlspecialchars($in['status']); ?></span>
+                                    <?php if (!empty($in['linked_po_no'])): ?>
+                                        <br><small style="color:var(--erp-green); font-weight:700;">PO #<?php echo htmlspecialchars($in['linked_po_no']); ?></small>
+                                    <?php endif; ?>
+                                </td>
                                 <td style="white-space:nowrap;">
-                                    <?php if ($in['status'] === 'Pending'): ?>
+                                    <?php if (!empty($in['linked_po_no'])): ?>
+                                        <?php if (!empty($in['linked_po_id'])): ?>
+                                            <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Welcome/print_po/' . intval($in['linked_po_id'])); ?>">🖨 PO #<?php echo htmlspecialchars($in['linked_po_no']); ?></a>
+                                        <?php endif; ?>
+                                        <button type="button" class="btn btn-xs btn-outline-success" onclick="showPage('Po/new_po_list')">📋 PO List</button>
+                                    <?php elseif ($in['status'] === 'Pending'): ?>
                                         <button type="button" class="btn btn-xs btn-success" onclick="setIndStatus(<?php echo $in['id']; ?>, 'Approved')">Approve</button>
                                         <button type="button" class="btn btn-xs btn-outline-danger" onclick="setIndStatus(<?php echo $in['id']; ?>, 'Rejected')">Reject</button>
                                     <?php elseif ($in['status'] === 'Approved'): ?>
@@ -163,7 +173,14 @@
                                     <?php endforeach; ?>
                                 </td>
                                 <td><span class="mc-badge green">🏆 <?php echo htmlspecialchars($r['selected_supplier_name']); ?> @ ₹<?php echo number_format($r['selected_rate'], 2); ?></span></td>
-                                <td><button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add/rfq/<?php echo intval($r['id']); ?>')">📝 Create PO (Pre-Filled)</button></td>
+                                <td style="white-space:nowrap;">
+                                    <?php if (!empty($r['linked_po_no'])): ?>
+                                        <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Welcome/print_po/' . intval($r['linked_po_id'])); ?>">🖨 PO #<?php echo htmlspecialchars($r['linked_po_no']); ?></a>
+                                        <button type="button" class="btn btn-xs btn-outline-success" onclick="showPage('Po/new_po_list')">📋 PO List</button>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add/rfq/<?php echo intval($r['id']); ?>')">📝 Create PO (Pre-Filled)</button>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
