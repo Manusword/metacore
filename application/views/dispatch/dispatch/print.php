@@ -47,11 +47,15 @@ if (!function_exists('dp_amount_words')) {
 }
 
 // Copy selection: ?page_no=1 -> All 4 copies (default); ?copy=1/2/3/4, ?copy=spools, or ?copy=tc
+$is_email_mode = !empty($email_mode);
 $pages_to_print = array(1, 2, 3, 4);
 $active_copy_mode = 'all';
 $spools_only_mode = false;
 $tc_only_mode = false;
-if (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'tc') {
+if ($is_email_mode) {
+    $pages_to_print = !empty($inc_invoice) ? array(4) : array();
+    $active_copy_mode = !empty($inc_invoice) ? '4' : 'email';
+} elseif (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'tc') {
     $pages_to_print = array();
     $active_copy_mode = 'tc';
     $tc_only_mode = true;
@@ -320,10 +324,15 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
             }
             .inv-sheet:last-child { page-break-after: auto; break-after: auto; }
         }
+        <?php if ($is_email_mode) { ?>
+        body { background: #ffffff !important; }
+        .inv-sheet { margin: 0 auto 14px !important; box-shadow: none !important; min-height: auto !important; border: 1px solid #cbd5e1; }
+        <?php } ?>
     </style>
 </head>
 <body>
 
+<?php if (!$is_email_mode) { ?>
 <!-- Screen-Only Print Toolbar -->
 <div class="print-toolbar">
     <div class="pt-group">
@@ -353,6 +362,11 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         <button type="button" class="pt-btn" onclick="window.close();">Close</button>
     </div>
 </div>
+<?php } elseif (!empty($email_intro_note)) { ?>
+<div style="width:210mm; max-width:100%; margin:0 auto 12px; padding:12px 14px; background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #e37209; font-family:'Segoe UI',Arial,sans-serif; font-size:12.5px; color:#0f172a; line-height:1.55;">
+    <?php echo nl2br(htmlspecialchars((string)$email_intro_note, ENT_QUOTES, 'UTF-8')); ?>
+</div>
+<?php } ?>
 
 <?php foreach ($pages_to_print as $pg_no) {
     $copy_lbl = isset($copy_labels[$pg_no]) ? $copy_labels[$pg_no] : '';
@@ -711,7 +725,134 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
 </div>
 <?php } ?>
 
-<?php if (!$tc_only_mode && ($has_spool_sheet || $spools_only_mode)) {
+<?php
+// Email-Mode Annexure: Schedule vs Supply Summary for this Customer (This Month)
+if ($is_email_mode && !empty($inc_schedule)) {
+    $svs_rows = (isset($schedule_vs_supply_rows) && is_array($schedule_vs_supply_rows)) ? $schedule_vs_supply_rows : array();
+    $svs_month = !empty($schedule_month_label) ? $schedule_month_label : date('F Y');
+    $svs_tot_ord = 0.0; $svs_tot_snd = 0.0; $svs_tot_rem = 0.0;
+    // Group by PO No. so multiple orders of same customer are crystal clear
+    $svs_by_po = array();
+    foreach ($svs_rows as $sr) {
+        $po_key = trim((string)($sr['customer_po'] ?? '')) ?: ('SCH-' . intval($sr['schedule_id']));
+        if (!isset($svs_by_po[$po_key])) {
+            $svs_by_po[$po_key] = array(
+                'po_no'   => $po_key,
+                'po_date' => (!empty($sr['customer_po_date']) && $sr['customer_po_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($sr['customer_po_date']) : '-',
+                'ord'     => 0.0,
+                'snd'     => 0.0,
+                'rem'     => 0.0,
+                'items'   => array(),
+            );
+        }
+        $o_q = floatval($sr['order_qty']);
+        $s_q = floatval($sr['send_qty']);
+        $r_q = max(0, round($o_q - $s_q, 2));
+        $svs_by_po[$po_key]['ord'] += $o_q;
+        $svs_by_po[$po_key]['snd'] += $s_q;
+        $svs_by_po[$po_key]['rem'] += $r_q;
+        $svs_by_po[$po_key]['items'][] = $sr;
+        $svs_tot_ord += $o_q;
+        $svs_tot_snd += $s_q;
+        $svs_tot_rem += $r_q;
+    }
+    $svs_tot_pct = ($svs_tot_ord > 0) ? min(100, round(($svs_tot_snd / $svs_tot_ord) * 100, 1)) : 0;
+?>
+<div class="inv-sheet" id="schedule_vs_supply_sheet">
+    <div class="inv-top-bar">
+        <span style="font-size:10px; color:#475569; font-weight:600;">Customer: <?php echo htmlspecialchars(isset($c['name']) ? $c['name'] : '-'); ?> &bull; Period: <?php echo htmlspecialchars($svs_month); ?></span>
+        <span class="inv-top-title">ORDER SCHEDULE vs SUPPLY STATUS</span>
+        <span class="inv-copy-tag"><?php echo $svs_tot_pct; ?>% SUPPLIED</span>
+    </div>
+
+    <div class="inv-box">
+        <div style="padding:8px 12px; background:#f8fafc; border-bottom:1px solid #0f172a; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:11px;">
+            <div><strong>Total Ordered:</strong> <?php echo number_format($svs_tot_ord, 2); ?> Kg</div>
+            <div style="color:#15803d;"><strong>Total Dispatched:</strong> <?php echo number_format($svs_tot_snd, 2); ?> Kg</div>
+            <div style="color:#dc2626;"><strong>Remaining Balance:</strong> <?php echo number_format($svs_tot_rem, 2); ?> Kg</div>
+            <div style="color:#0284c7;"><strong>Overall Completion:</strong> <?php echo $svs_tot_pct; ?>%</div>
+        </div>
+
+        <table class="items-tbl">
+            <thead>
+                <tr>
+                    <th class="c" style="width:28px;">#</th>
+                    <th>PO No. &amp; Date</th>
+                    <th>Product &amp; Grade</th>
+                    <th class="c" style="width:74px;">Due Date</th>
+                    <th class="r" style="width:78px;">Order Qty</th>
+                    <th class="r" style="width:78px;">Dispatched</th>
+                    <th class="r" style="width:78px;">Remaining</th>
+                    <th class="c" style="width:92px;">Supply %</th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php if (empty($svs_by_po)) { ?>
+                <tr>
+                    <td colspan="8" class="c" style="padding:16px; color:#475569;">No active customer schedule orders found for <?php echo htmlspecialchars($svs_month); ?>.</td>
+                </tr>
+            <?php } else {
+                $sn_s = 1;
+                foreach ($svs_by_po as $po_grp) {
+                    $po_pct = ($po_grp['ord'] > 0) ? min(100, round(($po_grp['snd'] / $po_grp['ord']) * 100, 1)) : 0;
+                    foreach ($po_grp['items'] as $sr) {
+                        $oq = floatval($sr['order_qty']);
+                        $sq = floatval($sr['send_qty']);
+                        $rq = max(0, round($oq - $sq, 2));
+                        $ipct = ($oq > 0) ? min(100, round(($sq / $oq) * 100, 1)) : 0;
+                        $due_s = (!empty($sr['to_date']) && $sr['to_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($sr['to_date']) : '-';
+                        $bar_clr = ($ipct >= 100) ? '#16a34a' : (($ipct >= 50) ? '#e37209' : '#dc2626');
+            ?>
+                <tr>
+                    <td class="c"><?php echo $sn_s++; ?></td>
+                    <td>
+                        <strong style="color:#0f172a;"><?php echo htmlspecialchars($po_grp['po_no']); ?></strong>
+                        <div style="font-size:9.5px; color:#475569;"><?php echo htmlspecialchars($po_grp['po_date']); ?></div>
+                    </td>
+                    <td>
+                        <strong><?php echo htmlspecialchars($sr['pname'] ?: ('Product #' . $sr['product_id'])); ?></strong>
+                        <?php if (!empty($sr['grade_name'])) echo ' <span style="color:#0284c7; font-weight:700;">(' . htmlspecialchars($sr['grade_name']) . ')</span>'; ?>
+                    </td>
+                    <td class="c"><?php echo htmlspecialchars($due_s); ?></td>
+                    <td class="r" style="font-weight:700;"><?php echo number_format($oq, 2); ?></td>
+                    <td class="r" style="font-weight:700; color:#15803d;"><?php echo number_format($sq, 2); ?></td>
+                    <td class="r" style="font-weight:700; color:<?php echo ($rq > 0) ? '#dc2626' : '#15803d'; ?>;"><?php echo number_format($rq, 2); ?></td>
+                    <td class="c">
+                        <div style="font-weight:800; color:<?php echo $bar_clr; ?>; font-size:10.5px;"><?php echo $ipct; ?>%</div>
+                        <div style="width:100%; height:5px; background:#e2e8f0; border-radius:3px; overflow:hidden; margin-top:2px;">
+                            <div style="width:<?php echo $ipct; ?>%; height:5px; background:<?php echo $bar_clr; ?>;"></div>
+                        </div>
+                    </td>
+                </tr>
+            <?php }
+                    if (count($po_grp['items']) > 1) { ?>
+                <tr style="background:#f1f5f9;">
+                    <td colspan="4" class="r" style="font-weight:800; font-size:10px;">PO #<?php echo htmlspecialchars($po_grp['po_no']); ?> Subtotal (<?php echo count($po_grp['items']); ?> items)</td>
+                    <td class="r" style="font-weight:800;"><?php echo number_format($po_grp['ord'], 2); ?></td>
+                    <td class="r" style="font-weight:800; color:#15803d;"><?php echo number_format($po_grp['snd'], 2); ?></td>
+                    <td class="r" style="font-weight:800; color:#dc2626;"><?php echo number_format($po_grp['rem'], 2); ?></td>
+                    <td class="c" style="font-weight:800; color:#0284c7;"><?php echo $po_pct; ?>%</td>
+                </tr>
+            <?php   }
+                }
+            ?>
+                <tr class="tot-row">
+                    <td colspan="4" class="r">GRAND TOTAL (<?php echo count($svs_by_po); ?> PO<?php echo count($svs_by_po) > 1 ? 's' : ''; ?> &bull; <?php echo count($svs_rows); ?> Items)</td>
+                    <td class="r"><?php echo number_format($svs_tot_ord, 2); ?></td>
+                    <td class="r" style="color:#15803d;"><?php echo number_format($svs_tot_snd, 2); ?></td>
+                    <td class="r" style="color:#dc2626;"><?php echo number_format($svs_tot_rem, 2); ?></td>
+                    <td class="c" style="color:#0284c7;"><?php echo $svs_tot_pct; ?>%</td>
+                </tr>
+            <?php } ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+<?php } ?>
+
+<?php
+$show_spool_block = $is_email_mode ? !empty($inc_bobbins) : (!$tc_only_mode && ($has_spool_sheet || $spools_only_mode));
+if ($show_spool_block) {
     $sp_tot_wt = 0.0;
     $sp_tot_len = 0.0;
     $sp_tot_jnt = 0;
@@ -847,7 +988,9 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
 </div>
 <?php } ?>
 
-<?php if ($has_tc_sheet || $tc_only_mode) {
+<?php
+$show_tc_block = $is_email_mode ? !empty($inc_tc) : ($has_tc_sheet || $tc_only_mode);
+if ($show_tc_block) {
     $tc_cert_no = !empty($inv['tc_no']) ? trim((string)$inv['tc_no']) : ('MTC/' . date('Y') . '/' . preg_replace('/[^A-Za-z0-9\-]/', '', (string)$inv_no_disp));
     $tc_tot_wt = 0.0;
     $tc_tot_pkgs = 0;

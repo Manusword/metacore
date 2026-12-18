@@ -1194,6 +1194,7 @@ class Dispatch extends CI_Controller {
 			$dids_ret = array();
 			foreach ($result['res2'] as $rr) $dids_ret[] = intval($rr['dispatch_id']);
 			$result['return_map'] = $this->Salesreturnmodel->get_dispatch_return_summary_map($dids_ret);
+			$result['mail_log_map'] = $this->_build_dispatch_mail_log_map($result['res2']);
 			$this->load->view('dispatch/dispatch/show_table', $result);
 		} else {
 			// Default initial view: This Month so recent dispatches are visible immediately
@@ -1207,9 +1208,250 @@ class Dispatch extends CI_Controller {
 			$dids_ret = array();
 			foreach ($result['res2'] as $rr) $dids_ret[] = intval($rr['dispatch_id']);
 			$result['return_map'] = $this->Salesreturnmodel->get_dispatch_return_summary_map($dids_ret);
+			$result['mail_log_map'] = $this->_build_dispatch_mail_log_map($result['res2']);
 			$this->load->view('dispatch/dispatch/show', $result);
 		}
 	}//function close
+
+	private function _build_dispatch_mail_log_map($rows)
+	{
+		$map = array();
+		if (empty($rows) || !$this->db->table_exists('erp_email_log')) {
+			return $map;
+		}
+		$refs = array();
+		foreach ($rows as $r) {
+			$did = intval($r['dispatch_id'] ?? 0);
+			$dno = trim((string)($r['dispatch_no'] ?? ''));
+			if ($did > 0) $refs['INV#' . $did] = $did;
+			if ($dno !== '') $refs[$dno] = $did;
+		}
+		if (empty($refs)) return $map;
+		$esc = array();
+		foreach (array_keys($refs) as $rk) {
+			$esc[] = "'" . $this->db->escape_str($rk) . "'";
+		}
+		$logs = $this->db->query("
+			SELECT ref_no, MAX(sent_at) AS last_sent_at, COUNT(*) AS sent_cnt
+			FROM erp_email_log
+			WHERE module_key = 'send_dispatch_invoice' AND status = 'Sent' AND ref_no IN (" . implode(',', $esc) . ")
+			GROUP BY ref_no
+		")->result_array();
+		foreach ($logs as $lg) {
+			$rk = (string)$lg['ref_no'];
+			if (isset($refs[$rk])) {
+				$did = $refs[$rk];
+				if (!isset($map[$did]) || $lg['last_sent_at'] > $map[$did]['last_sent_at']) {
+					$map[$did] = array(
+						'last_sent_at' => $lg['last_sent_at'],
+						'sent_cnt'     => intval($lg['sent_cnt']),
+					);
+				}
+			}
+		}
+		return $map;
+	}
+
+	/**
+	 * Fetch customer details, default subject/message, enabled email modules & preview URL for Dispatch Email Modal.
+	 */
+	public function get_dispatch_send_email_data($dispatch_id = 0)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		$did = intval($dispatch_id ?: $this->input->post('dispatch_id'));
+		if ($did <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid Dispatch ID.'));
+			return;
+		}
+		$disp_rows = $this->Dispatchmodel->get_customer_dispatch_data_with_id($did);
+		if (empty($disp_rows)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Dispatch Invoice not found.'));
+			return;
+		}
+		$inv = $disp_rows[0];
+		$cid = intval($inv['customer_id']);
+		$cust_rows = ($cid > 0) ? $this->Customermodel->get_customer_with_id($cid) : array();
+		$cust = !empty($cust_rows[0]) ? $cust_rows[0] : array();
+
+		$this->load->model('Erpmailmodel');
+		$mail_cfg = $this->Erpmailmodel->get_settings();
+		$mods = $mail_cfg['modules'];
+
+		$inv_no = $this->Dispatchmodel->get_next_bill_no_display($did);
+		if (trim((string)$inv_no) === '') $inv_no = (string)($inv['dispatch_no'] ?? $did);
+		$inv_date = (!empty($inv['entry_date']) && $inv['entry_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($inv['entry_date']) : '-';
+		$grand = number_format(floatval($inv['grandtotal2'] ?? ($inv['grandtotal'] ?? 0)), 2);
+
+		$cname  = !empty($cust['name']) ? $cust['name'] : 'Customer';
+		$cper   = !empty($cust['con_name1']) ? $cust['con_name1'] : '';
+		$cmob   = !empty($cust['con_mob1']) ? $cust['con_mob1'] : (string)($cust['telphone'] ?? '');
+		$cemail = !empty($cust['email']) ? $cust['email'] : (string)($cust['con_email1'] ?? '');
+		$cgst   = (string)($cust['gst_no'] ?? '');
+		$ccity  = trim((string)($cust['city'] ?? '') . (!empty($cust['state']) ? ', ' . $cust['state'] : ''));
+
+		$comp_name = $mail_cfg['company_name'];
+		$default_subject = "Tax Invoice #{$inv_no} (Date: {$inv_date}) & Dispatch Details - {$comp_name}";
+		$default_note = "Dear " . ($cper !== '' ? $cper : $cname) . ",\nPlease find attached/below our Tax Invoice #{$inv_no} dated {$inv_date} (Total: Rs. {$grand}) along with Schedule vs Supply status.\n"
+			. (!empty($inv['vehicle_no']) ? ("Vehicle No: " . strtoupper($inv['vehicle_no']) . (!empty($inv['lr_no']) ? (" | LR No: " . $inv['lr_no']) : '') . "\n") : '')
+			. "\nRegards,\n{$comp_name}";
+
+		echo json_encode(array(
+			'status'          => 'success',
+			'dispatch_id'     => $did,
+			'invoice_no'      => $inv_no,
+			'invoice_date'    => $inv_date,
+			'grandtotal'      => $grand,
+			'vehicle_no'      => strtoupper((string)($inv['vehicle_no'] ?? '')),
+			'customer_name'   => $cname,
+			'contact_person'  => $cper,
+			'customer_mob'    => $cmob,
+			'customer_email'  => trim($cemail),
+			'customer_gst'    => $cgst,
+			'customer_city'   => $ccity,
+			'default_subject' => $default_subject,
+			'default_note'    => $default_note,
+			'master_enabled'  => (bool)$mail_cfg['enabled'],
+			'mod_invoice'     => !empty($mods['send_dispatch_invoice']),
+			'mod_schedule'    => !empty($mods['send_schedule_vs_supply']),
+			'mod_bobbins'     => !empty($mods['send_bobbin_details']),
+			'mod_tc'          => !empty($mods['send_tc']),
+			'from_email'      => $mail_cfg['username'],
+			'preview_base'    => base_url('index.php/Dispatch/dispatch_email_body_preview/' . $did),
+			'print_url'       => base_url('index.php/Welcome/print_dispatch/' . $did . '?copy=4'),
+		));
+	}
+
+	/**
+	 * Renders live HTML preview for Dispatch Email modal based on selected checkboxes.
+	 */
+	public function dispatch_email_body_preview($dispatch_id = 0)
+	{
+		$did = intval($dispatch_id);
+		$inc_invoice  = isset($_GET['inc_invoice']) ? (intval($_GET['inc_invoice']) === 1) : true;
+		$inc_schedule = isset($_GET['inc_schedule']) ? (intval($_GET['inc_schedule']) === 1) : true;
+		$inc_bobbins  = isset($_GET['inc_bobbins']) ? (intval($_GET['inc_bobbins']) === 1) : false;
+		$inc_tc       = isset($_GET['inc_tc']) ? (intval($_GET['inc_tc']) === 1) : false;
+
+		if (!$inc_invoice && !$inc_schedule && !$inc_bobbins && !$inc_tc) {
+			echo '<div style="font-family:sans-serif;padding:30px;text-align:center;color:#64748b;">Select at least one section above (Sale Invoice, Schedule vs Supply, Bobbin Details, or TC) to preview email body.</div>';
+			return;
+		}
+		$html = $this->Dispatchmodel->render_dispatch_print_html($did, array(
+			'email_mode'   => true,
+			'intro_note'   => '',
+			'inc_invoice'  => $inc_invoice,
+			'inc_schedule' => $inc_schedule,
+			'inc_bobbins'  => $inc_bobbins,
+			'inc_tc'       => $inc_tc,
+		));
+		if ($html === '') {
+			echo '<p style="font-family:sans-serif;padding:20px;color:#dc2626;">Dispatch Invoice not found.</p>';
+			return;
+		}
+		echo $html;
+	}
+
+	/**
+	 * Sends selected Dispatch Invoice / Schedule vs Supply / Bobbin Details / TC HTML via SMTP + IMAP Sent sync.
+	 */
+	public function send_dispatch_email_to_customer()
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		$did          = intval($this->input->post('dispatch_id'));
+		$to_email     = trim((string)$this->input->post('to_email'));
+		$cc_email     = trim((string)$this->input->post('cc_email'));
+		$subject      = trim((string)$this->input->post('subject'));
+		$intro_note   = trim((string)$this->input->post('intro_note'));
+		$inc_invoice  = intval($this->input->post('inc_invoice')) === 1;
+		$inc_schedule = intval($this->input->post('inc_schedule')) === 1;
+		$inc_bobbins  = intval($this->input->post('inc_bobbins')) === 1;
+		$inc_tc       = intval($this->input->post('inc_tc')) === 1;
+
+		if ($did <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid Dispatch ID.'));
+			return;
+		}
+		if (!$inc_invoice && !$inc_schedule && !$inc_bobbins && !$inc_tc) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please select at least one document section to include in the email.'));
+			return;
+		}
+		$disp_rows = $this->Dispatchmodel->get_customer_dispatch_data_with_id($did);
+		if (empty($disp_rows)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Dispatch Invoice not found.'));
+			return;
+		}
+		$inv = $disp_rows[0];
+		$inv_no = $this->Dispatchmodel->get_next_bill_no_display($did);
+		if (trim((string)$inv_no) === '') $inv_no = (string)($inv['dispatch_no'] ?? $did);
+
+		$this->load->model('Erpmailmodel');
+		$cfg = $this->Erpmailmodel->get_settings();
+		if (!$cfg['enabled']) {
+			echo json_encode(array('status' => 'error', 'message' => 'Master Email is disabled in Settings → Email.'));
+			return;
+		}
+
+		// Check if any selected module is enabled in Settings → Email
+		$mods = $cfg['modules'];
+		$any_disp_enabled = !empty($mods['send_dispatch_invoice']) || !empty($mods['send_schedule_vs_supply']) || !empty($mods['send_bobbin_details']) || !empty($mods['send_tc']);
+		if (!$any_disp_enabled) {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enable Dispatch Sale Invoice / Schedule vs Supply email in Settings → Email first.'));
+			return;
+		}
+
+		$html_body = $this->Dispatchmodel->render_dispatch_print_html($did, array(
+			'email_mode'   => true,
+			'intro_note'   => $intro_note,
+			'inc_invoice'  => $inc_invoice,
+			'inc_schedule' => $inc_schedule,
+			'inc_bobbins'  => $inc_bobbins,
+			'inc_tc'       => $inc_tc,
+		));
+		if ($html_body === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'Unable to render dispatch email body.'));
+			return;
+		}
+
+		// Use module_key '' during send_mail validation since we already checked enabled dispatch modules, then tag log cleanly
+		$send_res = $this->Erpmailmodel->send_mail($to_email, $subject, $html_body, array(
+			'module_key' => '',
+			'ref_no'     => (string)$inv['dispatch_no'],
+			'cc'         => $cc_email,
+		));
+		if (!$send_res['ok']) {
+			echo json_encode(array('status' => 'error', 'message' => $send_res['error']));
+			return;
+		}
+
+		// Tag latest log row with module_key = 'send_dispatch_invoice' + included parts
+		$parts_list = array();
+		if ($inc_invoice)  $parts_list[] = 'Invoice';
+		if ($inc_schedule) $parts_list[] = 'Schedule vs Supply';
+		if ($inc_bobbins)  $parts_list[] = 'Bobbin Details';
+		if ($inc_tc)       $parts_list[] = 'TC';
+		$parts_str = implode(', ', $parts_list);
+
+		$last_log = $this->db->select('id')->order_by('id', 'DESC')->limit(1)->get('erp_email_log')->row_array();
+		if (!empty($last_log['id'])) {
+			$this->db->where('id', intval($last_log['id']))->update('erp_email_log', array(
+				'module_key' => 'send_dispatch_invoice',
+				'ref_no'     => (string)($inv['dispatch_no'] ?: ('INV#' . $did)),
+				'error_msg'  => 'Included: ' . $parts_str,
+			));
+		}
+
+		if ($this->db->table_exists('erp_audit_log')) {
+			$this->load->model('Erpmodulesmodel');
+			$this->Erpmodulesmodel->log_audit('DISPATCH', 'EMAIL_SENT', "Invoice #{$inv_no} ({$parts_str}) emailed to {$to_email}");
+		}
+
+		echo json_encode(array(
+			'status'    => 'success',
+			'dispatch_id' => $did,
+			'invoice_no'  => $inv_no,
+			'message'   => "Dispatch Invoice #{$inv_no} ({$parts_str}) sent to {$to_email}! " . (!empty($send_res['imap_synced']) ? '(Saved in Sent folder)' : ''),
+		));
+	}
 
 
 

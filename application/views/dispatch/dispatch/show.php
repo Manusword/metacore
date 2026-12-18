@@ -209,7 +209,133 @@
 
     <!-- Live KPI + Table Output -->
     <div id="table_show">
-        <?php $this->load->view('dispatch/dispatch/show_table', array('res2' => $res2, 'details_map' => $details_map, 'return_map' => isset($return_map) ? $return_map : array(), 'product1' => $product1)); ?>
+        <?php $this->load->view('dispatch/dispatch/show_table', array('res2' => $res2, 'details_map' => $details_map, 'return_map' => isset($return_map) ? $return_map : array(), 'mail_log_map' => isset($mail_log_map) ? $mail_log_map : array(), 'product1' => $product1)); ?>
+    </div>
+</div>
+
+<!-- Send Dispatch Email Modal (Send Button at TOP + 4 Section Checkboxes + Live Preview) -->
+<div class="modal fade" id="dispatchSendEmailModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document" style="max-width: 1080px;">
+        <div class="modal-content" style="background-color: var(--erp-surface-raised); color: var(--erp-text); border: 1px solid var(--erp-border-strong);">
+            <!-- Sticky Top Header with SEND Button Right at Top -->
+            <div class="modal-header py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="background-color: var(--erp-surface-alt); border-bottom: 1px solid var(--erp-border-strong); gap: 10px;">
+                <div>
+                    <h5 class="modal-title font-weight-bold mb-0" style="color: var(--erp-text-strong);">
+                        📧 Email Dispatch Documents — <span id="dlMailHdrNo" style="color:#e37209;"></span>
+                    </h5>
+                    <small style="color: var(--erp-text-muted);">From: <strong id="dlMailFromAddr" style="color: var(--erp-text-strong);">-</strong></small>
+                </div>
+                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                    <button type="button" id="dlMailSendBtn" class="btn btn-sm btn-success px-3 font-weight-bold" onclick="submitDispatchEmailToCustomer()">
+                        📨 Send Email to Customer
+                    </button>
+                    <button type="button" class="close ml-1" data-dismiss="modal" style="color: var(--erp-text-strong);"><span>&times;</span></button>
+                </div>
+            </div>
+            <div class="modal-body p-3">
+                <input type="hidden" id="dlMailTargetId" value="">
+                <input type="hidden" id="dlMailPreviewBase" value="">
+
+                <div id="dlMailDisabledWarn" class="alert alert-warning py-2 mb-3" style="display:none; font-size:0.84rem; font-weight:600;">
+                    ⚠ Dispatch Email is disabled in
+                    <a href="javascript:void(0)" onclick="$('#dispatchSendEmailModal').modal('hide'); showPage('Page/setting');" style="text-decoration:underline; font-weight:700;">Settings → Email</a>.
+                    Please enable <strong>Dispatch Sale Invoice / Schedule vs Supply</strong> there to send email.
+                </div>
+
+                <!-- Customer Details Card -->
+                <div class="p-2 px-3 mb-3 rounded" style="background-color: var(--erp-surface); border: 1px solid var(--erp-border-strong); border-left: 4px solid #e37209;">
+                    <div class="row" style="font-size: 0.84rem;">
+                        <div class="col-md-4 mb-1">
+                            <span style="color: var(--erp-text-muted);">Customer:</span>
+                            <strong id="dlMailCustName" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <span style="color: var(--erp-text-muted);">Contact Person:</span>
+                            <strong id="dlMailCustContact" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <span style="color: var(--erp-text-muted);">Mobile:</span>
+                            <strong id="dlMailCustMob" style="color: var(--erp-cyan-bright);">-</strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span style="color: var(--erp-text-muted);">GSTIN:</span>
+                            <strong id="dlMailCustGst" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span style="color: var(--erp-text-muted);">Location:</span>
+                            <strong id="dlMailCustCity" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span style="color: var(--erp-text-muted);">Invoice Amt:</span>
+                            <strong id="dlMailGrandTotal" style="color: var(--erp-green);">-</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- To, CC, Subject, Note -->
+                <div class="form-row">
+                    <div class="col-md-6 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size:0.8rem; color: var(--erp-text-label);">To Email <span style="color:red;">*</span> <small style="font-weight:400;">(comma separated for multiple)</small></label>
+                        <input type="text" id="dlMailTo" class="form-control form-control-sm" placeholder="customer@example.com">
+                    </div>
+                    <div class="col-md-6 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size:0.8rem; color: var(--erp-text-label);">CC Email <small style="font-weight:400;">(optional)</small></label>
+                        <input type="text" id="dlMailCc" class="form-control form-control-sm" placeholder="cc@metalcoreind.com">
+                    </div>
+                    <div class="col-md-12 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size:0.8rem; color: var(--erp-text-label);">Subject <span style="color:red;">*</span></label>
+                        <input type="text" id="dlMailSubject" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-12 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size:0.8rem; color: var(--erp-text-label);">Message / Covering Note</label>
+                        <textarea id="dlMailIntroNote" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                </div>
+
+                <!-- 4 Include Section Checkboxes -->
+                <div class="p-2 px-3 mb-2 rounded" style="background-color: var(--erp-surface); border: 1px solid var(--erp-border-strong);">
+                    <div style="font-size:0.76rem; font-weight:800; color:#e37209; text-transform:uppercase; margin-bottom:6px;">
+                        Include Documents in Email Body:
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center" style="gap: 14px;">
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                            <input type="checkbox" id="dlChkInvoice" checked onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
+                            🧾 Sale Invoice (Copy 4)
+                        </label>
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                            <input type="checkbox" id="dlChkSchedule" checked onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
+                            📊 Schedule vs Supply (This Month + %)
+                        </label>
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                            <input type="checkbox" id="dlChkBobbins" onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
+                            🧵 Bobbin / Spool Details
+                        </label>
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                            <input type="checkbox" id="dlChkTc" onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
+                            🧪 Test Certificate (TC)
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Error / Success Feedback -->
+                <div id="dlMailErrBox" class="alert alert-danger py-2 mt-1 mb-2" style="display:none; font-size:0.84rem; font-weight:600;"></div>
+                <div id="dlMailOkBox" class="alert alert-success py-2 mt-1 mb-2" style="display:none; font-size:0.84rem; font-weight:600;"></div>
+
+                <!-- Live Email Body Preview -->
+                <div class="mt-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="font-weight-bold mb-0" style="font-size:0.8rem; color:#e37209; text-transform:uppercase;">
+                            📄 Live Email Body Preview
+                        </label>
+                        <a id="dlMailOpenPrintLink" href="#" target="_blank" style="font-size:0.78rem; font-weight:600;">Open Print Copy 4 ↗</a>
+                    </div>
+                    <iframe id="dlEmailPreviewFrame" src="about:blank" style="width:100%; height:450px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3" style="border-top: 1px solid var(--erp-border-strong);">
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -337,4 +463,135 @@
             $('#dl_date1, #dl_date2').datepicker({ dateFormat: 'dd-mm-yy' });
         }
     });
+
+    function openDispatchEmailModal(dispatchId) {
+        if (!dispatchId) return;
+        $('#dlMailErrBox').hide().text('');
+        $('#dlMailOkBox').hide().text('');
+        $('#dlMailDisabledWarn').hide();
+        $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
+        $('#dlEmailPreviewFrame').attr('src', 'about:blank');
+
+        // Default checked: Sale Invoice + Schedule vs Supply; unchecked: Bobbin Details & TC
+        $('#dlChkInvoice').prop('checked', true);
+        $('#dlChkSchedule').prop('checked', true);
+        $('#dlChkBobbins').prop('checked', false);
+        $('#dlChkTc').prop('checked', false);
+
+        $('.loader').show();
+        jQuery.post("<?php echo base_url('index.php/Dispatch/get_dispatch_send_email_data'); ?>", { dispatch_id: dispatchId }, function(resp) {
+            $('.loader').hide();
+            var res = resp;
+            if (typeof resp === 'string') {
+                try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+            }
+            if (!res || res.status !== 'success') {
+                alert((res && res.message) ? res.message : 'Unable to load Dispatch email details.');
+                return;
+            }
+            $('#dlMailTargetId').val(res.dispatch_id);
+            $('#dlMailPreviewBase').val(res.preview_base);
+            $('#dlMailHdrNo').text('#' + res.invoice_no);
+            $('#dlMailFromAddr').text(res.from_email || 'Not Configured');
+            $('#dlMailCustName').text(res.customer_name || '-');
+            $('#dlMailCustContact').text(res.contact_person || '-');
+            $('#dlMailCustMob').text(res.customer_mob || '-');
+            $('#dlMailCustGst').text(res.customer_gst || 'Unregistered');
+            $('#dlMailCustCity').text(res.customer_city || '-');
+            $('#dlMailGrandTotal').text('₹' + (res.grandtotal || '0.00'));
+
+            $('#dlMailTo').val(res.customer_email || '');
+            $('#dlMailCc').val('');
+            $('#dlMailSubject').val(res.default_subject || '');
+            $('#dlMailIntroNote').val(res.default_note || '');
+            $('#dlMailOpenPrintLink').attr('href', res.print_url || '#');
+
+            var anyEnabled = res.master_enabled && (res.mod_invoice || res.mod_schedule || res.mod_bobbins || res.mod_tc);
+            if (!anyEnabled) {
+                $('#dlMailDisabledWarn').show();
+                $('#dlMailSendBtn').prop('disabled', true);
+            }
+
+            refreshDispatchMailPreview();
+            $('#dispatchSendEmailModal').modal('show');
+        }).fail(function() {
+            $('.loader').hide();
+            alert('Server error while loading Dispatch email details.');
+        });
+    }
+
+    function refreshDispatchMailPreview() {
+        var base = $('#dlMailPreviewBase').val();
+        if (!base) return;
+        var q = '?inc_invoice=' + ($('#dlChkInvoice').is(':checked') ? 1 : 0)
+              + '&inc_schedule=' + ($('#dlChkSchedule').is(':checked') ? 1 : 0)
+              + '&inc_bobbins=' + ($('#dlChkBobbins').is(':checked') ? 1 : 0)
+              + '&inc_tc=' + ($('#dlChkTc').is(':checked') ? 1 : 0);
+        $('#dlEmailPreviewFrame').attr('src', base + q);
+    }
+
+    function submitDispatchEmailToCustomer() {
+        var did = $('#dlMailTargetId').val();
+        var toEmail = $.trim($('#dlMailTo').val() || '');
+        var ccEmail = $.trim($('#dlMailCc').val() || '');
+        var subject = $.trim($('#dlMailSubject').val() || '');
+        var introNote = $.trim($('#dlMailIntroNote').val() || '');
+        var incInvoice = $('#dlChkInvoice').is(':checked') ? 1 : 0;
+        var incSchedule = $('#dlChkSchedule').is(':checked') ? 1 : 0;
+        var incBobbins = $('#dlChkBobbins').is(':checked') ? 1 : 0;
+        var incTc = $('#dlChkTc').is(':checked') ? 1 : 0;
+
+        $('#dlMailErrBox').hide().text('');
+        $('#dlMailOkBox').hide().text('');
+
+        if (toEmail === '') {
+            $('#dlMailErrBox').text('Please enter customer email address.').show();
+            $('#dlMailTo').focus();
+            return;
+        }
+        if (subject === '') {
+            $('#dlMailErrBox').text('Please enter email subject.').show();
+            $('#dlMailSubject').focus();
+            return;
+        }
+        if (!incInvoice && !incSchedule && !incBobbins && !incTc) {
+            $('#dlMailErrBox').text('Please select at least one document section to include.').show();
+            return;
+        }
+
+        $('#dlMailSendBtn').prop('disabled', true).html('⏳ Sending Email...');
+        $('.loader').show();
+
+        jQuery.post("<?php echo base_url('index.php/Dispatch/send_dispatch_email_to_customer'); ?>", {
+            dispatch_id: did,
+            to_email: toEmail,
+            cc_email: ccEmail,
+            subject: subject,
+            intro_note: introNote,
+            inc_invoice: incInvoice,
+            inc_schedule: incSchedule,
+            inc_bobbins: incBobbins,
+            inc_tc: incTc
+        }, function(resp) {
+            $('.loader').hide();
+            $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
+            var res = resp;
+            if (typeof resp === 'string') {
+                try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+            }
+            if (res && res.status === 'success') {
+                $('#dlMailOkBox').text('✅ ' + (res.message || 'Email sent successfully!')).show();
+                runDispatchSearch();
+                setTimeout(function() {
+                    $('#dispatchSendEmailModal').modal('hide');
+                }, 1400);
+            } else {
+                $('#dlMailErrBox').text((res && res.message) ? res.message : 'Failed to send email.').show();
+            }
+        }).fail(function(xhr) {
+            $('.loader').hide();
+            $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
+            $('#dlMailErrBox').text('Server error while sending email (' + (xhr.status || 'network') + ').').show();
+        });
+    }
 </script>

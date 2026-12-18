@@ -244,6 +244,14 @@ foreach ($rows as $r) {
                         <?php } ?>
                     </td>
                     <td class="text-center" style="white-space:nowrap;">
+                        <?php
+                            $ml_map = isset($mail_log_map) && is_array($mail_log_map) ? $mail_log_map : array();
+                            $ml_info = isset($ml_map[$did]) ? $ml_map[$did] : null;
+                            if (!empty($ml_info['last_sent_at'])) {
+                                $ml_fmt = date('d-m-Y h:i A', strtotime($ml_info['last_sent_at']));
+                                echo '<div style="margin-bottom:4px;"><span style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:rgba(14,165,233,0.16);color:#0284c7;border:1px solid rgba(14,165,233,0.4);">📧 Sent • ' . htmlspecialchars($ml_fmt) . '</span></div>';
+                            }
+                        ?>
                         <div class="d-flex justify-content-center flex-wrap" style="gap:4px;">
                             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch/' . $did; ?>" class="dl-act-btn edit" title="Edit Dispatch">
                                 <i class="nav-icon i-Pen-2"></i> Edit
@@ -252,6 +260,9 @@ foreach ($rows as $r) {
                                 <i class="nav-icon i-Billing"></i> Print
                             </a>
                             <?php if ($cancel_st === 0) { ?>
+                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Bobbin Details &amp; TC to Customer">
+                                ✉ Mail
+                            </button>
                             <a href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(16,185,129,0.5);color:#10b981 !important;" title="Download NIC E-Way Bill JSON for Portal Upload">
                                 ⬇ EWB JSON
                             </a>

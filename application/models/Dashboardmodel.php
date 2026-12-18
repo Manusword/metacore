@@ -2116,6 +2116,50 @@ class Dashboardmodel extends CI_Model
             }
         }
 
+        // 4B. DISPATCH INVOICE EMAILS SENT TO CUSTOMER
+        if ($want('DISPATCH') && $this->db->table_exists('erp_email_log')) {
+            $disp_mails = $this->db->query("
+                SELECT E.id, E.ref_no, E.to_email, E.cc_email, E.subject, E.status, E.error_msg, E.sent_by, E.sent_at,
+                       D.dispatch_id, D.grandtotal2, D.vehicle_no,
+                       COALESCE(C.name, 'Customer') AS cust_name,
+                       COALESCE(C.con_mob1, C.telphone, '') AS cust_mob,
+                       COALESCE(C.city, '') AS cust_city
+                FROM erp_email_log E
+                LEFT JOIN dispatch D ON D.dispatch_no = E.ref_no
+                LEFT JOIN customer C ON C.id = D.customer_id
+                WHERE E.module_key = 'send_dispatch_invoice' AND DATE(E.sent_at) BETWEEN ? AND ?
+                ORDER BY E.sent_at DESC, E.id DESC
+            ", array($from_date, $to_date))->result_array();
+            foreach ($disp_mails as $dm) {
+                $dt_only = substr((string)$dm['sent_at'], 0, 10);
+                $tm_fmt  = date('h:i A', strtotime((string)$dm['sent_at']));
+                $parts = array();
+                if (!empty($dm['error_msg'])) $parts[] = $dm['error_msg'];
+                if (!empty($dm['cust_mob']))  $parts[] = 'Mob: ' . $dm['cust_mob'];
+                if (!empty($dm['cust_city'])) $parts[] = $dm['cust_city'];
+                if (!empty($dm['grandtotal2'])) $parts[] = 'Bill: ₹' . number_format(floatval($dm['grandtotal2']), 2);
+                $is_ok = (strtolower((string)$dm['status']) === 'sent');
+                $push(array(
+                    'id'         => 'disp_mail_' . $dm['id'],
+                    'date'       => $dt_only,
+                    'time'       => $tm_fmt,
+                    'sort_ts'    => (string)$dm['sent_at'],
+                    'dept'       => 'DISPATCH',
+                    'dept_label' => 'Sales / Dispatch',
+                    'color'      => '#0ea5e9',
+                    'icon'       => '📧',
+                    'category'   => 'Dispatch Email Sent',
+                    'ref_no'     => 'Inv ' . $dm['ref_no'],
+                    'title'      => 'Invoice #' . $dm['ref_no'] . ' emailed to ' . $dm['cust_name'] . ' (' . $dm['to_email'] . ')',
+                    'subtitle'   => (!empty($parts) ? (implode(' • ', $parts) . ' • ') : '') . 'Subject: ' . $dm['subject'],
+                    'meta'       => 'Sent by: ' . ($dm['sent_by'] ?: 'System') . (!empty($dm['cc_email']) ? (' • CC: ' . $dm['cc_email']) : ''),
+                    'badge_text' => $is_ok ? 'Mail Sent' : 'Mail Failed',
+                    'badge_tone' => $is_ok ? 'ok' : 'bad',
+                    'route'      => 'Dispatch/dispatch_list',
+                ));
+            }
+        }
+
         // 5. STORE MATERIAL ISSUES
         if ($want('STORE')) {
             $siss = $this->db->query("

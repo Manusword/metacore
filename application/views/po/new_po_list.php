@@ -205,14 +205,22 @@
 <div class="modal fade" id="poSendEmailModal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document" style="max-width: 1050px;">
         <div class="modal-content" style="background-color: var(--erp-surface-raised); color: var(--erp-text); border: 1px solid var(--erp-border-strong);">
-            <div class="modal-header py-2 px-3" style="background-color: var(--erp-surface-alt); border-bottom: 1px solid var(--erp-border-strong);">
+            <div class="modal-header py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="background-color: var(--erp-surface-alt); border-bottom: 1px solid var(--erp-border-strong); gap: 10px;">
                 <div>
                     <h5 class="modal-title font-weight-bold mb-0" style="color: var(--erp-text-strong);">
                         📧 Send Purchase Order to Supplier — <span id="poMailHdrNo" style="color:#e37209;"></span>
                     </h5>
                     <small style="color: var(--erp-text-muted);">From: <strong id="poMailFromAddr" style="color: var(--erp-text-strong);">-</strong></small>
                 </div>
-                <button type="button" class="close" data-dismiss="modal" style="color: var(--erp-text-strong);"><span>&times;</span></button>
+                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                    <button type="button" id="poMailMarkOnlyBtn" class="btn btn-sm btn-outline-secondary font-weight-bold" onclick="submitPoEmailToSupplier(true)" title="Mark PO as Sent to Supplier without sending email">
+                        ✓ Mark Sent Only
+                    </button>
+                    <button type="button" id="poMailSendBtn" class="btn btn-sm btn-success px-3 font-weight-bold" onclick="submitPoEmailToSupplier(false)">
+                        📨 Send Email to Supplier
+                    </button>
+                    <button type="button" class="close ml-1" data-dismiss="modal" style="color: var(--erp-text-strong);"><span>&times;</span></button>
+                </div>
             </div>
             <div class="modal-body p-3">
                 <input type="hidden" id="poMailTargetId" value="">
@@ -289,16 +297,8 @@
                     <iframe id="poEmailPreviewFrame" src="about:blank" style="width:100%; height:440px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
                 </div>
             </div>
-            <div class="modal-footer py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="border-top: 1px solid var(--erp-border-strong); gap: 8px;">
-                <button type="button" id="poMailMarkOnlyBtn" class="btn btn-sm btn-outline-secondary font-weight-bold" onclick="submitPoEmailToSupplier(true)" title="Mark PO as Sent to Supplier without sending email">
-                    ✓ Mark Sent Without Email
-                </button>
-                <div class="d-flex align-items-center" style="gap: 8px;">
-                    <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancel</button>
-                    <button type="button" id="poMailSendBtn" class="btn btn-sm btn-success px-4 font-weight-bold" onclick="submitPoEmailToSupplier(false)">
-                        📨 Send Email to Supplier
-                    </button>
-                </div>
+            <div class="modal-footer py-2 px-3 d-flex justify-content-end align-items-center" style="border-top: 1px solid var(--erp-border-strong); gap: 8px;">
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

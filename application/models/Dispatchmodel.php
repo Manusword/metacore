@@ -1116,49 +1116,99 @@ class Dispatchmodel extends CI_Model
 
 
     //----------------------------------------------------DISPATCH print
+    public function get_customer_month_schedule_vs_supply($customer_id, $ref_date = '')
+    {
+        $cid = intval($customer_id);
+        if ($cid <= 0) {
+            return array('month_label' => '', 'rows' => array());
+        }
+        $ts = ($ref_date !== '' && $ref_date !== '0000-00-00') ? strtotime($ref_date) : time();
+        if (!$ts) $ts = time();
+        $m_start = date('Y-m-01', $ts);
+        $m_end   = date('Y-m-t', $ts);
+        $m_label = date('F Y', $ts);
+
+        $where = " AND B.status = 'Active' AND B.customer_id = {$cid} AND (B.customer_po_date BETWEEN '{$m_start}' AND '{$m_end}' OR A.to_date BETWEEN '{$m_start}' AND '{$m_end}') ORDER BY B.customer_po_date ASC, B.schedule_id ASC, A.details_id ASC ";
+        $rows = $this->schedule_serach_query2($where);
+        if (empty($rows)) {
+            $m_label = 'Active Orders';
+            $where_fb = " AND B.status = 'Active' AND B.customer_id = {$cid} ORDER BY B.customer_po_date DESC, B.schedule_id DESC, A.details_id ASC ";
+            $rows = $this->schedule_serach_query2($where_fb);
+        }
+        return array('month_label' => $m_label, 'rows' => $rows);
+    }
+
+    public function render_dispatch_print_html($id, $opts = array())
+    {
+        $id = intval($id);
+        if ($id <= 0) return '';
+
+        $result['res2'] = $this->Dispatchmodel->get_customer_dispatch_data_with_id($id);
+        if (empty($result['res2'])) return '';
+
+        $customer_id = intval($result['res2'][0]['customer_id']);
+        $result['cust'] = $this->Customermodel->get_customer_with_id($customer_id);
+
+        // Enriched dispatch items with Product, Grade, Customer PO & Customer-specific item alias
+        $result['res3'] = $this->db->query("
+            SELECT D.*,
+                   COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
+                   COALESCE(P.details, '') AS product_details,
+                   P.size AS product_size,
+                   CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED) AS grade_id,
+                   COALESCE(G.name, '') AS grade_name,
+                   COALESCE(S.customer_po, '') AS customer_po,
+                   S.customer_po_date
+            FROM dispatch_details D
+            LEFT JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN customer_schedule_details SD ON SD.details_id = D.customer_schedule_details_id
+            LEFT JOIN customer_schedule S ON S.schedule_id = D.customer_schedule_id
+            LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
+            WHERE D.dispatch_id = ?
+            ORDER BY D.dispatch_details_id ASC
+        ", array($id))->result_array();
+
+        // Active company strictly from company table matching session company_id
+        $company_id = intval($this->session->userdata('company_id'));
+        $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+        if (empty($comp)) {
+            $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+        }
+        $result['company'] = !empty($comp) ? $comp : array();
+
+        // Auto-build Mill Test Certificate (TC) dataset per dispatched FG item
+        $result['tc_items'] = $this->build_dispatch_tc_items($id, $customer_id, $result['res3']);
+
+        $email_mode = !empty($opts['email_mode']);
+        $result['email_mode']       = $email_mode;
+        $result['email_intro_note'] = isset($opts['intro_note']) ? (string)$opts['intro_note'] : '';
+        $result['inc_invoice']      = isset($opts['inc_invoice']) ? (bool)$opts['inc_invoice'] : true;
+        $result['inc_schedule']     = isset($opts['inc_schedule']) ? (bool)$opts['inc_schedule'] : false;
+        $result['inc_bobbins']      = isset($opts['inc_bobbins']) ? (bool)$opts['inc_bobbins'] : false;
+        $result['inc_tc']           = isset($opts['inc_tc']) ? (bool)$opts['inc_tc'] : false;
+
+        if ($email_mode && $result['inc_schedule']) {
+            $sch = $this->get_customer_month_schedule_vs_supply($customer_id, (string)($result['res2'][0]['entry_date'] ?? ''));
+            $result['schedule_vs_supply_rows']  = $sch['rows'];
+            $result['schedule_month_label']     = $sch['month_label'];
+        } else {
+            $result['schedule_vs_supply_rows']  = array();
+            $result['schedule_month_label']     = '';
+        }
+
+        return $this->load->view('dispatch/dispatch/print', $result, true);
+    }
+
     public function print_dispatch($id)
 	{
 		$id = intval($id);
 		if ($id > 0) {
-            $result['res2'] = $this->Dispatchmodel->get_customer_dispatch_data_with_id($id);
-            if (empty($result['res2'])) {
+            $html = $this->render_dispatch_print_html($id, array('email_mode' => false));
+            if ($html === '') {
                 echo '<h3 style="font-family:sans-serif;padding:24px;color:#dc2626;">Dispatch Invoice #' . $id . ' not found.</h3>';
                 return;
             }
-            $customer_id = intval($result['res2'][0]['customer_id']);
-            $result['cust'] = $this->Customermodel->get_customer_with_id($customer_id);
-
-            // Enriched dispatch items with Product, Grade, Customer PO & Customer-specific item alias
-            $result['res3'] = $this->db->query("
-                SELECT D.*,
-                       COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
-                       COALESCE(P.details, '') AS product_details,
-                       P.size AS product_size,
-                       CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED) AS grade_id,
-                       COALESCE(G.name, '') AS grade_name,
-                       COALESCE(S.customer_po, '') AS customer_po,
-                       S.customer_po_date
-                FROM dispatch_details D
-                LEFT JOIN product P ON P.product_id = D.product_id
-                LEFT JOIN customer_schedule_details SD ON SD.details_id = D.customer_schedule_details_id
-                LEFT JOIN customer_schedule S ON S.schedule_id = D.customer_schedule_id
-                LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
-                WHERE D.dispatch_id = ?
-                ORDER BY D.dispatch_details_id ASC
-            ", array($id))->result_array();
-
-            // Active company strictly from company table matching session company_id
-            $company_id = intval($this->session->userdata('company_id'));
-            $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
-            if (empty($comp)) {
-                $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
-            }
-            $result['company'] = !empty($comp) ? $comp : array();
-
-            // Auto-build Mill Test Certificate (TC) dataset per dispatched FG item (RM Chemical + FG Spool QC + Customer Spec)
-            $result['tc_items'] = $this->build_dispatch_tc_items($id, $customer_id, $result['res3']);
-
-            $this->load->view('dispatch/dispatch/print', $result);
+            echo $html;
         }
     }//function close
 

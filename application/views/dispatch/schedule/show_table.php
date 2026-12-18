@@ -69,6 +69,8 @@ $today_ymd = date('Y-m-d');
 
 $prod_grade_summary = array();
 $customer_summary = array();
+$customer_po_tree = array(); // Customer -> PO-wise grouping (for multiple POs per customer)
+$po_flat_summary  = array(); // All POs flat for PO-wise supply % chart
 $grade_summary = array();
 $priority_summary = array(
     'Urgent' => array('cnt' => 0, 'order_qty' => 0.0, 'send_qty' => 0.0, 'rem_qty' => 0.0, 'amt' => 0.0),
@@ -215,7 +217,74 @@ foreach ($rows as $r) {
     $priority_summary[$prio]['send_qty'] += $sent;
     $priority_summary[$prio]['rem_qty'] += $pend;
     $priority_summary[$prio]['amt'] += $amt;
+
+    // 5. Customer -> PO-Wise Tree (handles 2-3+ separate POs per customer cleanly)
+    $po_no_lbl = trim((string)($r['customer_po'] ?? ''));
+    $sch_id_v  = intval($r['schedule_id']);
+    $po_uid    = $cid . '::' . ($po_no_lbl !== '' ? $po_no_lbl : ('SCH-' . $sch_id_v));
+    if (!isset($customer_po_tree[$cid])) {
+        $customer_po_tree[$cid] = array(
+            'customer_id' => $cid,
+            'cname'       => !empty($r['cname']) ? $r['cname'] : ('Customer #' . $cid),
+            'phone'       => isset($r['telphone']) ? $r['telphone'] : '',
+            'area'        => isset($r['area_location']) ? $r['area_location'] : '',
+            'order_qty'   => 0.0,
+            'send_qty'    => 0.0,
+            'rem_qty'     => 0.0,
+            'amt'         => 0.0,
+            'pos'         => array(),
+        );
+    }
+    $customer_po_tree[$cid]['order_qty'] += $ord;
+    $customer_po_tree[$cid]['send_qty']  += $sent;
+    $customer_po_tree[$cid]['rem_qty']   += $pend;
+    $customer_po_tree[$cid]['amt']       += $amt;
+
+    if (!isset($customer_po_tree[$cid]['pos'][$po_uid])) {
+        $customer_po_tree[$cid]['pos'][$po_uid] = array(
+            'schedule_id'      => $sch_id_v,
+            'po_no'            => $po_no_lbl !== '' ? $po_no_lbl : ('SCH-' . $sch_id_v),
+            'po_date'          => !empty($r['customer_po_date']) ? $r['customer_po_date'] : '',
+            'earliest_due'     => !empty($r['to_date']) ? $r['to_date'] : '',
+            'cname'            => $customer_po_tree[$cid]['cname'],
+            'order_qty'        => 0.0,
+            'send_qty'         => 0.0,
+            'rem_qty'          => 0.0,
+            'amt'              => 0.0,
+            'items'            => array(),
+        );
+    }
+    $customer_po_tree[$cid]['pos'][$po_uid]['order_qty'] += $ord;
+    $customer_po_tree[$cid]['pos'][$po_uid]['send_qty']  += $sent;
+    $customer_po_tree[$cid]['pos'][$po_uid]['rem_qty']   += $pend;
+    $customer_po_tree[$cid]['pos'][$po_uid]['amt']       += $amt;
+    if ($pend > 0 && !empty($r['to_date']) && (empty($customer_po_tree[$cid]['pos'][$po_uid]['earliest_due']) || $r['to_date'] < $customer_po_tree[$cid]['pos'][$po_uid]['earliest_due'])) {
+        $customer_po_tree[$cid]['pos'][$po_uid]['earliest_due'] = $r['to_date'];
+    }
+    $customer_po_tree[$cid]['pos'][$po_uid]['items'][] = $r;
 }
+
+// Build flat PO list for chart & overall KPI %
+$overall_supply_pct = ($kpi_order_kg > 0) ? min(100, round(($kpi_sent_kg / $kpi_order_kg) * 100, 1)) : 0.0;
+foreach ($customer_po_tree as $cnode) {
+    foreach ($cnode['pos'] as $pnode) {
+        $p_pct = ($pnode['order_qty'] > 0) ? min(100, round(($pnode['send_qty'] / $pnode['order_qty']) * 100, 1)) : 0.0;
+        $po_flat_summary[] = array(
+            'label'     => mb_strimwidth($pnode['cname'], 0, 14, '..') . ' • ' . $pnode['po_no'],
+            'po_no'     => $pnode['po_no'],
+            'cname'     => $pnode['cname'],
+            'order_qty' => round($pnode['order_qty'], 2),
+            'send_qty'  => round($pnode['send_qty'], 2),
+            'rem_qty'   => round($pnode['rem_qty'], 2),
+            'pct'       => $p_pct,
+        );
+    }
+}
+$total_po_count = count($po_flat_summary);
+uasort($customer_po_tree, function($a, $b) {
+    if ($a['rem_qty'] != $b['rem_qty']) return ($b['rem_qty'] > $a['rem_qty']) ? 1 : -1;
+    return strcmp($a['cname'], $b['cname']);
+});
 
 // Compute net shortage & sort Product+Grade summary by Priority -> Pending Qty desc
 foreach ($prod_grade_summary as &$pg) {
@@ -320,6 +389,46 @@ ksort($grade_summary);
         border: 1px solid rgba(2, 132, 199, 0.35); cursor: pointer; text-decoration: none !important;
     }
     .scht-des-pill:hover { background: #0284c7; color: #ffffff !important; }
+
+    /* Charts & PO-Wise Order Cards */
+    .scht-charts-grid {
+        display: grid; grid-template-columns: 340px 1fr; gap: 12px; margin-bottom: 14px;
+    }
+    @media (max-width: 960px) { .scht-charts-grid { grid-template-columns: 1fr; } }
+    .scht-chart-card {
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border);
+        border-radius: 9px; padding: 12px 14px;
+    }
+    .scht-chart-head {
+        display: flex; justify-content: space-between; align-items: center; gap: 8px;
+        margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--erp-border);
+    }
+    .scht-chart-title { font-size: 12px; font-weight: 800; color: var(--erp-text-strong); text-transform: uppercase; letter-spacing: 0.3px; }
+    .scht-cust-group {
+        background: var(--erp-surface); border: 1px solid var(--erp-border-strong);
+        border-radius: 10px; margin-bottom: 14px; overflow: hidden;
+    }
+    .scht-cust-hdr {
+        background: var(--erp-thead-bg); padding: 10px 14px;
+        border-bottom: 2px solid #e37209;
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .scht-po-card {
+        margin: 10px 12px; border: 1px solid var(--erp-border-strong);
+        border-radius: 8px; overflow: hidden; background: var(--erp-surface-2);
+    }
+    .scht-po-hdr {
+        padding: 9px 12px; background: var(--erp-surface-raised);
+        border-bottom: 1px solid var(--erp-border);
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .scht-pct-pill {
+        display: inline-block; padding: 2px 8px; border-radius: 999px;
+        font-size: 11px; font-weight: 800; white-space: nowrap;
+    }
+    .scht-pct-high { background: rgba(34,197,94,0.18); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.45); }
+    .scht-pct-mid  { background: rgba(245,158,11,0.18); color: var(--erp-amber); border: 1px solid rgba(245,158,11,0.45); }
+    .scht-pct-low  { background: rgba(239,68,68,0.18); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.45); }
 </style>
 
 <!-- KPI Summary Strip -->
@@ -327,12 +436,21 @@ ksort($grade_summary);
     <div class="scht-kpi cyan">
         <div class="scht-kpi-lbl">Total Order Qty</div>
         <div class="scht-kpi-val"><?php echo number_format($kpi_order_kg, 1); ?> <small>Kg</small></div>
-        <div class="scht-kpi-sub"><?php echo $kpi_orders; ?> Order Lines &bull; <?php echo count($customer_summary); ?> Customers</div>
+        <div class="scht-kpi-sub"><?php echo $total_po_count; ?> POs &bull; <?php echo $kpi_orders; ?> Lines &bull; <?php echo count($customer_summary); ?> Customers</div>
+    </div>
+    <div class="scht-kpi green">
+        <div class="scht-kpi-lbl">Total Supplied (%)</div>
+        <div class="scht-kpi-val" style="color:var(--erp-green);"><?php echo $overall_supply_pct; ?>% <small style="font-size:12px; color:var(--erp-text-muted);">(<?php echo number_format($kpi_sent_kg, 1); ?> Kg)</small></div>
+        <div style="margin-top:5px;">
+            <div style="width:100%; height:7px; background:var(--erp-surface-3); border-radius:999px; overflow:hidden;">
+                <div style="width:<?php echo $overall_supply_pct; ?>%; height:100%; background:linear-gradient(90deg, #e37209, #22c55e); border-radius:999px;"></div>
+            </div>
+        </div>
     </div>
     <div class="scht-kpi">
         <div class="scht-kpi-lbl">Pending Balance</div>
         <div class="scht-kpi-val" style="color:var(--erp-accent-text);"><?php echo number_format($kpi_pending_kg, 1); ?> <small>Kg</small></div>
-        <div class="scht-kpi-sub">Dispatched: <b style="color:var(--erp-green);"><?php echo number_format($kpi_sent_kg, 1); ?> Kg</b></div>
+        <div class="scht-kpi-sub">Remaining: <b><?php echo round(max(0, 100 - $overall_supply_pct), 1); ?>%</b> &bull; <?php echo $kpi_urgent; ?> Urgent</div>
     </div>
     <div class="scht-kpi red">
         <div class="scht-kpi-lbl">Plan Status (Lines)</div>
@@ -340,12 +458,7 @@ ksort($grade_summary);
             <span style="color:var(--erp-green);"><?php echo $kpi_planned_lines; ?> Planned</span> /
             <span style="color:var(--erp-red);"><?php echo $kpi_unplanned_lines; ?> Unplanned</span>
         </div>
-        <div class="scht-kpi-sub">Unplanned Qty: <b><?php echo number_format($kpi_unplanned_kg, 1); ?> Kg</b> &bull; <?php echo $kpi_urgent; ?> Urgent</div>
-    </div>
-    <div class="scht-kpi green">
-        <div class="scht-kpi-lbl">FG Stock Ready</div>
-        <div class="scht-kpi-val" style="color:var(--erp-green);"><?php echo number_format($kpi_ready_kg, 1); ?> <small>Kg</small></div>
-        <div class="scht-kpi-sub">Allocated to pending orders</div>
+        <div class="scht-kpi-sub">FG Ready: <b style="color:var(--erp-green);"><?php echo number_format($kpi_ready_kg, 1); ?> Kg</b></div>
     </div>
     <div class="scht-kpi amber">
         <div class="scht-kpi-lbl">Total Order Value</div>
@@ -354,26 +467,195 @@ ksort($grade_summary);
     </div>
 </div>
 
+<!-- Visual Supply Analytics Charts (Total PO % Donut + PO-Wise Supply Bar Chart) -->
+<?php if (!empty($rows)) { ?>
+<div class="scht-charts-grid">
+    <div class="scht-chart-card">
+        <div class="scht-chart-head">
+            <span class="scht-chart-title">🎯 Total PO Supply Completion</span>
+            <span class="scht-pct-pill <?php echo ($overall_supply_pct >= 80) ? 'scht-pct-high' : (($overall_supply_pct >= 40) ? 'scht-pct-mid' : 'scht-pct-low'); ?>">
+                <?php echo $overall_supply_pct; ?>% Sent
+            </span>
+        </div>
+        <div id="schtTotalDonutChart" style="width:100%; height:220px;"></div>
+    </div>
+    <div class="scht-chart-card">
+        <div class="scht-chart-head">
+            <span class="scht-chart-title">📊 PO / Order-Wise Supply Progress (Sent vs Pending &amp; %)</span>
+            <span style="font-size:11px; color:var(--erp-text-muted); font-weight:700;"><?php echo $total_po_count; ?> Active PO<?php echo ($total_po_count > 1 ? 's' : ''); ?></span>
+        </div>
+        <div id="schtPoBarChart" style="width:100%; height:220px;"></div>
+    </div>
+</div>
+<?php } ?>
+
 <!-- Multi-Report View Switcher -->
 <div class="scht-tabs">
-    <button type="button" class="scht-tab-btn active" id="scht_tab_prodgrade" onclick="switchSchReportTab('prodgrade')">
-        1. Product &amp; Grade-Wise Summary (<?php echo count($prod_grade_summary); ?>)
+    <button type="button" class="scht-tab-btn active" id="scht_tab_powise" onclick="switchSchReportTab('powise')">
+        1. PO / Order-Wise View (<?php echo $total_po_count; ?> POs)
+    </button>
+    <button type="button" class="scht-tab-btn" id="scht_tab_prodgrade" onclick="switchSchReportTab('prodgrade')">
+        2. Product &amp; Grade Summary (<?php echo count($prod_grade_summary); ?>)
     </button>
     <button type="button" class="scht-tab-btn" id="scht_tab_customer" onclick="switchSchReportTab('customer')">
-        2. Customer-Wise Summary (<?php echo count($customer_summary); ?>)
+        3. Customer-Wise Summary (<?php echo count($customer_summary); ?>)
     </button>
     <button type="button" class="scht-tab-btn" id="scht_tab_orders" onclick="switchSchReportTab('orders')">
-        3. All Order Lines Detail (<?php echo $kpi_orders; ?>)
+        4. All Order Lines (<?php echo $kpi_orders; ?>)
     </button>
     <button type="button" class="scht-tab-btn" id="scht_tab_grade" onclick="switchSchReportTab('grade')">
-        4. Grade &amp; Priority Analysis (<?php echo count($grade_summary); ?>)
+        5. Grade &amp; Priority (<?php echo count($grade_summary); ?>)
     </button>
 </div>
 
 <!-- ================================================================== -->
-<!-- TAB 1: PRODUCT & GRADE-WISE CONSOLIDATED ORDER REPORT              -->
+<!-- TAB 1: CUSTOMER -> PO / ORDER-WISE VIEW (WITH ITEM % & PO PROGRESS)-->
 <!-- ================================================================== -->
-<div id="scht_pane_prodgrade" class="scht-pane">
+<div id="scht_pane_powise" class="scht-pane">
+    <?php if (empty($customer_po_tree)) { ?>
+        <div class="text-center py-4" style="color:var(--erp-text-muted);">No orders found for selected filters.</div>
+    <?php } else {
+        foreach ($customer_po_tree as $cnode) {
+            $c_pct = ($cnode['order_qty'] > 0) ? min(100, round(($cnode['send_qty'] / $cnode['order_qty']) * 100, 1)) : 0.0;
+            $c_pcls = ($c_pct >= 80) ? 'scht-pct-high' : (($c_pct >= 40) ? 'scht-pct-mid' : 'scht-pct-low');
+            $po_cnt_c = count($cnode['pos']);
+    ?>
+        <div class="scht-cust-group">
+            <div class="scht-cust-hdr">
+                <div>
+                    <span style="font-size:15px; font-weight:800; color:var(--erp-text-strong);">🏢 <?php echo htmlspecialchars($cnode['cname']); ?></span>
+                    <span class="scht-pct-pill" style="margin-left:8px; background:var(--erp-accent-soft); color:var(--erp-accent-text); border:1px solid rgba(227,114,9,0.4);">
+                        <?php echo $po_cnt_c; ?> PO<?php echo ($po_cnt_c > 1 ? 's' : ''); ?>
+                    </span>
+                    <?php if (!empty($cnode['area']) || !empty($cnode['phone'])) { ?>
+                        <div style="font-size:11px; color:var(--erp-text-muted); margin-top:2px;">
+                            <?php echo htmlspecialchars(trim($cnode['area'] . ($cnode['phone'] ? ' • ' . $cnode['phone'] : ''))); ?>
+                        </div>
+                    <?php } ?>
+                </div>
+                <div class="d-flex align-items-center flex-wrap" style="gap:14px; font-size:12px;">
+                    <div>Order: <b style="color:var(--erp-text-strong);"><?php echo number_format($cnode['order_qty'], 2); ?> Kg</b></div>
+                    <div>Sent: <b style="color:var(--erp-green);"><?php echo number_format($cnode['send_qty'], 2); ?> Kg</b></div>
+                    <div>Pending: <b style="color:<?php echo ($cnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($cnode['rem_qty'], 2); ?> Kg</b></div>
+                    <div class="d-flex align-items-center" style="gap:6px;">
+                        <div class="scht-bar-bg" style="width:90px; height:8px;"><div class="scht-bar-fill" style="width:<?php echo $c_pct; ?>%;"></div></div>
+                        <span class="scht-pct-pill <?php echo $c_pcls; ?>"><?php echo $c_pct; ?>%</span>
+                    </div>
+                </div>
+            </div>
+
+            <?php foreach ($cnode['pos'] as $pnode) {
+                $po_pct = ($pnode['order_qty'] > 0) ? min(100, round(($pnode['send_qty'] / $pnode['order_qty']) * 100, 1)) : 0.0;
+                $po_pcls = ($po_pct >= 80) ? 'scht-pct-high' : (($po_pct >= 40) ? 'scht-pct-mid' : 'scht-pct-low');
+                $po_dt_s = (!empty($pnode['po_date']) && $pnode['po_date'] !== '0000-00-00') ? date('d M Y', strtotime($pnode['po_date'])) : '-';
+                $po_due_s = (!empty($pnode['earliest_due']) && $pnode['earliest_due'] !== '0000-00-00') ? date('d M Y', strtotime($pnode['earliest_due'])) : '-';
+            ?>
+            <div class="scht-po-card">
+                <div class="scht-po-hdr">
+                    <div>
+                        <span style="font-family:monospace; font-size:13.5px; font-weight:800; color:#e37209;">📄 PO #<?php echo htmlspecialchars($pnode['po_no']); ?></span>
+                        <span style="font-size:11.5px; color:var(--erp-text-muted); margin-left:8px;">
+                            Date: <b><?php echo $po_dt_s; ?></b> &bull; Due: <b><?php echo $po_due_s; ?></b> &bull; <?php echo count($pnode['items']); ?> Item<?php echo (count($pnode['items']) > 1 ? 's' : ''); ?>
+                        </span>
+                    </div>
+                    <div class="d-flex align-items-center flex-wrap" style="gap:10px; font-size:11.5px;">
+                        <span>Ord: <b><?php echo number_format($pnode['order_qty'], 1); ?></b></span>
+                        <span style="color:var(--erp-green);">Sent: <b><?php echo number_format($pnode['send_qty'], 1); ?></b></span>
+                        <span style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">Rem: <b><?php echo number_format($pnode['rem_qty'], 1); ?></b></span>
+                        <div class="d-flex align-items-center" style="gap:5px;">
+                            <div class="scht-bar-bg" style="width:100px; height:8px;"><div class="scht-bar-fill" style="width:<?php echo $po_pct; ?>%;"></div></div>
+                            <span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>%</span>
+                        </div>
+                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($pnode['schedule_id']); ?>" class="scht-act-btn scht-act-edit" style="padding:3px 8px;">✏ Edit PO</a>
+                        <?php if ($pnode['rem_qty'] > 0) { ?>
+                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" class="scht-act-btn scht-act-dispatch" style="padding:3px 8px;">🚚 Dispatch</a>
+                        <?php } ?>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="scht-tbl" style="margin:0;">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width:36px;">#</th>
+                                <th>Rope / Strand Product</th>
+                                <th class="text-center">Grade</th>
+                                <th class="text-center">Due Date</th>
+                                <th class="text-right">Order (Kg)</th>
+                                <th class="text-right">Dispatched (Kg)</th>
+                                <th class="text-right">Remaining (Kg)</th>
+                                <th class="text-center" style="width:155px;">Supply % &amp; Bar</th>
+                                <th class="text-center">Plan / Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        <?php
+                            $pi = 1;
+                            foreach ($pnode['items'] as $it) {
+                                $id_det = intval($it['details_id']);
+                                $io = floatval($it['order_qty']);
+                                $is = floatval($it['send_qty']);
+                                $ir = max(0, round($io - $is, 2));
+                                $ipct = ($io > 0) ? min(100, round(($is / $io) * 100, 1)) : 0.0;
+                                $ipcls = ($ipct >= 80) ? 'scht-pct-high' : (($ipct >= 40) ? 'scht-pct-mid' : 'scht-pct-low');
+                                $qinf = isset($queue_by_det[$id_det]) ? $queue_by_det[$id_det] : array();
+                                $fst = isset($qinf['flow_status']) ? $qinf['flow_status'] : ($ir <= 0 ? 'Dispatched' : 'Unplanned');
+                                $fst_cls = ($fst === 'Dispatched') ? 'scht-st-done' : (($fst === 'FG Ready') ? 'scht-st-ready' : (($fst === 'In Production' || $fst === 'Partial Planned') ? 'scht-st-running' : (($fst === 'Planned') ? 'scht-st-planned' : 'scht-st-unplanned')));
+                                $i_due = (!empty($it['to_date']) && $it['to_date'] !== '0000-00-00') ? date('d M Y', strtotime($it['to_date'])) : '-';
+                                $i_over = ($ir > 0 && !empty($it['to_date']) && $it['to_date'] < $today_ymd);
+                                $i_des = isset($qinf['design_info']) ? $qinf['design_info'] : (isset($design_by_prod[intval($it['product_id'])]) ? $design_by_prod[intval($it['product_id'])] : null);
+                        ?>
+                            <tr>
+                                <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $pi++; ?></td>
+                                <td>
+                                    <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($it['pname'] ?: ('Product #' . $it['product_id'])); ?></strong>
+                                    <?php if (!empty($i_des)) { ?>
+                                        <div style="margin-top:2px;">
+                                            <button type="button" class="scht-des-pill" onclick="openProductDesignModal(<?php echo intval($i_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($i_des['design_code'] . ' • ' . $it['pname'])); ?>')">
+                                                🌳 <?php echo htmlspecialchars($i_des['design_code']); ?> (Stage <?php echo intval($i_des['stage_no']); ?> • <?php echo intval($i_des['total_wires']); ?>w)
+                                            </button>
+                                        </div>
+                                    <?php } ?>
+                                </td>
+                                <td class="text-center"><span class="scht-mat-ss"><?php echo htmlspecialchars($it['grade_name'] ?: '-'); ?></span></td>
+                                <td class="text-center" style="white-space:nowrap;">
+                                    <span style="font-weight:700; color:<?php echo $i_over ? 'var(--erp-red)' : 'var(--erp-text-strong)'; ?>;"><?php echo $i_due; ?></span>
+                                    <?php if ($i_over) echo '<div style="font-size:9.5px;color:var(--erp-red);font-weight:800;">OVERDUE</div>'; ?>
+                                </td>
+                                <td class="text-right font-weight-bold"><?php echo number_format($io, 2); ?></td>
+                                <td class="text-right font-weight-bold" style="color:var(--erp-green) !important;"><?php echo number_format($is, 2); ?></td>
+                                <td class="text-right font-weight-bold" style="color:<?php echo ($ir > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($ir, 2); ?></td>
+                                <td class="text-center" style="white-space:nowrap;">
+                                    <div class="scht-bar-bg" style="width:76px; height:7px;"><div class="scht-bar-fill" style="width:<?php echo $ipct; ?>%;"></div></div>
+                                    <span class="scht-pct-pill <?php echo $ipcls; ?>" style="margin-left:4px; padding:1px 6px; font-size:10.5px;"><?php echo $ipct; ?>%</span>
+                                </td>
+                                <td class="text-center">
+                                    <span class="scht-st <?php echo $fst_cls; ?>"><?php echo htmlspecialchars($fst); ?></span>
+                                </td>
+                            </tr>
+                        <?php } ?>
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="4" class="text-right">PO #<?php echo htmlspecialchars($pnode['po_no']); ?> Total:</td>
+                                <td class="text-right"><?php echo number_format($pnode['order_qty'], 2); ?></td>
+                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($pnode['send_qty'], 2); ?></td>
+                                <td class="text-right" style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($pnode['rem_qty'], 2); ?></td>
+                                <td class="text-center"><span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>% Supplied</span></td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+            <?php } ?>
+        </div>
+    <?php } } ?>
+</div>
+
+<!-- ================================================================== -->
+<!-- TAB 2: PRODUCT & GRADE-WISE CONSOLIDATED ORDER REPORT              -->
+<!-- ================================================================== -->
+<div id="scht_pane_prodgrade" class="scht-pane" style="display:none;">
     <div class="table-responsive">
         <table class="scht-tbl" id="printed_table_prodgrade">
             <thead>
@@ -673,9 +955,14 @@ ksort($grade_summary);
                             <?php if ($is_over) { ?><div style="font-size:10px; color:var(--erp-red); font-weight:700;">OVERDUE</div><?php } ?>
                         </td>
                         <td class="text-right" style="white-space:nowrap;">
+                            <?php $line_pct = ($ord > 0) ? min(100, round(($sent / $ord) * 100, 1)) : 0; ?>
                             <b><?php echo number_format($ord, 1); ?></b> /
                             <span style="color:var(--erp-green);"><?php echo number_format($sent, 1); ?></span> /
                             <b style="color:<?php echo ($pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($pend, 1); ?></b>
+                            <div style="margin-top:3px;">
+                                <div class="scht-bar-bg" style="width:65px; height:5px;"><div class="scht-bar-fill" style="width:<?php echo $line_pct; ?>%;"></div></div>
+                                <span style="font-size:10.5px; font-weight:800; margin-left:3px; color:<?php echo ($line_pct >= 80) ? 'var(--erp-green)' : (($line_pct >= 40) ? 'var(--erp-amber)' : 'var(--erp-red)'); ?>;"><?php echo $line_pct; ?>%</span>
+                            </div>
                         </td>
                         <td>
                             <?php if ($is_exp_planned) { ?>
@@ -815,7 +1102,7 @@ ksort($grade_summary);
 </div>
 
 <script>
-    window.activeSchReportTab = window.activeSchReportTab || 'prodgrade';
+    window.activeSchReportTab = window.activeSchReportTab || 'powise';
     function switchSchReportTab(tab) {
         window.activeSchReportTab = tab;
         $('.scht-pane').hide();
@@ -823,7 +1110,86 @@ ksort($grade_summary);
         $('#scht_pane_' + tab).show();
         $('#scht_tab_' + tab).addClass('active');
     }
+
+    function renderScheduleCharts() {
+        if (typeof echarts === 'undefined') return;
+        var isLight = document.body.classList.contains('erp-light') || document.documentElement.getAttribute('data-theme') === 'light';
+        var txtColor = isLight ? '#334155' : '#cbd5e1';
+        var gridColor = isLight ? '#e2e8f0' : '#334155';
+
+        // 1. Total PO Supply Donut Chart
+        var donutEl = document.getElementById('schtTotalDonutChart');
+        if (donutEl) {
+            var oldD = echarts.getInstanceByDom(donutEl);
+            if (oldD) oldD.dispose();
+            var dChart = echarts.init(donutEl);
+            var sentKg = <?php echo round($kpi_sent_kg, 2); ?>;
+            var remKg  = <?php echo round($kpi_pending_kg, 2); ?>;
+            var pctVal = <?php echo $overall_supply_pct; ?>;
+            dChart.setOption({
+                tooltip: { trigger: 'item', formatter: '{b}: {c} Kg ({d}%)' },
+                legend: { bottom: 0, textStyle: { color: txtColor, fontSize: 11 } },
+                series: [{
+                    name: 'Supply Status',
+                    type: 'pie',
+                    radius: ['52%', '74%'],
+                    center: ['50%', '44%'],
+                    avoidLabelOverlap: true,
+                    label: {
+                        show: true,
+                        position: 'center',
+                        formatter: pctVal + '%\nSupplied',
+                        fontSize: 16,
+                        fontWeight: 800,
+                        color: pctVal >= 80 ? '#22c55e' : (pctVal >= 40 ? '#e37209' : '#ef4444')
+                    },
+                    data: [
+                        { value: sentKg, name: 'Dispatched (' + sentKg + ' Kg)', itemStyle: { color: '#22c55e' } },
+                        { value: remKg,  name: 'Pending (' + remKg + ' Kg)',     itemStyle: { color: '#e37209' } }
+                    ]
+                }]
+            });
+        }
+
+        // 2. PO / Order-Wise Supply Progress Bar Chart
+        var barEl = document.getElementById('schtPoBarChart');
+        if (barEl) {
+            var oldB = echarts.getInstanceByDom(barEl);
+            if (oldB) oldB.dispose();
+            var bChart = echarts.init(barEl);
+            var poData = <?php echo json_encode(array_slice($po_flat_summary, 0, 12)); ?>;
+            var labels = poData.map(function(x) { return x.label + ' (' + x.pct + '%)'; });
+            var sentArr = poData.map(function(x) { return x.send_qty; });
+            var remArr  = poData.map(function(x) { return x.rem_qty; });
+
+            bChart.setOption({
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    formatter: function(params) {
+                        var idx = params[0].dataIndex;
+                        var item = poData[idx] || {};
+                        return '<b>' + (item.cname || '') + ' — PO #' + (item.po_no || '') + '</b><br/>'
+                             + 'Ordered: <b>' + item.order_qty + ' Kg</b><br/>'
+                             + 'Dispatched: <b style="color:#22c55e;">' + item.send_qty + ' Kg</b><br/>'
+                             + 'Remaining: <b style="color:#e37209;">' + item.rem_qty + ' Kg</b><br/>'
+                             + 'Supply %: <b style="color:#38bdf8;">' + item.pct + '%</b>';
+                    }
+                },
+                legend: { top: 0, textStyle: { color: txtColor, fontSize: 11 } },
+                grid: { left: 10, right: 20, top: 30, bottom: 25, containLabel: true },
+                xAxis: { type: 'category', data: labels, axisLabel: { color: txtColor, fontSize: 10, interval: 0, rotate: labels.length > 5 ? 18 : 0 }, axisLine: { lineStyle: { color: gridColor } } },
+                yAxis: { type: 'value', name: 'Kg', nameTextStyle: { color: txtColor, fontSize: 10 }, axisLabel: { color: txtColor, fontSize: 10 }, splitLine: { lineStyle: { color: gridColor, type: 'dashed' } } },
+                series: [
+                    { name: 'Dispatched (Kg)', type: 'bar', stack: 'po', data: sentArr, itemStyle: { color: '#22c55e', borderRadius: [0,0,0,0] }, barMaxWidth: 36 },
+                    { name: 'Pending (Kg)',    type: 'bar', stack: 'po', data: remArr,  itemStyle: { color: '#e37209', borderRadius: [4,4,0,0] }, barMaxWidth: 36 }
+                ]
+            });
+        }
+    }
+
     $(document).ready(function() {
-        switchSchReportTab(window.activeSchReportTab || 'prodgrade');
+        switchSchReportTab(window.activeSchReportTab || 'powise');
+        setTimeout(renderScheduleCharts, 120);
     });
 </script>
