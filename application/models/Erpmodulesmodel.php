@@ -1,0 +1,631 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * Metalcore ERP — Unified Auto-Schema & Menu Sync for the 12 Extended Factory Modules
+ * Idempotently creates all required tables (CREATE TABLE IF NOT EXISTS) and registers
+ * menu items in erp_menu / erp_sub_menu / erp_role_permission for both Local & Live cPanel DBs.
+ */
+class Erpmodulesmodel extends CI_Model
+{
+    private static $schema_checked = false;
+
+    public function ensure_all_tables()
+    {
+        if (self::$schema_checked) {
+            return true;
+        }
+        self::$schema_checked = true;
+
+        $queries = array(
+            // 1. Product Costing Sheets
+            "CREATE TABLE IF NOT EXISTS erp_product_costing (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                costing_no VARCHAR(40) NOT NULL,
+                costing_date DATE NOT NULL,
+                product_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) NOT NULL DEFAULT '',
+                design_id INT NOT NULL DEFAULT 0,
+                grade_name VARCHAR(50) NOT NULL DEFAULT '',
+                construction VARCHAR(60) NOT NULL DEFAULT '',
+                rm_cost_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                scrap_loss_pct DECIMAL(6,2) NOT NULL DEFAULT 3.00,
+                scrap_cost_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                power_kwh_per_kg DECIMAL(10,3) NOT NULL DEFAULT 0.350,
+                power_rate_kwh DECIMAL(10,2) NOT NULL DEFAULT 9.00,
+                power_cost_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                labour_cost_per_kg DECIMAL(12,2) NOT NULL DEFAULT 6.00,
+                packing_reel_per_kg DECIMAL(12,2) NOT NULL DEFAULT 3.50,
+                overhead_per_kg DECIMAL(12,2) NOT NULL DEFAULT 4.00,
+                total_mfg_cost_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                margin_pct DECIMAL(6,2) NOT NULL DEFAULT 12.00,
+                suggested_sale_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                actual_sale_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                remarks TEXT,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_cost_co (company_id, product_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 2. Sales Enquiries & Quotations
+            "CREATE TABLE IF NOT EXISTS erp_quotations (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                quote_no VARCHAR(40) NOT NULL,
+                quote_date DATE NOT NULL,
+                valid_until DATE DEFAULT NULL,
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(200) NOT NULL DEFAULT '',
+                customer_gst VARCHAR(30) DEFAULT '',
+                contact_person VARCHAR(120) DEFAULT '',
+                contact_phone VARCHAR(40) DEFAULT '',
+                enquiry_ref VARCHAR(80) DEFAULT '',
+                payment_terms VARCHAR(160) DEFAULT '30 Days Credit',
+                delivery_terms VARCHAR(160) DEFAULT 'Ex-Works Factory',
+                freight_terms VARCHAR(120) DEFAULT 'Extra as actual',
+                subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                gst_pct DECIMAL(5,2) NOT NULL DEFAULT 18.00,
+                gst_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                grand_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                status VARCHAR(30) NOT NULL DEFAULT 'Draft',
+                followup_date DATE DEFAULT NULL,
+                converted_schedule_ids VARCHAR(200) DEFAULT '',
+                remarks TEXT,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_quote_no (company_id, quote_no),
+                INDEX idx_quote_status (company_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS erp_quotation_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                quotation_id INT NOT NULL,
+                product_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) NOT NULL DEFAULT '',
+                grade_name VARCHAR(50) NOT NULL DEFAULT '',
+                construction VARCHAR(80) DEFAULT '',
+                qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                cost_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                rate_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                line_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                margin_pct DECIMAL(6,2) NOT NULL DEFAULT 0.00,
+                item_notes VARCHAR(255) DEFAULT '',
+                INDEX idx_qi_qid (quotation_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 3A. Preventive Maintenance Schedules & Execution Logs
+            "CREATE TABLE IF NOT EXISTS erp_pm_schedules (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                machine_id INT NOT NULL DEFAULT 0,
+                machine_name VARCHAR(150) NOT NULL DEFAULT '',
+                task_title VARCHAR(200) NOT NULL,
+                checklist_items TEXT,
+                frequency_days INT NOT NULL DEFAULT 30,
+                frequency_label VARCHAR(40) NOT NULL DEFAULT 'Monthly',
+                last_done_date DATE DEFAULT NULL,
+                next_due_date DATE NOT NULL,
+                assigned_to VARCHAR(100) DEFAULT '',
+                status VARCHAR(25) NOT NULL DEFAULT 'Active',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_pm_due (company_id, next_due_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS erp_pm_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                schedule_id INT NOT NULL,
+                machine_id INT NOT NULL DEFAULT 0,
+                done_date DATE NOT NULL,
+                done_by VARCHAR(100) DEFAULT '',
+                findings TEXT,
+                parts_used VARCHAR(255) DEFAULT '',
+                next_due_date DATE DEFAULT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_pml_sched (schedule_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 3B. QC Instrument Calibration (ISO 9001)
+            "CREATE TABLE IF NOT EXISTS erp_calibrations (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                instrument_code VARCHAR(50) NOT NULL,
+                instrument_name VARCHAR(180) NOT NULL,
+                department VARCHAR(80) DEFAULT 'QC Lab',
+                make_model VARCHAR(120) DEFAULT '',
+                serial_no VARCHAR(80) DEFAULT '',
+                range_accuracy VARCHAR(100) DEFAULT '',
+                cal_agency VARCHAR(150) DEFAULT '',
+                cert_no VARCHAR(80) DEFAULT '',
+                last_cal_date DATE DEFAULT NULL,
+                due_date DATE NOT NULL,
+                frequency_months INT NOT NULL DEFAULT 12,
+                status VARCHAR(25) NOT NULL DEFAULT 'Valid',
+                remarks TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_cal_due (company_id, due_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 4. Returnable Bobbins / Reels / Drums
+            "CREATE TABLE IF NOT EXISTS erp_reel_master (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                reel_code VARCHAR(40) NOT NULL,
+                reel_name VARCHAR(150) NOT NULL,
+                reel_type VARCHAR(50) NOT NULL DEFAULT 'Steel Bobbin',
+                flange_dia_mm VARCHAR(40) DEFAULT '',
+                tare_wt_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                capacity_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                deposit_value DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                total_owned INT NOT NULL DEFAULT 0,
+                in_plant_qty INT NOT NULL DEFAULT 0,
+                with_customer_qty INT NOT NULL DEFAULT 0,
+                damaged_qty INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'Active',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_reel_co (company_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS erp_reel_movements (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                move_date DATE NOT NULL,
+                move_type VARCHAR(30) NOT NULL DEFAULT 'Issue to Customer',
+                reel_id INT NOT NULL,
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(180) DEFAULT '',
+                ref_invoice_no VARCHAR(60) DEFAULT '',
+                qty INT NOT NULL DEFAULT 0,
+                due_return_date DATE DEFAULT NULL,
+                deposit_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                remarks VARCHAR(255) DEFAULT '',
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_rm_co (company_id, customer_id, reel_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 5. Physical Stock Audit & Variance Reconciliation
+            "CREATE TABLE IF NOT EXISTS erp_stock_audits (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                audit_no VARCHAR(40) NOT NULL,
+                audit_date DATE NOT NULL,
+                category VARCHAR(40) NOT NULL DEFAULT 'All',
+                total_items INT NOT NULL DEFAULT 0,
+                total_variance_kg DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                total_variance_val DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                status VARCHAR(25) NOT NULL DEFAULT 'Draft',
+                conducted_by VARCHAR(80) DEFAULT '',
+                remarks TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_sa_co (company_id, audit_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS erp_stock_audit_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                audit_id INT NOT NULL,
+                product_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) NOT NULL DEFAULT '',
+                book_qty DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                physical_qty DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                variance_qty DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                unit_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                variance_val DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                reason VARCHAR(200) DEFAULT '',
+                adjusted TINYINT(1) NOT NULL DEFAULT 0,
+                INDEX idx_sai_aid (audit_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 6A. Purchase Indents (Requisitions)
+            "CREATE TABLE IF NOT EXISTS erp_purchase_indents (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                indent_no VARCHAR(40) NOT NULL,
+                indent_date DATE NOT NULL,
+                department VARCHAR(80) DEFAULT 'Store',
+                requested_by VARCHAR(100) DEFAULT '',
+                product_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) NOT NULL DEFAULT '',
+                grade_name VARCHAR(50) DEFAULT '',
+                req_qty DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                unit_name VARCHAR(20) DEFAULT 'Kg',
+                needed_by DATE DEFAULT NULL,
+                priority VARCHAR(20) NOT NULL DEFAULT 'Normal',
+                status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                linked_po_no VARCHAR(50) DEFAULT '',
+                remarks TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_pi_co (company_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 6B. Multi-Supplier RFQ Rate Comparison
+            "CREATE TABLE IF NOT EXISTS erp_rfq_comparisons (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                rfq_no VARCHAR(40) NOT NULL,
+                rfq_date DATE NOT NULL,
+                indent_id INT NOT NULL DEFAULT 0,
+                product_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) NOT NULL DEFAULT '',
+                grade_name VARCHAR(50) DEFAULT '',
+                qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                quotes_json LONGTEXT,
+                selected_supplier_id INT NOT NULL DEFAULT 0,
+                selected_supplier_name VARCHAR(180) DEFAULT '',
+                selected_rate DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                status VARCHAR(30) NOT NULL DEFAULT 'Open',
+                remarks TEXT,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_rfq_co (company_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 7. Customer Credit Limits & Payment Follow-Up
+            "CREATE TABLE IF NOT EXISTS erp_customer_credit (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                customer_id INT NOT NULL,
+                credit_limit DECIMAL(14,2) NOT NULL DEFAULT 500000.00,
+                credit_days INT NOT NULL DEFAULT 30,
+                block_dispatch_on_exceed TINYINT(1) NOT NULL DEFAULT 0,
+                last_reminder_date DATE DEFAULT NULL,
+                notes VARCHAR(255) DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_cc_cust (company_id, customer_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 8A. Dispatch E-Way Bill & E-Invoice IRN Tracking
+            "CREATE TABLE IF NOT EXISTS erp_gst_dispatch_meta (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                dispatch_id INT NOT NULL,
+                ewb_no VARCHAR(30) DEFAULT '',
+                ewb_date DATE DEFAULT NULL,
+                ewb_valid_till DATE DEFAULT NULL,
+                distance_km INT NOT NULL DEFAULT 0,
+                transporter_gstin VARCHAR(30) DEFAULT '',
+                vehicle_no VARCHAR(30) DEFAULT '',
+                irn_no VARCHAR(100) DEFAULT '',
+                ack_no VARCHAR(50) DEFAULT '',
+                ack_date DATE DEFAULT NULL,
+                status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_gdm_did (company_id, dispatch_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 8B. GSTR-2B Purchase Reconciliation
+            "CREATE TABLE IF NOT EXISTS erp_gstr2b_reco (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                invoice_entry_id INT NOT NULL,
+                return_period VARCHAR(20) DEFAULT '',
+                match_status VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                itc_eligible TINYINT(1) NOT NULL DEFAULT 1,
+                portal_tax_amt DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                remarks VARCHAR(255) DEFAULT '',
+                updated_by VARCHAR(80) DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_g2b_inv (company_id, invoice_entry_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 9. Job Work / Outsourced Processing (57F4 / ITC-04)
+            "CREATE TABLE IF NOT EXISTS erp_jobwork_challans (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                challan_no VARCHAR(40) NOT NULL,
+                challan_date DATE NOT NULL,
+                vendor_id INT NOT NULL DEFAULT 0,
+                vendor_name VARCHAR(180) NOT NULL DEFAULT '',
+                vendor_gstin VARCHAR(30) DEFAULT '',
+                process_type VARCHAR(80) NOT NULL DEFAULT 'Galvanizing',
+                product_id INT NOT NULL DEFAULT 0,
+                material_desc VARCHAR(200) NOT NULL DEFAULT '',
+                grade_name VARCHAR(50) DEFAULT '',
+                issued_qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                allowed_loss_pct DECIMAL(5,2) NOT NULL DEFAULT 2.00,
+                received_qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                scrap_returned_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                rate_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                jobwork_bill_no VARCHAR(60) DEFAULT '',
+                expected_return_date DATE DEFAULT NULL,
+                last_received_date DATE DEFAULT NULL,
+                vehicle_no VARCHAR(30) DEFAULT '',
+                status VARCHAR(30) NOT NULL DEFAULT 'Issued',
+                remarks TEXT,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_jw_co (company_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 10A. Security Main Gate Vehicle / Weighbridge Register
+            "CREATE TABLE IF NOT EXISTS erp_gate_vehicles (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                gate_entry_no VARCHAR(40) NOT NULL,
+                entry_date DATE NOT NULL,
+                direction VARCHAR(30) NOT NULL DEFAULT 'Incoming RM',
+                vehicle_no VARCHAR(30) NOT NULL,
+                driver_name VARCHAR(100) DEFAULT '',
+                driver_mobile VARCHAR(30) DEFAULT '',
+                driver_dl VARCHAR(50) DEFAULT '',
+                party_name VARCHAR(180) DEFAULT '',
+                challan_inv_no VARCHAR(80) DEFAULT '',
+                material_summary VARCHAR(220) DEFAULT '',
+                gross_wt_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                tare_wt_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                net_wt_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                in_time DATETIME DEFAULT NULL,
+                out_time DATETIME DEFAULT NULL,
+                status VARCHAR(25) NOT NULL DEFAULT 'Inside Plant',
+                guard_name VARCHAR(80) DEFAULT '',
+                remarks VARCHAR(255) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_gv_co (company_id, entry_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 10B. Security Visitor Gate Pass
+            "CREATE TABLE IF NOT EXISTS erp_gate_visitors (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                pass_no VARCHAR(40) NOT NULL,
+                visit_date DATE NOT NULL,
+                visitor_name VARCHAR(120) NOT NULL,
+                visitor_company VARCHAR(150) DEFAULT '',
+                mobile VARCHAR(30) DEFAULT '',
+                id_proof VARCHAR(80) DEFAULT '',
+                whom_to_meet VARCHAR(120) DEFAULT '',
+                purpose VARCHAR(180) DEFAULT '',
+                badge_no VARCHAR(30) DEFAULT '',
+                in_time DATETIME DEFAULT NULL,
+                out_time DATETIME DEFAULT NULL,
+                status VARCHAR(25) NOT NULL DEFAULT 'Inside',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_gvis_co (company_id, visit_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 11. Customer Complaint & ISO 8D / CAPA
+            "CREATE TABLE IF NOT EXISTS erp_capa_complaints (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                capa_no VARCHAR(40) NOT NULL,
+                complaint_date DATE NOT NULL,
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(180) NOT NULL DEFAULT '',
+                invoice_no VARCHAR(60) DEFAULT '',
+                product_name VARCHAR(180) DEFAULT '',
+                grade_name VARCHAR(50) DEFAULT '',
+                spool_batch_no VARCHAR(80) DEFAULT '',
+                affected_qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                severity VARCHAR(20) NOT NULL DEFAULT 'Major',
+                defect_category VARCHAR(80) DEFAULT 'Tensile / BL',
+                d2_problem_desc TEXT,
+                d3_containment TEXT,
+                d4_root_cause TEXT,
+                d5_corrective_action TEXT,
+                d6_preventive_action TEXT,
+                owner_name VARCHAR(100) DEFAULT '',
+                target_close_date DATE DEFAULT NULL,
+                actual_close_date DATE DEFAULT NULL,
+                status VARCHAR(30) NOT NULL DEFAULT 'Open',
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_capa_co (company_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 12A. Factory Compliance & License Tracker
+            "CREATE TABLE IF NOT EXISTS erp_compliance_licenses (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                license_name VARCHAR(180) NOT NULL,
+                category VARCHAR(60) NOT NULL DEFAULT 'Statutory',
+                license_no VARCHAR(80) DEFAULT '',
+                authority VARCHAR(150) DEFAULT '',
+                issue_date DATE DEFAULT NULL,
+                expiry_date DATE NOT NULL,
+                renewal_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                responsible_person VARCHAR(100) DEFAULT '',
+                alert_days_before INT NOT NULL DEFAULT 30,
+                status VARCHAR(25) NOT NULL DEFAULT 'Active',
+                remarks TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_lic_co (company_id, expiry_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 12B. Global ERP Audit Trail
+            "CREATE TABLE IF NOT EXISTS erp_global_audit_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                module_name VARCHAR(60) NOT NULL,
+                action_type VARCHAR(30) NOT NULL,
+                record_ref VARCHAR(80) DEFAULT '',
+                summary VARCHAR(255) NOT NULL,
+                user_id INT NOT NULL DEFAULT 0,
+                user_name VARCHAR(100) DEFAULT '',
+                ip_address VARCHAR(50) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_gal_co (company_id, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 12C. Backup History Log
+            "CREATE TABLE IF NOT EXISTS erp_db_backups (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                file_name VARCHAR(160) NOT NULL,
+                size_kb DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                tables_count INT NOT NULL DEFAULT 0,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+
+        foreach ($queries as $sql) {
+            @$this->db->query($sql);
+        }
+        return true;
+    }
+
+    /**
+     * Write an entry to the ERP-Wide Global Audit Log safely.
+     */
+    public function log_audit($module, $action, $ref, $summary)
+    {
+        $this->ensure_all_tables();
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $uid = intval($this->session->userdata('login_emp_id'));
+        $uname = (string)($this->session->userdata('login_username') ?: 'System');
+        $ip = substr((string)$this->input->ip_address(), 0, 50);
+        @$this->db->insert('erp_global_audit_log', array(
+            'company_id'  => $cid,
+            'module_name' => substr((string)$module, 0, 60),
+            'action_type' => substr((string)$action, 0, 30),
+            'record_ref'  => substr((string)$ref, 0, 80),
+            'summary'     => substr((string)$summary, 0, 255),
+            'user_id'     => $uid,
+            'user_name'   => substr($uname, 0, 100),
+            'ip_address'  => $ip,
+            'created_at'  => date('Y-m-d H:i:s'),
+        ));
+    }
+
+    /**
+     * Auto-registers all 12 new modules under existing ERP menus (and grants Admin role_id=1 access).
+     * Idempotent — safe to run once per login session.
+     */
+    public function sync_menus()
+    {
+        $this->ensure_all_tables();
+
+        if (!$this->db->table_exists('erp_menu') || !$this->db->table_exists('erp_sub_menu')) {
+            return false;
+        }
+
+        $menu_fields = array_flip($this->db->list_fields('erp_menu'));
+        $sub_fields  = array_flip($this->db->list_fields('erp_sub_menu'));
+        $filter_cols = function($data, $allowed) {
+            $out = array();
+            foreach ($data as $k => $v) {
+                if (isset($allowed[$k])) $out[$k] = $v;
+            }
+            return $out;
+        };
+
+        $cur_role = intval($this->session->userdata('login_role_in_department'));
+        $roles_to_grant = array_values(array_unique(array_filter(array(1, 35, $cur_role))));
+
+        // Helper to locate parent menu by fuzzy name/id_name
+        $find_menu = function($keywords, $fallback_name, $fallback_icon, $fallback_order) use ($menu_fields, $filter_cols, $roles_to_grant) {
+            $rows = $this->db->query("SELECT id, name, id_name FROM erp_menu WHERE status = 'Active' ORDER BY menu_order ASC")->result_array();
+            foreach ($rows as $r) {
+                $hay = strtolower(trim($r['name'] . ' ' . $r['id_name']));
+                foreach ($keywords as $kw) {
+                    if (strpos($hay, strtolower($kw)) !== false) {
+                        return intval($r['id']);
+                    }
+                }
+            }
+            // Create parent menu if missing
+            $ins = $filter_cols(array(
+                'name'             => $fallback_name,
+                'id_name'          => preg_replace('/[^A-Za-z0-9_]/', '', $fallback_name),
+                'icon'             => $fallback_icon,
+                'is_direct_link'   => 'No',
+                'link'             => '',
+                'menu_order'       => $fallback_order,
+                'status'           => 'Active',
+                'show_in_list'     => 'Yes',
+                'access_to_emp_id' => '1',
+            ), $menu_fields);
+            $this->db->insert('erp_menu', $ins);
+            $mid = intval($this->db->insert_id());
+            if ($mid > 0 && $this->db->table_exists('erp_role_permission')) {
+                foreach ($roles_to_grant as $rid) {
+                    $ex = $this->db->query("SELECT id FROM erp_role_permission WHERE role_id = ? AND menu_id = ? LIMIT 1", array($rid, $mid))->row_array();
+                    if (empty($ex)) {
+                        @$this->db->insert('erp_role_permission', array('role_id' => $rid, 'menu_id' => $mid, 'sub_menu_id' => null));
+                    }
+                }
+            }
+            return $mid;
+        };
+
+        $m_dispatch = $find_menu(array('dispatch', 'despatch', 'sales'), 'Dispatch', 'i-Car-2', 11);
+        $m_po       = $find_menu(array('po', 'purchase'), 'PO', 'i-Shopping-Cart', 5);
+        $m_store    = $find_menu(array('store', 'stock'), 'Store', 'i-Shop-2', 6);
+        $m_maint    = $find_menu(array('maint'), 'Maintenance', 'i-Wrench', 8);
+        $m_qc       = $find_menu(array('qc', 'quality'), 'QC', 'i-Checked-User', 10);
+        $m_account  = $find_menu(array('account'), 'Account', 'i-Financial', 12);
+        $m_setting  = $find_menu(array('setting', 'admin', 'system'), 'Setting', 'i-Gear', 20);
+
+        $sub_items = array(
+            // Sales & Costing (under Dispatch/Sales)
+            array('menu_id' => $m_dispatch, 'name' => 'Costing & Margin',           'id_name' => 'Sales/costing',          'order' => 81),
+            array('menu_id' => $m_dispatch, 'name' => 'New Quotation (CRM)',        'id_name' => 'Sales/quotation_add',    'order' => 82),
+            array('menu_id' => $m_dispatch, 'name' => 'Quotation Register',         'id_name' => 'Sales/quotation_list',   'order' => 83),
+            array('menu_id' => $m_dispatch, 'name' => 'Reels / Bobbins Ledger',     'id_name' => 'Plantops/reels',         'order' => 84),
+            array('menu_id' => $m_dispatch, 'name' => 'QR Scan Dispatch & Audit',   'id_name' => 'Plantops/qr_audit',      'order' => 85),
+
+            // Procurement & Job Work (under PO / Store)
+            array('menu_id' => $m_po,       'name' => 'Indent, RFQ & Scorecard',    'id_name' => 'Commercial/procurement', 'order' => 81),
+            array('menu_id' => $m_po,       'name' => 'Job Work (57F4 / ITC-04)',   'id_name' => 'Commercial/jobwork',     'order' => 82),
+            array('menu_id' => $m_store,    'name' => 'Main Gate Vehicle & Visitor','id_name' => 'Governance/gate_register','order' => 81),
+            array('menu_id' => $m_store,    'name' => 'Physical Stock Audit',       'id_name' => 'Plantops/qr_audit',      'order' => 82),
+
+            // Maintenance & QC (PM, Calibration, CAPA)
+            array('menu_id' => $m_maint,    'name' => 'Preventive Maint. & Calib.', 'id_name' => 'Plantops/pm_calibration','order' => 81),
+            array('menu_id' => $m_qc,       'name' => 'Instrument Calibration',     'id_name' => 'Plantops/pm_calibration','order' => 81),
+            array('menu_id' => $m_qc,       'name' => 'Customer Complaint & CAPA',  'id_name' => 'Governance/capa',        'order' => 82),
+
+            // Accounts & Compliance (Ageing, GST Hub)
+            array('menu_id' => $m_account,  'name' => 'AR/AP Ageing & Credit Ctrl', 'id_name' => 'Commercial/ageing',      'order' => 81),
+            array('menu_id' => $m_account,  'name' => 'GST Hub (EWB / IRN / 2B)',   'id_name' => 'Commercial/gst_hub',     'order' => 82),
+
+            // Governance & System Hub (Backup, Licenses, Global Audit)
+            array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),
+        );
+
+        foreach ($sub_items as $it) {
+            if ($it['menu_id'] <= 0) continue;
+            $ex = $this->db->query(
+                "SELECT id FROM erp_sub_menu WHERE main_menu_id = ? AND id_name = ? LIMIT 1",
+                array($it['menu_id'], $it['id_name'])
+            )->row_array();
+
+            $sid = 0;
+            if (empty($ex)) {
+                $sub_ins = $filter_cols(array(
+                    'main_menu_id'     => $it['menu_id'],
+                    'name'             => $it['name'],
+                    'id_name'          => $it['id_name'],
+                    'link'             => '',
+                    'is_direct_link'   => 'No',
+                    'menu_order'       => $it['order'],
+                    'status'           => 'Active',
+                    'show_in_list'     => 'Yes',
+                    'access_to_emp_id' => '1',
+                ), $sub_fields);
+                $this->db->insert('erp_sub_menu', $sub_ins);
+                $sid = intval($this->db->insert_id());
+            } else {
+                $sid = intval($ex['id']);
+            }
+
+            if ($sid > 0 && $this->db->table_exists('erp_role_permission')) {
+                foreach ($roles_to_grant as $rid) {
+                    $rp = $this->db->query(
+                        "SELECT id FROM erp_role_permission WHERE role_id = ? AND menu_id = ? AND (sub_menu_id IS NULL OR sub_menu_id = ?) LIMIT 1",
+                        array($rid, $it['menu_id'], $sid)
+                    )->row_array();
+                    if (empty($rp)) {
+                        @$this->db->insert('erp_role_permission', array(
+                            'role_id'     => $rid,
+                            'menu_id'     => $it['menu_id'],
+                            'sub_menu_id' => $sid,
+                        ));
+                    }
+                }
+            }
+        }
+        return true;
+    }
+}
