@@ -737,6 +737,128 @@ $(document).ready(function(e) {
 		runPoListSearch();
 	};
 
+	window.openPoSendEmailModal = function(poId) {
+		if (!poId) return;
+		$('#poMailErrBox').hide().text('');
+		$('#poMailDisabledWarn').hide();
+		$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
+		$('#poMailMarkOnlyBtn').prop('disabled', false);
+		$('#poEmailPreviewFrame').attr('src', 'about:blank');
+		$('.loader').show();
+
+		jQuery.post("<?php echo base_url('index.php/Po/get_po_send_email_data'); ?>", { po_id: poId }, function(resp) {
+			$('.loader').hide();
+			var res = resp;
+			if (typeof resp === 'string') {
+				try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+			}
+			if (!res || res.status !== 'success') {
+				alert((res && res.message) ? res.message : 'Unable to load PO email details.');
+				return;
+			}
+			$('#poMailTargetId').val(res.po_id);
+			$('#poMailTargetNo').val(res.po_no);
+			$('#poMailHdrNo').text('#' + res.po_no);
+			$('#poMailFromAddr').text(res.from_email || 'Not Configured');
+			$('#poMailSupName').text(res.supplier_name || '-');
+			$('#poMailSupContact').text(res.contact_person || '-');
+			$('#poMailSupMob').text(res.supplier_mob || '-');
+			$('#poMailSupGst').text(res.supplier_gst || 'Unregistered');
+			$('#poMailSupCity').text(res.supplier_city || '-');
+			$('#poMailGrandTotal').text('₹' + (res.grandtotal || '0.00'));
+
+			$('#poMailTo').val(res.supplier_email || '');
+			$('#poMailCc').val('');
+			$('#poMailSubject').val(res.default_subject || '');
+			$('#poMailIntroNote').val(res.default_note || '');
+			$('#poMailOpenPrintLink').attr('href', res.print_url || '#');
+			$('#poEmailPreviewFrame').attr('src', res.preview_url || 'about:blank');
+
+			if (!res.mail_enabled) {
+				$('#poMailDisabledWarn').show();
+				$('#poMailSendBtn').prop('disabled', true);
+			}
+			if (parseInt(res.po_stage, 10) >= 5) {
+				$('#poMailMarkOnlyBtn').hide();
+			} else {
+				$('#poMailMarkOnlyBtn').show();
+			}
+			$('#poSendEmailModal').modal('show');
+		}).fail(function() {
+			$('.loader').hide();
+			alert('Server error loading PO email details.');
+		});
+	};
+
+	window.submitPoEmailToSupplier = function(skipEmail) {
+		var poId = $('#poMailTargetId').val();
+		var poNo = $('#poMailTargetNo').val();
+		var toEmail = $.trim($('#poMailTo').val() || '');
+		var ccEmail = $.trim($('#poMailCc').val() || '');
+		var subject = $.trim($('#poMailSubject').val() || '');
+		var introNote = $.trim($('#poMailIntroNote').val() || '');
+
+		$('#poMailErrBox').hide().text('');
+		if (!skipEmail) {
+			if (toEmail === '') {
+				$('#poMailErrBox').text('Please enter recipient email address.').show();
+				$('#poMailTo').focus();
+				return;
+			}
+			if (subject === '') {
+				$('#poMailErrBox').text('Please enter email subject.').show();
+				$('#poMailSubject').focus();
+				return;
+			}
+		} else {
+			if (!window.confirm('Mark PO #' + poNo + ' as Sent to Supplier without sending an email?')) {
+				return;
+			}
+		}
+
+		$('#poMailSendBtn').prop('disabled', true).html(skipEmail ? '📨 Send Email to Supplier' : '⏳ Sending Email...');
+		$('#poMailMarkOnlyBtn').prop('disabled', true);
+		$('.loader').show();
+
+		jQuery.post("<?php echo base_url('index.php/Po/send_po_email_to_supplier'); ?>", {
+			po_id: poId,
+			to_email: toEmail,
+			cc_email: ccEmail,
+			subject: subject,
+			intro_note: introNote,
+			skip_email: skipEmail ? 1 : 0
+		}, function(resp) {
+			$('.loader').hide();
+			$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
+			$('#poMailMarkOnlyBtn').prop('disabled', false);
+
+			var res = resp;
+			if (typeof resp === 'string') {
+				try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+			}
+			if (res && res.status === 'success') {
+				$('#poSendEmailModal').modal('hide');
+				$('#poResIcon').text('📨');
+				$('#poResTitle').text(skipEmail ? 'Marked Sent to Supplier!' : 'PO Email Sent!');
+				$('#poResMsg').text(res.message || ('PO #' + poNo + ' sent to supplier!'));
+				if (res.print_url) {
+					$('#poResPrintBtn').attr('href', res.print_url).show();
+				} else {
+					$('#poResPrintBtn').hide();
+				}
+				$('#poStatusResultModal').modal('show');
+				runPoListSearch();
+			} else {
+				$('#poMailErrBox').text((res && res.message) ? res.message : 'Failed to send PO email.').show();
+			}
+		}).fail(function(xhr) {
+			$('.loader').hide();
+			$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
+			$('#poMailMarkOnlyBtn').prop('disabled', false);
+			$('#poMailErrBox').text('Server error while sending email (' + (xhr.status || 'network') + ').').show();
+		});
+	};
+
 	window.poQuickAction = function(poId, op, poNo) {
 		var confirmTxt = '';
 		if (op === 'approve') {

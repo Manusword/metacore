@@ -413,8 +413,8 @@
                                     ⚡ Action
                                 </a>
                             <?php elseif ($po_stage === 4): ?>
-                                <!-- Approved: Next Step Send to Supplier + Print + Contact -->
-                                <button type="button" class="po-act-btn po-btn-send" onclick="poQuickAction(<?php echo $po_id; ?>, 'send_supplier', '<?php echo $po_no_js; ?>')" title="Mark PO as Sent to Supplier">
+                                <!-- Approved: Next Step Send to Supplier (opens Email Modal with full PO) -->
+                                <button type="button" class="po-act-btn po-btn-send" onclick="openPoSendEmailModal(<?php echo $po_id; ?>)" title="Preview & Send PO Email to Supplier">
                                     📤 Send to Supplier
                                 </button>
                             <?php endif; ?>
@@ -431,11 +431,9 @@
                                         💬 WA
                                     </a>
                                 <?php endif; ?>
-                                <?php if ($supplier_email !== ''): ?>
-                                    <a href="<?php echo $mail_url; ?>" class="po-act-btn po-btn-mail" title="Email <?php echo htmlspecialchars($supplier_email, ENT_QUOTES, 'UTF-8'); ?>">
-                                        ✉ Mail
-                                    </a>
-                                <?php endif; ?>
+                                <button type="button" class="po-act-btn po-btn-mail" onclick="openPoSendEmailModal(<?php echo $po_id; ?>)" title="Send / Resend PO Email to Supplier">
+                                    ✉ Mail
+                                </button>
                             <?php else: ?>
                                 <a target="_blank" href="<?php echo $print_url; ?>" class="po-act-btn po-btn-print" title="Preview / Print PO">
                                     🖨 Print

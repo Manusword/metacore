@@ -96,7 +96,7 @@ foreach ($rows as $rchk) {
         body {
             margin: 0; padding: 0;
             font-family: 'Segoe UI', Arial, Helvetica, sans-serif;
-            font-size: 11px; color: #0f172a; background: #e2e8f0;
+            font-size: 11px; color: #0f172a; background: <?php echo !empty($email_mode) ? '#ffffff' : '#e2e8f0'; ?>;
             -webkit-print-color-adjust: exact; print-color-adjust: exact;
         }
 
@@ -222,6 +222,7 @@ foreach ($rows as $rchk) {
 </head>
 <body>
 
+<?php if (empty($email_mode)): ?>
 <!-- Screen-Only Print Bar -->
 <div class="po-toolbar">
     <div style="display:flex; align-items:center; gap:10px;">
@@ -233,8 +234,13 @@ foreach ($rows as $rchk) {
         <button type="button" class="pt-btn" onclick="window.close();">Close</button>
     </div>
 </div>
+<?php elseif (!empty($email_intro_note)): ?>
+<div style="width:210mm; max-width:100%; margin:0 auto 12px; padding:12px 14px; background:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #e37209; font-family:'Segoe UI',Arial,sans-serif; font-size:12.5px; color:#0f172a; line-height:1.55;">
+    <?php echo nl2br(htmlspecialchars((string)$email_intro_note, ENT_QUOTES, 'UTF-8')); ?>
+</div>
+<?php endif; ?>
 
-<div class="po-sheet">
+<div class="po-sheet"<?php if (!empty($email_mode)) echo ' style="margin:0 auto; box-shadow:none; min-height:auto;"'; ?>>
     <div class="po-top-bar">
         <span style="font-size:10px; color:#475569; font-weight:600;">
             <?php echo $po_type !== '' ? ('PO Category: ' . htmlspecialchars($po_type)) : 'Standard Purchase Order'; ?>

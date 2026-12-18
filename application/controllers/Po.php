@@ -976,6 +976,157 @@ class Po extends CI_Controller {
 		));
 	}//function close
 
+	/**
+	 * Fetch supplier details, default subject/note, SMTP status & preview URL for Send PO Email Modal.
+	 */
+	public function get_po_send_email_data($po_id = 0)
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		$po_id = intval($po_id ?: $this->input->post('po_id'));
+		if ($po_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid PO ID.'));
+			return;
+		}
+		$po_rows = $this->Pomodel->get_po_details_with_id($po_id);
+		if (empty($po_rows)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Purchase Order not found.'));
+			return;
+		}
+		$po = $po_rows[0];
+		$sid = intval($po['supplier_id']);
+		$sup_rows = ($sid > 0) ? $this->Suppliermodel->get_supplier_with_id($sid) : array();
+		$sup = !empty($sup_rows[0]) ? $sup_rows[0] : array();
+
+		$this->load->model('Erpmailmodel');
+		$mail_cfg = $this->Erpmailmodel->get_settings();
+		$po_mail_enabled = $this->Erpmailmodel->is_module_enabled('send_po');
+
+		$sup_name  = !empty($sup['name']) ? $sup['name'] : (string)($po['s_name'] ?? '');
+		$sup_per   = !empty($po['s_person_name']) ? $po['s_person_name'] : (string)($sup['con_name1'] ?? '');
+		$sup_mob   = !empty($po['s_person_mob']) ? $po['s_person_mob'] : (string)($sup['con_mob1'] ?? ($sup['telphone'] ?? ''));
+		$sup_email = !empty($po['s_email']) ? $po['s_email'] : (!empty($sup['email']) ? $sup['email'] : (string)($sup['con_email1'] ?? ''));
+		$sup_gst   = (string)($sup['gst_no'] ?? '');
+		$sup_city  = trim((string)($sup['city'] ?? '') . (!empty($sup['state']) ? ', ' . $sup['state'] : ''));
+
+		$po_no   = (string)($po['po_no'] ?? $po_id);
+		$po_date = (!empty($po['po_date']) && $po['po_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['po_date']) : '-';
+		$grand   = number_format(floatval($po['grandtotal'] ?? 0), 2);
+		$comp_name = $mail_cfg['company_name'];
+
+		$default_subject = "Purchase Order #{$po_no} (Date: {$po_date}) - {$comp_name}";
+		$default_note = "Dear " . ($sup_per !== '' ? $sup_per : $sup_name) . ",\nPlease find our Purchase Order #{$po_no} dated {$po_date} (Total: Rs. {$grand}) below.\nKindly acknowledge receipt and confirm dispatch schedule.\n\nRegards,\n{$comp_name}";
+
+		echo json_encode(array(
+			'status'          => 'success',
+			'po_id'           => $po_id,
+			'po_no'           => $po_no,
+			'po_date'         => $po_date,
+			'po_stage'        => intval($po['stage'] ?? 1),
+			'grandtotal'      => $grand,
+			'supplier_name'   => $sup_name,
+			'contact_person'  => $sup_per,
+			'supplier_mob'    => $sup_mob,
+			'supplier_email'  => trim($sup_email),
+			'supplier_gst'    => $sup_gst,
+			'supplier_city'   => $sup_city,
+			'default_subject' => $default_subject,
+			'default_note'    => $default_note,
+			'mail_enabled'    => $po_mail_enabled,
+			'from_email'      => $mail_cfg['username'],
+			'preview_url'     => base_url('index.php/Po/po_email_body_preview/' . $po_id),
+			'print_url'       => base_url('index.php/Welcome/print_po/' . $po_id),
+		));
+	}//function close
+
+	/**
+	 * Renders clean full PO Print HTML (without toolbar) for iframe preview inside Send PO Email modal.
+	 */
+	public function po_email_body_preview($po_id = 0)
+	{
+		$po_id = intval($po_id);
+		$html = $this->Pomodel->render_po_print_html($po_id, true, '');
+		if ($html === '') {
+			echo '<p style="font-family:sans-serif;padding:20px;color:#dc2626;">PO not found.</p>';
+			return;
+		}
+		echo $html;
+	}//function close
+
+	/**
+	 * Sends full PO Print HTML via SMTP (company settings) and marks PO as Sent to Supplier (stage = 5).
+	 */
+	public function send_po_email_to_supplier()
+	{
+		header('Content-Type: application/json; charset=utf-8');
+		$po_id      = intval($this->input->post('po_id'));
+		$to_email   = trim((string)$this->input->post('to_email'));
+		$cc_email   = trim((string)$this->input->post('cc_email'));
+		$subject    = trim((string)$this->input->post('subject'));
+		$intro_note = trim((string)$this->input->post('intro_note'));
+		$skip_email = intval($this->input->post('skip_email')) === 1;
+
+		if ($po_id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid PO ID.'));
+			return;
+		}
+		$po_rows = $this->Pomodel->get_po_details_with_id($po_id);
+		if (empty($po_rows)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Purchase Order not found.'));
+			return;
+		}
+		$po    = $po_rows[0];
+		$po_no = (string)($po['po_no'] ?? $po_id);
+		$emp_id = (string)$this->session->userdata('login_emp_id');
+		$now    = date('Y-m-d H:i:s');
+
+		$mail_msg = '';
+		if (!$skip_email) {
+			$this->load->model('Erpmailmodel');
+			$html_body = $this->Pomodel->render_po_print_html($po_id, true, $intro_note);
+			if ($html_body === '') {
+				echo json_encode(array('status' => 'error', 'message' => 'Unable to render PO print HTML.'));
+				return;
+			}
+			$send_res = $this->Erpmailmodel->send_mail($to_email, $subject, $html_body, array(
+				'module_key' => 'send_po',
+				'ref_no'     => $po_no,
+				'cc'         => $cc_email,
+			));
+			if (!$send_res['ok']) {
+				echo json_encode(array('status' => 'error', 'message' => $send_res['error']));
+				return;
+			}
+			$mail_msg = $send_res['message'];
+		}
+
+		// Mark PO as Sent to Supplier (stage = 5) & store latest email if edited
+		$upd = array(
+			'stage'          => '5',
+			'mail_send_by'   => $emp_id,
+			'mail_send_date' => $now,
+			'update_by'      => $emp_id,
+			'update_date'    => $now,
+		);
+		if ($to_email !== '' && empty($po['s_email'])) {
+			$upd['s_email'] = $to_email;
+		}
+		$this->Mymodel->update('po_entry', $upd, array('po_id' => (string)$po_id));
+
+		if ($this->db->table_exists('erp_audit_log')) {
+			$this->load->model('Erpmodulesmodel');
+			$this->Erpmodulesmodel->log_audit('PO', $skip_email ? 'MARK_SENT' : 'EMAIL_SENT', 'PO #' . $po_no . ($skip_email ? ' marked Sent (no email)' : (' emailed to ' . $to_email)));
+		}
+
+		echo json_encode(array(
+			'status'    => 'success',
+			'po_id'     => $po_id,
+			'po_no'     => $po_no,
+			'new_stage' => 5,
+			'message'   => $skip_email ? ("PO #{$po_no} marked as Sent to Supplier.") : ("PO #{$po_no} sent to supplier! " . $mail_msg),
+			'print_url' => base_url('index.php/Welcome/print_po/' . $po_id),
+		));
+	}//function close
+
 
 	public function po_product_status()
 	{

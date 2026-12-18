@@ -201,6 +201,109 @@
     </div>
 </div>
 
+<!-- Send PO Email to Supplier Modal -->
+<div class="modal fade" id="poSendEmailModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable" role="document" style="max-width: 1050px;">
+        <div class="modal-content" style="background-color: var(--erp-surface-raised); color: var(--erp-text); border: 1px solid var(--erp-border-strong);">
+            <div class="modal-header py-2 px-3" style="background-color: var(--erp-surface-alt); border-bottom: 1px solid var(--erp-border-strong);">
+                <div>
+                    <h5 class="modal-title font-weight-bold mb-0" style="color: var(--erp-text-strong);">
+                        📧 Send Purchase Order to Supplier — <span id="poMailHdrNo" style="color:#e37209;"></span>
+                    </h5>
+                    <small style="color: var(--erp-text-muted);">From: <strong id="poMailFromAddr" style="color: var(--erp-text-strong);">-</strong></small>
+                </div>
+                <button type="button" class="close" data-dismiss="modal" style="color: var(--erp-text-strong);"><span>&times;</span></button>
+            </div>
+            <div class="modal-body p-3">
+                <input type="hidden" id="poMailTargetId" value="">
+                <input type="hidden" id="poMailTargetNo" value="">
+
+                <!-- Disabled Notice (shown only if Send PO Email is unchecked in Page/setting) -->
+                <div id="poMailDisabledWarn" class="alert alert-warning py-2 mb-3" style="display:none; font-size:0.84rem; font-weight:600;">
+                    ⚠ <strong>Send Purchase Order (PO)</strong> email is currently disabled in
+                    <a href="javascript:void(0)" onclick="$('#poSendEmailModal').modal('hide'); showPage('Page/setting');" style="text-decoration:underline; font-weight:700;">Settings → Email</a>.
+                    Enable it to send SMTP mail, or click <em>Mark Sent Without Email</em> below.
+                </div>
+
+                <!-- Supplier / Party Details Strip -->
+                <div class="p-2 px-3 mb-3 rounded" style="background-color: var(--erp-surface); border: 1px solid var(--erp-border-strong); border-left: 4px solid #e37209;">
+                    <div class="row" style="font-size: 0.84rem;">
+                        <div class="col-md-4 mb-1">
+                            <span style="color: var(--erp-text-muted);">Supplier:</span>
+                            <strong id="poMailSupName" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <span style="color: var(--erp-text-muted);">Contact Person:</span>
+                            <strong id="poMailSupContact" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <span style="color: var(--erp-text-muted);">Mobile:</span>
+                            <strong id="poMailSupMob" style="color: var(--erp-cyan-bright);">-</strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span style="color: var(--erp-text-muted);">GSTIN:</span>
+                            <strong id="poMailSupGst" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span style="color: var(--erp-text-muted);">Location:</span>
+                            <strong id="poMailSupCity" style="color: var(--erp-text-strong);">-</strong>
+                        </div>
+                        <div class="col-md-4">
+                            <span style="color: var(--erp-text-muted);">PO Total:</span>
+                            <strong id="poMailGrandTotal" style="color: var(--erp-green);">-</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Email Fields -->
+                <div class="form-row">
+                    <div class="col-md-6 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size: 0.8rem; color: var(--erp-text-label);">To Email <span style="color:red;">*</span> <small style="font-weight:400;">(comma separated for multiple)</small></label>
+                        <input type="text" id="poMailTo" class="form-control form-control-sm" placeholder="supplier@example.com">
+                    </div>
+                    <div class="col-md-6 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size: 0.8rem; color: var(--erp-text-label);">CC Email <small style="font-weight:400;">(optional)</small></label>
+                        <input type="text" id="poMailCc" class="form-control form-control-sm" placeholder="cc@metalcoreind.com">
+                    </div>
+                    <div class="col-md-12 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size: 0.8rem; color: var(--erp-text-label);">Subject <span style="color:red;">*</span></label>
+                        <input type="text" id="poMailSubject" class="form-control form-control-sm" placeholder="Purchase Order Subject...">
+                    </div>
+                    <div class="col-md-12 form-group mb-2">
+                        <label class="font-weight-bold mb-1" style="font-size: 0.8rem; color: var(--erp-text-label);">Covering Message <small style="font-weight:400;">(appears above the full PO in the email)</small></label>
+                        <textarea id="poMailIntroNote" class="form-control form-control-sm" rows="2" placeholder="Optional message above the PO..."></textarea>
+                    </div>
+                </div>
+
+                <!-- Error box -->
+                <div id="poMailErrBox" class="alert alert-danger py-2 mt-1 mb-2" style="display:none; font-size:0.84rem; font-weight:600;"></div>
+
+                <!-- Exact Full PO Body Preview -->
+                <div class="mt-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="font-weight-bold mb-0" style="font-size: 0.8rem; color: #e37209; text-transform: uppercase;">
+                            📄 Email Body Preview (Full PO Print — As-Is)
+                        </label>
+                        <a id="poMailOpenPrintLink" href="#" target="_blank" style="font-size: 0.78rem; font-weight: 600;">Open Full Print in New Tab ↗</a>
+                    </div>
+                    <iframe id="poEmailPreviewFrame" src="about:blank" style="width:100%; height:440px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
+                </div>
+            </div>
+            <div class="modal-footer py-2 px-3 d-flex justify-content-between align-items-center flex-wrap" style="border-top: 1px solid var(--erp-border-strong); gap: 8px;">
+                <button type="button" id="poMailMarkOnlyBtn" class="btn btn-sm btn-outline-secondary font-weight-bold" onclick="submitPoEmailToSupplier(true)" title="Mark PO as Sent to Supplier without sending email">
+                    ✓ Mark Sent Without Email
+                </button>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="button" id="poMailSendBtn" class="btn btn-sm btn-success px-4 font-weight-bold" onclick="submitPoEmailToSupplier(false)">
+                        📨 Send Email to Supplier
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- PO Action Confirmation Popup (Sent to Supplier / Approved / Rejected) -->
 <div class="modal fade" id="poStatusResultModal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm" role="document">

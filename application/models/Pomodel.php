@@ -398,29 +398,43 @@ class Pomodel extends CI_Model
 
 
     //----------------------------------------------------PO Print
+    public function render_po_print_html($id, $email_mode = false, $intro_note = '')
+    {
+        $id = intval($id);
+        if ($id <= 0) {
+            return '';
+        }
+        $result['res2'] = $this->Pomodel->get_po_details_with_id($id);
+        if (empty($result['res2'])) {
+            return '';
+        }
+        $result['res3'] = $this->Pomodel->get_po_product_details_with_id($id);
+        $supplier_id = intval($result['res2'][0]['supplier_id']);
+        $result['sup'] = $this->Suppliermodel->get_supplier_with_id($supplier_id);
+
+        // Active company strictly from company table matching session company_id
+        $company_id = intval($this->session->userdata('company_id'));
+        $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+        if (empty($comp)) {
+            $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+        }
+        $result['company_row'] = !empty($comp) ? $comp : array();
+        $result['email_mode'] = (bool)$email_mode;
+        $result['email_intro_note'] = (string)$intro_note;
+
+        return $this->load->view('po/print/print', $result, true);
+    }//function close
+
     public function print_po($id)
 	{
 		$id = intval($id);
         if ($id > 0) {
-            $result['res2'] = $this->Pomodel->get_po_details_with_id($id);
-            if (empty($result['res2'])) {
+            $html = $this->render_po_print_html($id, false, '');
+            if ($html === '') {
                 echo '<h3 style="font-family:sans-serif;padding:24px;color:#dc2626;">Purchase Order #' . $id . ' not found.</h3>';
                 return;
             }
-            $result['res3'] = $this->Pomodel->get_po_product_details_with_id($id);
-            //supplier details
-            $supplier_id = intval($result['res2'][0]['supplier_id']);
-            $result['sup'] = $this->Suppliermodel->get_supplier_with_id($supplier_id);
-
-            // Active company strictly from company table matching session company_id
-            $company_id = intval($this->session->userdata('company_id'));
-            $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
-            if (empty($comp)) {
-                $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
-            }
-            $result['company_row'] = !empty($comp) ? $comp : array();
-
-            $this->load->view('po/print/print', $result);
+            echo $html;
         }
     }//function close
 
