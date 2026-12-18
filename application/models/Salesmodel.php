@@ -81,12 +81,12 @@ class Salesmodel extends CI_Model
         }
         if ($this->db->table_exists('product_invoice_entry_details')) {
             $inv_rates = $this->db->query("
-                SELECT D.product_id, D.rate
+                SELECT D.product_id, D.price AS rate
                 FROM product_invoice_entry_details D
                 INNER JOIN (
                     SELECT product_id, MAX(details_id) AS max_id
                     FROM product_invoice_entry_details
-                    WHERE CAST(rate AS DECIMAL(12,2)) > 0
+                    WHERE CAST(price AS DECIMAL(12,2)) > 0
                     GROUP BY product_id
                 ) X ON X.max_id = D.details_id
             ")->result_array();

@@ -161,10 +161,13 @@ class Plantopsmodel extends CI_Model
             $params[] = $category;
         }
         if ($this->db->table_exists('product_stock')) {
+            $ps_cols = array_flip($this->db->list_fields('product_stock'));
+            $qty_col = isset($ps_cols['recive_stock_level']) ? 'recive_stock_level' : (isset($ps_cols['qty']) ? 'qty' : null);
+            $qty_expr = $qty_col ? "COALESCE((SELECT SUM(CAST(S.$qty_col AS DECIMAL(14,2))) FROM product_stock S WHERE S.product_id = P.product_id), 0)" : "0";
             return $this->db->query("
                 SELECT P.product_id, P.name, P.product_type,
                        COALESCE(P.purchase_rate, P.sales_rate, 0) AS unit_rate,
-                       COALESCE((SELECT SUM(CAST(S.qty AS DECIMAL(14,2))) FROM product_stock S WHERE S.product_id = P.product_id), 0) AS book_qty
+                       $qty_expr AS book_qty
                 FROM product P
                 WHERE $where
                 ORDER BY P.product_type ASC, P.name ASC

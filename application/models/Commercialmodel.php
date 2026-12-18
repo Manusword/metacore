@@ -100,9 +100,11 @@ class Commercialmodel extends CI_Model
         if (!$this->db->table_exists('dispatch')) return $ar;
 
         $disp_cols = array_flip($this->db->list_fields('dispatch'));
-        $amt_expr = isset($disp_cols['grand_total'])
-            ? "CAST(COALESCE(D.grand_total, 0) AS DECIMAL(14,2))"
-            : "COALESCE((SELECT SUM(CAST(DD.qty AS DECIMAL(12,2)) * CAST(DD.rate AS DECIMAL(12,2)) * 1.18) FROM dispatch_details DD WHERE DD.dispatch_id = D.dispatch_id), 0)";
+        $amt_expr = isset($disp_cols['grandtotal'])
+            ? "CAST(COALESCE(D.grandtotal, 0) AS DECIMAL(14,2))"
+            : (isset($disp_cols['grand_total'])
+                ? "CAST(COALESCE(D.grand_total, 0) AS DECIMAL(14,2))"
+                : "COALESCE((SELECT SUM(CAST(DD.qty AS DECIMAL(12,2)) * CAST(DD.rate AS DECIMAL(12,2)) * 1.18) FROM dispatch_details DD WHERE DD.dispatch_id = D.dispatch_id), 0)");
 
         $rows = $this->db->query("
             SELECT D.customer_id,
@@ -166,9 +168,11 @@ class Commercialmodel extends CI_Model
         if (!$this->db->table_exists('dispatch')) return array();
         $cid = $this->cid();
         $disp_cols = array_flip($this->db->list_fields('dispatch'));
-        $amt_expr = isset($disp_cols['grand_total'])
-            ? "CAST(COALESCE(D.grand_total, 0) AS DECIMAL(14,2))"
-            : "COALESCE((SELECT SUM(CAST(DD.qty AS DECIMAL(12,2)) * CAST(DD.rate AS DECIMAL(12,2)) * 1.18) FROM dispatch_details DD WHERE DD.dispatch_id = D.dispatch_id), 0)";
+        $amt_expr = isset($disp_cols['grandtotal'])
+            ? "CAST(COALESCE(D.grandtotal, 0) AS DECIMAL(14,2))"
+            : (isset($disp_cols['grand_total'])
+                ? "CAST(COALESCE(D.grand_total, 0) AS DECIMAL(14,2))"
+                : "COALESCE((SELECT SUM(CAST(DD.qty AS DECIMAL(12,2)) * CAST(DD.rate AS DECIMAL(12,2)) * 1.18) FROM dispatch_details DD WHERE DD.dispatch_id = D.dispatch_id), 0)");
         $veh_col = isset($disp_cols['vehicle_no']) ? "COALESCE(D.vehicle_no, '')" : "''";
 
         return $this->db->query("
