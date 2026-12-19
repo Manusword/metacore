@@ -44,8 +44,9 @@ foreach ($quarantine_items as $qi) {
         color: var(--erp-text-label); padding: 9px 14px; border-radius: 7px; font-size: 12.5px;
         font-weight: 700; cursor: pointer; text-align: center; transition: all 0.15s ease;
     }
-    .stk-tab-btn:hover { border-color: #e37209; color: #ffffff; }
-    .stk-tab-btn.active { background: #e37209; border-color: #e37209; color: #ffffff; box-shadow: 0 3px 10px rgba(227,114,9,0.28); }
+    .stk-tab-btn:hover { background: rgba(227,114,9,0.12); border-color: #e37209; color: var(--erp-accent-text); }
+    .stk-tab-btn.active,
+    .stk-tab-btn.active:hover { background: #e37209; border-color: #e37209; color: #ffffff; box-shadow: 0 3px 10px rgba(227,114,9,0.28); }
 
     /* Filter Card */
     .stk-card {
@@ -72,7 +73,7 @@ foreach ($quarantine_items as $qi) {
     .stk-mv-tbl td {
         padding: 7px 10px; border-bottom: 1px solid var(--erp-border-soft); color: var(--erp-text); vertical-align: middle;
     }
-    .stk-mv-tbl tr:hover td { background: rgba(255,255,255,0.03); }
+    .stk-mv-tbl tr:hover td { background: var(--erp-row-hover); }
 </style>
 
 <div class="main-content stk-wrap">
