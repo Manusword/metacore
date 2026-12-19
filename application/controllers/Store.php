@@ -687,6 +687,11 @@ class Store extends CI_Controller {
 		$this->Storemodel->ensure_stock_inout_table();
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
+		$result['products'] = $this->db->select('product_id, name, size, outer_dia_1, unit_id, category_id, product_type')
+			->from('product')
+			->where('status !=', 'Delete')
+			->order_by('name', 'ASC')
+			->get()->result_array();
 		$result['recent_moves'] = $this->db->query("
 			SELECT I.stock_inout_id, I.inout, I.in_from, I.out_to, I.entry_date, I.stock_dept, I.spec_label,
 			       I.size, I.spool_coil, I.no_of_coils, I.weight, I.remarks, I.save_date,
@@ -863,11 +868,22 @@ class Store extends CI_Controller {
 	// Direct stock entry / adjustment for correcting stock table mismatches
 	public function direct_stock_entry()
 	{
+		$seg_id = $this->uri->segment(3);
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Store/direct_stock_entry' . ($seg_id ? '/' . intval($seg_id) : ''));
+			return;
+		}
+		$this->Storemodel->ensure_stock_inout_table();
 		$result['grade'] = $this->Base->get_all_grade();
 		$result['unit'] = $this->Base->get_all_unit();
-		if(strlen($this->uri->segment(3)) > 0)
+		$result['products'] = $this->db->select('product_id, name, size, outer_dia_1, unit_id, category_id, product_type')
+			->from('product')
+			->where('status !=', 'Delete')
+			->order_by('name', 'ASC')
+			->get()->result_array();
+		if(strlen((string)$seg_id) > 0)
 		{
-			$id = $this->uri->segment(3);
+			$id = intval($seg_id);
 			$result['res2'] = $this->db->get_where('stock', array('stock_id' => $id))->result_array();
 		}
 		$this->load->view('stock/direct_entry', $result);
@@ -875,27 +891,53 @@ class Store extends CI_Controller {
 
 	public function direct_stock_save()
 	{
+		$this->Storemodel->ensure_stock_inout_table();
 		$today = date("Y-m-d H:i:s");
 		$user_email = $this->session->userdata('login_emp_id');
 		
-		$stock_id = $this->input->post('stock_id');
-		$product_id = $this->input->post('product_id');
-		$dept = $this->input->post('dept');
-		$size = $this->input->post('size');
-		$dia = $this->input->post('dia');
-		$oil = $this->input->post('oil');
-		$spool_coil = $this->input->post('spool_coil');
-		$grade_id = $this->input->post('grade_id');
+		$stock_id = intval($this->input->post('stock_id'));
+		$product_id = intval($this->input->post('product_id'));
+		$spec_label = trim((string)$this->input->post('spec_label'));
+		$dept = strtoupper(trim((string)$this->input->post('dept')));
+		if ($dept !== 'FG' && $dept !== 'WIP') $dept = 'WIP';
+		$size = trim((string)$this->input->post('size'));
+		$dia = trim((string)$this->input->post('dia'));
+		$oil = trim((string)$this->input->post('oil'));
+		$spool_coil = trim((string)$this->input->post('spool_coil'));
+		if ($spool_coil === '') $spool_coil = ($dept === 'FG') ? 'Wooden Reel' : 'Bobbin';
+		$grade_id = intval($this->input->post('grade_id'));
 		$no_of_coils = max(0, intval($this->input->post('no_of_coils')));
 		$weight = max(0, round(floatval($this->input->post('weight')), 2));
-		$unit = $this->input->post('unit');
-		
-		// Find product category for product_type_id
-		$p_cat = $this->db->select('category_id')->get_where('product', array('product_id' => $product_id))->row_array();
-		$category_id = !empty($p_cat) ? $p_cat['category_id'] : 0;
+		$unit = intval($this->input->post('unit'));
+		if ($unit <= 0) $unit = 1;
+		$remarks = trim((string)$this->input->post('remarks'));
+		$add_mode = trim((string)$this->input->post('add_mode'));
+
+		// Fetch product details if product_id provided
+		$category_id = 0;
+		if ($product_id > 0) {
+			$p_row = $this->db->select('name, size, outer_dia_1, category_id, unit_id')->get_where('product', array('product_id' => $product_id))->row_array();
+			if (!empty($p_row)) {
+				$category_id = intval($p_row['category_id']);
+				if ($spec_label === '' && !empty($p_row['name'])) $spec_label = trim((string)$p_row['name']);
+				if ($size === '' && !empty($p_row['size'])) $size = trim((string)$p_row['size']);
+				if ($dia === '' && !empty($p_row['outer_dia_1'])) $dia = trim((string)$p_row['outer_dia_1']);
+				if ($unit <= 0 && !empty($p_row['unit_id'])) $unit = intval($p_row['unit_id']);
+			}
+		}
+		if ($dia === '') $dia = $size;
+		if ($product_id <= 0 && $spec_label === '') {
+			echo "Please select a Product or enter an Item / Spec Name.";
+			return;
+		}
+		// Auto-resolve grade_id from product name/spec if left unspecified
+		if ($grade_id <= 0) {
+			$grade_id = $this->Storemodel->resolve_grade_id_from_product($product_id, $grade_id, $spec_label);
+		}
 		
 		$data = array(
 			'product_id' => $product_id,
+			'spec_label' => $spec_label,
 			'stock_dept' => $dept,
 			'size' => $size,
 			'dia' => $dia,
@@ -908,18 +950,111 @@ class Store extends CI_Controller {
 			'unit' => $unit
 		);
 		
-		if(!empty($stock_id))
+		if($stock_id > 0)
 		{
+			$old = $this->db->get_where('stock', array('stock_id' => $stock_id))->row_array();
 			$data['update_by'] = $user_email;
 			$data['update_date'] = $today;
 			$this->db->update('stock', $data, array('stock_id' => $stock_id));
+
+			$old_wt = !empty($old) ? floatval($old['weight']) : 0.0;
+			$old_coils = !empty($old) ? intval($old['no_of_coils']) : 0;
+			$diff_wt = round($weight - $old_wt, 2);
+			$diff_coils = $no_of_coils - $old_coils;
+			if (abs($diff_wt) > 0.001 || $diff_coils !== 0) {
+				$is_in = ($diff_wt >= 0);
+				$this->db->insert('stock_inout', array(
+					'inout' => $is_in ? 'IN' : 'OUT',
+					'in_from' => $is_in ? 'Manual Adjustment' : $dept,
+					'out_to' => $is_in ? $dept : 'Manual Adjustment',
+					'entry_date' => date('Y-m-d'),
+					'product_id' => $product_id,
+					'spec_label' => $spec_label,
+					'stock_dept' => $dept,
+					'size' => $size,
+					'dia' => $dia,
+					'oil' => $oil,
+					'spool_coil' => $spool_coil,
+					'grade_id' => $grade_id,
+					'product_type_id' => $category_id,
+					'no_of_coils' => abs($diff_coils),
+					'weight' => abs($diff_wt),
+					'unit' => $unit,
+					'remarks' => ($remarks !== '' ? $remarks : 'Stock corrected') . ' (Old: ' . number_format($old_wt, 2) . ' -> New: ' . number_format($weight, 2) . ' Kg)',
+					'save_by' => $user_email,
+					'save_date' => $today,
+					'update_by' => $user_email,
+					'update_date' => $today
+				));
+			}
 			echo "Update";
 		}
 		else
 		{
-			$data['save_by'] = $user_email;
-			$data['save_date'] = $today;
-			$this->db->insert('stock', $data);
+			// If adding new stock for a product+dept+grade that already exists, merge (ADD) instead of creating duplicate row
+			$existing = null;
+			if ($product_id > 0) {
+				$existing = $this->db->get_where('stock', array(
+					'stock_dept' => $dept,
+					'product_id' => $product_id,
+					'grade_id' => $grade_id
+				))->row_array();
+			} elseif ($spec_label !== '') {
+				$existing = $this->db->get_where('stock', array(
+					'stock_dept' => $dept,
+					'product_id' => 0,
+					'spec_label' => $spec_label,
+					'grade_id' => $grade_id
+				))->row_array();
+			}
+
+			if (!empty($existing)) {
+				$new_wt = max(0, round(floatval($existing['weight']) + $weight, 2));
+				$new_coils = max(0, intval($existing['no_of_coils']) + $no_of_coils);
+				$this->db->update('stock', array(
+					'spec_label' => $spec_label,
+					'size' => ($size !== '' ? $size : $existing['size']),
+					'dia' => ($dia !== '' ? $dia : $existing['dia']),
+					'spool_coil' => $spool_coil,
+					'weight' => $new_wt,
+					'no_of_coils' => $new_coils,
+					'unit' => $unit,
+					'update_by' => $user_email,
+					'update_date' => $today
+				), array('stock_id' => $existing['stock_id']));
+			} else {
+				$data['save_by'] = $user_email;
+				$data['save_date'] = $today;
+				$data['update_by'] = 0;
+				$data['update_date'] = '0000-00-00 00:00:00';
+				$this->db->insert('stock', $data);
+			}
+
+			if ($weight > 0 || $no_of_coils > 0) {
+				$this->db->insert('stock_inout', array(
+					'inout' => 'IN',
+					'in_from' => 'Direct Entry',
+					'out_to' => $dept,
+					'entry_date' => date('Y-m-d'),
+					'product_id' => $product_id,
+					'spec_label' => $spec_label,
+					'stock_dept' => $dept,
+					'size' => $size,
+					'dia' => $dia,
+					'oil' => $oil,
+					'spool_coil' => $spool_coil,
+					'grade_id' => $grade_id,
+					'product_type_id' => $category_id,
+					'no_of_coils' => $no_of_coils,
+					'weight' => $weight,
+					'unit' => $unit,
+					'remarks' => $remarks !== '' ? $remarks : ('Direct stock added to ' . $dept),
+					'save_by' => $user_email,
+					'save_date' => $today,
+					'update_by' => 0,
+					'update_date' => '0000-00-00 00:00:00'
+				));
+			}
 			echo "Save";
 		}
 	}
@@ -936,6 +1071,11 @@ class Store extends CI_Controller {
 		$this->Storemodel->ensure_stock_inout_table();
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
+		$result['products'] = $this->db->select('product_id, name, size, outer_dia_1, unit_id, category_id, product_type')
+			->from('product')
+			->where('status !=', 'Delete')
+			->order_by('name', 'ASC')
+			->get()->result_array();
 		
 		if(isset($_REQUEST['search1']))
 		{

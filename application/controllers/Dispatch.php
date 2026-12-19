@@ -1331,7 +1331,7 @@ class Dispatch extends CI_Controller {
 
 		$default_subject = "Tax Invoice #{$inv_no} (Date: {$inv_date}) & Dispatch Details - {$comp_name}";
 		$note_lines = array(
-			"Dear " . ($cper !== '' ? $cper : $cname) . ",",
+			"Dear Sir,",
 			"",
 			"Please note that your material has been dispatched against Tax Invoice #{$inv_no} dated {$inv_date} (Bill Total: Rs. {$grand}).",
 		);

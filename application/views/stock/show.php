@@ -1,6 +1,7 @@
 <?php
 $recent_moves = (isset($recent_moves) && is_array($recent_moves)) ? $recent_moves : array();
 $quarantine_items = (isset($quarantine_items) && is_array($quarantine_items)) ? $quarantine_items : array();
+$products_list = (isset($products) && is_array($products)) ? $products : array();
 $q_pend_kg = 0.0; $q_pend_cnt = 0;
 foreach ($quarantine_items as $qi) {
     $rq = floatval($qi['remaining_quarantine_qty']);
@@ -74,6 +75,54 @@ foreach ($quarantine_items as $qi) {
         padding: 7px 10px; border-bottom: 1px solid var(--erp-border-soft); color: var(--erp-text); vertical-align: middle;
     }
     .stk-mv-tbl tr:hover td { background: var(--erp-row-hover); }
+
+    /* Stock Add / Adjust Modal */
+    .stk-modal-backdrop {
+        display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.62);
+        z-index: 1055; align-items: center; justify-content: center; padding: 16px;
+    }
+    .stk-modal-backdrop.open { display: flex; }
+    .stk-modal-box {
+        width: 100%; max-width: 650px; max-height: 92vh; overflow-y: auto;
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
+        border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+        color: var(--erp-text);
+    }
+    .stk-modal-hdr {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 13px 18px; border-bottom: 1px solid var(--erp-border);
+        background: var(--erp-surface-2); border-radius: 12px 12px 0 0;
+    }
+    .stk-modal-hdr h5 { margin: 0; font-size: 15px; font-weight: 800; color: var(--erp-text-strong); }
+    .stk-modal-close {
+        background: transparent; border: 1px solid var(--erp-border-strong); color: var(--erp-text-strong);
+        width: 30px; height: 30px; border-radius: 7px; font-size: 18px; line-height: 1;
+        cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .stk-modal-close:hover { background: rgba(239,68,68,0.16); border-color: #ef4444; color: #ef4444; }
+    .stk-modal-body { padding: 16px 18px; }
+    .stk-modal-body label { font-size: 11.5px; font-weight: 700; color: var(--erp-text-label); margin-bottom: 4px; display: block; }
+    .stk-modal-ftr {
+        display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+        padding: 12px 18px; border-top: 1px solid var(--erp-border);
+        background: var(--erp-surface-2); border-radius: 0 0 12px 12px;
+    }
+    .stk-prod-dd {
+        position: relative;
+    }
+    .stk-prod-menu {
+        display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 1070;
+        max-height: 220px; overflow-y: auto; margin-top: 3px;
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
+        border-radius: 8px; box-shadow: 0 12px 28px rgba(0,0,0,0.35);
+    }
+    .stk-prod-item {
+        padding: 7px 11px; cursor: pointer; font-size: 12.5px;
+        border-bottom: 1px solid var(--erp-border-soft); color: var(--erp-text-strong);
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .stk-prod-item:hover { background: rgba(227,114,9,0.14); color: var(--erp-accent-text); }
+    .stk-prod-item small { color: var(--erp-text-muted); font-size: 11px; }
 </style>
 
 <div class="main-content stk-wrap">
@@ -88,9 +137,10 @@ foreach ($quarantine_items as $qi) {
             </div>
         </div>
         <div class="stk-head-btns">
+            <button type="button" onclick="openStockModal(null)" class="stk-btn primary"><i class="i-Add"></i> + Add FG / WIP Stock</button>
             <a class="stk-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Store/list_stock'; ?>"><i class="i-Box-Full"></i> RM Store Stock</a>
             <a class="stk-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Store/issue_request'; ?>"><i class="i-Upload"></i> Issue RM to Floor</a>
-            <a class="stk-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Production/rope_pro_add'; ?>"><i class="i-Add"></i> Rope Production Entry</a>
+            <a class="stk-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/rope_pro_add'; ?>"><i class="i-Gear"></i> Rope Production</a>
             <button type="button" onclick="fun_export_xls()" class="stk-btn green"><i class="i-File-Excel"></i> Export Excel</button>
         </div>
     </div>
@@ -277,10 +327,104 @@ foreach ($quarantine_items as $qi) {
             </table>
         </div>
     </div>
+    <!-- Stock Add / Correct Modal Popup -->
+    <div id="stkAdjModal" class="stk-modal-backdrop" onclick="if(event.target===this) closeStockModal();">
+        <div class="stk-modal-box">
+            <div class="stk-modal-hdr">
+                <h5 id="stkModalTitle">&#9998; Add / Adjust FG &amp; WIP Stock</h5>
+                <button type="button" class="stk-modal-close" onclick="closeStockModal();" title="Close">&times;</button>
+            </div>
+            <div class="stk-modal-body">
+                <input type="hidden" id="sm_stock_id" value="0" />
+                <input type="hidden" id="sm_product_id" value="0" />
+
+                <div class="form-row">
+                    <div class="col-md-6 mb-2">
+                        <label>Department (FG / WIP) <span style="color:#ef4444;">*</span></label>
+                        <select class="form-control" id="sm_dept">
+                            <option value="FG">FG — Finished Goods (Ready Stock)</option>
+                            <option value="WIP">WIP — Work In Progress (On Floor)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6 mb-2">
+                        <label>Packing Type <span style="color:#ef4444;">*</span></label>
+                        <select class="form-control" id="sm_spool_coil">
+                            <option value="Wooden Reel">Wooden Reel</option>
+                            <option value="Reel">Reel</option>
+                            <option value="Spool">Spool</option>
+                            <option value="Bobbin">Bobbin</option>
+                            <option value="Coil">Coil</option>
+                            <option value="Bundle">Bundle</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-12 mb-2 stk-prod-dd">
+                        <label>Search &amp; Select Product (or type custom Wire/Rope Spec) <span style="color:#ef4444;">*</span></label>
+                        <input type="text" class="form-control" id="sm_product_search" autocomplete="off"
+                               placeholder="Type to search product e.g. 1.50 mm Strand, SS 0.30, GI 0.40, 7x7..."
+                               onfocus="filterStockProducts()" oninput="onStockProdInput()" />
+                        <div id="sm_prod_menu" class="stk-prod-menu"></div>
+                        <small id="sm_prod_hint" style="font-size:11px; color:var(--erp-text-muted); display:block; margin-top:3px;"></small>
+                    </div>
+
+                    <div class="col-md-6 mb-2">
+                        <label>Grade (SS / GI)</label>
+                        <select class="form-control" id="sm_grade_id">
+                            <option value="0">-- Auto / Unspecified --</option>
+                            <?php if (!empty($grade)) { foreach ($grade as $g) { ?>
+                                <option value="<?php echo (int)$g['id']; ?>"><?php echo htmlspecialchars($g['name']); ?></option>
+                            <?php } } ?>
+                        </select>
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label>Size (mm)</label>
+                        <input type="text" class="form-control" id="sm_size" placeholder="e.g. 1.50" />
+                    </div>
+                    <div class="col-md-3 mb-2">
+                        <label>Dia (mm)</label>
+                        <input type="text" class="form-control" id="sm_dia" placeholder="e.g. 1.50" />
+                    </div>
+
+                    <div class="col-md-4 mb-2">
+                        <label>Reels / Spools / Coils</label>
+                        <input type="number" min="0" step="1" class="form-control" id="sm_coils" value="0" />
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <label>Weight (Kg) <span style="color:#ef4444;">*</span></label>
+                        <input type="number" min="0" step="0.01" class="form-control" id="sm_weight" value="0" />
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <label>Unit</label>
+                        <select class="form-control" id="sm_unit">
+                            <?php if (!empty($unit)) { foreach ($unit as $u) { ?>
+                                <option value="<?php echo (int)$u['unit_id']; ?>" <?php echo ((int)$u['unit_id'] === 1) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($u['name']); ?>
+                                </option>
+                            <?php } } else { ?>
+                                <option value="1">Kg</option>
+                            <?php } ?>
+                        </select>
+                    </div>
+
+                    <div class="col-md-12 mb-1">
+                        <label>Adjustment / Entry Remarks (Optional — saved in Stock Ledger)</label>
+                        <input type="text" class="form-control" id="sm_remarks" placeholder="e.g. Opening WIP balance / Physical count correction..." />
+                    </div>
+                </div>
+                <div id="sm_mode_note" style="font-size:11.5px; color:var(--erp-cyan); margin-top:6px;"></div>
+            </div>
+            <div class="stk-modal-ftr">
+                <button type="button" class="stk-btn" onclick="closeStockModal();">Cancel</button>
+                <button type="button" id="sm_save_btn" class="stk-btn primary" onclick="saveStockModal();">&#10003; Save Stock</button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
     var stkFilterTimer = null;
+    var STK_PRODUCTS = <?php echo json_encode($products_list); ?>;
+    var STK_GRADES = <?php echo json_encode(!empty($grade) ? $grade : array()); ?>;
 
     function changeDept(deptName) {
         $('#dept').val(deptName);
@@ -335,6 +479,250 @@ foreach ($quarantine_items as $qi) {
         function(html) {
             $('#table_show').html(html);
             $('#stk_loading').hide();
+        });
+    }
+
+    // ---- Sortable Stock Table (ASC / DESC on any column header click) ----
+    function sortStockTable(thEl) {
+        var $th = $(thEl);
+        var colIdx = parseInt($th.attr('data-sort-col'), 10);
+        var sortType = $th.attr('data-sort-type') || 'text';
+        var $tbl = $th.closest('table');
+        var $tbody = $tbl.find('tbody');
+        var rows = $tbody.find('tr').toArray();
+        if (rows.length <= 1) return;
+
+        var newDir = $th.hasClass('sorted-asc') ? 'desc' : 'asc';
+        $tbl.find('thead th.stkt-sort-th').removeClass('sorted-asc sorted-desc').find('.stkt-sort-icon').html('&#8645;');
+        $th.addClass(newDir === 'asc' ? 'sorted-asc' : 'sorted-desc');
+        $th.find('.stkt-sort-icon').html(newDir === 'asc' ? '&#9650;' : '&#9660;');
+
+        rows.sort(function(a, b) {
+            var $ca = $(a).children('td').eq(colIdx);
+            var $cb = $(b).children('td').eq(colIdx);
+            var va = $ca.attr('data-sort-val');
+            var vb = $cb.attr('data-sort-val');
+            if (va === undefined) va = $ca.text().trim();
+            if (vb === undefined) vb = $cb.text().trim();
+
+            if (sortType === 'num') {
+                var na = parseFloat(va); if (isNaN(na)) na = 0;
+                var nb = parseFloat(vb); if (isNaN(nb)) nb = 0;
+                return newDir === 'asc' ? (na - nb) : (nb - na);
+            }
+            var sa = String(va).toLowerCase();
+            var sb = String(vb).toLowerCase();
+            if (sa < sb) return newDir === 'asc' ? -1 : 1;
+            if (sa > sb) return newDir === 'asc' ? 1 : -1;
+            return 0;
+        });
+
+        $.each(rows, function(_, r) { $tbody.append(r); });
+    }
+
+    // ---- Add / Correct Stock Modal ----
+    function openStockModal(btnEl) {
+        $('#sm_prod_menu').hide();
+        $('#sm_remarks').val('');
+        $('#sm_save_btn').prop('disabled', false);
+
+        if (btnEl) {
+            var $b = $(btnEl);
+            var sid = parseInt($b.attr('data-stock-id'), 10) || 0;
+            var dept = $b.attr('data-dept') || 'FG';
+            var pid = parseInt($b.attr('data-product-id'), 10) || 0;
+            var pname = $b.attr('data-product-name') || '';
+            var slbl = $b.attr('data-spec-label') || pname;
+            var gid = parseInt($b.attr('data-grade-id'), 10) || 0;
+            var sz = $b.attr('data-size') || '';
+            var dia = $b.attr('data-dia') || sz;
+            var pack = $b.attr('data-spool-coil') || (dept === 'FG' ? 'Wooden Reel' : 'Bobbin');
+            var coils = Math.max(0, parseInt($b.attr('data-coils'), 10) || 0);
+            var wt = Math.max(0, parseFloat($b.attr('data-weight')) || 0);
+            var unit = parseInt($b.attr('data-unit'), 10) || 1;
+
+            $('#stkModalTitle').html('&#9998; Correct / Adjust Stock Record #' + sid);
+            $('#sm_stock_id').val(sid);
+            $('#sm_product_id').val(pid);
+            $('#sm_dept').val(dept);
+            $('#sm_product_search').val(slbl);
+            $('#sm_prod_hint').text(pid > 0 ? ('Linked Product ID #' + pid) : 'Custom spec label (select from list to link a Product ID)');
+            $('#sm_grade_id').val(gid);
+            $('#sm_size').val(sz);
+            $('#sm_dia').val(dia);
+            if ($('#sm_spool_coil option[value="' + pack.replace(/"/g, '') + '"]').length === 0 && pack !== '') {
+                $('#sm_spool_coil').append($('<option>', { value: pack, text: pack }));
+            }
+            $('#sm_spool_coil').val(pack);
+            $('#sm_coils').val(coils);
+            $('#sm_weight').val(wt);
+            $('#sm_unit').val(unit);
+            $('#sm_save_btn').html('&#10003; Update Stock');
+            $('#sm_mode_note').text('Editing this record updates exact stock balance (never negative) and logs the difference in Stock Ledger.');
+        } else {
+            var curTab = $('#dept').val();
+            var defDept = (curTab === 'WIP') ? 'WIP' : 'FG';
+            $('#stkModalTitle').html('&#10010; Add New ' + defDept + ' Stock Item');
+            $('#sm_stock_id').val(0);
+            $('#sm_product_id').val(0);
+            $('#sm_dept').val(defDept);
+            $('#sm_spool_coil').val(defDept === 'WIP' ? 'Bobbin' : 'Wooden Reel');
+            $('#sm_product_search').val('');
+            $('#sm_prod_hint').text('Search and click a product from master, or type a custom wire/strand/rope spec.');
+            $('#sm_grade_id').val(0);
+            $('#sm_size').val('');
+            $('#sm_dia').val('');
+            $('#sm_coils').val(0);
+            $('#sm_weight').val('');
+            $('#sm_unit').val(1);
+            $('#sm_save_btn').html('&#10003; Add Stock');
+            $('#sm_mode_note').text('If this Product + Dept + Grade already exists, entered weight/coils will be added to it automatically.');
+        }
+
+        $('#stkAdjModal').addClass('open');
+        setTimeout(function() {
+            if (!btnEl) $('#sm_product_search').focus();
+            else $('#sm_weight').focus().select();
+        }, 80);
+    }
+
+    function closeStockModal() {
+        $('#stkAdjModal').removeClass('open');
+        $('#sm_prod_menu').hide();
+    }
+
+    function onStockProdInput() {
+        // Clear product_id when user edits text manually unless re-selected
+        $('#sm_product_id').val(0);
+        $('#sm_prod_hint').text('Click a matching product below, or keep as custom spec label.');
+        filterStockProducts();
+    }
+
+    function filterStockProducts() {
+        var q = ($('#sm_product_search').val() || '').trim().toLowerCase();
+        var matches = [];
+        for (var i = 0; i < STK_PRODUCTS.length; i++) {
+            var p = STK_PRODUCTS[i];
+            var nm = (p.name || '').toLowerCase();
+            var sz = (p.size || '').toLowerCase();
+            if (q === '' || nm.indexOf(q) !== -1 || sz.indexOf(q) !== -1) {
+                matches.push(p);
+                if (matches.length >= 30) break;
+            }
+        }
+        var $menu = $('#sm_prod_menu');
+        if (matches.length === 0) {
+            $menu.hide();
+            return;
+        }
+        var html = '';
+        for (var j = 0; j < matches.length; j++) {
+            var it = matches[j];
+            var badge = it.product_type ? ('[' + it.product_type + '] ') : '';
+            var szTxt = it.size ? (it.size + ' mm') : '';
+            html += '<div class="stk-prod-item" onmousedown="selectStockProduct(' + it.product_id + ')">'
+                  + '<span>' + $('<div>').text(it.name || '').html() + '</span>'
+                  + '<small>' + $('<div>').text(badge + szTxt).html() + '</small>'
+                  + '</div>';
+        }
+        $menu.html(html).show();
+    }
+
+    function selectStockProduct(pid) {
+        for (var i = 0; i < STK_PRODUCTS.length; i++) {
+            var p = STK_PRODUCTS[i];
+            if (parseInt(p.product_id, 10) === parseInt(pid, 10)) {
+                $('#sm_product_id').val(p.product_id);
+                $('#sm_product_search').val(p.name || '');
+                $('#sm_prod_hint').text('Linked Product ID #' + p.product_id + (p.product_type ? (' • ' + p.product_type) : ''));
+                if (p.size) { $('#sm_size').val(p.size); $('#sm_dia').val(p.outer_dia_1 || p.size); }
+                if (p.unit_id && $('#sm_unit option[value="' + p.unit_id + '"]').length) {
+                    $('#sm_unit').val(p.unit_id);
+                }
+                // Auto-match grade from product name
+                var upName = String(p.name || '').toUpperCase();
+                for (var g = 0; g < STK_GRADES.length; g++) {
+                    var gn = String(STK_GRADES[g].name || '').toUpperCase().trim();
+                    if (gn && upName.indexOf(gn) !== -1) {
+                        $('#sm_grade_id').val(STK_GRADES[g].id);
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        $('#sm_prod_menu').hide();
+    }
+
+    $(document).off('click.stkProdDd').on('click.stkProdDd', function(e) {
+        if (!$(e.target).closest('.stk-prod-dd').length) {
+            $('#sm_prod_menu').hide();
+        }
+    });
+
+    function saveStockModal() {
+        var stock_id = parseInt($('#sm_stock_id').val(), 10) || 0;
+        var product_id = parseInt($('#sm_product_id').val(), 10) || 0;
+        var spec_label = ($('#sm_product_search').val() || '').trim();
+        var dept = $('#sm_dept').val();
+        var spool_coil = $('#sm_spool_coil').val();
+        var grade_id = parseInt($('#sm_grade_id').val(), 10) || 0;
+        var size = ($('#sm_size').val() || '').trim();
+        var dia = ($('#sm_dia').val() || '').trim();
+        var no_of_coils = Math.max(0, parseInt($('#sm_coils').val(), 10) || 0);
+        var weight = parseFloat($('#sm_weight').val());
+        var unit = parseInt($('#sm_unit').val(), 10) || 1;
+        var remarks = ($('#sm_remarks').val() || '').trim();
+
+        if (product_id <= 0 && spec_label === '') {
+            alert('Please select a Product or enter an Item / Spec Name.');
+            $('#sm_product_search').focus();
+            return;
+        }
+        if (isNaN(weight) || weight < 0) {
+            alert('Weight must be 0 or greater.');
+            $('#sm_weight').focus();
+            return;
+        }
+
+        $('#sm_save_btn').prop('disabled', true).text('Saving...');
+        jQuery.post("<?php echo base_url() . 'index.php/Store/direct_stock_save'; ?>",
+        {
+            stock_id: stock_id,
+            product_id: product_id,
+            spec_label: spec_label,
+            dept: dept,
+            spool_coil: spool_coil,
+            grade_id: grade_id,
+            size: size,
+            dia: dia,
+            oil: '',
+            no_of_coils: no_of_coils,
+            weight: weight,
+            unit: unit,
+            remarks: remarks
+        },
+        function(resp) {
+            var txt = String(resp || '').trim();
+            if (txt === 'Save' || txt === 'Update') {
+                closeStockModal();
+                if (typeof fun_message === 'function') {
+                    fun_message('success', 'Success', (txt === 'Save' ? 'Stock added successfully.' : 'Stock updated successfully.'), 'toast-bottom-right');
+                }
+                // Switch to saved dept tab if currently on a different single-dept tab
+                var curTab = $('#dept').val();
+                if (curTab !== 'ALL' && curTab !== dept) {
+                    changeDept(dept);
+                } else {
+                    runStockFilter();
+                }
+            } else {
+                alert(txt || 'Error saving stock record.');
+                $('#sm_save_btn').prop('disabled', false).html('&#10003; Save Stock');
+            }
+        }).fail(function() {
+            alert('Network error while saving stock record.');
+            $('#sm_save_btn').prop('disabled', false).html('&#10003; Save Stock');
         });
     }
 </script>

@@ -1026,7 +1026,7 @@ class Po extends CI_Controller {
 
 		$default_subject = "Purchase Order #{$po_no} (Date: {$po_date}) - {$comp_name}";
 		$note_lines = array(
-			"Dear " . ($sup_per !== '' ? $sup_per : $sup_name) . ",",
+			"Dear Sir,",
 			"",
 			"Please find attached our official Purchase Order #{$po_no} (PDF) with the following key details:",
 			"• PO Number       : #{$po_no}",

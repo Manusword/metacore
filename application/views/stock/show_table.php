@@ -149,6 +149,34 @@ ksort($grade_weight);
         color: var(--erp-red) !important; font-weight: 800;
         background: rgba(239,68,68,0.14); padding: 2px 8px; border-radius: 5px;
     }
+    .stkt-act-btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+        padding: 4px 11px; border-radius: 5px; font-size: 11.5px; font-weight: 700;
+        background: #e37209 !important; border: 1px solid #e37209 !important;
+        color: #ffffff !important; cursor: pointer; text-decoration: none !important;
+        line-height: 1.3; transition: all 0.15s ease;
+    }
+    .stkt-act-btn:hover, .stkt-act-btn:focus {
+        background: #c96205 !important; border-color: #c96205 !important;
+        color: #ffffff !important; box-shadow: 0 2px 8px rgba(227,114,9,0.32);
+    }
+    .stkt-tbl thead th.stkt-sort-th {
+        cursor: pointer; user-select: none; transition: background 0.15s ease, color 0.15s ease;
+    }
+    .stkt-tbl thead th.stkt-sort-th:hover {
+        background: rgba(227,114,9,0.14) !important; color: var(--erp-accent-text) !important;
+    }
+    .stkt-tbl thead th.stkt-sort-th.sorted-asc,
+    .stkt-tbl thead th.stkt-sort-th.sorted-desc {
+        color: var(--erp-accent-text) !important;
+    }
+    .stkt-sort-icon {
+        display: inline-block; margin-left: 4px; font-size: 10px; opacity: 0.55;
+    }
+    .stkt-tbl thead th.sorted-asc .stkt-sort-icon,
+    .stkt-tbl thead th.sorted-desc .stkt-sort-icon {
+        opacity: 1; color: #e37209;
+    }
 </style>
 
 <!-- KPI Cards -->
@@ -206,16 +234,16 @@ ksort($grade_weight);
     <table class="stkt-tbl" id="printed_table">
         <thead>
             <tr>
-                <th class="text-center" style="width:45px;">#</th>
-                <th class="text-center" style="width:75px;">Dept</th>
-                <th class="text-left">Product / Rope Spec Name</th>
-                <th class="text-center">Material &amp; Grade</th>
-                <th class="text-center">Size (mm)</th>
-                <th class="text-center">Packing</th>
-                <th class="text-right">Reels / Coils</th>
-                <th class="text-right">Weight (Kg)</th>
-                <th class="text-center">Last Updated</th>
-                <th class="text-center" style="width:95px;">Action</th>
+                <th class="text-center stkt-sort-th" style="width:48px;" data-sort-col="0" data-sort-type="num" onclick="sortStockTable(this)" title="Click to sort">#<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-center stkt-sort-th" style="width:80px;" data-sort-col="1" data-sort-type="text" onclick="sortStockTable(this)" title="Click to sort">Dept<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-left stkt-sort-th" data-sort-col="2" data-sort-type="text" onclick="sortStockTable(this)" title="Click to sort">Product / Rope Spec Name<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-center stkt-sort-th" data-sort-col="3" data-sort-type="text" onclick="sortStockTable(this)" title="Click to sort">Material &amp; Grade<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-center stkt-sort-th" data-sort-col="4" data-sort-type="num" onclick="sortStockTable(this)" title="Click to sort">Size (mm)<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-center stkt-sort-th" data-sort-col="5" data-sort-type="text" onclick="sortStockTable(this)" title="Click to sort">Packing<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-right stkt-sort-th" data-sort-col="6" data-sort-type="num" onclick="sortStockTable(this)" title="Click to sort">Reels / Coils<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-right stkt-sort-th" data-sort-col="7" data-sort-type="num" onclick="sortStockTable(this)" title="Click to sort">Weight (Kg)<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-center stkt-sort-th" data-sort-col="8" data-sort-type="num" onclick="sortStockTable(this)" title="Click to sort">Last Updated<span class="stkt-sort-icon">&#8645;</span></th>
+                <th class="text-center" style="width:100px;">Action</th>
             </tr>
         </thead>
         <tbody>
@@ -235,41 +263,55 @@ ksort($grade_weight);
                     $sz_disp = !empty($r['psize']) ? $r['psize'] : (!empty($r['size']) ? $r['size'] : '-');
                     $pack = !empty($r['spool_coil']) ? $r['spool_coil'] : '-';
                     $upd_dt = (!empty($r['update_date']) && $r['update_date'] !== '0000-00-00 00:00:00') ? $r['update_date'] : $r['save_date'];
-                    $upd_disp = (!empty($upd_dt) && $upd_dt !== '0000-00-00 00:00:00') ? date('d-m-Y H:i', strtotime($upd_dt)) : '-';
+                    $upd_ts = (!empty($upd_dt) && $upd_dt !== '0000-00-00 00:00:00') ? strtotime($upd_dt) : 0;
+                    $upd_disp = ($upd_ts > 0) ? date('d-m-Y H:i', $upd_ts) : '-';
+                    $sz_num = floatval(preg_replace('/[^0-9.]/', '', (string)$sz_disp));
                     $mat_cls = ($meta['material'] === 'SS') ? 'stkt-mat-ss' : (($meta['material'] === 'GI') ? 'stkt-mat-gi' : 'stkt-mat-unk');
                     $mat_lbl = trim($meta['material'] . ' ' . $meta['grade']);
             ?>
                 <tr>
-                    <td class="text-center" style="color: var(--erp-text-muted);"><?php echo $i; ?></td>
-                    <td class="text-center">
+                    <td class="text-center" style="color: var(--erp-text-muted);" data-sort-val="<?php echo $i; ?>"><?php echo $i; ?></td>
+                    <td class="text-center" data-sort-val="<?php echo htmlspecialchars(strtoupper((string)$r['stock_dept'])); ?>">
                         <span class="<?php echo $is_wip ? 'stkt-badge-wip' : 'stkt-badge-fg'; ?>">
                             <?php echo htmlspecialchars($r['stock_dept']); ?>
                         </span>
                     </td>
-                    <td class="text-left" style="font-weight:700; color: var(--erp-text-strong);">
+                    <td class="text-left" style="font-weight:700; color: var(--erp-text-strong);" data-sort-val="<?php echo htmlspecialchars(strtolower($meta['display_name'])); ?>">
                         <?php echo htmlspecialchars($meta['display_name']); ?>
                         <?php if (!empty($r['hsn_code'])) { ?>
                             <span style="font-size:10.5px; color: var(--erp-text-muted); font-weight:500; margin-left:6px;">HSN <?php echo htmlspecialchars($r['hsn_code']); ?></span>
                         <?php } ?>
                     </td>
-                    <td class="text-center">
+                    <td class="text-center" data-sort-val="<?php echo htmlspecialchars(strtolower($mat_lbl)); ?>">
                         <span class="<?php echo $mat_cls; ?>"><?php echo htmlspecialchars($mat_lbl); ?></span>
                     </td>
-                    <td class="text-center" style="font-weight:700; color: var(--erp-cyan);"><?php echo htmlspecialchars($sz_disp); ?></td>
-                    <td class="text-center" style="color: var(--erp-text-label);"><?php echo htmlspecialchars($pack); ?></td>
-                    <td class="text-right" style="font-weight:700; color: var(--erp-accent-text);"><?php echo number_format($coils_disp); ?></td>
-                    <td class="text-right" style="font-weight:800; font-size:13.5px;">
+                    <td class="text-center" style="font-weight:700; color: var(--erp-cyan);" data-sort-val="<?php echo $sz_num; ?>"><?php echo htmlspecialchars($sz_disp); ?></td>
+                    <td class="text-center" style="color: var(--erp-text-label);" data-sort-val="<?php echo htmlspecialchars(strtolower($pack)); ?>"><?php echo htmlspecialchars($pack); ?></td>
+                    <td class="text-right" style="font-weight:700; color: var(--erp-accent-text);" data-sort-val="<?php echo $coils_disp; ?>"><?php echo number_format($coils_disp); ?></td>
+                    <td class="text-right" style="font-weight:800; font-size:13.5px;" data-sort-val="<?php echo $wt; ?>">
                         <span style="color: <?php echo ($wt > 0) ? 'var(--erp-green)' : 'var(--erp-text-muted)'; ?>;"><?php echo number_format($wt, 2); ?></span>
                         <span style="font-size:10.5px; color: var(--erp-text-muted); font-weight:500;"> <?php echo !empty($r['uname']) ? htmlspecialchars($r['uname']) : 'Kg'; ?></span>
                     </td>
-                    <td class="text-center" style="font-size:11px; color: var(--erp-text-muted); white-space:nowrap;"><?php echo $upd_disp; ?></td>
+                    <td class="text-center" style="font-size:11px; color: var(--erp-text-muted); white-space:nowrap;" data-sort-val="<?php echo $upd_ts; ?>"><?php echo $upd_disp; ?></td>
                     <td class="text-center">
-                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Store/direct_stock_entry/' . $r['stock_id']; ?>"
-                           class="btn btn-sm btn-warning"
-                           style="padding:3px 9px; font-size:11px; font-weight:700; background:#e37209; border-color:#e37209; color:#fff;"
-                           title="Correct / Adjust Stock Record">
-                            Correct
-                        </a>
+                        <button type="button"
+                                class="stkt-act-btn"
+                                onclick="openStockModal(this)"
+                                data-stock-id="<?php echo (int)$r['stock_id']; ?>"
+                                data-dept="<?php echo htmlspecialchars($r['stock_dept']); ?>"
+                                data-product-id="<?php echo (int)($r['product_id'] ?? 0); ?>"
+                                data-product-name="<?php echo htmlspecialchars(!empty($r['pname']) ? $r['pname'] : ''); ?>"
+                                data-spec-label="<?php echo htmlspecialchars(!empty($r['spec_label']) ? $r['spec_label'] : $meta['display_name']); ?>"
+                                data-grade-id="<?php echo (int)($r['grade_id'] ?? 0); ?>"
+                                data-size="<?php echo htmlspecialchars(!empty($r['size']) ? $r['size'] : (!empty($r['psize']) ? $r['psize'] : '')); ?>"
+                                data-dia="<?php echo htmlspecialchars(!empty($r['dia']) ? $r['dia'] : ''); ?>"
+                                data-spool-coil="<?php echo htmlspecialchars(!empty($r['spool_coil']) ? $r['spool_coil'] : ''); ?>"
+                                data-coils="<?php echo $coils_disp; ?>"
+                                data-weight="<?php echo $wt; ?>"
+                                data-unit="<?php echo (int)($r['unit'] ?? 1); ?>"
+                                title="Correct / Adjust Stock Record">
+                            &#9998; Correct
+                        </button>
                     </td>
                 </tr>
             <?php
