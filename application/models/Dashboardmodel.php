@@ -2586,6 +2586,27 @@ class Dashboardmodel extends CI_Model
                 ));
             }
         }
+        if ($want('HR') && $this->db->table_exists('mom')) {
+            $m_rows = $this->db->query("SELECT * FROM mom WHERE entry_date BETWEEN ? AND ? ORDER BY mom_id DESC LIMIT 30", array($from_date, $to_date))->result_array();
+            $m_icons = array('Meeting' => '🤝', 'Audit' => '🔍', 'Work' => '📋', 'Reminder' => '🔔', 'Todo' => '✅');
+            foreach ($m_rows as $mr) {
+                $et = !empty($mr['entry_type']) ? $mr['entry_type'] : 'Meeting';
+                $ic = isset($m_icons[$et]) ? $m_icons[$et] : '📋';
+                $ttl = !empty($mr['title']) ? $mr['title'] : mb_strimwidth((string)($mr['review'] ?? ''), 0, 80, '...');
+                $ts = $mr['entry_date'] . ' 11:00:00';
+                $push(array(
+                    'id' => 'mom_' . $mr['mom_id'], 'date' => $mr['entry_date'], 'time' => '11:00 AM', 'sort_ts' => $ts,
+                    'dept' => 'HR', 'dept_label' => 'Meetings & Tasks', 'color' => '#0284c7', 'icon' => $ic,
+                    'category' => $et, 'ref_no' => '#' . $mr['mom_id'],
+                    'title' => $et . ': ' . $ttl,
+                    'subtitle' => (!empty($mr['resp']) ? ('Owner: ' . $mr['resp'] . ' • ') : '') . (!empty($mr['department']) ? ('Dept: ' . $mr['department'] . ' • ') : '') . (!empty($mr['target_date']) && $mr['target_date'] !== '0000-00-00' ? ('Target: ' . date('d M', strtotime($mr['target_date']))) : ''),
+                    'meta' => 'Priority: ' . (!empty($mr['priority_label']) ? $mr['priority_label'] : 'Normal'),
+                    'badge_text' => $mr['status'] ?: 'Pending',
+                    'badge_tone' => ($mr['status'] === 'Completed' ? 'ok' : ($mr['status'] === 'Under Process' ? 'info' : 'warn')),
+                    'route' => 'Meeting/list_mom',
+                ));
+            }
+        }
 
         // Sort newest first by date + timestamp
         usort($events, function($a, $b) {

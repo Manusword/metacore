@@ -626,6 +626,10 @@ class Erpmodulesmodel extends CI_Model
                 }
             }
         }
+
+        // Unify Meeting menu into a single combined entry (Meetings, Tasks & Reminders)
+        $this->db->where('id_name', 'Meeting/list_mom')->update('erp_sub_menu', array('name' => 'Meetings, Tasks & Reminders', 'show_in_list' => 'Yes'));
+        $this->db->where('id_name', 'Meeting/add')->update('erp_sub_menu', array('show_in_list' => 'No'));
         return true;
     }
 }
