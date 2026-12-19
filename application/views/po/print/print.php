@@ -537,5 +537,28 @@ foreach ($rows as $rchk) {
     </div>
 </div>
 
+<?php if (!empty($email_mode)): ?>
+<script src="<?php echo base_url('assets/js/html2pdf.bundle.min.js'); ?>"></script>
+<script>
+window.generatePoPdfBase64 = function(filename) {
+    return new Promise(function(resolve, reject) {
+        if (typeof window.html2pdf !== 'function') {
+            reject(new Error('PDF engine not loaded yet. Please wait 1 second and try again.'));
+            return;
+        }
+        var el = document.querySelector('.po-sheet') || document.body;
+        var opt = {
+            margin: [4, 4, 4, 4],
+            filename: filename || 'Purchase_Order.pdf',
+            image: { type: 'jpeg', quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', scrollY: 0, scrollX: 0 },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: ['css', 'legacy'] }
+        };
+        window.html2pdf().set(opt).from(el).outputPdf('datauristring').then(resolve).catch(reject);
+    });
+};
+</script>
+<?php endif; ?>
 </body>
 </html>

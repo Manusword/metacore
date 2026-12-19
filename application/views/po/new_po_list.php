@@ -278,23 +278,23 @@
                         <input type="text" id="poMailSubject" class="form-control form-control-sm" placeholder="Purchase Order Subject...">
                     </div>
                     <div class="col-md-12 form-group mb-2">
-                        <label class="font-weight-bold mb-1" style="font-size: 0.8rem; color: var(--erp-text-label);">Covering Message <small style="font-weight:400;">(appears above the full PO in the email)</small></label>
-                        <textarea id="poMailIntroNote" class="form-control form-control-sm" rows="2" placeholder="Optional message above the PO..."></textarea>
+                        <label class="font-weight-bold mb-1" style="font-size: 0.8rem; color: var(--erp-text-label);">Email Body / Message <span style="color:red;">*</span> <small style="font-weight:400;">(sent as the email text; full PO goes as PDF attachment)</small></label>
+                        <textarea id="poMailIntroNote" class="form-control" rows="7" style="font-size: 0.86rem; line-height: 1.5;" placeholder="Write your email body message to the supplier..."></textarea>
                     </div>
                 </div>
 
                 <!-- Error box -->
                 <div id="poMailErrBox" class="alert alert-danger py-2 mt-1 mb-2" style="display:none; font-size:0.84rem; font-weight:600;"></div>
 
-                <!-- Exact Full PO Body Preview -->
+                <!-- Exact Full PO PDF Attachment Preview -->
                 <div class="mt-2">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
+                    <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap" style="gap: 8px;">
                         <label class="font-weight-bold mb-0" style="font-size: 0.8rem; color: #e37209; text-transform: uppercase;">
-                            📄 Email Body Preview (Full PO Print — As-Is)
+                            📎 PDF Attachment Preview (<span id="poMailPdfName">PO.pdf</span>)
                         </label>
                         <a id="poMailOpenPrintLink" href="#" target="_blank" style="font-size: 0.78rem; font-weight: 600;">Open Full Print in New Tab ↗</a>
                     </div>
-                    <iframe id="poEmailPreviewFrame" src="about:blank" style="width:100%; height:440px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
+                    <iframe id="poEmailPreviewFrame" src="about:blank" style="width:100%; height:420px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
                 </div>
             </div>
             <div class="modal-footer py-2 px-3 d-flex justify-content-end align-items-center" style="border-top: 1px solid var(--erp-border-strong); gap: 8px;">

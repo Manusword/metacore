@@ -1010,11 +1010,41 @@ class Po extends CI_Controller {
 
 		$po_no   = (string)($po['po_no'] ?? $po_id);
 		$po_date = (!empty($po['po_date']) && $po['po_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['po_date']) : '-';
+		$po_val  = (!empty($po['po_validity']) && $po['po_validity'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['po_validity']) : '';
+		$exp_del = (!empty($po['expected_delivery_date']) && $po['expected_delivery_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po['expected_delivery_date']) : '';
+		$pay_trm = trim((string)($po['payment_terms'] ?? ''));
+		$del_plc = trim((string)($po['del_place'] ?? ''));
 		$grand   = number_format(floatval($po['grandtotal'] ?? 0), 2);
 		$comp_name = $mail_cfg['company_name'];
 
+		// Fetch company phone/email from company table for clean signature
+		$comp_row = $this->db->select('mob1, email')->from('company')->where('company_id', $mail_cfg['company_id'])->get()->row_array();
+		$comp_sig_bits = array();
+		if (!empty($comp_row['mob1']))  $comp_sig_bits[] = 'Phone: ' . $comp_row['mob1'];
+		if (!empty($comp_row['email'])) $comp_sig_bits[] = 'Email: ' . $comp_row['email'];
+		elseif (!empty($mail_cfg['username'])) $comp_sig_bits[] = 'Email: ' . $mail_cfg['username'];
+
 		$default_subject = "Purchase Order #{$po_no} (Date: {$po_date}) - {$comp_name}";
-		$default_note = "Dear " . ($sup_per !== '' ? $sup_per : $sup_name) . ",\nPlease find our Purchase Order #{$po_no} dated {$po_date} (Total: Rs. {$grand}) below.\nKindly acknowledge receipt and confirm dispatch schedule.\n\nRegards,\n{$comp_name}";
+		$note_lines = array(
+			"Dear " . ($sup_per !== '' ? $sup_per : $sup_name) . ",",
+			"",
+			"Please find attached our official Purchase Order #{$po_no} (PDF) with the following key details:",
+			"• PO Number       : #{$po_no}",
+			"• PO Date         : {$po_date}" . ($po_val !== '' ? " (Valid Upto: {$po_val})" : ""),
+			"• Grand Total     : Rs. {$grand}",
+		);
+		if ($exp_del !== '') $note_lines[] = "• Expected Delivery: {$exp_del}";
+		if ($pay_trm !== '') $note_lines[] = "• Payment Terms   : {$pay_trm}";
+		if ($del_plc !== '') $note_lines[] = "• Delivery Place  : {$del_plc}";
+		$note_lines[] = "";
+		$note_lines[] = "Kindly review the attached PO PDF, acknowledge receipt by return email, and confirm your dispatch schedule. Please mention PO No. #{$po_no} on all invoices, packing slips, and Material Test Certificates (MTC).";
+		$note_lines[] = "";
+		$note_lines[] = "Warm Regards,";
+		$note_lines[] = $comp_name;
+		if (!empty($comp_sig_bits)) {
+			$note_lines[] = implode(' | ', $comp_sig_bits);
+		}
+		$default_note = implode("\n", $note_lines);
 
 		echo json_encode(array(
 			'status'          => 'success',
@@ -1053,7 +1083,7 @@ class Po extends CI_Controller {
 	}//function close
 
 	/**
-	 * Sends full PO Print HTML via SMTP (company settings) and marks PO as Sent to Supplier (stage = 5).
+	 * Sends clean email body + in-memory PO PDF attachment via SMTP (zero disk save) and marks PO Sent (stage = 5).
 	 */
 	public function send_po_email_to_supplier()
 	{
@@ -1063,6 +1093,7 @@ class Po extends CI_Controller {
 		$cc_email   = trim((string)$this->input->post('cc_email'));
 		$subject    = trim((string)$this->input->post('subject'));
 		$intro_note = trim((string)$this->input->post('intro_note'));
+		$pdf_b64    = (string)$this->input->post('pdf_base64');
 		$skip_email = intval($this->input->post('skip_email')) === 1;
 
 		if ($po_id <= 0) {
@@ -1082,21 +1113,63 @@ class Po extends CI_Controller {
 		$mail_msg = '';
 		if (!$skip_email) {
 			$this->load->model('Erpmailmodel');
-			$html_body = $this->Pomodel->render_po_print_html($po_id, true, $intro_note);
-			if ($html_body === '') {
-				echo json_encode(array('status' => 'error', 'message' => 'Unable to render PO print HTML.'));
+			$mail_cfg = $this->Erpmailmodel->get_settings();
+			$comp_name = htmlspecialchars($mail_cfg['company_name'], ENT_QUOTES, 'UTF-8');
+
+			// Decode in-memory PDF attachment (no file written to server disk)
+			$attachments = array();
+			$safe_po_no = preg_replace('/[^A-Za-z0-9_\-]/', '_', $po_no);
+			$pdf_filename = 'PO_' . $safe_po_no . '.pdf';
+
+			if ($pdf_b64 !== '') {
+				if (strpos($pdf_b64, ',') !== false) {
+					$pdf_b64 = substr($pdf_b64, strpos($pdf_b64, ',') + 1);
+				}
+				$pdf_bytes = base64_decode($pdf_b64, true);
+				if ($pdf_bytes === false || strlen($pdf_bytes) < 500 || substr($pdf_bytes, 0, 4) !== '%PDF') {
+					echo json_encode(array('status' => 'error', 'message' => 'PO PDF generation failed. Please wait for PO preview to finish loading and try again.'));
+					return;
+				}
+				$attachments[] = array(
+					'filename' => $pdf_filename,
+					'content'  => $pdf_bytes,
+					'mime'     => 'application/pdf',
+				);
+			} else {
+				echo json_encode(array('status' => 'error', 'message' => 'PO PDF attachment is missing. Please wait 1 second for preview to load and click Send again.'));
 				return;
 			}
+
+			// Clean, professional HTML email body from the user's message textarea
+			$msg_html = nl2br(htmlspecialchars($intro_note !== '' ? $intro_note : ("Please find attached Purchase Order #{$po_no}."), ENT_QUOTES, 'UTF-8'));
+			$po_no_esc = htmlspecialchars($po_no, ENT_QUOTES, 'UTF-8');
+			$html_body = '<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
+				. '<body style="margin:0;padding:20px;background:#f1f5f9;font-family:\'Segoe UI\',Arial,Helvetica,sans-serif;color:#0f172a;">'
+				. '<div style="max-width:680px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;">'
+				. '<div style="background:#0f172a;padding:14px 20px;border-bottom:3px solid #e37209;">'
+				. '<div style="font-size:17px;font-weight:800;color:#ffffff;letter-spacing:0.3px;">' . $comp_name . '</div>'
+				. '<div style="font-size:12px;color:#fb923c;font-weight:600;margin-top:2px;">Official Purchase Order #' . $po_no_esc . '</div>'
+				. '</div>'
+				. '<div style="padding:20px 22px;font-size:13.5px;line-height:1.65;color:#1e293b;">' . $msg_html . '</div>'
+				. '<div style="margin:0 22px 18px;padding:10px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #e37209;border-radius:5px;font-size:12.5px;color:#334155;">'
+				. '<strong>&#128206; Attachment Included:</strong> ' . htmlspecialchars($pdf_filename, ENT_QUOTES, 'UTF-8') . ' (Purchase Order PDF)'
+				. '</div>'
+				. '<div style="padding:10px 22px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">'
+				. 'Sent via ' . $comp_name . ' ERP &bull; Please reply to this email for PO confirmation or dispatch updates.'
+				. '</div>'
+				. '</div></body></html>';
+
 			$send_res = $this->Erpmailmodel->send_mail($to_email, $subject, $html_body, array(
-				'module_key' => 'send_po',
-				'ref_no'     => $po_no,
-				'cc'         => $cc_email,
+				'module_key'  => 'send_po',
+				'ref_no'      => $po_no,
+				'cc'          => $cc_email,
+				'attachments' => $attachments,
 			));
 			if (!$send_res['ok']) {
 				echo json_encode(array('status' => 'error', 'message' => $send_res['error']));
 				return;
 			}
-			$mail_msg = $send_res['message'];
+			$mail_msg = $send_res['message'] . " (PDF: {$pdf_filename})";
 		}
 
 		// Mark PO as Sent to Supplier (stage = 5) & store latest email if edited

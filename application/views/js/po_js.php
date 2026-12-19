@@ -759,6 +759,7 @@ $(document).ready(function(e) {
 			$('#poMailTargetId').val(res.po_id);
 			$('#poMailTargetNo').val(res.po_no);
 			$('#poMailHdrNo').text('#' + res.po_no);
+			$('#poMailPdfName').text('PO_' + String(res.po_no || res.po_id).replace(/[^A-Za-z0-9_\-]/g, '_') + '.pdf');
 			$('#poMailFromAddr').text(res.from_email || 'Not Configured');
 			$('#poMailSupName').text(res.supplier_name || '-');
 			$('#poMailSupContact').text(res.contact_person || '-');
@@ -810,52 +811,87 @@ $(document).ready(function(e) {
 				$('#poMailSubject').focus();
 				return;
 			}
+			if (introNote === '') {
+				$('#poMailErrBox').text('Please enter email body message.').show();
+				$('#poMailIntroNote').focus();
+				return;
+			}
 		} else {
 			if (!window.confirm('Mark PO #' + poNo + ' as Sent to Supplier without sending an email?')) {
 				return;
 			}
 		}
 
-		$('#poMailSendBtn').prop('disabled', true).html(skipEmail ? '📨 Send Email to Supplier' : '⏳ Sending Email...');
+		function postToServer(pdfBase64) {
+			$('#poMailSendBtn').prop('disabled', true).html(skipEmail ? '📨 Send Email to Supplier' : '⏳ Sending Email + PDF...');
+			$('#poMailMarkOnlyBtn').prop('disabled', true);
+			$('.loader').show();
+
+			jQuery.post("<?php echo base_url('index.php/Po/send_po_email_to_supplier'); ?>", {
+				po_id: poId,
+				to_email: toEmail,
+				cc_email: ccEmail,
+				subject: subject,
+				intro_note: introNote,
+				pdf_base64: pdfBase64 || '',
+				skip_email: skipEmail ? 1 : 0
+			}, function(resp) {
+				$('.loader').hide();
+				$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
+				$('#poMailMarkOnlyBtn').prop('disabled', false);
+
+				var res = resp;
+				if (typeof resp === 'string') {
+					try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+				}
+				if (res && res.status === 'success') {
+					$('#poSendEmailModal').modal('hide');
+					$('#poResIcon').text('📨');
+					$('#poResTitle').text(skipEmail ? 'Marked Sent to Supplier!' : 'PO Email + PDF Sent!');
+					$('#poResMsg').text(res.message || ('PO #' + poNo + ' sent to supplier!'));
+					if (res.print_url) {
+						$('#poResPrintBtn').attr('href', res.print_url).show();
+					} else {
+						$('#poResPrintBtn').hide();
+					}
+					$('#poStatusResultModal').modal('show');
+					runPoListSearch();
+				} else {
+					$('#poMailErrBox').text((res && res.message) ? res.message : 'Failed to send PO email.').show();
+				}
+			}).fail(function(xhr) {
+				$('.loader').hide();
+				$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
+				$('#poMailMarkOnlyBtn').prop('disabled', false);
+				$('#poMailErrBox').text('Server error while sending email (' + (xhr.status || 'network') + ').').show();
+			});
+		}
+
+		if (skipEmail) {
+			postToServer('');
+			return;
+		}
+
+		// Generate in-memory A4 PDF directly inside the PO preview iframe (exact print CSS, zero server disk storage)
+		var frame = document.getElementById('poEmailPreviewFrame');
+		var fwin = frame && frame.contentWindow;
+		if (!fwin || typeof fwin.generatePoPdfBase64 !== 'function') {
+			$('#poMailErrBox').text('PO preview is still loading. Please wait 1 second and click Send again.').show();
+			return;
+		}
+
+		$('#poMailSendBtn').prop('disabled', true).html('⏳ Creating PO PDF...');
 		$('#poMailMarkOnlyBtn').prop('disabled', true);
 		$('.loader').show();
 
-		jQuery.post("<?php echo base_url('index.php/Po/send_po_email_to_supplier'); ?>", {
-			po_id: poId,
-			to_email: toEmail,
-			cc_email: ccEmail,
-			subject: subject,
-			intro_note: introNote,
-			skip_email: skipEmail ? 1 : 0
-		}, function(resp) {
+		var safePo = String(poNo || poId).replace(/[^A-Za-z0-9_\-]/g, '_');
+		fwin.generatePoPdfBase64('PO_' + safePo + '.pdf').then(function(pdfDataUri) {
+			postToServer(pdfDataUri);
+		}).catch(function(err) {
 			$('.loader').hide();
 			$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
 			$('#poMailMarkOnlyBtn').prop('disabled', false);
-
-			var res = resp;
-			if (typeof resp === 'string') {
-				try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
-			}
-			if (res && res.status === 'success') {
-				$('#poSendEmailModal').modal('hide');
-				$('#poResIcon').text('📨');
-				$('#poResTitle').text(skipEmail ? 'Marked Sent to Supplier!' : 'PO Email Sent!');
-				$('#poResMsg').text(res.message || ('PO #' + poNo + ' sent to supplier!'));
-				if (res.print_url) {
-					$('#poResPrintBtn').attr('href', res.print_url).show();
-				} else {
-					$('#poResPrintBtn').hide();
-				}
-				$('#poStatusResultModal').modal('show');
-				runPoListSearch();
-			} else {
-				$('#poMailErrBox').text((res && res.message) ? res.message : 'Failed to send PO email.').show();
-			}
-		}).fail(function(xhr) {
-			$('.loader').hide();
-			$('#poMailSendBtn').prop('disabled', false).html('📨 Send Email to Supplier');
-			$('#poMailMarkOnlyBtn').prop('disabled', false);
-			$('#poMailErrBox').text('Server error while sending email (' + (xhr.status || 'network') + ').').show();
+			$('#poMailErrBox').text('PDF generation error: ' + (err && err.message ? err.message : err)).show();
 		});
 	};
 

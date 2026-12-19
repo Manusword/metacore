@@ -115,10 +115,11 @@ class Erpmailmodel extends CI_Model
      */
     public function send_mail($to, $subject, $html_body, $opts = array())
     {
-        $company_id = isset($opts['company_id']) ? intval($opts['company_id']) : null;
-        $module_key = isset($opts['module_key']) ? (string)$opts['module_key'] : '';
-        $ref_no     = isset($opts['ref_no']) ? (string)$opts['ref_no'] : '';
-        $cc_raw     = isset($opts['cc']) ? $opts['cc'] : '';
+        $company_id  = isset($opts['company_id']) ? intval($opts['company_id']) : null;
+        $module_key  = isset($opts['module_key']) ? (string)$opts['module_key'] : '';
+        $ref_no      = isset($opts['ref_no']) ? (string)$opts['ref_no'] : '';
+        $cc_raw      = isset($opts['cc']) ? $opts['cc'] : '';
+        $attachments = (isset($opts['attachments']) && is_array($opts['attachments'])) ? $opts['attachments'] : array();
 
         $cfg = $this->get_settings($company_id);
         if (!$cfg['enabled']) {
@@ -142,15 +143,15 @@ class Erpmailmodel extends CI_Model
             $subject = $cfg['from_name'] . ' Notification';
         }
 
-        // Build raw RFC-2822 MIME message once (used for SMTP delivery + IMAP Sent folder sync)
-        $raw_mime = $this->_build_raw_mime($cfg, $to_list, $cc_list, $subject, $html_body);
+        // Build raw RFC-2822 / RFC-2046 MIME message once (used for SMTP delivery + IMAP Sent folder sync)
+        $raw_mime = $this->_build_raw_mime($cfg, $to_list, $cc_list, $subject, $html_body, $attachments);
 
         // Primary: direct stream_socket_client SMTP (handles SSL 465 & TLS 587 cleanly on PHP 8 Windows + cPanel)
         $res = $this->_send_via_smtp_socket($cfg, $to_list, $cc_list, $raw_mime);
 
         // Fallback: CodeIgniter Email library if socket attempt failed
         if (!$res['ok']) {
-            $ci_res = $this->_send_via_ci_email($cfg, $to_list, $cc_list, $subject, $html_body);
+            $ci_res = $this->_send_via_ci_email($cfg, $to_list, $cc_list, $subject, $html_body, $attachments);
             if ($ci_res['ok']) {
                 $res = $ci_res;
             } else {
@@ -188,7 +189,7 @@ class Erpmailmodel extends CI_Model
         return $res;
     }
 
-    private function _send_via_ci_email($cfg, $to_list, $cc_list, $subject, $html_body)
+    private function _send_via_ci_email($cfg, $to_list, $cc_list, $subject, $html_body, $attachments = array())
     {
         try {
             $this->load->library('email');
@@ -199,7 +200,7 @@ class Erpmailmodel extends CI_Model
                 'smtp_user'    => $cfg['username'],
                 'smtp_pass'    => $cfg['password'],
                 'smtp_crypto'  => ($cfg['encryption'] === 'none') ? '' : $cfg['encryption'],
-                'smtp_timeout' => 15,
+                'smtp_timeout' => 20,
                 'mailtype'     => 'html',
                 'charset'      => 'utf-8',
                 'newline'      => "\r\n",
@@ -218,6 +219,13 @@ class Erpmailmodel extends CI_Model
             }
             $this->email->subject($subject);
             $this->email->message($html_body);
+            if (!empty($attachments)) {
+                foreach ($attachments as $att) {
+                    if (!empty($att['content']) && !empty($att['filename'])) {
+                        $this->email->attach($att['content'], 'attachment', $att['filename'], !empty($att['mime']) ? $att['mime'] : 'application/pdf');
+                    }
+                }
+            }
 
             if (@$this->email->send(FALSE)) {
                 return array('ok' => true, 'message' => 'Email sent successfully to ' . implode(', ', $to_list), 'error' => '');
@@ -256,7 +264,7 @@ class Erpmailmodel extends CI_Model
         return array(true, $resp);
     }
 
-    private function _build_raw_mime($cfg, $to_list, $cc_list, $subject, $html_body)
+    private function _build_raw_mime($cfg, $to_list, $cc_list, $subject, $html_body, $attachments = array())
     {
         $host = $cfg['server'];
         $enc_from_name = '=?UTF-8?B?' . base64_encode($cfg['from_name']) . '?=';
@@ -276,10 +284,46 @@ class Erpmailmodel extends CI_Model
         }
         $headers[] = 'Subject: ' . $enc_subject;
         $headers[] = 'MIME-Version: 1.0';
-        $headers[] = 'Content-Type: text/html; charset=UTF-8';
-        $headers[] = 'Content-Transfer-Encoding: base64';
 
-        return implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($html_body), 76, "\r\n");
+        // Filter valid in-memory attachments
+        $valid_att = array();
+        if (!empty($attachments)) {
+            foreach ($attachments as $att) {
+                if (!empty($att['content']) && !empty($att['filename'])) {
+                    $valid_att[] = $att;
+                }
+            }
+        }
+
+        if (empty($valid_att)) {
+            $headers[] = 'Content-Type: text/html; charset=UTF-8';
+            $headers[] = 'Content-Transfer-Encoding: base64';
+            return implode("\r\n", $headers) . "\r\n\r\n" . chunk_split(base64_encode($html_body), 76, "\r\n");
+        }
+
+        // RFC-2046 multipart/mixed with HTML body + in-memory binary PDF attachment(s)
+        $boundary = '==MC_ERP_MIXED_' . md5(uniqid('', true));
+        $headers[] = 'Content-Type: multipart/mixed; boundary="' . $boundary . '"';
+
+        $body_parts = array();
+        // Part 1: HTML message body
+        $body_parts[] = "--{$boundary}\r\n"
+            . "Content-Type: text/html; charset=UTF-8\r\n"
+            . "Content-Transfer-Encoding: base64\r\n\r\n"
+            . chunk_split(base64_encode($html_body), 76, "\r\n");
+
+        // Part 2+: Binary attachments (PDF, etc.)
+        foreach ($valid_att as $att) {
+            $fname = preg_replace('/[^A-Za-z0-9._\-]/', '_', (string)$att['filename']);
+            $mime  = !empty($att['mime']) ? (string)$att['mime'] : 'application/pdf';
+            $body_parts[] = "--{$boundary}\r\n"
+                . "Content-Type: {$mime}; name=\"{$fname}\"\r\n"
+                . "Content-Transfer-Encoding: base64\r\n"
+                . "Content-Disposition: attachment; filename=\"{$fname}\"\r\n\r\n"
+                . chunk_split(base64_encode($att['content']), 76, "\r\n");
+        }
+
+        return implode("\r\n", $headers) . "\r\n\r\n" . implode("\r\n", $body_parts) . "\r\n--{$boundary}--\r\n";
     }
 
     private function _send_via_smtp_socket($cfg, $to_list, $cc_list, $raw_mime)
