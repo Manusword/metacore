@@ -659,6 +659,30 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         $menu_list = $this->Company->get_all_main_menu();
                         
                         foreach ($menu_list as $m):
+                            if (!empty($m['is_direct_link']) && $m['is_direct_link'] === 'Yes' && !empty($m['link'])):
+                                $direct_target = trim((string)$m['link']);
+                                $is_abs_url = (stripos($direct_target, 'http://') === 0 || stripos($direct_target, 'https://') === 0);
+                            ?>
+                                <li>
+                                    <div>
+                                        <div>
+                                            <?php if ($is_abs_url): ?>
+                                                <a href="<?= htmlspecialchars($direct_target, ENT_QUOTES, 'UTF-8'); ?>">
+                                                    <i class="nav-icon mr-2 <?= $m['icon']; ?>"></i>
+                                                    <?= $m['name']; ?>
+                                                </a>
+                                            <?php else: ?>
+                                                <a href="javascript:void(0)" onclick="showPage('<?= htmlspecialchars($direct_target, ENT_QUOTES, 'UTF-8'); ?>')">
+                                                    <i class="nav-icon mr-2 <?= $m['icon']; ?>"></i>
+                                                    <?= $m['name']; ?>
+                                                </a>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                </li>
+                            <?php
+                                continue;
+                            endif;
                             ?>
                                 <li>
                                     <div>
