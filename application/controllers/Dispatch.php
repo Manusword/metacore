@@ -1403,11 +1403,12 @@ class Dispatch extends CI_Controller {
 		$did = intval($dispatch_id);
 		$inc_invoice  = isset($_GET['inc_invoice']) ? (intval($_GET['inc_invoice']) === 1) : true;
 		$inc_schedule = isset($_GET['inc_schedule']) ? (intval($_GET['inc_schedule']) === 1) : true;
+		$inc_packing  = isset($_GET['inc_packing']) ? (intval($_GET['inc_packing']) === 1) : false;
 		$inc_bobbins  = isset($_GET['inc_bobbins']) ? (intval($_GET['inc_bobbins']) === 1) : false;
 		$inc_tc       = isset($_GET['inc_tc']) ? (intval($_GET['inc_tc']) === 1) : false;
 
-		if (!$inc_invoice && !$inc_schedule && !$inc_bobbins && !$inc_tc) {
-			echo '<div style="font-family:sans-serif;padding:30px;text-align:center;color:#64748b;">Select at least one section above (Sale Invoice, Schedule vs Supply, Bobbin Details, or TC) to preview email body.</div>';
+		if (!$inc_invoice && !$inc_schedule && !$inc_packing && !$inc_bobbins && !$inc_tc) {
+			echo '<div style="font-family:sans-serif;padding:30px;text-align:center;color:#64748b;">Select at least one section above (Sale Invoice, Schedule vs Supply, Packing List, Bobbin Details, or TC) to preview email body.</div>';
 			return;
 		}
 		$html = $this->Dispatchmodel->render_dispatch_print_html($did, array(
@@ -1415,6 +1416,7 @@ class Dispatch extends CI_Controller {
 			'intro_note'   => '',
 			'inc_invoice'  => $inc_invoice,
 			'inc_schedule' => $inc_schedule,
+			'inc_packing'  => $inc_packing,
 			'inc_bobbins'  => $inc_bobbins,
 			'inc_tc'       => $inc_tc,
 		));
@@ -1439,6 +1441,7 @@ class Dispatch extends CI_Controller {
 		$intro_note   = trim((string)$this->input->post('intro_note'));
 		$inc_invoice  = intval($this->input->post('inc_invoice')) === 1;
 		$inc_schedule = intval($this->input->post('inc_schedule')) === 1;
+		$inc_packing  = intval($this->input->post('inc_packing')) === 1;
 		$inc_bobbins  = intval($this->input->post('inc_bobbins')) === 1;
 		$inc_tc       = intval($this->input->post('inc_tc')) === 1;
 		$pdf_json_raw = (string)$this->input->post('pdf_attachments_json');
@@ -1447,7 +1450,7 @@ class Dispatch extends CI_Controller {
 			echo json_encode(array('status' => 'error', 'message' => 'Invalid Dispatch ID.'));
 			return;
 		}
-		if (!$inc_invoice && !$inc_schedule && !$inc_bobbins && !$inc_tc) {
+		if (!$inc_invoice && !$inc_schedule && !$inc_packing && !$inc_bobbins && !$inc_tc) {
 			echo json_encode(array('status' => 'error', 'message' => 'Please select at least one document section to include in the email.'));
 			return;
 		}
@@ -1480,7 +1483,7 @@ class Dispatch extends CI_Controller {
 		// Decode in-memory PDF attachments (Invoice, Spools, TC — NEVER Schedule vs Supply; ZERO disk save)
 		$attachments = array();
 		$attached_names = array();
-		$need_any_pdf = ($inc_invoice || $inc_bobbins || $inc_tc);
+		$need_any_pdf = ($inc_invoice || $inc_packing || $inc_bobbins || $inc_tc);
 		if ($need_any_pdf) {
 			$pdf_arr = json_decode($pdf_json_raw, true);
 			if (!is_array($pdf_arr) || empty($pdf_arr)) {
@@ -1661,6 +1664,9 @@ class Dispatch extends CI_Controller {
 		if ($inc_invoice) {
 			$att_details_lines[] = '<li><strong>Tax Invoice PDF</strong> (<code>Invoice_' . htmlspecialchars(preg_replace('/[^A-Za-z0-9_\-]/', '_', $inv_no), ENT_QUOTES, 'UTF-8') . '.pdf</code>) &mdash; Invoice #' . $inv_no_e . ', Date: ' . htmlspecialchars($inv_date, ENT_QUOTES, 'UTF-8') . ', Grand Total: <strong>&#8377;' . number_format($grand_v, 2) . '</strong></li>';
 		}
+		if ($inc_packing) {
+			$att_details_lines[] = '<li><strong>Packing List PDF</strong> (<code>Packing_List_' . htmlspecialchars(preg_replace('/[^A-Za-z0-9_\-]/', '_', $inv_no), ENT_QUOTES, 'UTF-8') . '.pdf</code>) &mdash; Net / Gross / Tare Weight &amp; Spool-wise Packing Details (Non-Financial)</li>';
+		}
 		if ($inc_bobbins) {
 			$sp_txt = ($sp_cnt > 0) ? ("{$sp_cnt} Spool(s), Net Wt: " . number_format($sp_wt, 2) . " Kg" . ($sp_len > 0 ? (", Length: " . number_format($sp_len, 0) . " m") : '')) : 'Spool / Bobbin Packing & QC Annexure';
 			$att_details_lines[] = '<li><strong>Bobbin / Spool Details PDF</strong> (<code>Spool_Details_' . htmlspecialchars(preg_replace('/[^A-Za-z0-9_\-]/', '_', $inv_no), ENT_QUOTES, 'UTF-8') . '.pdf</code>) &mdash; ' . htmlspecialchars($sp_txt, ENT_QUOTES, 'UTF-8') . '</li>';
@@ -1726,6 +1732,7 @@ class Dispatch extends CI_Controller {
 		$parts_list = array();
 		if ($inc_invoice)  $parts_list[] = 'Invoice PDF';
 		if ($inc_schedule) $parts_list[] = 'Schedule vs Supply (Body)';
+		if ($inc_packing)  $parts_list[] = 'Packing List PDF';
 		if ($inc_bobbins)  $parts_list[] = 'Spools PDF';
 		if ($inc_tc)       $parts_list[] = 'TC PDF';
 		$parts_str = implode(', ', $parts_list);

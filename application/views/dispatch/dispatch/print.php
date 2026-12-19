@@ -46,15 +46,20 @@ if (!function_exists('dp_amount_words')) {
     }
 }
 
-// Copy selection: ?page_no=1 -> All 4 copies (default); ?copy=1/2/3/4, ?copy=spools, or ?copy=tc
+// Copy selection: ?page_no=1 -> All 4 copies (default); ?copy=1/2/3/4, ?copy=packing, ?copy=spools, or ?copy=tc
 $is_email_mode = !empty($email_mode);
 $pages_to_print = array(1, 2, 3, 4);
 $active_copy_mode = 'all';
 $spools_only_mode = false;
 $tc_only_mode = false;
+$packing_only_mode = false;
 if ($is_email_mode) {
     $pages_to_print = !empty($inc_invoice) ? array(4) : array();
     $active_copy_mode = !empty($inc_invoice) ? '4' : 'email';
+} elseif (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'packing') {
+    $pages_to_print = array();
+    $active_copy_mode = 'packing';
+    $packing_only_mode = true;
 } elseif (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'tc') {
     $pages_to_print = array();
     $active_copy_mode = 'tc';
@@ -342,17 +347,24 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         <a class="pt-btn <?php echo ($active_copy_mode === '2') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=2">Duplicate</a>
         <a class="pt-btn <?php echo ($active_copy_mode === '3') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=3">Triplicate</a>
         <a class="pt-btn <?php echo ($active_copy_mode === '4') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=4">Extra Copy</a>
+        <a class="pt-btn <?php echo ($active_copy_mode === 'packing') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=packing">Packing List</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'spools') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=spools">Spool QC + TC (<?php echo count($dispatched_spools); ?>)</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'tc') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=tc">Test Certificate (TC)</a>
     </div>
     <div class="pt-group">
-        <?php if (!$spools_only_mode && !$tc_only_mode && $has_spool_sheet) { ?>
+        <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode) { ?>
+        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
+            <input type="checkbox" id="chk_inc_packing" checked onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
+            Include Packing List
+        </label>
+        <?php } ?>
+        <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && $has_spool_sheet) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
             <input type="checkbox" id="chk_inc_spools" checked onchange="document.getElementById('spool_annexure_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
             Include Spool Sheet
         </label>
         <?php } ?>
-        <?php if (!$tc_only_mode && $has_tc_sheet) { ?>
+        <?php if (!$packing_only_mode && !$tc_only_mode && $has_tc_sheet) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
             <input type="checkbox" id="chk_inc_tc" checked onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
             Include Test Certificate (TC)
@@ -851,7 +863,156 @@ if ($is_email_mode && !empty($inc_schedule)) {
 <?php } ?>
 
 <?php
-$show_spool_block = $is_email_mode ? !empty($inc_bobbins) : (!$tc_only_mode && ($has_spool_sheet || $spools_only_mode));
+$show_packing_block = $is_email_mode ? !empty($inc_packing) : (!$spools_only_mode && !$tc_only_mode);
+if ($show_packing_block) {
+    $pk_comp_name = !empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries';
+    $pk_comp_addr = trim(implode(', ', array_filter(array($comp['address'] ?? '', $comp['city'] ?? '', $comp['state'] ?? ''))));
+    $pk_cust_addr = trim(implode(', ', array_filter(array($c['address'] ?? '', $c['city'] ?? '', $c['state'] ?? ''))));
+    $pk_dt_fmt = (!empty($inv['entry_date']) && $inv['entry_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($inv['entry_date'])) : date('d-m-Y');
+?>
+<!-- Ink-Friendly Pure White A4 Sheet: Detailed Packing List (Weight & Spool Slip — No Commercial Rates) -->
+<div class="inv-sheet" id="packing_list_sheet">
+    <div class="inv-top-bar">
+        <span style="font-size:10px; color:#475569; font-weight:600;">Non-Financial Weight &amp; Packing Slip</span>
+        <span class="inv-top-title">PACKING LIST</span>
+        <span class="inv-copy-tag">DISPATCH COPY</span>
+    </div>
+
+    <div class="inv-box">
+        <div class="grid-2">
+            <div class="cell">
+                <div style="font-size:14px; font-weight:900; color:#0f172a;"><?php echo htmlspecialchars($pk_comp_name); ?></div>
+                <?php if ($pk_comp_addr !== '') { ?><div style="font-size:10.5px; color:#334155; margin-top:2px;"><?php echo htmlspecialchars($pk_comp_addr); ?></div><?php } ?>
+                <div style="font-size:10.5px; color:#334155; margin-top:2px;">GSTIN: <strong><?php echo htmlspecialchars($comp['gst_no'] ?? '-'); ?></strong></div>
+                <div style="margin-top:8px; padding-top:6px; border-top:1px dashed #cbd5e1;">
+                    <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Consignee / Ship To</div>
+                    <div style="font-size:12.5px; font-weight:800; color:#0f172a; margin-top:2px;"><?php echo htmlspecialchars($c['name'] ?? 'Customer'); ?></div>
+                    <?php if ($pk_cust_addr !== '') { ?><div style="font-size:10.5px; color:#334155;"><?php echo htmlspecialchars($pk_cust_addr); ?></div><?php } ?>
+                    <?php if (!empty($c['gst_no'])) { ?><div style="font-size:10.5px;">GSTIN: <strong><?php echo htmlspecialchars($c['gst_no']); ?></strong></div><?php } ?>
+                </div>
+            </div>
+            <div class="cell">
+                <div style="font-size:11px; line-height:1.7;">
+                    <div><strong>Invoice / Ref No.:</strong> <?php echo htmlspecialchars($inv_no_disp); ?></div>
+                    <div><strong>Dispatch Date:</strong> <?php echo htmlspecialchars($pk_dt_fmt); ?></div>
+                    <div><strong>Vehicle No.:</strong> <?php echo htmlspecialchars(!empty($inv['vehicle_no']) ? strtoupper($inv['vehicle_no']) : '-'); ?></div>
+                    <div><strong>Transporter:</strong> <?php echo htmlspecialchars(!empty($inv['transporter_name']) ? $inv['transporter_name'] : '-'); ?></div>
+                    <div><strong>LR / GR No.:</strong> <?php echo htmlspecialchars(!empty($inv['lr_no']) ? $inv['lr_no'] : '-'); ?></div>
+                    <div><strong>E-Way Bill No.:</strong> <?php echo htmlspecialchars(!empty($inv['eway_bill_no']) ? $inv['eway_bill_no'] : '-'); ?></div>
+                </div>
+            </div>
+        </div>
+
+        <table class="items-tbl">
+            <thead>
+                <tr>
+                    <th class="c" style="width:28px;">#</th>
+                    <th>Product / Wire Rope &amp; Strand Description</th>
+                    <th class="c" style="width:65px;">Grade</th>
+                    <th class="c" style="width:60px;">HSN</th>
+                    <th class="c" style="width:95px;">Reels / Packing</th>
+                    <th class="r" style="width:76px;">Net Wt (Kg)</th>
+                    <th class="r" style="width:76px;">Gross Wt (Kg)</th>
+                    <th style="width:125px;">Lot / Spool Ref</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php
+                $pk_i = 1; $pk_net_tot = 0.0; $pk_grs_tot = 0.0; $pk_pkg_tot = 0;
+                foreach ($rows as $pr) {
+                    $pnw = floatval($pr['qty']);
+                    $pgw = floatval(isset($pr['gross_weight']) ? $pr['gross_weight'] : 0);
+                    if ($pgw <= 0) $pgw = $pnw;
+                    $ppk = intval(isset($pr['package_no']) ? $pr['package_no'] : 0);
+                    $pk_net_tot += $pnw; $pk_grs_tot += $pgw; $pk_pkg_tot += $ppk;
+                    $p_nm = !empty($pr['product_name']) ? $pr['product_name'] : (!empty($pr['name']) ? $pr['name'] : ('Product #' . $pr['product_id']));
+                    $p_gr = !empty($pr['grade_name']) ? $pr['grade_name'] : (!empty($pr['gname']) ? $pr['gname'] : '-');
+                    $p_pack = !empty($pr['packing_type']) ? $pr['packing_type'] : 'Wooden Reel';
+                    $p_lot = !empty($pr['spool_nos']) ? $pr['spool_nos'] : (!empty($pr['spool_batch_no']) ? $pr['spool_batch_no'] : '-');
+                ?>
+                <tr>
+                    <td class="c"><?php echo $pk_i++; ?></td>
+                    <td><strong><?php echo htmlspecialchars($p_nm); ?></strong></td>
+                    <td class="c"><?php echo htmlspecialchars($p_gr); ?></td>
+                    <td class="c"><?php echo htmlspecialchars(!empty($pr['hsn']) ? $pr['hsn'] : '7312'); ?></td>
+                    <td class="c"><?php echo ($ppk > 0 ? $ppk . ' ' : '') . htmlspecialchars($p_pack); ?></td>
+                    <td class="r"><strong><?php echo number_format($pnw, 2); ?></strong></td>
+                    <td class="r"><?php echo number_format($pgw, 2); ?></td>
+                    <td style="font-size:9.5px;"><?php echo htmlspecialchars($p_lot); ?></td>
+                </tr>
+                <?php } ?>
+                <tr class="tot-row">
+                    <td colspan="4" class="r">TOTAL PACKING SUMMARY</td>
+                    <td class="c"><?php echo $pk_pkg_tot; ?> Pkgs</td>
+                    <td class="r"><?php echo number_format($pk_net_tot, 2); ?> Kg</td>
+                    <td class="r"><?php echo number_format($pk_grs_tot, 2); ?> Kg</td>
+                    <td style="font-size:9.5px;">Tare: <?php echo number_format(max(0, $pk_grs_tot - $pk_net_tot), 2); ?> Kg</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <?php if (!empty($dispatched_spools)) { ?>
+        <div style="padding:6px 8px; background:#f8fafc; border-top:1px solid #cbd5e1; font-size:10.5px; font-weight:800; color:#0f172a;">
+            Spool / Reel-Wise Packing Breakdown (<?php echo count($dispatched_spools); ?> Spools)
+        </div>
+        <table class="items-tbl">
+            <thead>
+                <tr>
+                    <th class="c" style="width:28px;">#</th>
+                    <th>Spool / Reel No.</th>
+                    <th>Lot No.</th>
+                    <th>Product &amp; Grade</th>
+                    <th class="r">Dia (mm)</th>
+                    <th class="r">Length (m)</th>
+                    <th class="r">Net Wt (Kg)</th>
+                    <th class="c">Joints</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php $sk = 1; $s_wt = 0.0; $s_ln = 0.0; foreach ($dispatched_spools as $sp_row) {
+                    $s_wt += floatval($sp_row['coil_weight']);
+                    $s_ln += floatval(isset($sp_row['length_mtr']) ? $sp_row['length_mtr'] : 0);
+                ?>
+                <tr>
+                    <td class="c"><?php echo $sk++; ?></td>
+                    <td><strong><?php echo htmlspecialchars($sp_row['coil_no']); ?></strong></td>
+                    <td><?php echo htmlspecialchars($sp_row['qc_batch_no'] ?? '-'); ?></td>
+                    <td><?php echo htmlspecialchars($sp_row['product_name'] ?? '-'); ?><?php if (!empty($sp_row['grade_name'])) echo ' (' . htmlspecialchars($sp_row['grade_name']) . ')'; ?></td>
+                    <td class="r"><?php echo number_format(floatval($sp_row['finish_size']), 3); ?></td>
+                    <td class="r"><?php echo number_format(floatval(isset($sp_row['length_mtr']) ? $sp_row['length_mtr'] : 0), 0); ?></td>
+                    <td class="r"><strong><?php echo number_format(floatval($sp_row['coil_weight']), 2); ?></strong></td>
+                    <td class="c"><?php echo intval(isset($sp_row['no_of_joints']) ? $sp_row['no_of_joints'] : 0); ?></td>
+                </tr>
+                <?php } ?>
+                <tr class="tot-row">
+                    <td colspan="5" class="r">SPOOL TOTAL (<?php echo count($dispatched_spools); ?> Spools)</td>
+                    <td class="r"><?php echo number_format($s_ln, 0); ?> m</td>
+                    <td class="r"><?php echo number_format($s_wt, 2); ?> Kg</td>
+                    <td></td>
+                </tr>
+            </tbody>
+        </table>
+        <?php } ?>
+
+        <div class="foot-grid">
+            <div class="foot-left">
+                <div style="font-weight:800; color:#0f172a; margin-bottom:2px;">Packing &amp; Dispatch Note:</div>
+                <div>Material inspected, weighed, and packed in good condition. Gross weight includes wooden/steel reel tare weight. Commercial rates are omitted on this Packing List copy.</div>
+            </div>
+            <div class="foot-right">
+                <div style="font-size:10.5px; font-weight:800; color:#0f172a;">For <?php echo htmlspecialchars($pk_comp_name); ?></div>
+                <div style="height:40px;"></div>
+                <div style="border-top:1px solid #64748b; display:inline-block; padding-top:3px; font-size:10px; font-weight:700; min-width:140px; text-align:center;">
+                    Dispatch / Authorised Signatory
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php } ?>
+
+<?php
+$show_spool_block = $is_email_mode ? !empty($inc_bobbins) : (!$packing_only_mode && !$tc_only_mode && ($has_spool_sheet || $spools_only_mode));
 if ($show_spool_block) {
     $sp_tot_wt = 0.0;
     $sp_tot_len = 0.0;
@@ -989,7 +1150,7 @@ if ($show_spool_block) {
 <?php } ?>
 
 <?php
-$show_tc_block = $is_email_mode ? !empty($inc_tc) : ($has_tc_sheet || $tc_only_mode);
+$show_tc_block = $is_email_mode ? !empty($inc_tc) : (!$packing_only_mode && ($has_tc_sheet || $tc_only_mode));
 if ($show_tc_block) {
     $tc_cert_no = !empty($inv['tc_no']) ? trim((string)$inv['tc_no']) : ('MTC/' . date('Y') . '/' . preg_replace('/[^A-Za-z0-9\-]/', '', (string)$inv_no_disp));
     $tc_tot_wt = 0.0;
@@ -1270,6 +1431,10 @@ window.generateDispatchPdfsBase64 = function(safeInvNo, flags) {
         if (flags && flags.inc_invoice) {
             var elInv = document.getElementById('invoice_copy_sheet');
             if (elInv) tasks.push({ key: 'invoice', filename: 'Invoice_' + safeInvNo + '.pdf', el: elInv });
+        }
+        if (flags && flags.inc_packing) {
+            var elPk = document.getElementById('packing_list_sheet');
+            if (elPk) tasks.push({ key: 'packing', filename: 'Packing_List_' + safeInvNo + '.pdf', el: elPk });
         }
         if (flags && flags.inc_bobbins) {
             var elSp = document.getElementById('spool_annexure_sheet');

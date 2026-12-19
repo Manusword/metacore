@@ -312,6 +312,10 @@
                             🧵 Bobbin / Spool Details <span id="dlSpoolCntLbl" style="font-weight:600;color:var(--erp-text-muted);"></span> <span class="badge badge-danger" style="font-size:9.5px;">PDF</span>
                         </label>
                         <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--erp-text-strong);">
+                            <input type="checkbox" id="dlChkPacking" onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
+                            📦 Packing List <span class="badge badge-info" style="font-size:9.5px;">PDF</span>
+                        </label>
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--erp-text-strong);">
                             <input type="checkbox" id="dlChkTc" onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
                             🧪 Test Certificate (TC) <span class="badge badge-danger" style="font-size:9.5px;">PDF</span>
                         </label>
@@ -474,9 +478,10 @@
         $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
         $('#dlEmailPreviewFrame').attr('src', 'about:blank');
 
-        // Default checked: Sale Invoice + Schedule vs Supply; unchecked: Bobbin Details & TC
+        // Default checked: Sale Invoice + Schedule vs Supply; unchecked: Packing List, Bobbin Details & TC
         $('#dlChkInvoice').prop('checked', true);
         $('#dlChkSchedule').prop('checked', true);
+        $('#dlChkPacking').prop('checked', false);
         $('#dlChkBobbins').prop('checked', false);
         $('#dlChkTc').prop('checked', false);
 
@@ -529,12 +534,14 @@
         if (!base) return;
         var incInv = $('#dlChkInvoice').is(':checked');
         var incSch = $('#dlChkSchedule').is(':checked');
+        var incPak = $('#dlChkPacking').is(':checked');
         var incBob = $('#dlChkBobbins').is(':checked');
         var incTc  = $('#dlChkTc').is(':checked');
         var safeNo = String($('#dlMailTargetNo').val() || $('#dlMailTargetId').val() || 'INV').replace(/[^A-Za-z0-9_\-]/g, '_');
 
         var pdfs = [];
         if (incInv) pdfs.push('Invoice_' + safeNo + '.pdf');
+        if (incPak) pdfs.push('Packing_List_' + safeNo + '.pdf');
         if (incBob) pdfs.push('Spool_Details_' + safeNo + '.pdf');
         if (incTc)  pdfs.push('Test_Certificate_' + safeNo + '.pdf');
         var bodyBits = ['Dispatched Items Table'];
@@ -546,6 +553,7 @@
 
         var q = '?inc_invoice=' + (incInv ? 1 : 0)
               + '&inc_schedule=' + (incSch ? 1 : 0)
+              + '&inc_packing=' + (incPak ? 1 : 0)
               + '&inc_bobbins=' + (incBob ? 1 : 0)
               + '&inc_tc=' + (incTc ? 1 : 0);
         $('#dlEmailPreviewFrame').attr('src', base + q);
@@ -561,6 +569,7 @@
         var introNote = $.trim($('#dlMailIntroNote').val() || '');
         var incInvoice = $('#dlChkInvoice').is(':checked') ? 1 : 0;
         var incSchedule = $('#dlChkSchedule').is(':checked') ? 1 : 0;
+        var incPacking = $('#dlChkPacking').is(':checked') ? 1 : 0;
         var incBobbins = $('#dlChkBobbins').is(':checked') ? 1 : 0;
         var incTc = $('#dlChkTc').is(':checked') ? 1 : 0;
 
@@ -577,7 +586,7 @@
             $('#dlMailSubject').focus();
             return;
         }
-        if (!incInvoice && !incSchedule && !incBobbins && !incTc) {
+        if (!incInvoice && !incSchedule && !incPacking && !incBobbins && !incTc) {
             $('#dlMailErrBox').text('Please select at least one document section to include.').show();
             return;
         }
@@ -594,6 +603,7 @@
                 intro_note: introNote,
                 inc_invoice: incInvoice,
                 inc_schedule: incSchedule,
+                inc_packing: incPacking,
                 inc_bobbins: incBobbins,
                 inc_tc: incTc,
                 pdf_attachments_json: JSON.stringify(pdfAttachmentsArr || [])
@@ -621,12 +631,12 @@
         }
 
         // If only Schedule vs Supply is selected (no PDF docs), send directly without PDF generation
-        if (!incInvoice && !incBobbins && !incTc) {
+        if (!incInvoice && !incPacking && !incBobbins && !incTc) {
             postDispatchMail([]);
             return;
         }
 
-        // Generate in-memory A4 PDF(s) inside preview iframe (Invoice, Spools, TC — NOT Schedule vs Supply; zero server disk save)
+        // Generate in-memory A4 PDF(s) inside preview iframe (Invoice, Packing List, Spools, TC — NOT Schedule vs Supply; zero server disk save)
         var frame = document.getElementById('dlEmailPreviewFrame');
         var fwin = frame && frame.contentWindow;
         if (!fwin || typeof fwin.generateDispatchPdfsBase64 !== 'function') {
@@ -639,6 +649,7 @@
 
         fwin.generateDispatchPdfsBase64(safeNo, {
             inc_invoice: !!incInvoice,
+            inc_packing: !!incPacking,
             inc_bobbins: !!incBobbins,
             inc_tc: !!incTc
         }).then(function(pdfList) {

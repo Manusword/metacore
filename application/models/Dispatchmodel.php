@@ -1186,6 +1186,7 @@ class Dispatchmodel extends CI_Model
         $result['inc_schedule']     = isset($opts['inc_schedule']) ? (bool)$opts['inc_schedule'] : false;
         $result['inc_bobbins']      = isset($opts['inc_bobbins']) ? (bool)$opts['inc_bobbins'] : false;
         $result['inc_tc']           = isset($opts['inc_tc']) ? (bool)$opts['inc_tc'] : false;
+        $result['inc_packing']      = isset($opts['inc_packing']) ? (bool)$opts['inc_packing'] : false;
 
         if ($email_mode && $result['inc_schedule']) {
             $sch = $this->get_customer_month_schedule_vs_supply($customer_id, (string)($result['res2'][0]['entry_date'] ?? ''));
