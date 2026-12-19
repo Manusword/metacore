@@ -806,12 +806,12 @@ class Store extends CI_Controller {
 				//update stock with add new qty
 				$stock_id = $stock[0]['stock_id'];
 				if($flag == 'ADD'){
-					$updated_no_of_coils = (float)$stock[0]['no_of_coils'] + (float)$no_of_coils;
-					$updated_weight = (float)$stock[0]['weight'] + (float)$weight;
+					$updated_no_of_coils = max(0, (float)$stock[0]['no_of_coils'] + (float)$no_of_coils);
+					$updated_weight = max(0, round((float)$stock[0]['weight'] + (float)$weight, 2));
 				}
 				else if($flag == 'SUB'){
-					$updated_no_of_coils = (float)$stock[0]['no_of_coils'] - (float)$no_of_coils;
-					$updated_weight = (float)$stock[0]['weight'] - (float)$weight;
+					$updated_no_of_coils = max(0, (float)$stock[0]['no_of_coils'] - (float)$no_of_coils);
+					$updated_weight = max(0, round((float)$stock[0]['weight'] - (float)$weight, 2));
 				}
 				//update stock
 				$data=array(
@@ -823,15 +823,17 @@ class Store extends CI_Controller {
 				$where=array('stock_id'=>"$stock_id");   
 				$this->Mymodel->update('stock',$data,$where);
 			}else{
-				//new Entry 
+				//new Entry (never insert negative stock on SUB)
+				$init_coils = ($flag == 'SUB') ? 0 : max(0, (float)$no_of_coils);
+				$init_weight = ($flag == 'SUB') ? 0 : max(0, round((float)$weight, 2));
 				$data=array(
 					'stock_dept'=>"$stock_dept",
 					'size'=>"$size",
 					'dia'=>"$dia",
 					'oil'=>"$oil",
 					'grade_id'=>"$grade_id",
-					'no_of_coils'=>"$no_of_coils",
-					'weight'=>"$weight",
+					'no_of_coils'=>"$init_coils",
+					'weight'=>"$init_weight",
 					'unit'=>"$unit",
 					'save_by'=>"$user_email",
 					'save_date'=>"$today",
@@ -884,8 +886,8 @@ class Store extends CI_Controller {
 		$oil = $this->input->post('oil');
 		$spool_coil = $this->input->post('spool_coil');
 		$grade_id = $this->input->post('grade_id');
-		$no_of_coils = $this->input->post('no_of_coils');
-		$weight = $this->input->post('weight');
+		$no_of_coils = max(0, intval($this->input->post('no_of_coils')));
+		$weight = max(0, round(floatval($this->input->post('weight')), 2));
 		$unit = $this->input->post('unit');
 		
 		// Find product category for product_type_id

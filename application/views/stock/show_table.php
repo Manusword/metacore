@@ -45,8 +45,8 @@ if (!function_exists('stk_extract_mat_grade')) {
 }
 
 foreach ($rows as $r) {
-    $wt = floatval($r['weight']);
-    $coils = intval($r['no_of_coils']);
+    $wt = max(0.0, floatval($r['weight']));
+    $coils = max(0, intval($r['no_of_coils']));
     $total_weight += $wt;
     $total_coils += $coils;
 
@@ -230,7 +230,8 @@ ksort($grade_weight);
                 foreach ($rows as $r) {
                     $meta = stk_extract_mat_grade($r);
                     $is_wip = (strtoupper((string)$r['stock_dept']) === 'WIP');
-                    $wt = floatval($r['weight']);
+                    $wt = max(0.0, floatval($r['weight']));
+                    $coils_disp = max(0, intval($r['no_of_coils']));
                     $sz_disp = !empty($r['psize']) ? $r['psize'] : (!empty($r['size']) ? $r['size'] : '-');
                     $pack = !empty($r['spool_coil']) ? $r['spool_coil'] : '-';
                     $upd_dt = (!empty($r['update_date']) && $r['update_date'] !== '0000-00-00 00:00:00') ? $r['update_date'] : $r['save_date'];
@@ -256,13 +257,9 @@ ksort($grade_weight);
                     </td>
                     <td class="text-center" style="font-weight:700; color: var(--erp-cyan);"><?php echo htmlspecialchars($sz_disp); ?></td>
                     <td class="text-center" style="color: var(--erp-text-label);"><?php echo htmlspecialchars($pack); ?></td>
-                    <td class="text-right" style="font-weight:700; color: var(--erp-accent-text);"><?php echo number_format(intval($r['no_of_coils'])); ?></td>
+                    <td class="text-right" style="font-weight:700; color: var(--erp-accent-text);"><?php echo number_format($coils_disp); ?></td>
                     <td class="text-right" style="font-weight:800; font-size:13.5px;">
-                        <?php if ($wt < 0) { ?>
-                            <span class="stkt-neg" title="WIP negative: RM was consumed in production before Store Issue entry"><?php echo number_format($wt, 2); ?></span>
-                        <?php } else { ?>
-                            <span style="color: var(--erp-green);"><?php echo number_format($wt, 2); ?></span>
-                        <?php } ?>
+                        <span style="color: <?php echo ($wt > 0) ? 'var(--erp-green)' : 'var(--erp-text-muted)'; ?>;"><?php echo number_format($wt, 2); ?></span>
                         <span style="font-size:10.5px; color: var(--erp-text-muted); font-weight:500;"> <?php echo !empty($r['uname']) ? htmlspecialchars($r['uname']) : 'Kg'; ?></span>
                     </td>
                     <td class="text-center" style="font-size:11px; color: var(--erp-text-muted); white-space:nowrap;"><?php echo $upd_disp; ?></td>

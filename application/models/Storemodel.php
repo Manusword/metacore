@@ -154,10 +154,16 @@ class Storemodel extends CI_Model
             }
             else
             {
-                    //new entry in stock
-                    $now_qty = $qty;
-                    $now_cost = $cost;
-                    $now_pkg = $pkg;
+                    //new entry in stock (never allow negative values; SUB without existing stock stays at 0)
+                    if ($task == "SUB") {
+                        $now_qty = 0;
+                        $now_cost = 0;
+                        $now_pkg = 0;
+                    } else {
+                        $now_qty = max(0, (float)$qty);
+                        $now_cost = max(0, (float)$cost);
+                        $now_pkg = max(0, (int)$pkg);
+                    }
 
                     $data=array(
                         'product_id'=>"$product_id",
@@ -1115,6 +1121,12 @@ class Storemodel extends CI_Model
                 $this->db->query("ALTER TABLE stock_inout ADD COLUMN `$col` $def");
             }
         }
+
+        // Normalize any legacy negative stock balances to 0 (stock must never go below 0)
+        $this->db->query("UPDATE stock SET weight = 0 WHERE CAST(weight AS DECIMAL(12,2)) < 0");
+        $this->db->query("UPDATE stock SET no_of_coils = 0 WHERE CAST(no_of_coils AS SIGNED) < 0");
+        $this->db->query("UPDATE product_stock SET recive_stock_level = 0 WHERE CAST(recive_stock_level AS DECIMAL(12,2)) < 0");
+        $this->db->query("UPDATE product_stock SET pkg = 0 WHERE CAST(pkg AS SIGNED) < 0");
         return true;
     }
 

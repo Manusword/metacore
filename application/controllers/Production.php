@@ -743,9 +743,12 @@ class Production extends CI_Controller {
 		$uid = intval($this->session->userdata('login_emp_id'));
 
 		if (!empty($existing)) {
+			// Never allow WIP / FG stock weight or reels/coils to go below 0
+			$new_wt = max(0, round(floatval($existing['weight']) + $delta_wt, 2));
+			$new_sp = max(0, intval($existing['no_of_coils']) + $delta_sp);
 			$upd = array(
-				'weight' => round(floatval($existing['weight']) + $delta_wt, 2),
-				'no_of_coils' => intval($existing['no_of_coils']) + $delta_sp,
+				'weight' => $new_wt,
+				'no_of_coils' => $new_sp,
 				'update_by' => $uid,
 				'update_date' => date('Y-m-d H:i:s'),
 			);
@@ -753,6 +756,9 @@ class Production extends CI_Controller {
 			if ($grade_id > 0 && intval($existing['grade_id']) === 0) $upd['grade_id'] = $grade_id;
 			$this->db->update('stock', $upd, array('stock_id' => $existing['stock_id']));
 		} else {
+			// Never insert negative stock — clamp at 0 when deducting unavailable stock
+			$init_wt = max(0, round($delta_wt, 2));
+			$init_sp = max(0, $delta_sp);
 			$this->db->insert('stock', array(
 				'product_id' => $product_id,
 				'spec_label' => $spec_label,
@@ -763,8 +769,8 @@ class Production extends CI_Controller {
 				'spool_coil' => $spool_coil ?: 'Reel',
 				'grade_id' => $grade_id,
 				'product_type_id' => $cat_id,
-				'no_of_coils' => $delta_sp,
-				'weight' => $delta_wt,
+				'no_of_coils' => $init_sp,
+				'weight' => $init_wt,
 				'unit' => $unit_id,
 				'save_by' => $uid,
 				'save_date' => date('Y-m-d H:i:s'),
@@ -3843,8 +3849,8 @@ class Production extends CI_Controller {
 			}
 		} else { // SUB
 			if (!empty($stock)) {
-				$new_qty = floatval($stock['weight']) - $qty;
-				$new_coils = intval($stock['no_of_coils']) - $coils;
+				$new_qty = max(0, round(floatval($stock['weight']) - $qty, 2));
+				$new_coils = max(0, intval($stock['no_of_coils']) - $coils);
 				
 				$this->db->update('stock', array(
 					'weight' => $new_qty,
@@ -3852,7 +3858,7 @@ class Production extends CI_Controller {
 					'update_date' => date('Y-m-d H:i:s')
 				), array('stock_id' => $stock['stock_id']));
 			} else {
-				// Insert a new row with negative quantity if stock record does not exist
+				// Keep stock at 0 instead of inserting negative quantity
 				$this->db->insert('stock', array(
 					'product_id' => $product_id,
 					'grade_id' => $grade_id,
@@ -3861,8 +3867,8 @@ class Production extends CI_Controller {
 					'dia' => ($dept === 'FG') ? $plan_dia : '',
 					'spool_coil' => ($dept === 'FG' && !empty($plan_spool_coil)) ? $plan_spool_coil : 'Coil',
 					'product_type_id' => $category_id,
-					'weight' => -$qty,
-					'no_of_coils' => -$coils,
+					'weight' => 0,
+					'no_of_coils' => 0,
 					'unit' => $unit,
 					'save_date' => date('Y-m-d H:i:s')
 				));
