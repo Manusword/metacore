@@ -2890,7 +2890,7 @@ class Dispatch extends CI_Controller {
 		if ($dispatch_id <= 0) { show_404(); return; }
 		$hdr = $this->db->query("
 			SELECT D.*, C.name AS customer_name, C.gst_no AS customer_gst, C.address AS customer_address,
-			       C.city AS customer_city, C.state AS customer_state, C.mob1 AS customer_mob
+			       C.city AS customer_city, C.state AS customer_state, COALESCE(C.con_mob1, C.telphone, '') AS customer_mob
 			FROM dispatch D
 			LEFT JOIN customer C ON C.id = D.customer_id
 			WHERE D.dispatch_id = ? LIMIT 1

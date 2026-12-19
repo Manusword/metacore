@@ -360,7 +360,18 @@ class Plantops extends CI_Controller
         $to   = trim((string)$this->input->get_post('to_date')) ?: date('Y-m-d');
         $days = max(1, intval((strtotime($to) - strtotime($from)) / 86400) + 1);
 
-        $machines = $this->db->query("SELECT mc_id, name, machine_code, process_stage, dept FROM machine_list WHERE COALESCE(status,'Active') NOT IN ('Delete','Rejected') ORDER BY name ASC")->result_array();
+        $machines = $this->db->query("
+            SELECT mc_id, name, machine_code, process_stage, dept
+            FROM machine_list
+            WHERE COALESCE(status,'Active') NOT IN ('Delete','Rejected')
+              AND LOWER(COALESCE(process_stage,'')) NOT IN ('bobbin winding','rewinding / packing','testing / qc','utility / auxiliary')
+              AND LOWER(COALESCE(type,'')) NOT IN ('bobbin winder','rewinding / spooler','testing / qc machine','utility / compressor')
+              AND LOWER(name) NOT LIKE '%air compressor%'
+              AND LOWER(name) NOT LIKE '%rewinding%'
+              AND LOWER(name) NOT LIKE '%spooling%'
+              AND LOWER(name) NOT LIKE '%ttm%'
+            ORDER BY name ASC
+        ")->result_array();
         $trows = $this->db->get_where('erp_machine_targets', array('company_id' => $cid))->result_array();
         $tmap = array();
         foreach ($trows as $tr) $tmap[intval($tr['machine_id'])] = $tr;

@@ -722,7 +722,7 @@ class Commercial extends CI_Controller
         }
         $vch_cnt = 0;
         if ($this->db->table_exists('acc_vouchers')) {
-            $vr = $this->db->query("SELECT COUNT(*) AS cnt FROM acc_vouchers WHERE DATE(voucher_date) BETWEEN ? AND ?", array($from, $to))->row_array();
+            $vr = $this->db->query("SELECT COUNT(*) AS cnt FROM acc_vouchers WHERE DATE(`date`) BETWEEN ? AND ?", array($from, $to))->row_array();
             $vch_cnt = intval($vr['cnt'] ?? 0);
         }
 
@@ -818,16 +818,16 @@ class Commercial extends CI_Controller
                 $xml[] = '      </TALLYMESSAGE>';
             }
         } elseif ($type === 'vouchers' && $this->db->table_exists('acc_vouchers') && $this->db->table_exists('acc_voucher_entries')) {
-            $vs = $this->db->query("SELECT * FROM acc_vouchers WHERE DATE(voucher_date) BETWEEN ? AND ? ORDER BY voucher_date ASC, id ASC", array($from, $to))->result_array();
+            $vs = $this->db->query("SELECT * FROM acc_vouchers WHERE DATE(`date`) BETWEEN ? AND ? ORDER BY `date` ASC, id ASC", array($from, $to))->result_array();
             foreach ($vs as $v) {
-                $dt = date('Ymd', strtotime($v['voucher_date']));
+                $dt = date('Ymd', strtotime($v['date']));
                 $ents = $this->db->query("
                     SELECT E.*, COALESCE(L.name, 'Ledger') AS ledger_name
                     FROM acc_voucher_entries E
                     LEFT JOIN acc_ledgers L ON L.id = E.ledger_id
                     WHERE E.voucher_id = ?
                 ", array(intval($v['id'])))->result_array();
-                $vtype = ucfirst(strtolower((string)($v['voucher_type'] ?? 'Journal')));
+                $vtype = ucfirst(strtolower((string)($v['type'] ?? 'Journal')));
                 $xml[] = '      <TALLYMESSAGE xmlns:UDF="TallyUDF">';
                 $xml[] = '        <VOUCHER VCHTYPE="' . $esc($vtype) . '" ACTION="Create">';
                 $xml[] = '          <DATE>' . $dt . '</DATE>';
@@ -835,12 +835,13 @@ class Commercial extends CI_Controller
                 $xml[] = '          <VOUCHERNUMBER>' . $esc($v['voucher_no'] ?? $v['id']) . '</VOUCHERNUMBER>';
                 $xml[] = '          <NARRATION>' . $esc($v['narration'] ?? '') . '</NARRATION>';
                 foreach ($ents as $e) {
-                    $dr = round(floatval($e['debit'] ?? 0), 2);
-                    $cr = round(floatval($e['credit'] ?? 0), 2);
-                    if ($dr > 0) {
-                        $xml[] = '          <ALLLEDGERENTRIES.LIST><LEDGERNAME>' . $esc($e['ledger_name']) . '</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-' . $dr . '</AMOUNT></ALLLEDGERENTRIES.LIST>';
-                    } elseif ($cr > 0) {
-                        $xml[] = '          <ALLLEDGERENTRIES.LIST><LEDGERNAME>' . $esc($e['ledger_name']) . '</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>' . $cr . '</AMOUNT></ALLLEDGERENTRIES.LIST>';
+                    $amt = round(floatval($e['amount'] ?? 0), 2);
+                    $et  = strtolower(trim((string)($e['entry_type'] ?? '')));
+                    if ($amt <= 0) continue;
+                    if ($et === 'dr' || $et === 'debit') {
+                        $xml[] = '          <ALLLEDGERENTRIES.LIST><LEDGERNAME>' . $esc($e['ledger_name']) . '</LEDGERNAME><ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE><AMOUNT>-' . $amt . '</AMOUNT></ALLLEDGERENTRIES.LIST>';
+                    } else {
+                        $xml[] = '          <ALLLEDGERENTRIES.LIST><LEDGERNAME>' . $esc($e['ledger_name']) . '</LEDGERNAME><ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE><AMOUNT>' . $amt . '</AMOUNT></ALLLEDGERENTRIES.LIST>';
                     }
                 }
                 $xml[] = '        </VOUCHER>';
@@ -869,7 +870,7 @@ class Commercial extends CI_Controller
         $b2b_map = array();
         if ($this->db->table_exists('dispatch')) {
             $rows = $this->db->query("
-                SELECT D.*, COALESCE(C.gst_no, '') AS ctin, COALESCE(C.state_code, '08') AS pos
+                SELECT D.*, COALESCE(C.gst_no, '') AS ctin
                 FROM dispatch D
                 LEFT JOIN customer C ON C.id = D.customer_id
                 WHERE DATE(D.entry_date) BETWEEN ? AND ? AND COALESCE(D.is_it_cancel,0)=0
@@ -878,6 +879,7 @@ class Commercial extends CI_Controller
             foreach ($rows as $r) {
                 $ctin = strtoupper(trim((string)$r['ctin']));
                 if (strlen($ctin) < 10) continue;
+                $pos_code = preg_match('/^(\d{2})/', $ctin, $pm) ? $pm[1] : '08';
                 $grand = round(floatval($r['grandtotal2'] ?? 0), 2);
                 $cgst = round(floatval($r['cgst_val'] ?? 0), 2);
                 $sgst = round(floatval($r['sgst_val'] ?? 0), 2);
@@ -888,7 +890,7 @@ class Commercial extends CI_Controller
                     'inum' => (string)($r['dispatch_no'] ?: $r['dispatch_id']),
                     'idt'  => date('d-m-Y', strtotime($r['entry_date'])),
                     'val'  => $grand,
-                    'pos'  => str_pad(preg_replace('/\D/', '', (string)$r['pos']) ?: '08', 2, '0', STR_PAD_LEFT),
+                    'pos'  => $pos_code,
                     'rchrg'=> 'N',
                     'inv_typ' => 'R',
                     'itms' => array(array(

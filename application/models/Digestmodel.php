@@ -33,17 +33,21 @@ class Digestmodel extends CI_Model
     {
         if (!$this->db->table_exists('product') || !$this->db->table_exists('product_stock')) return array();
         $sql = "
-            SELECT P.product_id, P.name, P.size, P.product_type, P.reorder, P.max_level,
-                   COALESCE(SUM(CAST(PS.recive_stock_level AS DECIMAL(12,2))), 0) AS current_qty,
-                   COALESCE(U.name, 'Kg') AS unit_name
-            FROM product P
-            LEFT JOIN product_stock PS ON PS.product_id = P.product_id
-            LEFT JOIN unit U ON U.unit_id = P.unit_id
-            WHERE P.status != 'Delete'
-              AND CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2)) > 0
-            GROUP BY P.product_id
-            HAVING current_qty <= CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2))
-            ORDER BY (CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2)) - current_qty) DESC
+            SELECT * FROM (
+                SELECT P.product_id, P.name, P.size, P.product_type,
+                       CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2)) AS reorder,
+                       CAST(COALESCE(P.max_level, 0) AS DECIMAL(12,2)) AS max_level,
+                       COALESCE(SUM(CAST(PS.recive_stock_level AS DECIMAL(12,2))), 0) AS current_qty,
+                       COALESCE(U.name, 'Kg') AS unit_name
+                FROM product P
+                LEFT JOIN product_stock PS ON PS.product_id = P.product_id
+                LEFT JOIN unit U ON U.unit_id = P.unit_id
+                WHERE P.status != 'Delete'
+                  AND CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2)) > 0
+                GROUP BY P.product_id
+            ) T
+            WHERE T.current_qty <= T.reorder
+            ORDER BY (T.reorder - T.current_qty) DESC
             LIMIT " . intval($limit);
         $q = $this->db->query($sql);
         return $q ? $q->result_array() : array();
