@@ -734,14 +734,19 @@ class Erpmodulesmodel extends CI_Model
         }
 
         // Rename Meeting -> "Tasks & Notes", place BEFORE Dashboard (menu_order = '00'), direct click (no submenu)
-        $this->db->where('id_name', 'Meeting')->update('erp_menu', array(
-            'name'           => 'Tasks & Notes',
-            'is_direct_link' => 'Yes',
-            'link'           => 'Meeting/list_mom',
-            'menu_order'     => '00',
-            'status'         => 'Active',
-            'show_in_list'   => 'Yes',
-        ));
+        $this->db->group_start()
+            ->where('id_name', 'Meeting')
+            ->or_where('name', 'Meeting')
+            ->or_where('name', 'Tasks & Notes')
+            ->group_end()
+            ->update('erp_menu', array(
+                'name'           => 'Tasks & Notes',
+                'is_direct_link' => 'Yes',
+                'link'           => 'Meeting/list_mom',
+                'menu_order'     => '00',
+                'status'         => 'Active',
+                'show_in_list'   => 'Yes',
+            ));
         $this->db->where('id_name', 'Meeting/list_mom')->update('erp_sub_menu', array('show_in_list' => 'No'));
         $this->db->where('id_name', 'Meeting/add')->update('erp_sub_menu', array('show_in_list' => 'No'));
         return true;
