@@ -56,6 +56,96 @@ class Meetingmodel extends CI_Model
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
         }
+
+        if (!$this->db->table_exists('mom_sticky_notes')) {
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS `mom_sticky_notes` (
+                    `id` INT(11) NOT NULL AUTO_INCREMENT,
+                    `company_id` INT(11) NOT NULL DEFAULT 1,
+                    `title` VARCHAR(150) NOT NULL DEFAULT '',
+                    `content` TEXT NULL,
+                    `color` VARCHAR(20) NOT NULL DEFAULT 'yellow',
+                    `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+                    `updated_by` VARCHAR(100) NOT NULL DEFAULT '',
+                    `created_at` DATETIME NOT NULL,
+                    `updated_at` DATETIME NOT NULL,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_cid_pin` (`company_id`, `is_pinned`, `updated_at`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+    }
+
+    /* ---------------- STICKY NOTES ---------------- */
+    public function get_sticky_notes()
+    {
+        $this->ensure_schema();
+        $cid = $this->_cid();
+        return $this->db->query("
+            SELECT * FROM mom_sticky_notes
+            WHERE company_id = ?
+            ORDER BY is_pinned DESC, updated_at DESC, id DESC
+        ", array($cid))->result_array();
+    }
+
+    public function create_sticky_note($color = 'yellow', $title = '', $content = '')
+    {
+        $this->ensure_schema();
+        $cid = $this->_cid();
+        $allowed = array('yellow', 'green', 'blue', 'orange', 'pink');
+        if (!in_array($color, $allowed, true)) $color = 'yellow';
+        $uname = (string)($this->session->userdata('login_username') ?: $this->session->userdata('login_emp_id'));
+        $now = date('Y-m-d H:i:s');
+        $data = array(
+            'company_id' => $cid,
+            'title'      => mb_substr(trim((string)$title), 0, 150),
+            'content'    => (string)$content,
+            'color'      => $color,
+            'is_pinned'  => 0,
+            'updated_by' => $uname,
+            'created_at' => $now,
+            'updated_at' => $now,
+        );
+        $this->db->insert('mom_sticky_notes', $data);
+        $data['id'] = intval($this->db->insert_id());
+        return $data;
+    }
+
+    public function save_sticky_note($id, $fields = array())
+    {
+        $this->ensure_schema();
+        $id = intval($id);
+        if ($id <= 0) return false;
+        $cid = $this->_cid();
+        $allowed = array('yellow', 'green', 'blue', 'orange', 'pink');
+        $upd = array(
+            'updated_by' => (string)($this->session->userdata('login_username') ?: $this->session->userdata('login_emp_id')),
+            'updated_at' => date('Y-m-d H:i:s'),
+        );
+        if (array_key_exists('title', $fields)) {
+            $upd['title'] = mb_substr(trim((string)$fields['title']), 0, 150);
+        }
+        if (array_key_exists('content', $fields)) {
+            $upd['content'] = (string)$fields['content'];
+        }
+        if (array_key_exists('color', $fields) && in_array($fields['color'], $allowed, true)) {
+            $upd['color'] = $fields['color'];
+        }
+        if (array_key_exists('is_pinned', $fields)) {
+            $upd['is_pinned'] = intval($fields['is_pinned']) ? 1 : 0;
+        }
+        $this->db->where('id', $id)->where('company_id', $cid)->update('mom_sticky_notes', $upd);
+        return true;
+    }
+
+    public function delete_sticky_note($id)
+    {
+        $this->ensure_schema();
+        $id = intval($id);
+        if ($id <= 0) return false;
+        $cid = $this->_cid();
+        $this->db->where('id', $id)->where('company_id', $cid)->delete('mom_sticky_notes');
+        return true;
     }
 
     public function get_mom_data_with_id($id)

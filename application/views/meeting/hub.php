@@ -156,6 +156,64 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
         background: var(--erp-surface); border: 1px solid var(--erp-border-strong);
         border-radius: 7px; padding: 9px 10px; margin-bottom: 8px;
     }
+
+    /* Sticky Notes Board */
+    .sn-board-wrap {
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
+        border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;
+    }
+    .sn-board-hdr {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+        gap: 8px; margin-bottom: 10px;
+    }
+    .sn-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px;
+    }
+    .sn-note {
+        border-radius: 8px; padding: 10px 12px 8px; display: flex; flex-direction: column;
+        box-shadow: 0 3px 10px rgba(0,0,0,0.16); position: relative; min-height: 155px;
+        border: 1px solid rgba(0,0,0,0.12); transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .sn-note:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(0,0,0,0.22); }
+    .sn-note.sn-yellow { background: #fef08a; color: #1e293b; border-top: 4px solid #eab308; }
+    .sn-note.sn-green  { background: #bbf7d0; color: #14532d; border-top: 4px solid #22c55e; }
+    .sn-note.sn-blue   { background: #bae6fd; color: #0c4a6e; border-top: 4px solid #0284c7; }
+    .sn-note.sn-orange { background: #fed7aa; color: #7c2d12; border-top: 4px solid #ea580c; }
+    .sn-note.sn-pink   { background: #fbcfe8; color: #831843; border-top: 4px solid #db2777; }
+
+    .sn-title-inp {
+        width: 100%; border: none; background: transparent !important; outline: none;
+        font-size: 13.5px; font-weight: 800; color: #0f172a !important;
+        padding: 0 0 4px; margin-bottom: 4px; border-bottom: 1px dashed rgba(15,23,42,0.22);
+    }
+    .sn-title-inp::placeholder { color: rgba(15,23,42,0.45); font-weight: 600; }
+    .sn-body-txt {
+        width: 100%; flex: 1; min-height: 86px; border: none; background: transparent !important;
+        outline: none; resize: vertical; font-size: 12.5px; line-height: 1.48;
+        color: #1e293b !important; font-family: inherit; padding: 0;
+    }
+    .sn-body-txt::placeholder { color: rgba(15,23,42,0.48); }
+    .sn-foot {
+        display: flex; justify-content: space-between; align-items: center; gap: 6px;
+        margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(15,23,42,0.12);
+    }
+    .sn-dots { display: flex; align-items: center; gap: 5px; }
+    .sn-dot {
+        width: 14px; height: 14px; border-radius: 50%; cursor: pointer;
+        border: 1.5px solid rgba(15,23,42,0.35); display: inline-block;
+    }
+    .sn-dot-yellow { background: #fde047; }
+    .sn-dot-green  { background: #4ade80; }
+    .sn-dot-blue   { background: #38bdf8; }
+    .sn-dot-orange { background: #fb923c; }
+    .sn-dot-pink   { background: #f472b6; }
+    .sn-icon-btn {
+        background: rgba(15,23,42,0.08); border: none; border-radius: 4px; padding: 2px 6px;
+        font-size: 11px; font-weight: 700; color: #0f172a; cursor: pointer;
+    }
+    .sn-icon-btn:hover { background: rgba(15,23,42,0.18); }
+    .sn-icon-btn.pinned { background: #0f172a; color: #fef08a; }
+    .sn-status-lbl { font-size: 10px; font-weight: 700; color: rgba(15,23,42,0.62); }
 </style>
 
 <div class="main-content mh-wrap">
@@ -168,6 +226,9 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
             <div class="mh-sub">Manage daily To-Do lists, Reminders, Factory Tasks, Multi-Topic Meetings (MOM) &amp; Audit Points in one place</div>
         </div>
         <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+            <button type="button" class="btn btn-sm font-weight-bold" style="background:#eab308;color:#111;padding:7px 13px;border-radius:7px;" onclick="snCreateNew()">
+                📝 + New Sticky
+            </button>
             <button type="button" class="btn btn-sm font-weight-bold" style="background:#0284c7;color:#fff;padding:7px 13px;border-radius:7px;" onclick="openMhModal('Meeting')">
                 🤝 + New Meeting (MOM)
             </button>
@@ -201,6 +262,55 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
         <div class="mh-kpi green" onclick="mhFilterByStatus('Completed')">
             <div class="mh-kpi-lbl">✅ Completed</div>
             <div class="mh-kpi-val" id="mhKpiDone" style="color:var(--erp-green);"><?php echo $k_done; ?></div>
+        </div>
+    </div>
+
+    <!-- Sticky Notes Board (Just Type & Auto-Save!) -->
+    <?php $sn_list = (isset($sticky_notes) && is_array($sticky_notes)) ? $sticky_notes : array(); ?>
+    <div class="sn-board-wrap">
+        <div class="sn-board-hdr">
+            <div class="d-flex align-items-center" style="gap: 8px;">
+                <strong style="font-size: 13px; color: var(--erp-text-strong);">📝 Sticky Notes</strong>
+                <span class="badge badge-warning text-dark" id="snCountBadge"><?php echo count($sn_list); ?></span>
+                <small style="color: var(--erp-text-muted);">Type anything — auto-saves instantly!</small>
+            </div>
+            <div class="d-flex align-items-center" style="gap: 6px;">
+                <button type="button" class="btn btn-sm font-weight-bold" style="background:#eab308; color:#111111; padding:4px 11px; border-radius:6px;" onclick="snCreateNew()">
+                    + New Sticky Note
+                </button>
+            </div>
+        </div>
+        <div class="sn-grid" id="snGrid">
+            <?php if (empty($sn_list)): ?>
+                <div id="snEmptyHint" style="grid-column:1/-1; text-align:center; padding:14px; color:var(--erp-text-muted); font-size:12px; border:1px dashed var(--erp-border-strong); border-radius:8px; cursor:pointer;" onclick="snCreateNew()">
+                    📝 No sticky notes yet — click <strong>+ New Sticky Note</strong> to jot down a quick note on screen!
+                </div>
+            <?php else: ?>
+                <?php foreach ($sn_list as $sn):
+                    $sn_id = intval($sn['id']);
+                    $sn_clr = !empty($sn['color']) ? $sn['color'] : 'yellow';
+                    $sn_pin = !empty($sn['is_pinned']);
+                ?>
+                <div class="sn-note sn-<?php echo htmlspecialchars($sn_clr, ENT_QUOTES, 'UTF-8'); ?>" id="sn_card_<?php echo $sn_id; ?>" data-id="<?php echo $sn_id; ?>" data-color="<?php echo htmlspecialchars($sn_clr, ENT_QUOTES, 'UTF-8'); ?>" data-pinned="<?php echo $sn_pin ? '1' : '0'; ?>">
+                    <input type="text" class="sn-title-inp" placeholder="Title (optional)..." value="<?php echo htmlspecialchars((string)($sn['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)">
+                    <textarea class="sn-body-txt" placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)"><?php echo htmlspecialchars((string)($sn['content'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <div class="sn-foot">
+                        <div class="sn-dots">
+                            <span class="sn-dot sn-dot-yellow" onclick="snSetColor(<?php echo $sn_id; ?>, 'yellow')" title="Yellow"></span>
+                            <span class="sn-dot sn-dot-green"  onclick="snSetColor(<?php echo $sn_id; ?>, 'green')"  title="Green"></span>
+                            <span class="sn-dot sn-dot-blue"   onclick="snSetColor(<?php echo $sn_id; ?>, 'blue')"   title="Blue"></span>
+                            <span class="sn-dot sn-dot-orange" onclick="snSetColor(<?php echo $sn_id; ?>, 'orange')" title="Orange"></span>
+                            <span class="sn-dot sn-dot-pink"   onclick="snSetColor(<?php echo $sn_id; ?>, 'pink')"   title="Pink"></span>
+                        </div>
+                        <div class="d-flex align-items-center" style="gap: 4px;">
+                            <span class="sn-status-lbl" id="sn_st_<?php echo $sn_id; ?>">Saved ✓</span>
+                            <button type="button" class="sn-icon-btn <?php echo $sn_pin ? 'pinned' : ''; ?>" onclick="snTogglePin(<?php echo $sn_id; ?>)" title="Pin / Unpin">📌</button>
+                            <button type="button" class="sn-icon-btn" onclick="snDelete(<?php echo $sn_id; ?>)" title="Delete Sticky">×</button>
+                        </div>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -685,6 +795,110 @@ function mhDeleteEntry(momId) {
     if (!window.confirm('Delete this entry and all its points permanently?')) return;
     jQuery.post("<?php echo base_url('index.php/Meeting/delete_entry'); ?>", { mom_id: momId }, function() {
         mhLoadList();
+    });
+}
+
+/* ---------------- STICKY NOTES (INSTANT AUTO-SAVE) ---------------- */
+var snTimers = {};
+var snPaletteCycle = ['yellow', 'blue', 'green', 'orange', 'pink'];
+
+function snUpdateCount() {
+    var cnt = $('#snGrid .sn-note').length;
+    $('#snCountBadge').text(cnt);
+    if (cnt === 0 && !$('#snEmptyHint').length) {
+        $('#snGrid').html('<div id="snEmptyHint" style="grid-column:1/-1; text-align:center; padding:14px; color:var(--erp-text-muted); font-size:12px; border:1px dashed var(--erp-border-strong); border-radius:8px; cursor:pointer;" onclick="snCreateNew()">📝 No sticky notes yet — click <strong>+ New Sticky Note</strong> to jot down a quick note on screen!</div>');
+    }
+}
+
+function snBuildCardHtml(note) {
+    var id = parseInt(note.id, 10);
+    var clr = note.color || 'yellow';
+    var pin = parseInt(note.is_pinned || 0, 10) ? 1 : 0;
+    return '<div class="sn-note sn-' + mhEsc(clr) + '" id="sn_card_' + id + '" data-id="' + id + '" data-color="' + mhEsc(clr) + '" data-pinned="' + pin + '">'
+        + '<input type="text" class="sn-title-inp" placeholder="Title (optional)..." value="' + mhEsc(note.title || '') + '" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">'
+        + '<textarea class="sn-body-txt" placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">' + mhEsc(note.content || '') + '</textarea>'
+        + '<div class="sn-foot">'
+        + '  <div class="sn-dots">'
+        + '    <span class="sn-dot sn-dot-yellow" onclick="snSetColor(' + id + ', \'yellow\')" title="Yellow"></span>'
+        + '    <span class="sn-dot sn-dot-green"  onclick="snSetColor(' + id + ', \'green\')"  title="Green"></span>'
+        + '    <span class="sn-dot sn-dot-blue"   onclick="snSetColor(' + id + ', \'blue\')"   title="Blue"></span>'
+        + '    <span class="sn-dot sn-dot-orange" onclick="snSetColor(' + id + ', \'orange\')" title="Orange"></span>'
+        + '    <span class="sn-dot sn-dot-pink"   onclick="snSetColor(' + id + ', \'pink\')"   title="Pink"></span>'
+        + '  </div>'
+        + '  <div class="d-flex align-items-center" style="gap:4px;">'
+        + '    <span class="sn-status-lbl" id="sn_st_' + id + '">New</span>'
+        + '    <button type="button" class="sn-icon-btn' + (pin ? ' pinned' : '') + '" onclick="snTogglePin(' + id + ')" title="Pin / Unpin">📌</button>'
+        + '    <button type="button" class="sn-icon-btn" onclick="snDelete(' + id + ')" title="Delete Sticky">×</button>'
+        + '  </div>'
+        + '</div></div>';
+}
+
+function snCreateNew() {
+    var nextClr = snPaletteCycle[$('#snGrid .sn-note').length % snPaletteCycle.length];
+    jQuery.post("<?php echo base_url('index.php/Meeting/sticky_create'); ?>", { color: nextClr }, function(resp) {
+        var res = (typeof resp === 'string') ? JSON.parse(resp) : resp;
+        if (res && res.status === 'success' && res.note) {
+            $('#snEmptyHint').remove();
+            var $card = $(snBuildCardHtml(res.note));
+            $('#snGrid').prepend($card);
+            snUpdateCount();
+            $card.find('.sn-body-txt').focus();
+        }
+    });
+}
+
+function snScheduleSave(id) {
+    $('#sn_st_' + id).text('Typing...');
+    clearTimeout(snTimers[id]);
+    snTimers[id] = setTimeout(function() { snSaveNow(id); }, 550);
+}
+
+function snSaveNow(id) {
+    clearTimeout(snTimers[id]);
+    var $c = $('#sn_card_' + id);
+    if (!$c.length) return;
+    $('#sn_st_' + id).text('Saving...');
+    jQuery.post("<?php echo base_url('index.php/Meeting/sticky_save'); ?>", {
+        id: id,
+        title: $c.find('.sn-title-inp').val(),
+        content: $c.find('.sn-body-txt').val(),
+        color: $c.attr('data-color') || 'yellow',
+        is_pinned: $c.attr('data-pinned') || '0'
+    }, function(resp) {
+        var res = (typeof resp === 'string') ? JSON.parse(resp) : resp;
+        if (res && res.status === 'success') {
+            $('#sn_st_' + id).text('Saved ✓');
+        } else {
+            $('#sn_st_' + id).text('Error');
+        }
+    });
+}
+
+function snSetColor(id, clr) {
+    var $c = $('#sn_card_' + id);
+    if (!$c.length) return;
+    $c.removeClass('sn-yellow sn-green sn-blue sn-orange sn-pink').addClass('sn-' + clr).attr('data-color', clr);
+    snSaveNow(id);
+}
+
+function snTogglePin(id) {
+    var $c = $('#sn_card_' + id);
+    if (!$c.length) return;
+    var nextPin = ($c.attr('data-pinned') === '1') ? 0 : 1;
+    $c.attr('data-pinned', String(nextPin));
+    $c.find('.sn-icon-btn').first().toggleClass('pinned', nextPin === 1);
+    if (nextPin === 1) {
+        $('#snGrid').prepend($c);
+    }
+    snSaveNow(id);
+}
+
+function snDelete(id) {
+    if (!window.confirm('Delete this sticky note?')) return;
+    clearTimeout(snTimers[id]);
+    jQuery.post("<?php echo base_url('index.php/Meeting/sticky_delete'); ?>", { id: id }, function() {
+        $('#sn_card_' + id).remove();
+        snUpdateCount();
     });
 }
 

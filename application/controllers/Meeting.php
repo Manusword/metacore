@@ -43,8 +43,9 @@ class Meeting extends CI_Controller
         $this->Meetingmodel->ensure_schema();
         $result = array();
         $result['auto_edit_id'] = intval($auto_edit_id);
-        $result['kpis']    = $this->Meetingmodel->get_hub_kpis();
-        $result['entries'] = $this->Meetingmodel->get_hub_entries(array('status' => 'ALL'));
+        $result['kpis']         = $this->Meetingmodel->get_hub_kpis();
+        $result['entries']      = $this->Meetingmodel->get_hub_entries(array('status' => 'ALL'));
+        $result['sticky_notes'] = $this->Meetingmodel->get_sticky_notes();
         $result['depts']   = $this->db->table_exists('department')
             ? $this->db->select('name')->where('status', 'Active')->order_by('name', 'ASC')->get('department')->result_array()
             : array();
@@ -306,6 +307,46 @@ class Meeting extends CI_Controller
         }
         $this->Meetingmodel->delete_hub_entry($id);
         echo json_encode(array('status' => 'success', 'message' => 'Deleted successfully.'));
+    }
+
+    /* ---------------- STICKY NOTES AJAX ---------------- */
+    public function sticky_create()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $color   = trim((string)$this->input->post('color')) ?: 'yellow';
+        $title   = trim((string)$this->input->post('title'));
+        $content = (string)$this->input->post('content');
+        $note = $this->Meetingmodel->create_sticky_note($color, $title, $content);
+        echo json_encode(array('status' => 'success', 'note' => $note));
+    }
+
+    public function sticky_save()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $id = intval($this->input->post('id'));
+        if ($id <= 0) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid sticky note ID.'));
+            return;
+        }
+        $fields = array();
+        if ($this->input->post('title') !== null)     $fields['title']     = (string)$this->input->post('title');
+        if ($this->input->post('content') !== null)   $fields['content']   = (string)$this->input->post('content');
+        if ($this->input->post('color') !== null)     $fields['color']     = (string)$this->input->post('color');
+        if ($this->input->post('is_pinned') !== null) $fields['is_pinned'] = intval($this->input->post('is_pinned'));
+        $this->Meetingmodel->save_sticky_note($id, $fields);
+        echo json_encode(array('status' => 'success', 'saved_at' => date('h:i A')));
+    }
+
+    public function sticky_delete()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $id = intval($this->input->post('id'));
+        if ($id <= 0) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid sticky note ID.'));
+            return;
+        }
+        $this->Meetingmodel->delete_sticky_note($id);
+        echo json_encode(array('status' => 'success'));
     }
 
     /**
