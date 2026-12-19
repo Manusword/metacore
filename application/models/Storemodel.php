@@ -1052,10 +1052,77 @@ class Storemodel extends CI_Model
 
 
 
+    private static $stock_inout_ready = false;
+
+    /**
+     * Auto-create stock_inout audit ledger table (and ensure modern Wire Rope columns exist)
+     * so Store/stocklist, Store/stockinoutlist, WIP/FG production & dispatch never fail on fresh or legacy DBs.
+     */
+    public function ensure_stock_inout_table()
+    {
+        if (self::$stock_inout_ready) {
+            return true;
+        }
+        self::$stock_inout_ready = true;
+
+        $this->db->query("CREATE TABLE IF NOT EXISTS stock_inout (
+            stock_inout_id INT(11) NOT NULL AUTO_INCREMENT,
+            `inout` VARCHAR(10) NOT NULL DEFAULT '',
+            in_from VARCHAR(80) NOT NULL DEFAULT '',
+            out_to VARCHAR(80) NOT NULL DEFAULT '',
+            entry_date DATE NULL DEFAULT NULL,
+            product_id INT(11) NOT NULL DEFAULT 0,
+            spec_label VARCHAR(255) NOT NULL DEFAULT '',
+            stock_dept VARCHAR(20) NOT NULL DEFAULT 'FG',
+            size VARCHAR(50) NOT NULL DEFAULT '',
+            dia VARCHAR(30) NOT NULL DEFAULT '',
+            oil VARCHAR(30) NOT NULL DEFAULT '',
+            spool_coil VARCHAR(40) NOT NULL DEFAULT 'Coil',
+            grade_id INT(11) NOT NULL DEFAULT 0,
+            product_type_id INT(11) NOT NULL DEFAULT 0,
+            no_of_coils INT(11) NOT NULL DEFAULT 0,
+            weight DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            unit INT(11) NOT NULL DEFAULT 1,
+            remarks TEXT NULL,
+            save_by VARCHAR(50) NOT NULL DEFAULT '',
+            save_date DATETIME NULL DEFAULT NULL,
+            update_by VARCHAR(50) NOT NULL DEFAULT '',
+            update_date DATETIME NULL DEFAULT NULL,
+            PRIMARY KEY (stock_inout_id),
+            KEY idx_si_dept_date (stock_dept, entry_date),
+            KEY idx_si_prod_grade (product_id, grade_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        // Ensure modern columns exist if table came from an older ERP dump
+        $cols = array();
+        $res = $this->db->query("SHOW COLUMNS FROM stock_inout");
+        if ($res) {
+            foreach ($res->result_array() as $c) {
+                $cols[strtolower($c['Field'])] = true;
+            }
+        }
+        $add_cols = array(
+            'product_id'      => "INT(11) NOT NULL DEFAULT 0 AFTER entry_date",
+            'spec_label'      => "VARCHAR(255) NOT NULL DEFAULT '' AFTER product_id",
+            'spool_coil'      => "VARCHAR(40) NOT NULL DEFAULT 'Coil' AFTER oil",
+            'product_type_id' => "INT(11) NOT NULL DEFAULT 0 AFTER grade_id",
+            'remarks'         => "TEXT NULL AFTER unit",
+            'update_by'       => "VARCHAR(50) NOT NULL DEFAULT '' AFTER save_date",
+            'update_date'     => "DATETIME NULL DEFAULT NULL AFTER update_by",
+        );
+        foreach ($add_cols as $col => $def) {
+            if (empty($cols[$col])) {
+                $this->db->query("ALTER TABLE stock_inout ADD COLUMN `$col` $def");
+            }
+        }
+        return true;
+    }
+
     //--------------------------------Stock In out
      //stock_inout with id
      public function get_stockinout_id($id)
      {
+         $this->ensure_stock_inout_table();
          $sql = "SELECT A.*,P.product_id,P.name as pname,P.size as psize FROM stock_inout as A  
          LEFT JOIN product P ON P.product_id=A.product_id
          WHERE A.stock_inout_id ='$id'";
@@ -1066,6 +1133,7 @@ class Storemodel extends CI_Model
      //stock with search
     public function get_all_inout_stock_with_search($search)
     {
+        $this->ensure_stock_inout_table();
         $sql="
                     SELECT 
                     A.stock_inout_id,A.inout,A.in_from,A.out_to,A.entry_date,A.stock_dept,A.size,A.dia,A.oil,A.grade_id,A.no_of_coils,A.weight,A.unit,
@@ -1173,6 +1241,7 @@ class Storemodel extends CI_Model
         }
         
         // 2. Insert stock_inout
+        $this->ensure_stock_inout_table();
         $inout_data = array(
             'inout' => ($task === "ADD") ? 'IN' : 'OUT',
             'in_from' => ($task === "ADD") ? 'Store' : $dept,

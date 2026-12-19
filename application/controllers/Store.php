@@ -9,7 +9,7 @@ class Store extends CI_Controller {
 		$this->load->model('Base');
 		
 		$user_email=$this->session->userdata('login_username');
-		if(!$user_email>0){redirect('welcome/');}
+		if(empty($user_email)){redirect('Welcome/');}
 	}//function close
 
 	public function index()
@@ -680,6 +680,11 @@ class Store extends CI_Controller {
 	//store->stocklist 
 	public function stocklist()
 	{
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Store/stocklist');
+			return;
+		}
+		$this->Storemodel->ensure_stock_inout_table();
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
 		$result['recent_moves'] = $this->db->query("
@@ -922,6 +927,11 @@ class Store extends CI_Controller {
 	//store->stock->inout->show
 	public function stockinoutlist()
 	{
+		if (!$this->input->is_ajax_request() && !isset($_REQUEST['search1']) && !isset($_REQUEST['standalone'])) {
+			redirect('Welcome/home?Store/stockinoutlist');
+			return;
+		}
+		$this->Storemodel->ensure_stock_inout_table();
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
 		
@@ -961,7 +971,7 @@ class Store extends CI_Controller {
 	
 	public function receive_stock_save()
 	{
-		
+		$this->Storemodel->ensure_stock_inout_table();
 		$today=date("Y-m-d H:i:s");
 		$user_email=$this->session->userdata('login_emp_id');
 		
@@ -1091,7 +1101,7 @@ class Store extends CI_Controller {
 
 	public function despatch_stock_save()
 	{
-		
+		$this->Storemodel->ensure_stock_inout_table();
 		$today=date("Y-m-d H:i:s");
 		$user_email=$this->session->userdata('login_emp_id');
 		
