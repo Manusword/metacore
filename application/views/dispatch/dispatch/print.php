@@ -866,65 +866,96 @@ if ($is_email_mode && !empty($inc_schedule)) {
 $show_packing_block = $is_email_mode ? !empty($inc_packing) : (!$spools_only_mode && !$tc_only_mode);
 if ($show_packing_block) {
     $pk_comp_name = !empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries';
-    $pk_comp_addr = trim(implode(', ', array_filter(array($comp['address'] ?? '', $comp['city'] ?? '', $comp['state'] ?? ''))));
+    $pk_comp_addr = !empty($comp['full_address']) ? $comp['full_address'] : trim(implode(', ', array_filter(array($comp['address'] ?? '', $comp['city'] ?? '', $comp['state'] ?? ''))));
     $pk_cust_addr = trim(implode(', ', array_filter(array($c['address'] ?? '', $c['city'] ?? '', $c['state'] ?? ''))));
     $pk_dt_fmt = (!empty($inv['entry_date']) && $inv['entry_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($inv['entry_date'])) : date('d-m-Y');
+    $pk_net_sum = 0.0; $pk_grs_sum = 0.0; $pk_pkg_sum = 0;
+    foreach ($rows as $pr_s) {
+        $nw_s = floatval($pr_s['qty']);
+        $gw_s = floatval(isset($pr_s['gross_weight']) ? $pr_s['gross_weight'] : 0);
+        if ($gw_s <= 0) $gw_s = $nw_s;
+        $pk_net_sum += $nw_s;
+        $pk_grs_sum += $gw_s;
+        $pk_pkg_sum += intval(isset($pr_s['package_no']) ? $pr_s['package_no'] : 0);
+    }
 ?>
 <!-- Ink-Friendly Pure White A4 Sheet: Detailed Packing List (Weight & Spool Slip — No Commercial Rates) -->
 <div class="inv-sheet" id="packing_list_sheet">
     <div class="inv-top-bar">
-        <span style="font-size:10px; color:#475569; font-weight:600;">Non-Financial Weight &amp; Packing Slip</span>
+        <span style="font-size:10px; color:#475569; font-weight:600;">Annexure to Invoice #<?php echo htmlspecialchars($inv_no_disp); ?> (Date: <?php echo htmlspecialchars($pk_dt_fmt); ?>)</span>
         <span class="inv-top-title">PACKING LIST</span>
-        <span class="inv-copy-tag">DISPATCH COPY</span>
+        <span class="inv-copy-tag">NON-FINANCIAL COPY</span>
     </div>
 
     <div class="inv-box">
+        <div class="inv-header" style="padding:7px 12px;">
+            <?php if (!empty($comp['logo'])) { ?>
+            <div class="inv-logo" style="width:95px;">
+                <img src="<?php echo base_url() . $comp['logo']; ?>" alt="Logo" style="max-height:56px;">
+            </div>
+            <?php } ?>
+            <div class="inv-comp">
+                <div class="inv-comp-name" style="font-size:18px;"><?php echo htmlspecialchars($pk_comp_name); ?></div>
+                <?php if ($pk_comp_addr !== '') { ?><div class="inv-comp-addr"><?php echo nl2br(htmlspecialchars($pk_comp_addr)); ?></div><?php } ?>
+                <div class="inv-comp-meta">
+                    GSTIN: <?php echo htmlspecialchars(!empty($comp['gst_no']) ? $comp['gst_no'] : '-'); ?>
+                    <?php if (!empty($comp['mob1'])) { ?> &nbsp;|&nbsp; Ph: <?php echo htmlspecialchars($comp['mob1']); ?><?php } ?>
+                    <?php if (!empty($comp['email'])) { ?> &nbsp;|&nbsp; <?php echo htmlspecialchars($comp['email']); ?><?php } ?>
+                </div>
+            </div>
+        </div>
+
         <div class="grid-2">
-            <div class="cell">
-                <div style="font-size:14px; font-weight:900; color:#0f172a;"><?php echo htmlspecialchars($pk_comp_name); ?></div>
-                <?php if ($pk_comp_addr !== '') { ?><div style="font-size:10.5px; color:#334155; margin-top:2px;"><?php echo htmlspecialchars($pk_comp_addr); ?></div><?php } ?>
-                <div style="font-size:10.5px; color:#334155; margin-top:2px;">GSTIN: <strong><?php echo htmlspecialchars($comp['gst_no'] ?? '-'); ?></strong></div>
-                <div style="margin-top:8px; padding-top:6px; border-top:1px dashed #cbd5e1;">
-                    <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Consignee / Ship To</div>
-                    <div style="font-size:12.5px; font-weight:800; color:#0f172a; margin-top:2px;"><?php echo htmlspecialchars($c['name'] ?? 'Customer'); ?></div>
-                    <?php if ($pk_cust_addr !== '') { ?><div style="font-size:10.5px; color:#334155;"><?php echo htmlspecialchars($pk_cust_addr); ?></div><?php } ?>
-                    <?php if (!empty($c['gst_no'])) { ?><div style="font-size:10.5px;">GSTIN: <strong><?php echo htmlspecialchars($c['gst_no']); ?></strong></div><?php } ?>
+            <div class="col-half" style="padding:0;">
+                <div class="sec-bar">Consignee / Shipped To</div>
+                <div style="padding:7px 9px;">
+                    <div class="party-name"><?php echo htmlspecialchars(!empty($c['name']) ? $c['name'] : 'Customer'); ?></div>
+                    <?php if ($pk_cust_addr !== '') { ?><div class="party-line"><?php echo htmlspecialchars($pk_cust_addr); ?></div><?php } ?>
+                    <?php if (!empty($c['gst_no'])) { ?><div class="party-line" style="margin-top:3px;"><strong>GSTIN:</strong> <?php echo htmlspecialchars($c['gst_no']); ?></div><?php } ?>
+                    <?php if (!empty($c['con_mob1']) || !empty($c['telphone'])) { ?><div class="party-line"><strong>Contact:</strong> <?php echo htmlspecialchars(!empty($c['con_mob1']) ? $c['con_mob1'] : $c['telphone']); ?></div><?php } ?>
                 </div>
             </div>
-            <div class="cell">
-                <div style="font-size:11px; line-height:1.7;">
-                    <div><strong>Invoice / Ref No.:</strong> <?php echo htmlspecialchars($inv_no_disp); ?></div>
-                    <div><strong>Dispatch Date:</strong> <?php echo htmlspecialchars($pk_dt_fmt); ?></div>
-                    <div><strong>Vehicle No.:</strong> <?php echo htmlspecialchars(!empty($inv['vehicle_no']) ? strtoupper($inv['vehicle_no']) : '-'); ?></div>
-                    <div><strong>Transporter:</strong> <?php echo htmlspecialchars(!empty($inv['transporter_name']) ? $inv['transporter_name'] : '-'); ?></div>
-                    <div><strong>LR / GR No.:</strong> <?php echo htmlspecialchars(!empty($inv['lr_no']) ? $inv['lr_no'] : '-'); ?></div>
-                    <div><strong>E-Way Bill No.:</strong> <?php echo htmlspecialchars(!empty($inv['eway_bill_no']) ? $inv['eway_bill_no'] : '-'); ?></div>
+            <div class="col-half" style="padding:0;">
+                <div class="sec-bar">Dispatch &amp; Transport Details</div>
+                <div style="padding:6px 9px;">
+                    <table class="kv-tbl">
+                        <tr><td class="k">Invoice / Ref No.</td><td class="v">: <?php echo htmlspecialchars($inv_no_disp); ?></td></tr>
+                        <tr><td class="k">Dispatch Date</td><td class="v">: <?php echo htmlspecialchars($pk_dt_fmt); ?></td></tr>
+                        <tr><td class="k">Vehicle No.</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['vehicle_no']) ? strtoupper($inv['vehicle_no']) : '-'); ?></td></tr>
+                        <tr><td class="k">Transporter</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['transporter_name']) ? $inv['transporter_name'] : '-'); ?></td></tr>
+                        <tr><td class="k">LR / GR No.</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['lr_no']) ? $inv['lr_no'] : '-'); ?></td></tr>
+                        <tr><td class="k">E-Way Bill No.</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['eway_bill_no']) ? $inv['eway_bill_no'] : '-'); ?></td></tr>
+                    </table>
                 </div>
             </div>
+        </div>
+
+        <div class="sec-bar" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>Material &amp; Package Weight Summary (Without Commercial Rates)</span>
+            <span>Total Packages: <?php echo $pk_pkg_sum; ?> &nbsp;|&nbsp; Net: <?php echo number_format($pk_net_sum, 2); ?> Kg &nbsp;|&nbsp; Gross: <?php echo number_format($pk_grs_sum, 2); ?> Kg &nbsp;|&nbsp; Tare: <?php echo number_format(max(0, $pk_grs_sum - $pk_net_sum), 2); ?> Kg</span>
         </div>
 
         <table class="items-tbl">
             <thead>
                 <tr>
                     <th class="c" style="width:28px;">#</th>
-                    <th>Product / Wire Rope &amp; Strand Description</th>
-                    <th class="c" style="width:65px;">Grade</th>
-                    <th class="c" style="width:60px;">HSN</th>
-                    <th class="c" style="width:95px;">Reels / Packing</th>
+                    <th>Product / Wire Rope &amp; Strand Specification</th>
+                    <th class="c" style="width:62px;">Grade</th>
+                    <th class="c" style="width:58px;">HSN</th>
+                    <th class="c" style="width:98px;">Reels / Packing</th>
                     <th class="r" style="width:76px;">Net Wt (Kg)</th>
                     <th class="r" style="width:76px;">Gross Wt (Kg)</th>
-                    <th style="width:125px;">Lot / Spool Ref</th>
+                    <th style="width:128px;">Lot / Spool Ref</th>
                 </tr>
             </thead>
             <tbody>
                 <?php
-                $pk_i = 1; $pk_net_tot = 0.0; $pk_grs_tot = 0.0; $pk_pkg_tot = 0;
+                $pk_i = 1;
                 foreach ($rows as $pr) {
                     $pnw = floatval($pr['qty']);
                     $pgw = floatval(isset($pr['gross_weight']) ? $pr['gross_weight'] : 0);
                     if ($pgw <= 0) $pgw = $pnw;
                     $ppk = intval(isset($pr['package_no']) ? $pr['package_no'] : 0);
-                    $pk_net_tot += $pnw; $pk_grs_tot += $pgw; $pk_pkg_tot += $ppk;
                     $p_nm = !empty($pr['product_name']) ? $pr['product_name'] : (!empty($pr['name']) ? $pr['name'] : ('Product #' . $pr['product_id']));
                     $p_gr = !empty($pr['grade_name']) ? $pr['grade_name'] : (!empty($pr['gname']) ? $pr['gname'] : '-');
                     $p_pack = !empty($pr['packing_type']) ? $pr['packing_type'] : 'Wooden Reel';
@@ -938,21 +969,21 @@ if ($show_packing_block) {
                     <td class="c"><?php echo ($ppk > 0 ? $ppk . ' ' : '') . htmlspecialchars($p_pack); ?></td>
                     <td class="r"><strong><?php echo number_format($pnw, 2); ?></strong></td>
                     <td class="r"><?php echo number_format($pgw, 2); ?></td>
-                    <td style="font-size:9.5px;"><?php echo htmlspecialchars($p_lot); ?></td>
+                    <td style="font-size:9.5px; word-break:break-word;"><?php echo htmlspecialchars($p_lot); ?></td>
                 </tr>
                 <?php } ?>
                 <tr class="tot-row">
                     <td colspan="4" class="r">TOTAL PACKING SUMMARY</td>
-                    <td class="c"><?php echo $pk_pkg_tot; ?> Pkgs</td>
-                    <td class="r"><?php echo number_format($pk_net_tot, 2); ?> Kg</td>
-                    <td class="r"><?php echo number_format($pk_grs_tot, 2); ?> Kg</td>
-                    <td style="font-size:9.5px;">Tare: <?php echo number_format(max(0, $pk_grs_tot - $pk_net_tot), 2); ?> Kg</td>
+                    <td class="c"><?php echo $pk_pkg_sum; ?> Pkgs</td>
+                    <td class="r"><?php echo number_format($pk_net_sum, 2); ?> Kg</td>
+                    <td class="r"><?php echo number_format($pk_grs_sum, 2); ?> Kg</td>
+                    <td style="font-size:9.5px;">Tare: <?php echo number_format(max(0, $pk_grs_sum - $pk_net_sum), 2); ?> Kg</td>
                 </tr>
             </tbody>
         </table>
 
         <?php if (!empty($dispatched_spools)) { ?>
-        <div style="padding:6px 8px; background:#f8fafc; border-top:1px solid #cbd5e1; font-size:10.5px; font-weight:800; color:#0f172a;">
+        <div class="sec-bar" style="border-top:1px solid #0f172a;">
             Spool / Reel-Wise Packing Breakdown (<?php echo count($dispatched_spools); ?> Spools)
         </div>
         <table class="items-tbl">
@@ -962,10 +993,10 @@ if ($show_packing_block) {
                     <th>Spool / Reel No.</th>
                     <th>Lot No.</th>
                     <th>Product &amp; Grade</th>
-                    <th class="r">Dia (mm)</th>
-                    <th class="r">Length (m)</th>
-                    <th class="r">Net Wt (Kg)</th>
-                    <th class="c">Joints</th>
+                    <th class="r" style="width:65px;">Dia (mm)</th>
+                    <th class="r" style="width:72px;">Length (m)</th>
+                    <th class="r" style="width:76px;">Net Wt (Kg)</th>
+                    <th class="c" style="width:48px;">Joints</th>
                 </tr>
             </thead>
             <tbody>
@@ -996,18 +1027,24 @@ if ($show_packing_block) {
 
         <div class="foot-grid">
             <div class="foot-left">
-                <div style="font-weight:800; color:#0f172a; margin-bottom:2px;">Packing &amp; Dispatch Note:</div>
-                <div>Material inspected, weighed, and packed in good condition. Gross weight includes wooden/steel reel tare weight. Commercial rates are omitted on this Packing List copy.</div>
+                <div style="font-weight:800; color:#0f172a; margin-bottom:2px;">Packing &amp; Dispatch Verification:</div>
+                <div>1. All Wire Rope / Strand reels &amp; spools have been weighed on calibrated weighing scale and verified against Invoice #<?php echo htmlspecialchars($inv_no_disp); ?>.</div>
+                <div>2. Gross weight includes wooden / steel reel tare weight. Commercial rates are intentionally omitted on this Packing List copy.</div>
+                <div style="margin-top:24px; display:flex; justify-content:space-between; max-width:340px;">
+                    <span style="border-top:1px solid #64748b; padding-top:3px; font-weight:700; min-width:130px; text-align:center;">Prepared By (Dispatch)</span>
+                    <span style="border-top:1px solid #64748b; padding-top:3px; font-weight:700; min-width:130px; text-align:center;">Receiver's Signature</span>
+                </div>
             </div>
             <div class="foot-right">
                 <div style="font-size:10.5px; font-weight:800; color:#0f172a;">For <?php echo htmlspecialchars($pk_comp_name); ?></div>
-                <div style="height:40px;"></div>
-                <div style="border-top:1px solid #64748b; display:inline-block; padding-top:3px; font-size:10px; font-weight:700; min-width:140px; text-align:center;">
-                    Dispatch / Authorised Signatory
+                <div style="height:46px;"></div>
+                <div style="border-top:1px solid #64748b; display:inline-block; padding-top:3px; font-size:10px; font-weight:700; min-width:145px; text-align:center;">
+                    Authorised Signatory
                 </div>
             </div>
         </div>
     </div>
+    <div class="last-note">This is a Computer Generated Packing List &bull; <?php echo htmlspecialchars($pk_comp_name); ?></div>
 </div>
 <?php } ?>
 

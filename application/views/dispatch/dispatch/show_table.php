@@ -259,9 +259,6 @@ foreach ($rows as $r) {
                             <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" title="Print 4-Copy Invoice">
                                 <i class="nav-icon i-Billing"></i> Print
                             </a>
-                            <a target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_packing/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(168,85,247,0.5);color:#9333ea !important;" title="Print Packing List (Spool-wise Weight, No Rate)">
-                                📦 Packing
-                            </a>
                             <a target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_dc/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(100,116,139,0.5);color:var(--erp-text-strong) !important;" title="Print Delivery Challan (Without Rate)">
                                 📄 DC
                             </a>
