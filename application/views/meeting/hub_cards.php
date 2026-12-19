@@ -68,6 +68,9 @@ $type_icons = array(
                                 ☑ <?php echo $pt_done; ?>/<?php echo $pt_tot; ?> Points (<?php echo $pt_pct; ?>%)
                             </span>
                         <?php endif; ?>
+                        <?php if (!empty($r['reminder_notified_date']) && $r['reminder_notified_date'] === $today_ymd): ?>
+                            <span class="mh-pill" style="background:rgba(0,136,204,0.16);color:#0088cc;border:1px solid rgba(0,136,204,0.4);">📲 Telegram Sent</span>
+                        <?php endif; ?>
                     </div>
 
                     <div class="mh-card-title mt-1"><?php echo htmlspecialchars($title, ENT_QUOTES, 'UTF-8'); ?></div>
@@ -111,6 +114,7 @@ $type_icons = array(
                     <option value="Under Process" <?php if ($status === 'Under Process') echo 'selected'; ?>>🔄 In Progress</option>
                     <option value="Completed" <?php if ($status === 'Completed') echo 'selected'; ?>>✅ Done</option>
                 </select>
+                <button type="button" class="mh-act-btn" onclick="mhSendTodayTelegram(<?php echo $mid; ?>)" title="Send this item to Telegram now" style="color:#0088cc !important; border-color:rgba(0,136,204,0.45);">📲 TG</button>
                 <button type="button" class="mh-act-btn" onclick="mhEditEntry(<?php echo $mid; ?>)" title="Edit / Add Points">✏ Edit</button>
                 <a target="_blank" href="<?php echo base_url('index.php/Meeting/print_mom/' . $mid); ?>" class="mh-act-btn" title="Print MOM / Action Sheet">🖨 Print</a>
                 <button type="button" class="mh-act-btn danger" onclick="mhDeleteEntry(<?php echo $mid; ?>)" title="Delete">🗑</button>

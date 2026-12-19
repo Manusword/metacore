@@ -226,6 +226,9 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
             <div class="mh-sub">Manage daily To-Do lists, Reminders, Factory Tasks, Multi-Topic Meetings (MOM) &amp; Audit Points in one place</div>
         </div>
         <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+            <button type="button" id="mhTgTodayBtn" class="btn btn-sm font-weight-bold" style="background:#0088cc;color:#fff;padding:7px 12px;border-radius:7px;" onclick="mhSendTodayTelegram(0)" title="Send all today's due reminders & pending work to Telegram now">
+                📲 Send Today to Telegram
+            </button>
             <button type="button" class="btn btn-sm font-weight-bold" style="background:#eab308;color:#111;padding:7px 13px;border-radius:7px;" onclick="snCreateNew()">
                 📝 + New Sticky
             </button>
@@ -795,6 +798,26 @@ function mhDeleteEntry(momId) {
     if (!window.confirm('Delete this entry and all its points permanently?')) return;
     jQuery.post("<?php echo base_url('index.php/Meeting/delete_entry'); ?>", { mom_id: momId }, function() {
         mhLoadList();
+    });
+}
+
+function mhSendTodayTelegram(momId) {
+    var $btn = momId ? null : $('#mhTgTodayBtn');
+    if ($btn) $btn.prop('disabled', true).text('⏳ Sending...');
+    jQuery.post("<?php echo base_url('index.php/Meeting/send_today_telegram'); ?>", { mom_id: momId || 0 }, function(resp) {
+        if ($btn) $btn.prop('disabled', false).text('📲 Send Today to Telegram');
+        var res = (typeof resp === 'string') ? JSON.parse(resp) : resp;
+        if (res && res.ok) {
+            var msg = res.message || 'Sent to Telegram!';
+            if (typeof fun_message === 'function') fun_message('success', 'Telegram', msg, 'toast-bottom-right');
+            else alert(msg);
+            if (res.sent_count > 0) mhLoadList();
+        } else {
+            alert((res && res.error) ? res.error : 'Unable to send Telegram notification.');
+        }
+    }).fail(function() {
+        if ($btn) $btn.prop('disabled', false).text('📲 Send Today to Telegram');
+        alert('Server error while sending Telegram message.');
     });
 }
 

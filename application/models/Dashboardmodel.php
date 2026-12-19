@@ -2587,24 +2587,82 @@ class Dashboardmodel extends CI_Model
             }
         }
         if ($want('HR') && $this->db->table_exists('mom')) {
-            $m_rows = $this->db->query("SELECT * FROM mom WHERE entry_date BETWEEN ? AND ? ORDER BY mom_id DESC LIMIT 30", array($from_date, $to_date))->result_array();
+            $m_rows = $this->db->query("
+                SELECT M.*,
+                       (SELECT COUNT(*) FROM mom_points P WHERE P.mom_id = M.mom_id) AS pt_tot,
+                       (SELECT COUNT(*) FROM mom_points P WHERE P.mom_id = M.mom_id AND P.point_status = 'Completed') AS pt_done
+                FROM mom M
+                WHERE (M.entry_date BETWEEN ? AND ?)
+                   OR (M.target_date IS NOT NULL AND M.target_date != '0000-00-00' AND M.target_date BETWEEN ? AND ?)
+                ORDER BY M.mom_id DESC
+                LIMIT 50
+            ", array($from_date, $to_date, $from_date, $to_date))->result_array();
+
             $m_icons = array('Meeting' => '🤝', 'Audit' => '🔍', 'Work' => '📋', 'Reminder' => '🔔', 'Todo' => '✅');
+            $today_d = date('Y-m-d');
             foreach ($m_rows as $mr) {
-                $et = !empty($mr['entry_type']) ? $mr['entry_type'] : 'Meeting';
-                $ic = isset($m_icons[$et]) ? $m_icons[$et] : '📋';
-                $ttl = !empty($mr['title']) ? $mr['title'] : mb_strimwidth((string)($mr['review'] ?? ''), 0, 80, '...');
-                $ts = $mr['entry_date'] . ' 11:00:00';
-                $push(array(
-                    'id' => 'mom_' . $mr['mom_id'], 'date' => $mr['entry_date'], 'time' => '11:00 AM', 'sort_ts' => $ts,
-                    'dept' => 'HR', 'dept_label' => 'Meetings & Tasks', 'color' => '#0284c7', 'icon' => $ic,
-                    'category' => $et, 'ref_no' => '#' . $mr['mom_id'],
-                    'title' => $et . ': ' . $ttl,
-                    'subtitle' => (!empty($mr['resp']) ? ('Owner: ' . $mr['resp'] . ' • ') : '') . (!empty($mr['department']) ? ('Dept: ' . $mr['department'] . ' • ') : '') . (!empty($mr['target_date']) && $mr['target_date'] !== '0000-00-00' ? ('Target: ' . date('d M', strtotime($mr['target_date']))) : ''),
-                    'meta' => 'Priority: ' . (!empty($mr['priority_label']) ? $mr['priority_label'] : 'Normal'),
-                    'badge_text' => $mr['status'] ?: 'Pending',
-                    'badge_tone' => ($mr['status'] === 'Completed' ? 'ok' : ($mr['status'] === 'Under Process' ? 'info' : 'warn')),
-                    'route' => 'Meeting/list_mom',
-                ));
+                $et    = !empty($mr['entry_type']) ? $mr['entry_type'] : 'Meeting';
+                $ic    = isset($m_icons[$et]) ? $m_icons[$et] : '📋';
+                $ttl   = !empty($mr['title']) ? $mr['title'] : mb_strimwidth((string)($mr['review'] ?? ''), 0, 80, '...');
+                $tdate = (!empty($mr['target_date']) && $mr['target_date'] !== '0000-00-00') ? $mr['target_date'] : '';
+                $edate = (!empty($mr['entry_date']) && $mr['entry_date'] !== '0000-00-00') ? $mr['entry_date'] : '';
+                $rtime = trim((string)($mr['reminder_time'] ?? ''));
+                $prio  = !empty($mr['priority_label']) ? $mr['priority_label'] : 'Normal';
+                $pt_tot  = intval($mr['pt_tot'] ?? 0);
+                $pt_done = intval($mr['pt_done'] ?? 0);
+                $pt_info = ($pt_tot > 0) ? (" • Points: {$pt_done}/{$pt_tot}") : '';
+
+                // 1) Show Due / Reminder event on target_date (highlighted when due today!)
+                $has_due_in_range = ($tdate !== '' && $tdate >= $from_date && $tdate <= $to_date);
+                if ($has_due_in_range) {
+                    $tm_sql = ($rtime !== '') ? (substr($rtime, 0, 5) . ':00') : '09:00:00';
+                    $tm_disp = ($rtime !== '') ? date('h:i A', strtotime($rtime)) : '09:00 AM';
+                    $is_done = ($mr['status'] === 'Completed');
+                    $is_today_due = ($tdate === $today_d && !$is_done);
+                    $push(array(
+                        'id'         => 'mom_due_' . $mr['mom_id'],
+                        'date'       => $tdate,
+                        'time'       => $tm_disp,
+                        'sort_ts'    => $tdate . ' ' . $tm_sql,
+                        'dept'       => 'HR',
+                        'dept_label' => 'Reminders & Tasks',
+                        'color'      => $is_today_due ? '#ef4444' : '#e37209',
+                        'icon'       => $is_today_due ? '🔔' : $ic,
+                        'category'   => ($is_today_due ? ('Due Today • ' . $et) : ($et . ' Target')),
+                        'ref_no'     => '#' . $mr['mom_id'],
+                        'title'      => ($is_today_due ? '[TODAY] ' : '') . $et . ': ' . $ttl,
+                        'subtitle'   => (!empty($mr['resp']) ? ('Owner: ' . $mr['resp'] . ' • ') : '')
+                                        . (!empty($mr['department']) ? ('Dept: ' . $mr['department'] . ' • ') : '')
+                                        . 'Priority: ' . $prio . $pt_info,
+                        'meta'       => (!empty($mr['reminder_notified_date']) && $mr['reminder_notified_date'] === $today_d) ? '📲 Telegram Notified' : 'Meetings & Reminders Hub',
+                        'badge_text' => $is_done ? 'Completed' : ($is_today_due ? 'Due Today' : ($mr['status'] ?: 'Pending')),
+                        'badge_tone' => $is_done ? 'ok' : ($is_today_due ? 'bad' : 'warn'),
+                        'route'      => 'Meeting/list_mom',
+                    ));
+                }
+
+                // 2) Show creation entry on entry_date if different from target_date (avoids duplicate same-day card)
+                if ($edate !== '' && $edate >= $from_date && $edate <= $to_date && $edate !== $tdate) {
+                    $ts = $edate . ' 11:00:00';
+                    $push(array(
+                        'id'         => 'mom_' . $mr['mom_id'],
+                        'date'       => $edate,
+                        'time'       => '11:00 AM',
+                        'sort_ts'    => $ts,
+                        'dept'       => 'HR',
+                        'dept_label' => 'Reminders & Tasks',
+                        'color'      => '#0284c7',
+                        'icon'       => $ic,
+                        'category'   => $et . ' Created',
+                        'ref_no'     => '#' . $mr['mom_id'],
+                        'title'      => $et . ': ' . $ttl,
+                        'subtitle'   => (!empty($mr['resp']) ? ('Owner: ' . $mr['resp'] . ' • ') : '') . ($tdate ? ('Target: ' . date('d M', strtotime($tdate))) : '') . $pt_info,
+                        'meta'       => 'Priority: ' . $prio,
+                        'badge_text' => $mr['status'] ?: 'Pending',
+                        'badge_tone' => ($mr['status'] === 'Completed' ? 'ok' : ($mr['status'] === 'Under Process' ? 'info' : 'warn')),
+                        'route'      => 'Meeting/list_mom',
+                    ));
+                }
             }
         }
 

@@ -27,8 +27,9 @@ class Meetingmodel extends CI_Model
                 'entry_type'     => "ALTER TABLE `mom` ADD COLUMN `entry_type` VARCHAR(30) NOT NULL DEFAULT 'Meeting' AFTER `company_id`",
                 'title'          => "ALTER TABLE `mom` ADD COLUMN `title` VARCHAR(255) NOT NULL DEFAULT '' AFTER `entry_type`",
                 'department'     => "ALTER TABLE `mom` ADD COLUMN `department` VARCHAR(100) NOT NULL DEFAULT '' AFTER `title`",
-                'reminder_time'  => "ALTER TABLE `mom` ADD COLUMN `reminder_time` VARCHAR(20) NOT NULL DEFAULT '' AFTER `target_date`",
-                'priority_label' => "ALTER TABLE `mom` ADD COLUMN `priority_label` VARCHAR(20) NOT NULL DEFAULT 'Normal' AFTER `priority`",
+                'reminder_time'          => "ALTER TABLE `mom` ADD COLUMN `reminder_time` VARCHAR(20) NOT NULL DEFAULT '' AFTER `target_date`",
+                'priority_label'         => "ALTER TABLE `mom` ADD COLUMN `priority_label` VARCHAR(20) NOT NULL DEFAULT 'Normal' AFTER `priority`",
+                'reminder_notified_date' => "ALTER TABLE `mom` ADD COLUMN `reminder_notified_date` DATE NULL DEFAULT NULL AFTER `reminder_time`",
             );
             foreach ($alters as $col => $sql) {
                 if (!isset($cols[$col])) {
@@ -146,6 +147,161 @@ class Meetingmodel extends CI_Model
         $cid = $this->_cid();
         $this->db->where('id', $id)->where('company_id', $cid)->delete('mom_sticky_notes');
         return true;
+    }
+
+    /* ---------------- TELEGRAM DAILY REMINDER / WORK ALERTS ---------------- */
+    /**
+     * Checks today's due Reminders / Work / To-Do / Meetings / Audits and sends Telegram alert(s).
+     * - When $force_all_today = false (automatic mode via save or 1-min cron):
+     *     only notifies items due TODAY not yet notified today, and respects `reminder_time` if set.
+     * - When $force_all_today = true (manual "Send Today's Reminders to Telegram" button):
+     *     sends a complete summary of all open items due today (plus overdue items).
+     */
+    public function send_today_reminders_to_telegram($company_id = 0, $force_all_today = false, $only_mom_id = 0)
+    {
+        $this->ensure_schema();
+        $cid = intval($company_id) > 0 ? intval($company_id) : $this->_cid();
+
+        $this->load->model('Telegrammodel');
+        $token = $this->Telegrammodel->get_token($cid);
+        if ($token === '') {
+            return array('ok' => false, 'sent_count' => 0, 'error' => 'Telegram bot token not configured.');
+        }
+
+        // Collect active Telegram chat IDs (fallback to allowed_user_ids if no active group row)
+        $chat_ids = array();
+        if ($this->db->table_exists('ai_telegram_groups')) {
+            $grps = $this->db->query("SELECT chat_id FROM ai_telegram_groups WHERE company_id = ? AND is_active = 1", array($cid))->result_array();
+            foreach ($grps as $g) {
+                $cg = trim((string)$g['chat_id']);
+                if ($cg !== '') $chat_ids[$cg] = $cg;
+            }
+        }
+        if (empty($chat_ids) && $this->db->table_exists('ai_settings')) {
+            $st = $this->db->select('telegram_allowed_user_ids')->where('company_id', $cid)->get('ai_settings')->row_array();
+            if (!empty($st['telegram_allowed_user_ids'])) {
+                foreach (explode(',', (string)$st['telegram_allowed_user_ids']) as $uid) {
+                    $u = trim($uid);
+                    if ($u !== '') $chat_ids[$u] = $u;
+                }
+            }
+        }
+        if (empty($chat_ids)) {
+            return array('ok' => false, 'sent_count' => 0, 'error' => 'No active Telegram chat connected.');
+        }
+
+        $today = date('Y-m-d');
+        $now_hm = date('H:i');
+
+        $where = " (company_id = {$cid} OR company_id = 0 OR company_id IS NULL) AND status != 'Completed' ";
+        if (intval($only_mom_id) > 0) {
+            $where .= " AND mom_id = " . intval($only_mom_id);
+        }
+        if ($force_all_today) {
+            $where .= " AND target_date IS NOT NULL AND target_date != '0000-00-00' AND target_date <= '{$today}' ";
+        } else {
+            $where .= " AND target_date = '{$today}' AND (reminder_notified_date IS NULL OR reminder_notified_date != '{$today}') ";
+        }
+
+        $rows = $this->db->query("
+            SELECT * FROM mom
+            WHERE {$where}
+            ORDER BY
+                CASE WHEN target_date < '{$today}' THEN 0 ELSE 1 END ASC,
+                FIELD(COALESCE(NULLIF(priority_label,''), 'Normal'), 'Urgent', 'High', 'Normal', 'Low') ASC,
+                mom_id ASC
+        ")->result_array();
+
+        if (empty($rows)) {
+            return array('ok' => true, 'sent_count' => 0, 'message' => 'No pending reminders/tasks due today.');
+        }
+
+        // In automatic mode, filter out items whose reminder_time is still in the future today
+        $due_items = array();
+        foreach ($rows as $r) {
+            $rt = trim((string)($r['reminder_time'] ?? ''));
+            if (!$force_all_today && $rt !== '' && substr($rt, 0, 5) > $now_hm) {
+                continue;
+            }
+            $due_items[] = $r;
+        }
+        if (empty($due_items)) {
+            return array('ok' => true, 'sent_count' => 0, 'message' => 'Scheduled reminder time not reached yet.');
+        }
+
+        // Load open sub-points for due items
+        $ids = array();
+        foreach ($due_items as $di) $ids[] = intval($di['mom_id']);
+        $pts_map = array();
+        if (!empty($ids) && $this->db->table_exists('mom_points')) {
+            $pts = $this->db->query("SELECT mom_id, topic, resp_person, point_status FROM mom_points WHERE mom_id IN (" . implode(',', $ids) . ") AND point_status != 'Completed' ORDER BY point_no ASC")->result_array();
+            foreach ($pts as $p) {
+                $pts_map[intval($p['mom_id'])][] = $p;
+            }
+        }
+
+        $icons = array('Meeting' => '🤝', 'Audit' => '🔍', 'Work' => '📋', 'Reminder' => '🔔', 'Todo' => '✅');
+        $header_title = $force_all_today
+            ? ("🔔 <b>MetalCore Daily Reminders &amp; Pending Work (" . date('d M Y') . ")</b>")
+            : ((count($due_items) === 1) ? "🔔 <b>MetalCore Reminder / Work Due Today!</b>" : ("🔔 <b>MetalCore Today's Reminders &amp; Tasks (" . date('d M Y') . ")</b>"));
+
+        $lines = array($header_title, "");
+        $idx = 1;
+        foreach ($due_items as $r) {
+            $et = !empty($r['entry_type']) ? $r['entry_type'] : 'Work';
+            $ic = isset($icons[$et]) ? $icons[$et] : '📋';
+            $ttl = htmlspecialchars(!empty($r['title']) ? $r['title'] : mb_strimwidth((string)($r['review'] ?? ''), 0, 100, '...'), ENT_QUOTES, 'UTF-8');
+            $prio = htmlspecialchars(!empty($r['priority_label']) ? $r['priority_label'] : 'Normal', ENT_QUOTES, 'UTF-8');
+            $owner = htmlspecialchars(!empty($r['resp']) ? $r['resp'] : '-', ENT_QUOTES, 'UTF-8');
+            $dept = !empty($r['department']) ? (' • ' . htmlspecialchars($r['department'], ENT_QUOTES, 'UTF-8')) : '';
+            $rt = trim((string)($r['reminder_time'] ?? ''));
+            $time_tag = ($rt !== '') ? (' ⏰ ' . date('h:i A', strtotime($rt))) : '';
+            $over_tag = (!empty($r['target_date']) && $r['target_date'] < $today) ? (' [OVERDUE: ' . date('d M', strtotime($r['target_date'])) . ']') : '';
+
+            $lines[] = "{$idx}. {$ic} <b>[{$et}] {$ttl}</b>{$over_tag}{$time_tag}";
+            $lines[] = "   👤 {$owner}{$dept} | ⚡ {$prio}";
+            if (!empty($r['review']) && trim($r['review']) !== trim((string)($r['title'] ?? ''))) {
+                $lines[] = "   📝 " . htmlspecialchars(mb_strimwidth(trim($r['review']), 0, 140, '...'), ENT_QUOTES, 'UTF-8');
+            }
+            $mid = intval($r['mom_id']);
+            if (!empty($pts_map[$mid])) {
+                $shown = 0;
+                foreach ($pts_map[$mid] as $pt) {
+                    if ($shown >= 4) {
+                        $lines[] = "   … +" . (count($pts_map[$mid]) - 4) . " more open point(s)";
+                        break;
+                    }
+                    $lines[] = "   ▫ " . htmlspecialchars(mb_strimwidth($pt['topic'], 0, 90, '...'), ENT_QUOTES, 'UTF-8')
+                        . (!empty($pt['resp_person']) ? (' (' . htmlspecialchars($pt['resp_person'], ENT_QUOTES, 'UTF-8') . ')') : '');
+                    $shown++;
+                }
+            }
+            $lines[] = "";
+            $idx++;
+        }
+        $lines[] = "👉 Manage in ERP: Meetings, Tasks &amp; Reminders";
+        $msg = implode("\n", $lines);
+
+        $any_ok = false;
+        $last_err = '';
+        foreach ($chat_ids as $chat_id) {
+            $resp = $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                'chat_id'    => $chat_id,
+                'text'       => $msg,
+                'parse_mode' => 'HTML',
+            ));
+            if (!empty($resp['ok'])) {
+                $any_ok = true;
+            } else {
+                $last_err = (string)($resp['description'] ?? ($resp['error'] ?? 'Telegram API error'));
+            }
+        }
+
+        if ($any_ok) {
+            $this->db->where_in('mom_id', $ids)->update('mom', array('reminder_notified_date' => $today));
+            return array('ok' => true, 'sent_count' => count($due_items), 'message' => count($due_items) . ' reminder(s) sent to Telegram!');
+        }
+        return array('ok' => false, 'sent_count' => 0, 'error' => $last_err ?: 'Telegram send failed.');
     }
 
     public function get_mom_data_with_id($id)

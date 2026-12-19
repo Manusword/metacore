@@ -141,7 +141,17 @@ class Meeting extends CI_Controller
             'save_date'      => $today,
         );
         $new_id = $this->Meetingmodel->save_hub_entry(0, $hdr, array());
-        echo json_encode(array('status' => 'success', 'id' => $new_id, 'message' => "{$entry_type} added!"));
+        $tg_sent = false;
+        if ($new_id > 0 && $hdr['target_date'] === $today) {
+            $tg_res = $this->Meetingmodel->send_today_reminders_to_telegram(intval($this->session->userdata('company_id')) ?: 1, false, $new_id);
+            $tg_sent = !empty($tg_res['sent_count']);
+        }
+        echo json_encode(array(
+            'status'        => 'success',
+            'id'            => $new_id,
+            'telegram_sent' => $tg_sent,
+            'message'       => "{$entry_type} added!" . ($tg_sent ? ' 📲 Sent to Telegram!' : ''),
+        ));
     }
 
     /**
@@ -235,11 +245,93 @@ class Meeting extends CI_Controller
         }
 
         $saved_id = $this->Meetingmodel->save_hub_entry($id, $hdr, $points);
+        $tg_sent = false;
+        if ($saved_id > 0 && $status !== 'Completed' && $target_date === $today) {
+            $tg_res = $this->Meetingmodel->send_today_reminders_to_telegram(intval($this->session->userdata('company_id')) ?: 1, false, $saved_id);
+            $tg_sent = !empty($tg_res['sent_count']);
+        }
         echo json_encode(array(
-            'status'  => 'success',
-            'id'      => $saved_id,
-            'message' => ($id > 0) ? "{$entry_type} updated successfully!" : "{$entry_type} saved successfully!",
+            'status'        => 'success',
+            'id'            => $saved_id,
+            'telegram_sent' => $tg_sent,
+            'message'       => (($id > 0) ? "{$entry_type} updated!" : "{$entry_type} saved!") . ($tg_sent ? ' 📲 Sent to Telegram!' : ''),
         ));
+    }
+
+    /**
+     * 1-Click Manual Trigger: Push today's due (+ overdue) Reminders/Work OR a single card to Telegram.
+     */
+    public function send_today_telegram()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $only_id = intval($this->input->post('mom_id'));
+        if ($only_id > 0) {
+            // Send single specific item regardless of target_date
+            $res = $this->_send_single_entry_telegram($cid, $only_id);
+            echo json_encode($res);
+            return;
+        }
+        $res = $this->Meetingmodel->send_today_reminders_to_telegram($cid, true, 0);
+        echo json_encode($res);
+    }
+
+    private function _send_single_entry_telegram($cid, $mom_id)
+    {
+        $row = $this->Meetingmodel->get_entry_full($mom_id);
+        if (empty($row)) {
+            return array('ok' => false, 'error' => 'Record not found.');
+        }
+        $this->load->model('Telegrammodel');
+        $token = $this->Telegrammodel->get_token($cid);
+        if ($token === '') return array('ok' => false, 'error' => 'Telegram bot token not configured.');
+
+        $chat_ids = array();
+        if ($this->db->table_exists('ai_telegram_groups')) {
+            $grps = $this->db->query("SELECT chat_id FROM ai_telegram_groups WHERE company_id = ? AND is_active = 1", array($cid))->result_array();
+            foreach ($grps as $g) { if (!empty($g['chat_id'])) $chat_ids[$g['chat_id']] = $g['chat_id']; }
+        }
+        if (empty($chat_ids) && $this->db->table_exists('ai_settings')) {
+            $st = $this->db->select('telegram_allowed_user_ids')->where('company_id', $cid)->get('ai_settings')->row_array();
+            foreach (explode(',', (string)($st['telegram_allowed_user_ids'] ?? '')) as $u) { if (trim($u) !== '') $chat_ids[trim($u)] = trim($u); }
+        }
+        if (empty($chat_ids)) return array('ok' => false, 'error' => 'No active Telegram chat connected.');
+
+        $et = !empty($row['entry_type']) ? $row['entry_type'] : 'Work';
+        $ttl = htmlspecialchars(!empty($row['title']) ? $row['title'] : mb_strimwidth((string)($row['review'] ?? ''), 0, 100, '...'), ENT_QUOTES, 'UTF-8');
+        $lines = array(
+            "🔔 <b>MetalCore {$et} Alert (#{$mom_id})</b>",
+            "",
+            "<b>{$ttl}</b>",
+            "👤 Owner: " . htmlspecialchars($row['resp'] ?: '-', ENT_QUOTES, 'UTF-8') . (!empty($row['department']) ? (' • ' . htmlspecialchars($row['department'], ENT_QUOTES, 'UTF-8')) : ''),
+            "📅 Target: " . ((!empty($row['target_date']) && $row['target_date'] !== '0000-00-00') ? date('d M Y', strtotime($row['target_date'])) : '-')
+                . (!empty($row['reminder_time']) ? (' ⏰ ' . date('h:i A', strtotime($row['reminder_time']))) : '')
+                . " | ⚡ " . htmlspecialchars($row['priority_label'] ?: 'Normal', ENT_QUOTES, 'UTF-8') . " | Status: " . htmlspecialchars($row['status'] ?: 'Pending', ENT_QUOTES, 'UTF-8'),
+        );
+        if (!empty($row['review']) && trim($row['review']) !== trim((string)($row['title'] ?? ''))) {
+            $lines[] = "📝 " . htmlspecialchars(mb_strimwidth(trim($row['review']), 0, 220, '...'), ENT_QUOTES, 'UTF-8');
+        }
+        if (!empty($row['points'])) {
+            $lines[] = "";
+            $lines[] = "<b>Action Points:</b>";
+            foreach ($row['points'] as $pt) {
+                $chk = (($pt['point_status'] ?? '') === 'Completed') ? '✅' : '▫️';
+                $lines[] = "{$chk} " . intval($pt['point_no']) . ". " . htmlspecialchars($pt['topic'], ENT_QUOTES, 'UTF-8')
+                    . (!empty($pt['resp_person']) ? (' (' . htmlspecialchars($pt['resp_person'], ENT_QUOTES, 'UTF-8') . ')') : '');
+            }
+        }
+        $msg = implode("\n", $lines);
+        $any_ok = false; $err = '';
+        foreach ($chat_ids as $chat_id) {
+            $resp = $this->Telegrammodel->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => $msg, 'parse_mode' => 'HTML'));
+            if (!empty($resp['ok'])) $any_ok = true;
+            else $err = (string)($resp['description'] ?? 'Telegram send failed');
+        }
+        if ($any_ok) {
+            $this->db->where('mom_id', $mom_id)->update('mom', array('reminder_notified_date' => date('Y-m-d')));
+            return array('ok' => true, 'sent_count' => 1, 'message' => "{$et} #{$mom_id} sent to Telegram!");
+        }
+        return array('ok' => false, 'error' => $err ?: 'Telegram send failed.');
     }
 
     public function toggle_status()

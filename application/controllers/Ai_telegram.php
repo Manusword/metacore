@@ -14,6 +14,7 @@ class Ai_telegram extends CI_Controller
         parent::__construct();
         $this->load->model('Aimodel');
         $this->load->model('Telegrammodel');
+        $this->load->model('Meetingmodel');
     }
 
     private function json_out($data, $status = 200)
@@ -77,6 +78,7 @@ class Ai_telegram extends CI_Controller
                 // Reconnect MySQL safely if idle
                 if (isset($this->db)) $this->db->reconnect();
                 $res = $this->Telegrammodel->poll_updates(1);
+                $this->Meetingmodel->send_today_reminders_to_telegram(1, false);
                 if (!empty($res['processed'])) {
                     $log("Processed {$res['processed']} update(s): " . implode(' | ', $res['notes'] ?? array()));
                 } elseif (empty($res['ok'])) {
@@ -129,6 +131,13 @@ class Ai_telegram extends CI_Controller
         $webhook_cleared = false;
 
         try {
+            // Check & dispatch any due-today Reminders / Work / Tasks once per cron tick
+            try {
+                $this->Meetingmodel->send_today_reminders_to_telegram($cid, false);
+            } catch (Throwable $re) {
+                log_message('error', 'Meeting reminder telegram push error: ' . $re->getMessage());
+            }
+
             do {
                 $loops++;
                 if (isset($this->db)) {
