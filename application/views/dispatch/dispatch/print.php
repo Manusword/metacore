@@ -372,7 +372,7 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
     $copy_lbl = isset($copy_labels[$pg_no]) ? $copy_labels[$pg_no] : '';
     $tot_pkgs = 0; $tot_net = 0.0; $tot_gross = 0.0; $tot_line_amt = 0.0;
 ?>
-<div class="inv-sheet">
+<div class="inv-sheet"<?php if ($is_email_mode) echo ' id="invoice_copy_sheet"'; ?>>
     <?php if ($is_cancelled) { ?>
         <div class="inv-watermark">CANCELLED</div>
     <?php } elseif ($is_returned) { ?>
@@ -1257,5 +1257,52 @@ if ($show_tc_block) {
 </div>
 <?php } ?>
 
+<?php if ($is_email_mode) { ?>
+<script src="<?php echo base_url('assets/js/html2pdf.bundle.min.js'); ?>"></script>
+<script>
+window.generateDispatchPdfsBase64 = function(safeInvNo, flags) {
+    return new Promise(function(resolve, reject) {
+        if (typeof window.html2pdf !== 'function') {
+            reject(new Error('PDF engine not loaded yet. Please wait 1 second and try again.'));
+            return;
+        }
+        var tasks = [];
+        if (flags && flags.inc_invoice) {
+            var elInv = document.getElementById('invoice_copy_sheet');
+            if (elInv) tasks.push({ key: 'invoice', filename: 'Invoice_' + safeInvNo + '.pdf', el: elInv });
+        }
+        if (flags && flags.inc_bobbins) {
+            var elSp = document.getElementById('spool_annexure_sheet');
+            if (elSp) tasks.push({ key: 'bobbins', filename: 'Spool_Details_' + safeInvNo + '.pdf', el: elSp });
+        }
+        if (flags && flags.inc_tc) {
+            var elTc = document.getElementById('tc_certificate_sheet');
+            if (elTc) tasks.push({ key: 'tc', filename: 'Test_Certificate_' + safeInvNo + '.pdf', el: elTc });
+        }
+        var results = [];
+        function runNext(idx) {
+            if (idx >= tasks.length) {
+                resolve(results);
+                return;
+            }
+            var t = tasks[idx];
+            var opt = {
+                margin: [4, 4, 4, 4],
+                filename: t.filename,
+                image: { type: 'jpeg', quality: 0.95 },
+                html2canvas: { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff', scrollY: 0, scrollX: 0 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['css', 'legacy'] }
+            };
+            window.html2pdf().set(opt).from(t.el).outputPdf('datauristring').then(function(dataUri) {
+                results.push({ key: t.key, filename: t.filename, base64: dataUri });
+                runNext(idx + 1);
+            }).catch(reject);
+        }
+        runNext(0);
+    });
+};
+</script>
+<?php } ?>
 </body>
 </html>

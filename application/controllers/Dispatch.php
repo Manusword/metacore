@@ -1290,10 +1290,82 @@ class Dispatch extends CI_Controller {
 		$ccity  = trim((string)($cust['city'] ?? '') . (!empty($cust['state']) ? ', ' . $cust['state'] : ''));
 
 		$comp_name = $mail_cfg['company_name'];
+		$comp_row = $this->db->select('mob1, email')->from('company')->where('company_id', $mail_cfg['company_id'])->get()->row_array();
+		$comp_sig_bits = array();
+		if (!empty($comp_row['mob1']))  $comp_sig_bits[] = 'Phone: ' . $comp_row['mob1'];
+		if (!empty($comp_row['email'])) $comp_sig_bits[] = 'Email: ' . $comp_row['email'];
+		elseif (!empty($mail_cfg['username'])) $comp_sig_bits[] = 'Email: ' . $mail_cfg['username'];
+
+		// Fetch dispatched line items for clear email body summary
+		$disp_items = $this->db->query("
+			SELECT D.qty, D.unit_name, D.rate, D.total_amt, D.package_no, D.spool_ids,
+			       COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
+			       COALESCE(G.name, '') AS grade_name,
+			       COALESCE(S.customer_po, '') AS customer_po
+			FROM dispatch_details D
+			LEFT JOIN product P ON P.product_id = D.product_id
+			LEFT JOIN customer_schedule_details SD ON SD.details_id = D.customer_schedule_details_id
+			LEFT JOIN customer_schedule S ON S.schedule_id = D.customer_schedule_id
+			LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
+			WHERE D.dispatch_id = ?
+			ORDER BY D.dispatch_details_id ASC
+		", array($did))->result_array();
+
+		$spool_cnt = 0;
+		$sp_ids_chk = array();
+		foreach ($disp_items as $di_c) {
+			if (!empty($di_c['spool_ids'])) {
+				foreach (explode(',', (string)$di_c['spool_ids']) as $sp_x) {
+					$sp_i = intval(trim($sp_x));
+					if ($sp_i > 0) $sp_ids_chk[$sp_i] = $sp_i;
+				}
+			}
+		}
+		if ($this->db->table_exists('qc_test1')) {
+			$cond_sp = "dispatch_id = " . $did;
+			if (!empty($sp_ids_chk)) $cond_sp .= " OR id IN (" . implode(',', $sp_ids_chk) . ")";
+			$sp_q = $this->db->query("SELECT COUNT(*) AS cnt FROM qc_test1 WHERE ({$cond_sp})")->row_array();
+			$spool_cnt = intval($sp_q['cnt'] ?? 0);
+		}
+		$tc_no_lbl = !empty($inv['tc_no']) ? trim((string)$inv['tc_no']) : ('MTC/' . date('Y') . '/' . preg_replace('/[^A-Za-z0-9\-]/', '', (string)$inv_no));
+
 		$default_subject = "Tax Invoice #{$inv_no} (Date: {$inv_date}) & Dispatch Details - {$comp_name}";
-		$default_note = "Dear " . ($cper !== '' ? $cper : $cname) . ",\nPlease find attached/below our Tax Invoice #{$inv_no} dated {$inv_date} (Total: Rs. {$grand}) along with Schedule vs Supply status.\n"
-			. (!empty($inv['vehicle_no']) ? ("Vehicle No: " . strtoupper($inv['vehicle_no']) . (!empty($inv['lr_no']) ? (" | LR No: " . $inv['lr_no']) : '') . "\n") : '')
-			. "\nRegards,\n{$comp_name}";
+		$note_lines = array(
+			"Dear " . ($cper !== '' ? $cper : $cname) . ",",
+			"",
+			"Please note that your material has been dispatched against Tax Invoice #{$inv_no} dated {$inv_date} (Bill Total: Rs. {$grand}).",
+		);
+		$log_bits = array();
+		if (!empty($inv['vehicle_no'])) $log_bits[] = "Vehicle: " . strtoupper($inv['vehicle_no']);
+		if (!empty($inv['lr_no']))      $log_bits[] = "LR No: " . $inv['lr_no'];
+		if (!empty($inv['eway_bill_no'])) $log_bits[] = "E-Way Bill: " . $inv['eway_bill_no'];
+		if (!empty($log_bits)) {
+			$note_lines[] = "Dispatch Details: " . implode(' | ', $log_bits);
+		}
+		if (!empty($disp_items)) {
+			$note_lines[] = "";
+			$note_lines[] = "Dispatched Material Summary:";
+			$idx_i = 1;
+			foreach ($disp_items as $di) {
+				$pname_i = $di['product_name'] . (!empty($di['grade_name']) ? (' (' . $di['grade_name'] . ')') : '');
+				$po_i    = !empty($di['customer_po']) ? (" [PO: {$di['customer_po']}]") : '';
+				$qty_i   = number_format(floatval($di['qty']), 2) . ' ' . ($di['unit_name'] ?: 'Kg');
+				$rate_i  = number_format(floatval($di['rate']), 2);
+				$amt_i   = number_format(floatval($di['total_amt']), 2);
+				$note_lines[] = "{$idx_i}. {$pname_i}{$po_i} — Qty: {$qty_i} @ Rs. {$rate_i} = Rs. {$amt_i}";
+				$idx_i++;
+			}
+		}
+		$note_lines[] = "";
+		$note_lines[] = "Complete item breakdown, this month's Order Schedule vs Supply status, and the selected PDF document(s) are included with this email.";
+		$note_lines[] = "Kindly confirm safe receipt of material upon delivery.";
+		$note_lines[] = "";
+		$note_lines[] = "Warm Regards,";
+		$note_lines[] = $comp_name;
+		if (!empty($comp_sig_bits)) {
+			$note_lines[] = implode(' | ', $comp_sig_bits);
+		}
+		$default_note = implode("\n", $note_lines);
 
 		echo json_encode(array(
 			'status'          => 'success',
@@ -1302,6 +1374,8 @@ class Dispatch extends CI_Controller {
 			'invoice_date'    => $inv_date,
 			'grandtotal'      => $grand,
 			'vehicle_no'      => strtoupper((string)($inv['vehicle_no'] ?? '')),
+			'spool_count'     => $spool_cnt,
+			'tc_no'           => $tc_no_lbl,
 			'customer_name'   => $cname,
 			'contact_person'  => $cper,
 			'customer_mob'    => $cmob,
@@ -1352,7 +1426,8 @@ class Dispatch extends CI_Controller {
 	}
 
 	/**
-	 * Sends selected Dispatch Invoice / Schedule vs Supply / Bobbin Details / TC HTML via SMTP + IMAP Sent sync.
+	 * Sends rich HTML Dispatch Email Body (Item breakdown + Schedule vs Supply table + Attachment details)
+	 * with separate in-memory PDF attachments for Invoice, Spools, and TC (zero disk save; Schedule vs Supply stays in body only).
 	 */
 	public function send_dispatch_email_to_customer()
 	{
@@ -1366,6 +1441,7 @@ class Dispatch extends CI_Controller {
 		$inc_schedule = intval($this->input->post('inc_schedule')) === 1;
 		$inc_bobbins  = intval($this->input->post('inc_bobbins')) === 1;
 		$inc_tc       = intval($this->input->post('inc_tc')) === 1;
+		$pdf_json_raw = (string)$this->input->post('pdf_attachments_json');
 
 		if ($did <= 0) {
 			echo json_encode(array('status' => 'error', 'message' => 'Invalid Dispatch ID.'));
@@ -1381,8 +1457,12 @@ class Dispatch extends CI_Controller {
 			return;
 		}
 		$inv = $disp_rows[0];
+		$cid = intval($inv['customer_id']);
+		$cust_rows = ($cid > 0) ? $this->Customermodel->get_customer_with_id($cid) : array();
+		$cust = !empty($cust_rows[0]) ? $cust_rows[0] : array();
 		$inv_no = $this->Dispatchmodel->get_next_bill_no_display($did);
 		if (trim((string)$inv_no) === '') $inv_no = (string)($inv['dispatch_no'] ?? $did);
+		$inv_date = (!empty($inv['entry_date']) && $inv['entry_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($inv['entry_date']) : '-';
 
 		$this->load->model('Erpmailmodel');
 		$cfg = $this->Erpmailmodel->get_settings();
@@ -1390,8 +1470,6 @@ class Dispatch extends CI_Controller {
 			echo json_encode(array('status' => 'error', 'message' => 'Master Email is disabled in Settings → Email.'));
 			return;
 		}
-
-		// Check if any selected module is enabled in Settings → Email
 		$mods = $cfg['modules'];
 		$any_disp_enabled = !empty($mods['send_dispatch_invoice']) || !empty($mods['send_schedule_vs_supply']) || !empty($mods['send_bobbin_details']) || !empty($mods['send_tc']);
 		if (!$any_disp_enabled) {
@@ -1399,24 +1477,245 @@ class Dispatch extends CI_Controller {
 			return;
 		}
 
-		$html_body = $this->Dispatchmodel->render_dispatch_print_html($did, array(
-			'email_mode'   => true,
-			'intro_note'   => $intro_note,
-			'inc_invoice'  => $inc_invoice,
-			'inc_schedule' => $inc_schedule,
-			'inc_bobbins'  => $inc_bobbins,
-			'inc_tc'       => $inc_tc,
-		));
-		if ($html_body === '') {
-			echo json_encode(array('status' => 'error', 'message' => 'Unable to render dispatch email body.'));
-			return;
+		// Decode in-memory PDF attachments (Invoice, Spools, TC — NEVER Schedule vs Supply; ZERO disk save)
+		$attachments = array();
+		$attached_names = array();
+		$need_any_pdf = ($inc_invoice || $inc_bobbins || $inc_tc);
+		if ($need_any_pdf) {
+			$pdf_arr = json_decode($pdf_json_raw, true);
+			if (!is_array($pdf_arr) || empty($pdf_arr)) {
+				echo json_encode(array('status' => 'error', 'message' => 'PDF attachment(s) could not be generated. Please wait for preview to finish loading and click Send again.'));
+				return;
+			}
+			foreach ($pdf_arr as $pa) {
+				$fname = preg_replace('/[^A-Za-z0-9._\-]/', '_', (string)($pa['filename'] ?? 'Document.pdf'));
+				$b64   = (string)($pa['base64'] ?? '');
+				if (strpos($b64, ',') !== false) {
+					$b64 = substr($b64, strpos($b64, ',') + 1);
+				}
+				$bytes = base64_decode($b64, true);
+				if ($bytes === false || strlen($bytes) < 500 || substr($bytes, 0, 4) !== '%PDF') {
+					echo json_encode(array('status' => 'error', 'message' => "Invalid PDF generated for {$fname}. Please retry."));
+					return;
+				}
+				$attachments[] = array(
+					'filename' => $fname,
+					'content'  => $bytes,
+					'mime'     => 'application/pdf',
+				);
+				$attached_names[] = $fname;
+			}
 		}
 
-		// Use module_key '' during send_mail validation since we already checked enabled dispatch modules, then tag log cleanly
+		// Fetch dispatched line items for the HTML Email Body Table
+		$disp_items = $this->db->query("
+			SELECT D.*,
+			       COALESCE(P.name, CONCAT('Product #', D.product_id)) AS product_name,
+			       COALESCE(G.name, '') AS grade_name,
+			       COALESCE(S.customer_po, '') AS customer_po
+			FROM dispatch_details D
+			LEFT JOIN product P ON P.product_id = D.product_id
+			LEFT JOIN customer_schedule_details SD ON SD.details_id = D.customer_schedule_details_id
+			LEFT JOIN customer_schedule S ON S.schedule_id = D.customer_schedule_id
+			LEFT JOIN product_grade G ON G.id = CAST(COALESCE(NULLIF(SD.product_grade,''),'0') AS UNSIGNED)
+			WHERE D.dispatch_id = ?
+			ORDER BY D.dispatch_details_id ASC
+		", array($did))->result_array();
+
+		// Spool summary (for body summary when Bobbin Details PDF is included)
+		$sp_cnt = 0; $sp_wt = 0.0; $sp_len = 0.0;
+		if ($inc_bobbins && $this->db->table_exists('qc_test1')) {
+			$sp_ids = array();
+			foreach ($disp_items as $di_s) {
+				if (!empty($di_s['spool_ids'])) {
+					foreach (explode(',', (string)$di_s['spool_ids']) as $sx) {
+						$si = intval(trim($sx));
+						if ($si > 0) $sp_ids[$si] = $si;
+					}
+				}
+			}
+			$sp_cond = "dispatch_id = {$did}" . (!empty($sp_ids) ? (" OR id IN (" . implode(',', $sp_ids) . ")") : '');
+			$sp_row = $this->db->query("SELECT COUNT(*) AS c, COALESCE(SUM(coil_weight),0) AS w, COALESCE(SUM(length_mtr),0) AS l FROM qc_test1 WHERE ({$sp_cond})")->row_array();
+			$sp_cnt = intval($sp_row['c'] ?? 0);
+			$sp_wt  = floatval($sp_row['w'] ?? 0);
+			$sp_len = floatval($sp_row['l'] ?? 0);
+		}
+
+		// Build HTML Email Body
+		$comp_name = htmlspecialchars($cfg['company_name'], ENT_QUOTES, 'UTF-8');
+		$inv_no_e  = htmlspecialchars($inv_no, ENT_QUOTES, 'UTF-8');
+		$cust_name_e = htmlspecialchars(!empty($cust['name']) ? $cust['name'] : 'Customer', ENT_QUOTES, 'UTF-8');
+		$msg_html  = nl2br(htmlspecialchars($intro_note !== '' ? $intro_note : ("Please find dispatch details for Tax Invoice #{$inv_no}."), ENT_QUOTES, 'UTF-8'));
+
+		$taxable_v = floatval($inv['total'] ?? 0);
+		$gst_v     = floatval($inv['cgst_val'] ?? 0) + floatval($inv['sgst_val'] ?? 0) + floatval($inv['igst_val'] ?? 0);
+		$grand_v   = floatval($inv['grandtotal2'] ?? ($inv['grandtotal'] ?? 0));
+		$tc_no_lbl = !empty($inv['tc_no']) ? trim((string)$inv['tc_no']) : ('MTC/' . date('Y') . '/' . preg_replace('/[^A-Za-z0-9\-]/', '', (string)$inv_no));
+
+		$items_html = '';
+		$tot_qty_b = 0.0; $tot_amt_b = 0.0; $sn_b = 1;
+		foreach ($disp_items as $di) {
+			$q_b = floatval($di['qty'] ?? 0);
+			$r_b = floatval($di['rate'] ?? 0);
+			$a_b = floatval($di['total_amt'] ?? ($q_b * $r_b));
+			$tot_qty_b += $q_b;
+			$tot_amt_b += $a_b;
+			$pn_b = htmlspecialchars((string)$di['product_name'], ENT_QUOTES, 'UTF-8');
+			$gr_b = !empty($di['grade_name']) ? (' <span style="color:#0284c7;font-weight:700;">(' . htmlspecialchars($di['grade_name'], ENT_QUOTES, 'UTF-8') . ')</span>') : '';
+			$po_b = htmlspecialchars(!empty($di['customer_po']) ? $di['customer_po'] : '-', ENT_QUOTES, 'UTF-8');
+			$un_b = htmlspecialchars(!empty($di['unit_name']) ? $di['unit_name'] : 'Kg', ENT_QUOTES, 'UTF-8');
+			$pk_b = intval($di['package_no'] ?? 0);
+			$items_html .= '<tr>'
+				. '<td style="padding:7px 8px;border:1px solid #cbd5e1;text-align:center;">' . ($sn_b++) . '</td>'
+				. '<td style="padding:7px 8px;border:1px solid #cbd5e1;font-weight:700;color:#b45309;">' . $po_b . '</td>'
+				. '<td style="padding:7px 8px;border:1px solid #cbd5e1;"><strong>' . $pn_b . '</strong>' . $gr_b . ($pk_b > 0 ? '<div style="font-size:11px;color:#64748b;">Reels/Pkgs: ' . $pk_b . '</div>' : '') . '</td>'
+				. '<td style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right;font-weight:700;">' . number_format($q_b, 2) . ' ' . $un_b . '</td>'
+				. '<td style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right;">&#8377;' . number_format($r_b, 2) . '</td>'
+				. '<td style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right;font-weight:700;">&#8377;' . number_format($a_b, 2) . '</td>'
+				. '</tr>';
+		}
+
+		// Schedule vs Supply HTML block directly in Email Body (NO PDF!)
+		$schedule_body_html = '';
+		if ($inc_schedule) {
+			$sch = $this->Dispatchmodel->get_customer_month_schedule_vs_supply($cid, (string)($inv['entry_date'] ?? ''));
+			$svs_rows  = $sch['rows'];
+			$svs_month = htmlspecialchars($sch['month_label'] ?: date('F Y'), ENT_QUOTES, 'UTF-8');
+			$svs_tot_ord = 0.0; $svs_tot_snd = 0.0; $svs_tot_rem = 0.0;
+			$svs_by_po = array();
+			foreach ($svs_rows as $sr) {
+				$pk = trim((string)($sr['customer_po'] ?? '')) ?: ('SCH-' . intval($sr['schedule_id']));
+				if (!isset($svs_by_po[$pk])) {
+					$svs_by_po[$pk] = array(
+						'po_no'   => $pk,
+						'po_date' => (!empty($sr['customer_po_date']) && $sr['customer_po_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($sr['customer_po_date']) : '-',
+						'ord' => 0.0, 'snd' => 0.0, 'rem' => 0.0, 'items' => array(),
+					);
+				}
+				$oq = floatval($sr['order_qty']); $sq = floatval($sr['send_qty']); $rq = max(0, round($oq - $sq, 2));
+				$svs_by_po[$pk]['ord'] += $oq; $svs_by_po[$pk]['snd'] += $sq; $svs_by_po[$pk]['rem'] += $rq;
+				$svs_by_po[$pk]['items'][] = $sr;
+				$svs_tot_ord += $oq; $svs_tot_snd += $sq; $svs_tot_rem += $rq;
+			}
+			$svs_tot_pct = ($svs_tot_ord > 0) ? min(100, round(($svs_tot_snd / $svs_tot_ord) * 100, 1)) : 0;
+
+			$svs_trs = '';
+			$sn_sv = 1;
+			foreach ($svs_by_po as $pg) {
+				$pg_pct = ($pg['ord'] > 0) ? min(100, round(($pg['snd'] / $pg['ord']) * 100, 1)) : 0;
+				foreach ($pg['items'] as $sr) {
+					$oq = floatval($sr['order_qty']); $sq = floatval($sr['send_qty']); $rq = max(0, round($oq - $sq, 2));
+					$ipct = ($oq > 0) ? min(100, round(($sq / $oq) * 100, 1)) : 0;
+					$pclr = ($ipct >= 100) ? '#16a34a' : (($ipct >= 50) ? '#d97706' : '#dc2626');
+					$due_s = (!empty($sr['to_date']) && $sr['to_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($sr['to_date']) : '-';
+					$svs_trs .= '<tr>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;text-align:center;">' . ($sn_sv++) . '</td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;"><strong>' . htmlspecialchars($pg['po_no'], ENT_QUOTES, 'UTF-8') . '</strong><div style="font-size:10px;color:#64748b;">' . htmlspecialchars($pg['po_date'], ENT_QUOTES, 'UTF-8') . '</div></td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;"><strong>' . htmlspecialchars($sr['pname'] ?: ('Product #' . $sr['product_id']), ENT_QUOTES, 'UTF-8') . '</strong>' . (!empty($sr['grade_name']) ? (' <span style="color:#0284c7;font-weight:700;">(' . htmlspecialchars($sr['grade_name'], ENT_QUOTES, 'UTF-8') . ')</span>') : '') . '</td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;text-align:center;">' . htmlspecialchars($due_s, ENT_QUOTES, 'UTF-8') . '</td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:700;">' . number_format($oq, 2) . '</td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:700;color:#15803d;">' . number_format($sq, 2) . '</td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:700;color:' . ($rq > 0 ? '#dc2626' : '#15803d') . ';">' . number_format($rq, 2) . '</td>'
+						. '<td style="padding:6px 7px;border:1px solid #cbd5e1;text-align:center;font-weight:800;color:' . $pclr . ';">' . $ipct . '%</td>'
+						. '</tr>';
+				}
+				if (count($pg['items']) > 1) {
+					$svs_trs .= '<tr style="background:#f1f5f9;">'
+						. '<td colspan="4" style="padding:5px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:700;font-size:11px;">PO #' . htmlspecialchars($pg['po_no'], ENT_QUOTES, 'UTF-8') . ' Subtotal:</td>'
+						. '<td style="padding:5px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:800;">' . number_format($pg['ord'], 2) . '</td>'
+						. '<td style="padding:5px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:800;color:#15803d;">' . number_format($pg['snd'], 2) . '</td>'
+						. '<td style="padding:5px 7px;border:1px solid #cbd5e1;text-align:right;font-weight:800;color:#dc2626;">' . number_format($pg['rem'], 2) . '</td>'
+						. '<td style="padding:5px 7px;border:1px solid #cbd5e1;text-align:center;font-weight:800;color:#0284c7;">' . $pg_pct . '%</td>'
+						. '</tr>';
+				}
+			}
+			if ($svs_trs === '') {
+				$svs_trs = '<tr><td colspan="8" style="padding:12px;border:1px solid #cbd5e1;text-align:center;color:#64748b;">No active schedule orders found for ' . $svs_month . '.</td></tr>';
+			}
+
+			$schedule_body_html = '<div style="margin-top:20px;">'
+				. '<div style="font-size:13px;font-weight:800;color:#0f172a;text-transform:uppercase;border-bottom:2px solid #e37209;padding-bottom:5px;margin-bottom:8px;">'
+				. 'Order Schedule vs Supply Status (' . $svs_month . ') &mdash; <span style="color:#0284c7;">' . $svs_tot_pct . '% Supplied</span></div>'
+				. '<table style="width:100%;border-collapse:collapse;font-size:12px;">'
+				. '<thead><tr style="background:#f8fafc;color:#334155;">'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;">#</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">PO No. &amp; Date</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;text-align:left;">Product &amp; Grade</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;">Due</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;text-align:right;">Order (Kg)</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;text-align:right;">Sent (Kg)</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;text-align:right;">Pending (Kg)</th>'
+				. '<th style="padding:7px;border:1px solid #cbd5e1;">Supply %</th>'
+				. '</tr></thead><tbody>' . $svs_trs . '</tbody>'
+				. '<tfoot><tr style="background:#0f172a;color:#ffffff;font-weight:800;">'
+				. '<td colspan="4" style="padding:7px;border:1px solid #0f172a;text-align:right;">TOTAL (' . count($svs_by_po) . ' POs):</td>'
+				. '<td style="padding:7px;border:1px solid #0f172a;text-align:right;">' . number_format($svs_tot_ord, 2) . '</td>'
+				. '<td style="padding:7px;border:1px solid #0f172a;text-align:right;color:#4ade80;">' . number_format($svs_tot_snd, 2) . '</td>'
+				. '<td style="padding:7px;border:1px solid #0f172a;text-align:right;color:#fb923c;">' . number_format($svs_tot_rem, 2) . '</td>'
+				. '<td style="padding:7px;border:1px solid #0f172a;text-align:center;color:#38bdf8;">' . $svs_tot_pct . '%</td>'
+				. '</tr></tfoot></table></div>';
+		}
+
+		// Attached PDFs Summary Details Box inside Email Body
+		$att_details_lines = array();
+		if ($inc_invoice) {
+			$att_details_lines[] = '<li><strong>Tax Invoice PDF</strong> (<code>Invoice_' . htmlspecialchars(preg_replace('/[^A-Za-z0-9_\-]/', '_', $inv_no), ENT_QUOTES, 'UTF-8') . '.pdf</code>) &mdash; Invoice #' . $inv_no_e . ', Date: ' . htmlspecialchars($inv_date, ENT_QUOTES, 'UTF-8') . ', Grand Total: <strong>&#8377;' . number_format($grand_v, 2) . '</strong></li>';
+		}
+		if ($inc_bobbins) {
+			$sp_txt = ($sp_cnt > 0) ? ("{$sp_cnt} Spool(s), Net Wt: " . number_format($sp_wt, 2) . " Kg" . ($sp_len > 0 ? (", Length: " . number_format($sp_len, 0) . " m") : '')) : 'Spool / Bobbin Packing & QC Annexure';
+			$att_details_lines[] = '<li><strong>Bobbin / Spool Details PDF</strong> (<code>Spool_Details_' . htmlspecialchars(preg_replace('/[^A-Za-z0-9_\-]/', '_', $inv_no), ENT_QUOTES, 'UTF-8') . '.pdf</code>) &mdash; ' . htmlspecialchars($sp_txt, ENT_QUOTES, 'UTF-8') . '</li>';
+		}
+		if ($inc_tc) {
+			$att_details_lines[] = '<li><strong>Mill Test Certificate (TC) PDF</strong> (<code>Test_Certificate_' . htmlspecialchars(preg_replace('/[^A-Za-z0-9_\-]/', '_', $inv_no), ENT_QUOTES, 'UTF-8') . '.pdf</code>) &mdash; Cert No: <strong>' . htmlspecialchars($tc_no_lbl, ENT_QUOTES, 'UTF-8') . '</strong> (Chemical &amp; Mechanical QC Conformance)</li>';
+		}
+		$att_box_html = '';
+		if (!empty($att_details_lines)) {
+			$att_box_html = '<div style="margin-top:18px;padding:12px 15px;background:#f8fafc;border:1px solid #cbd5e1;border-left:4px solid #e37209;border-radius:6px;font-size:12.5px;color:#1e293b;">'
+				. '<div style="font-weight:800;color:#0f172a;margin-bottom:6px;">&#128206; Attached PDF Document(s) With This Email:</div>'
+				. '<ul style="margin:0;padding-left:18px;line-height:1.6;">' . implode('', $att_details_lines) . '</ul></div>';
+		}
+
+		$logistics_meta = array();
+		if (!empty($inv['vehicle_no']))   $logistics_meta[] = 'Vehicle: <strong>' . htmlspecialchars(strtoupper($inv['vehicle_no']), ENT_QUOTES, 'UTF-8') . '</strong>';
+		if (!empty($inv['lr_no']))        $logistics_meta[] = 'LR No: <strong>' . htmlspecialchars($inv['lr_no'], ENT_QUOTES, 'UTF-8') . '</strong>';
+		if (!empty($inv['eway_bill_no'])) $logistics_meta[] = 'E-Way Bill: <strong>' . htmlspecialchars($inv['eway_bill_no'], ENT_QUOTES, 'UTF-8') . '</strong>';
+
+		$html_body = '<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
+			. '<body style="margin:0;padding:18px;background:#f1f5f9;font-family:\'Segoe UI\',Arial,Helvetica,sans-serif;color:#0f172a;">'
+			. '<div style="max-width:780px;margin:0 auto;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;">'
+			. '<div style="background:#0f172a;padding:14px 20px;border-bottom:3px solid #e37209;">'
+			. '<div style="font-size:18px;font-weight:800;color:#ffffff;">' . $comp_name . '</div>'
+			. '<div style="font-size:12px;color:#fb923c;font-weight:600;margin-top:2px;">Dispatch Notification &bull; Tax Invoice #' . $inv_no_e . ' (Date: ' . htmlspecialchars($inv_date, ENT_QUOTES, 'UTF-8') . ') &bull; ' . $cust_name_e . '</div>'
+			. '</div>'
+			. '<div style="padding:18px 20px;">'
+			. '<div style="font-size:13.5px;line-height:1.6;color:#1e293b;margin-bottom:16px;">' . $msg_html . '</div>'
+			. (!empty($logistics_meta) ? ('<div style="padding:8px 12px;margin-bottom:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:5px;font-size:12px;color:#334155;">' . implode(' &nbsp;|&nbsp; ', $logistics_meta) . '</div>') : '')
+			. '<div style="font-size:13px;font-weight:800;color:#0f172a;text-transform:uppercase;border-bottom:2px solid #e37209;padding-bottom:5px;margin-bottom:8px;">Dispatched Material Details (Invoice #' . $inv_no_e . ')</div>'
+			. '<table style="width:100%;border-collapse:collapse;font-size:12.5px;">'
+			. '<thead><tr style="background:#f8fafc;color:#334155;">'
+			. '<th style="padding:7px 8px;border:1px solid #cbd5e1;width:32px;">#</th>'
+			. '<th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:left;">PO No.</th>'
+			. '<th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:left;">Item / Product &amp; Grade</th>'
+			. '<th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right;">Qty</th>'
+			. '<th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right;">Rate (&#8377;)</th>'
+			. '<th style="padding:7px 8px;border:1px solid #cbd5e1;text-align:right;">Amount (&#8377;)</th>'
+			. '</tr></thead><tbody>' . $items_html . '</tbody>'
+			. '<tfoot>'
+			. '<tr style="background:#f8fafc;"><td colspan="3" style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;font-weight:700;">Taxable Total (' . number_format($tot_qty_b, 2) . ' Kg)</td><td colspan="2" style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;">GST: &#8377;' . number_format($gst_v, 2) . '</td><td style="padding:6px 8px;border:1px solid #cbd5e1;text-align:right;font-weight:700;">&#8377;' . number_format($taxable_v ?: $tot_amt_b, 2) . '</td></tr>'
+			. '<tr style="background:#0f172a;color:#ffffff;font-weight:800;"><td colspan="5" style="padding:8px;border:1px solid #0f172a;text-align:right;">GRAND TOTAL</td><td style="padding:8px;border:1px solid #0f172a;text-align:right;color:#4ade80;font-size:14px;">&#8377;' . number_format($grand_v, 2) . '</td></tr>'
+			. '</tfoot></table>'
+			. $schedule_body_html
+			. $att_box_html
+			. '</div>'
+			. '<div style="padding:10px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">'
+			. 'Sent via ' . $comp_name . ' ERP &bull; Please reply to this email for any queries or delivery confirmation.'
+			. '</div></div></body></html>';
+
 		$send_res = $this->Erpmailmodel->send_mail($to_email, $subject, $html_body, array(
-			'module_key' => '',
-			'ref_no'     => (string)$inv['dispatch_no'],
-			'cc'         => $cc_email,
+			'module_key'  => '',
+			'ref_no'      => (string)$inv['dispatch_no'],
+			'cc'          => $cc_email,
+			'attachments' => $attachments,
 		));
 		if (!$send_res['ok']) {
 			echo json_encode(array('status' => 'error', 'message' => $send_res['error']));
@@ -1425,10 +1724,10 @@ class Dispatch extends CI_Controller {
 
 		// Tag latest log row with module_key = 'send_dispatch_invoice' + included parts
 		$parts_list = array();
-		if ($inc_invoice)  $parts_list[] = 'Invoice';
-		if ($inc_schedule) $parts_list[] = 'Schedule vs Supply';
-		if ($inc_bobbins)  $parts_list[] = 'Bobbin Details';
-		if ($inc_tc)       $parts_list[] = 'TC';
+		if ($inc_invoice)  $parts_list[] = 'Invoice PDF';
+		if ($inc_schedule) $parts_list[] = 'Schedule vs Supply (Body)';
+		if ($inc_bobbins)  $parts_list[] = 'Spools PDF';
+		if ($inc_tc)       $parts_list[] = 'TC PDF';
 		$parts_str = implode(', ', $parts_list);
 
 		$last_log = $this->db->select('id')->order_by('id', 'DESC')->limit(1)->get('erp_email_log')->row_array();
@@ -1446,10 +1745,10 @@ class Dispatch extends CI_Controller {
 		}
 
 		echo json_encode(array(
-			'status'    => 'success',
+			'status'      => 'success',
 			'dispatch_id' => $did,
 			'invoice_no'  => $inv_no,
-			'message'   => "Dispatch Invoice #{$inv_no} ({$parts_str}) sent to {$to_email}! " . (!empty($send_res['imap_synced']) ? '(Saved in Sent folder)' : ''),
+			'message'     => "Dispatch Invoice #{$inv_no} ({$parts_str}) sent to {$to_email}! " . (!empty($send_res['imap_synced']) ? '(Saved in Sent folder)' : ''),
 		));
 	}
 

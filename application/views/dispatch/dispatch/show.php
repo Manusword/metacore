@@ -234,6 +234,7 @@
             </div>
             <div class="modal-body p-3">
                 <input type="hidden" id="dlMailTargetId" value="">
+                <input type="hidden" id="dlMailTargetNo" value="">
                 <input type="hidden" id="dlMailPreviewBase" value="">
 
                 <div id="dlMailDisabledWarn" class="alert alert-warning py-2 mb-3" style="display:none; font-size:0.84rem; font-weight:600;">
@@ -287,49 +288,50 @@
                         <input type="text" id="dlMailSubject" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-12 form-group mb-2">
-                        <label class="font-weight-bold mb-1" style="font-size:0.8rem; color: var(--erp-text-label);">Message / Covering Note</label>
-                        <textarea id="dlMailIntroNote" class="form-control form-control-sm" rows="2"></textarea>
+                        <label class="font-weight-bold mb-1" style="font-size:0.8rem; color: var(--erp-text-label);">Email Body / Message <span style="color:red;">*</span> <small style="font-weight:400;">(dispatched items table &amp; Schedule vs Supply are included in email body; selected Invoice/Spools/TC go as PDF attachments)</small></label>
+                        <textarea id="dlMailIntroNote" class="form-control" rows="7" style="font-size:0.86rem; line-height:1.5; height:auto !important;"></textarea>
                     </div>
                 </div>
 
                 <!-- 4 Include Section Checkboxes -->
                 <div class="p-2 px-3 mb-2 rounded" style="background-color: var(--erp-surface); border: 1px solid var(--erp-border-strong);">
                     <div style="font-size:0.76rem; font-weight:800; color:#e37209; text-transform:uppercase; margin-bottom:6px;">
-                        Include Documents in Email Body:
+                        Include Documents (Schedule vs Supply = Email Body Only &bull; Invoice / Spools / TC = PDF Attachment + Details in Body):
                     </div>
                     <div class="d-flex flex-wrap align-items-center" style="gap: 14px;">
-                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--erp-text-strong);">
                             <input type="checkbox" id="dlChkInvoice" checked onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
-                            🧾 Sale Invoice (Copy 4)
+                            🧾 Sale Invoice <span class="badge badge-danger" style="font-size:9.5px;">PDF</span>
                         </label>
-                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--erp-text-strong);">
                             <input type="checkbox" id="dlChkSchedule" checked onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
-                            📊 Schedule vs Supply (This Month + %)
+                            📊 Schedule vs Supply (This Month + %) <span class="badge badge-info" style="font-size:9.5px;">BODY</span>
                         </label>
-                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--erp-text-strong);">
                             <input type="checkbox" id="dlChkBobbins" onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
-                            🧵 Bobbin / Spool Details
+                            🧵 Bobbin / Spool Details <span id="dlSpoolCntLbl" style="font-weight:600;color:var(--erp-text-muted);"></span> <span class="badge badge-danger" style="font-size:9.5px;">PDF</span>
                         </label>
-                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.85rem; font-weight:700; color:var(--erp-text-strong);">
+                        <label class="d-inline-flex align-items-center mb-0" style="gap:6px; cursor:pointer; font-size:0.84rem; font-weight:700; color:var(--erp-text-strong);">
                             <input type="checkbox" id="dlChkTc" onchange="refreshDispatchMailPreview()" style="width:16px; height:16px; accent-color:#e37209;">
-                            🧪 Test Certificate (TC)
+                            🧪 Test Certificate (TC) <span class="badge badge-danger" style="font-size:9.5px;">PDF</span>
                         </label>
                     </div>
+                    <div id="dlMailAttBadges" style="margin-top:7px; font-size:0.78rem; color:var(--erp-text-muted);"></div>
                 </div>
 
                 <!-- Error / Success Feedback -->
                 <div id="dlMailErrBox" class="alert alert-danger py-2 mt-1 mb-2" style="display:none; font-size:0.84rem; font-weight:600;"></div>
                 <div id="dlMailOkBox" class="alert alert-success py-2 mt-1 mb-2" style="display:none; font-size:0.84rem; font-weight:600;"></div>
 
-                <!-- Live Email Body Preview -->
+                <!-- Live Email & PDF Preview -->
                 <div class="mt-2">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="font-weight-bold mb-0" style="font-size:0.8rem; color:#e37209; text-transform:uppercase;">
-                            📄 Live Email Body Preview
+                            📄 Live Document &amp; PDF Preview
                         </label>
                         <a id="dlMailOpenPrintLink" href="#" target="_blank" style="font-size:0.78rem; font-weight:600;">Open Print Copy 4 ↗</a>
                     </div>
-                    <iframe id="dlEmailPreviewFrame" src="about:blank" style="width:100%; height:450px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
+                    <iframe id="dlEmailPreviewFrame" src="about:blank" style="width:100%; height:420px; border:1px solid var(--erp-border-strong); border-radius:6px; background:#ffffff;"></iframe>
                 </div>
             </div>
             <div class="modal-footer py-2 px-3" style="border-top: 1px solid var(--erp-border-strong);">
@@ -490,6 +492,7 @@
                 return;
             }
             $('#dlMailTargetId').val(res.dispatch_id);
+            $('#dlMailTargetNo').val(res.invoice_no || res.dispatch_id);
             $('#dlMailPreviewBase').val(res.preview_base);
             $('#dlMailHdrNo').text('#' + res.invoice_no);
             $('#dlMailFromAddr').text(res.from_email || 'Not Configured');
@@ -499,6 +502,7 @@
             $('#dlMailCustGst').text(res.customer_gst || 'Unregistered');
             $('#dlMailCustCity').text(res.customer_city || '-');
             $('#dlMailGrandTotal').text('₹' + (res.grandtotal || '0.00'));
+            $('#dlSpoolCntLbl').text((res.spool_count && res.spool_count > 0) ? ('(' + res.spool_count + ')') : '');
 
             $('#dlMailTo').val(res.customer_email || '');
             $('#dlMailCc').val('');
@@ -523,15 +527,34 @@
     function refreshDispatchMailPreview() {
         var base = $('#dlMailPreviewBase').val();
         if (!base) return;
-        var q = '?inc_invoice=' + ($('#dlChkInvoice').is(':checked') ? 1 : 0)
-              + '&inc_schedule=' + ($('#dlChkSchedule').is(':checked') ? 1 : 0)
-              + '&inc_bobbins=' + ($('#dlChkBobbins').is(':checked') ? 1 : 0)
-              + '&inc_tc=' + ($('#dlChkTc').is(':checked') ? 1 : 0);
+        var incInv = $('#dlChkInvoice').is(':checked');
+        var incSch = $('#dlChkSchedule').is(':checked');
+        var incBob = $('#dlChkBobbins').is(':checked');
+        var incTc  = $('#dlChkTc').is(':checked');
+        var safeNo = String($('#dlMailTargetNo').val() || $('#dlMailTargetId').val() || 'INV').replace(/[^A-Za-z0-9_\-]/g, '_');
+
+        var pdfs = [];
+        if (incInv) pdfs.push('Invoice_' + safeNo + '.pdf');
+        if (incBob) pdfs.push('Spool_Details_' + safeNo + '.pdf');
+        if (incTc)  pdfs.push('Test_Certificate_' + safeNo + '.pdf');
+        var bodyBits = ['Dispatched Items Table'];
+        if (incSch) bodyBits.push('Schedule vs Supply (%)');
+        var badgeHtml = '<strong style="color:var(--erp-text-strong);">In Email Body:</strong> ' + bodyBits.join(' + ')
+            + ' &nbsp;|&nbsp; <strong style="color:#e37209;">📎 PDF Attachments (' + pdfs.length + '):</strong> '
+            + (pdfs.length ? pdfs.join(', ') : 'None');
+        $('#dlMailAttBadges').html(badgeHtml);
+
+        var q = '?inc_invoice=' + (incInv ? 1 : 0)
+              + '&inc_schedule=' + (incSch ? 1 : 0)
+              + '&inc_bobbins=' + (incBob ? 1 : 0)
+              + '&inc_tc=' + (incTc ? 1 : 0);
         $('#dlEmailPreviewFrame').attr('src', base + q);
     }
 
     function submitDispatchEmailToCustomer() {
         var did = $('#dlMailTargetId').val();
+        var invNo = $('#dlMailTargetNo').val() || did;
+        var safeNo = String(invNo).replace(/[^A-Za-z0-9_\-]/g, '_');
         var toEmail = $.trim($('#dlMailTo').val() || '');
         var ccEmail = $.trim($('#dlMailCc').val() || '');
         var subject = $.trim($('#dlMailSubject').val() || '');
@@ -559,39 +582,71 @@
             return;
         }
 
-        $('#dlMailSendBtn').prop('disabled', true).html('⏳ Sending Email...');
+        function postDispatchMail(pdfAttachmentsArr) {
+            $('#dlMailSendBtn').prop('disabled', true).html(pdfAttachmentsArr.length ? '⏳ Sending Email + PDF(s)...' : '⏳ Sending Email...');
+            $('.loader').show();
+
+            jQuery.post("<?php echo base_url('index.php/Dispatch/send_dispatch_email_to_customer'); ?>", {
+                dispatch_id: did,
+                to_email: toEmail,
+                cc_email: ccEmail,
+                subject: subject,
+                intro_note: introNote,
+                inc_invoice: incInvoice,
+                inc_schedule: incSchedule,
+                inc_bobbins: incBobbins,
+                inc_tc: incTc,
+                pdf_attachments_json: JSON.stringify(pdfAttachmentsArr || [])
+            }, function(resp) {
+                $('.loader').hide();
+                $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
+                var res = resp;
+                if (typeof resp === 'string') {
+                    try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
+                }
+                if (res && res.status === 'success') {
+                    $('#dlMailOkBox').text('✅ ' + (res.message || 'Email sent successfully!')).show();
+                    runDispatchSearch();
+                    setTimeout(function() {
+                        $('#dispatchSendEmailModal').modal('hide');
+                    }, 1500);
+                } else {
+                    $('#dlMailErrBox').text((res && res.message) ? res.message : 'Failed to send email.').show();
+                }
+            }).fail(function(xhr) {
+                $('.loader').hide();
+                $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
+                $('#dlMailErrBox').text('Server error while sending email (' + (xhr.status || 'network') + ').').show();
+            });
+        }
+
+        // If only Schedule vs Supply is selected (no PDF docs), send directly without PDF generation
+        if (!incInvoice && !incBobbins && !incTc) {
+            postDispatchMail([]);
+            return;
+        }
+
+        // Generate in-memory A4 PDF(s) inside preview iframe (Invoice, Spools, TC — NOT Schedule vs Supply; zero server disk save)
+        var frame = document.getElementById('dlEmailPreviewFrame');
+        var fwin = frame && frame.contentWindow;
+        if (!fwin || typeof fwin.generateDispatchPdfsBase64 !== 'function') {
+            $('#dlMailErrBox').text('Document preview is still loading. Please wait 1 second and click Send again.').show();
+            return;
+        }
+
+        $('#dlMailSendBtn').prop('disabled', true).html('⏳ Generating PDF(s)...');
         $('.loader').show();
 
-        jQuery.post("<?php echo base_url('index.php/Dispatch/send_dispatch_email_to_customer'); ?>", {
-            dispatch_id: did,
-            to_email: toEmail,
-            cc_email: ccEmail,
-            subject: subject,
-            intro_note: introNote,
-            inc_invoice: incInvoice,
-            inc_schedule: incSchedule,
-            inc_bobbins: incBobbins,
-            inc_tc: incTc
-        }, function(resp) {
+        fwin.generateDispatchPdfsBase64(safeNo, {
+            inc_invoice: !!incInvoice,
+            inc_bobbins: !!incBobbins,
+            inc_tc: !!incTc
+        }).then(function(pdfList) {
+            postDispatchMail(pdfList || []);
+        }).catch(function(err) {
             $('.loader').hide();
             $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
-            var res = resp;
-            if (typeof resp === 'string') {
-                try { res = JSON.parse(resp); } catch (e) { res = { status: 'error', message: resp }; }
-            }
-            if (res && res.status === 'success') {
-                $('#dlMailOkBox').text('✅ ' + (res.message || 'Email sent successfully!')).show();
-                runDispatchSearch();
-                setTimeout(function() {
-                    $('#dispatchSendEmailModal').modal('hide');
-                }, 1400);
-            } else {
-                $('#dlMailErrBox').text((res && res.message) ? res.message : 'Failed to send email.').show();
-            }
-        }).fail(function(xhr) {
-            $('.loader').hide();
-            $('#dlMailSendBtn').prop('disabled', false).html('📨 Send Email to Customer');
-            $('#dlMailErrBox').text('Server error while sending email (' + (xhr.status || 'network') + ').').show();
+            $('#dlMailErrBox').text('PDF generation error: ' + (err && err.message ? err.message : err)).show();
         });
     }
 </script>
