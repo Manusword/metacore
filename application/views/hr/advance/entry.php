@@ -1,7 +1,8 @@
 <?php 
     $loginId =$this->session->userdata('login_emp_id');
-   if(!empty($res2[0]['ask_date']) and $res2[0]['ask_date']!='0000-00-00'){$ask_date=$this->Base->change_date_ymd($res2[0]['ask_date']);}else{$ask_date='';}
+   if(!empty($res2[0]['ask_date']) and $res2[0]['ask_date']!='0000-00-00'){$ask_date=$this->Base->change_date_ymd($res2[0]['ask_date']);}else{$ask_date=date('Y-m-d');}
    if(!empty($res2[0]['doj']) and $res2[0]['doj']!='0000-00-00'){$doj=$this->Base->change_date_dmy($res2[0]['doj']);}else{$doj='';}
+   $adv_emps = (isset($employees) && is_array($employees)) ? $employees : array();
 ?>  
             
    
@@ -16,7 +17,7 @@
                     <div class="col-md-5">
                           <div class="card text-left">
                             <div class="card-body">
-                                <h4 class="card-title mb-3"><span style="font-weight:bold;color:blue"><?php if(isset($res2[0]['first_name']))echo $res2[0]['first_name'].' '.$res2[0]['last_name'];?></span> Advance Application History: </h4>
+                                <h4 class="card-title mb-3"><span style="font-weight:bold;color:var(--erp-accent-text);"><?php if(isset($res2[0]['first_name']))echo $res2[0]['first_name'].' '.$res2[0]['last_name'];?></span> Advance Application History: </h4>
                                   <div id="table_show">
                                     <?php 
                                     //getting adcance history
@@ -45,6 +46,12 @@
                                       
                                             <input type="hidden" id="url"  value="<?php echo $this->uri->segment(1).'/'.$this->uri->segment(2).'/'.$this->uri->segment(3);?>">
                                             <input type="hidden"  id="id"  value="<?php if(isset($res2[0]['id']))echo $res2[0]['id'];?>">
+
+                                            <div class="col-md-12 mb-2" style="margin-top:4px; position:relative;">
+                                                  <label style="font-weight:700; color:var(--erp-accent-text);">Quick Search Employee (Type Name or Code)</label>
+                                                  <input type="text" class="form-control" id="adv_emp_picker" autocomplete="off" placeholder="Type employee name or pay code to auto-fill..." oninput="advFilterEmp()" onfocus="advFilterEmp()">
+                                                  <div id="adv_emp_dd" style="display:none; position:absolute; left:5px; right:5px; top:100%; z-index:1060; max-height:200px; overflow-y:auto; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:8px; box-shadow:0 10px 25px rgba(0,0,0,0.3);"></div>
+                                            </div>
                                                
                                            
                                             <div class="col-md-3" style="margin-top:10px">
@@ -132,14 +139,14 @@
 
                                          
                                              <div class="col-md-12" style="margin-top:10px">
-                                                  <label style="color:green">Approve Amount (Rs.)</label>
+                                                  <label style="color:var(--erp-green); font-weight:700;">Approve Amount (Rs.)</label>
                                                   <input type="text" class="form-control"  id="approve_amount" required  autocomplete="off" value="<?php if(isset($res2[0]['approve_amount']))echo $res2[0]['approve_amount'];?>" >
                                             </div>
 
                                            
                                     
                                             <div class="col-md-3" style="margin-top:10px">
-                                                  <label style="color:blue">Status</label>
+                                                  <label style="color:var(--erp-cyan); font-weight:700;">Status</label>
                                                   <select class="form-control"   id="status">
                                                       <option value="">Select</option>
                                                       <option  <?php if(isset($res2[0]['status'])){if($res2[0]['status']=='Approve'){echo "selected";}}?>>Approve</option>
@@ -149,7 +156,7 @@
 
 
                                              <div class="col-md-3" style="margin-top:10px">
-                                                  <label style="color:blue">Payment Type</label>
+                                                  <label style="color:var(--erp-cyan); font-weight:700;">Payment Type</label>
                                                   <select class="form-control"   id="payment_type">
                                                       <option value="">Select</option>
                                                       <option  <?php if(isset($res2[0]['payment_type'])){if($res2[0]['payment_type']=='Account'){echo "selected";}}?>>Account</option>
@@ -158,7 +165,7 @@
                                             </div>
 
                                              <div class="col-md-6" style="margin-top:10px">
-                                                  <label style="color:green">Remarks</label>
+                                                  <label style="color:var(--erp-green); font-weight:700;">Remarks</label>
                                                   <input type="text" class="form-control"  id="remarks" required  autocomplete="off" value="<?php if(isset($res2[0]['remarks']))echo $res2[0]['remarks'];?>" >
                                             </div>
                                             
@@ -187,6 +194,31 @@
 
 <?php $this->load->view('js/hr_js');?>
 <script>
+  var ADV_EMPS = <?php echo json_encode($adv_emps); ?>;
+  function advFilterEmp() {
+      var q = ($('#adv_emp_picker').val() || '').trim().toLowerCase();
+      var html = '', cnt = 0;
+      for (var i = 0; i < ADV_EMPS.length; i++) {
+          var e = ADV_EMPS[i];
+          var nm = ((e.first_name || '') + ' ' + (e.last_name || '')).trim();
+          var pc = String(e.pay_code || e.bio_code || e.id || '');
+          if (q === '' || nm.toLowerCase().indexOf(q) !== -1 || pc.toLowerCase().indexOf(q) !== -1) {
+              html += '<div style="padding:7px 10px;cursor:pointer;border-bottom:1px solid var(--erp-border-soft);font-size:12.5px;display:flex;justify-content:space-between;" onmousedown="advSelectEmp(\'' + pc.replace(/'/g, '') + '\',\'' + nm.replace(/'/g, '') + '\')"><b>' + $('<div>').text(nm).html() + '</b><small style="color:var(--erp-text-muted);">Code: ' + $('<div>').text(pc).html() + '</small></div>';
+              if (++cnt >= 25) break;
+          }
+      }
+      if (html) $('#adv_emp_dd').html(html).show(); else $('#adv_emp_dd').hide();
+  }
+  function advSelectEmp(code, name) {
+      $('#adv_emp_picker').val(name + ' (' + code + ')');
+      $('#adv_emp_dd').hide();
+      $('#emp_code').val(code).trigger('change');
+      getDetils();
+  }
+  $(document).off('click.advEmpDd').on('click.advEmpDd', function(ev) {
+      if (!$(ev.target).closest('#adv_emp_picker, #adv_emp_dd').length) $('#adv_emp_dd').hide();
+  });
+
   function getDetils(){
       
       let  id=$('#id').val();

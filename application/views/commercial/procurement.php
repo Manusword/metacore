@@ -32,6 +32,32 @@
         <button type="button" class="mc-tab" onclick="prTab('score', this)">⭐ Live Supplier Scorecard (<?php echo count($scorecard); ?>)</button>
     </div>
 
+    <?php if (!empty($low_stock)): ?>
+    <div class="mc-card" style="border-left:4px solid #ef4444; background:rgba(239,68,68,0.06);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <strong style="color:var(--erp-red); font-size:13.5px;">&#128680; Low-Stock RM Wire Reorder Alerts (<?php echo count($low_stock); ?> item<?php echo count($low_stock) > 1 ? 's' : ''; ?> at or below Reorder Level)</strong>
+            <small style="color:var(--erp-text-muted);">Click <b>+ Quick Indent</b> to raise a Purchase Indent immediately</small>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <?php foreach ($low_stock as $ls):
+                $cur_q = floatval($ls['current_qty']);
+                $reo_q = floatval($ls['reorder']);
+                $sug_q = max(100, round(max(floatval($ls['max_level']), $reo_q * 2) - $cur_q, 0));
+            ?>
+                <div style="background:var(--erp-surface-card); border:1px solid var(--erp-border); border-radius:8px; padding:7px 10px; display:flex; align-items:center; gap:10px; font-size:12px;">
+                    <div>
+                        <b><?php echo htmlspecialchars($ls['name']); ?></b>
+                        <div style="font-size:11px; color:var(--erp-text-muted);">
+                            Stock: <b style="color:var(--erp-red);"><?php echo number_format($cur_q, 1); ?></b> / Reorder: <?php echo number_format($reo_q, 0); ?> <?php echo htmlspecialchars($ls['unit_name']); ?>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-xs btn-primary" onclick="quickLowStockIndent(<?php echo intval($ls['product_id']); ?>, <?php echo $cur_q; ?>, <?php echo $sug_q; ?>, '<?php echo htmlspecialchars(addslashes($ls['name'])); ?>')">+ Quick Indent</button>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <!-- TAB 1: PURCHASE INDENTS -->
     <div id="pr_tab_indent">
         <div class="mc-card">
@@ -97,8 +123,10 @@
                                         <button type="button" class="btn btn-xs btn-outline-success" onclick="showPage('Po/new_po_list')">📋 PO List</button>
                                     <?php elseif ($in['status'] === 'Pending'): ?>
                                         <button type="button" class="btn btn-xs btn-success" onclick="setIndStatus(<?php echo $in['id']; ?>, 'Approved')">Approve</button>
+                                        <button type="button" class="btn btn-xs btn-outline-info" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Commercial/procurement_mail_preview/indent/' . intval($in['id'])); ?>', sendUrl: '<?php echo base_url('index.php/Commercial/procurement_mail_send'); ?>', onSuccess: function(){ showPage('Commercial/procurement'); } })">✉ Mail RFQ</button>
                                         <button type="button" class="btn btn-xs btn-outline-danger" onclick="setIndStatus(<?php echo $in['id']; ?>, 'Rejected')">Reject</button>
-                                    <?php elseif ($in['status'] === 'Approved'): ?>
+                                    <?php elseif ($in['status'] === 'Approved' || $in['status'] === 'RFQ Sent'): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-info" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Commercial/procurement_mail_preview/indent/' . intval($in['id'])); ?>', sendUrl: '<?php echo base_url('index.php/Commercial/procurement_mail_send'); ?>' })">✉ Mail</button>
                                         <button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add/indent/<?php echo intval($in['id']); ?>')">📝 Create PO (Pre-Filled)</button>
                                     <?php endif; ?>
                                 </td>
@@ -178,6 +206,7 @@
                                         <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Welcome/print_po/' . intval($r['linked_po_id'])); ?>">🖨 PO #<?php echo htmlspecialchars($r['linked_po_no']); ?></a>
                                         <button type="button" class="btn btn-xs btn-outline-success" onclick="showPage('Po/new_po_list')">📋 PO List</button>
                                     <?php else: ?>
+                                        <button type="button" class="btn btn-xs btn-outline-info" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Commercial/procurement_mail_preview/rfq/' . intval($r['id'])); ?>', sendUrl: '<?php echo base_url('index.php/Commercial/procurement_mail_send'); ?>' })">✉ Mail</button>
                                         <button type="button" class="btn btn-xs btn-primary" onclick="showPage('Po/add/rfq/<?php echo intval($r['id']); ?>')">📝 Create PO (Pre-Filled)</button>
                                     <?php endif; ?>
                                 </td>
@@ -233,6 +262,14 @@ function saveIndent(e) {
 function setIndStatus(id, st) {
     $.post('<?php echo base_url("index.php/Commercial/indent_status"); ?>', { id: id, status: st }, function() { showPage('Commercial/procurement'); }, 'json');
 }
+function quickLowStockIndent(pid, curQty, sugQty, name) {
+    var qty = prompt('Create Purchase Indent for ' + name + '\nEnter Required Qty (Kg):', sugQty);
+    if (qty === null || parseFloat(qty) <= 0) return;
+    $.post('<?php echo base_url("index.php/Commercial/quick_indent_from_lowstock"); ?>', { product_id: pid, current_qty: curQty, req_qty: qty }, function(r) {
+        if (r && r.status === 'success') { alert('✅ ' + r.message); showPage('Commercial/procurement'); }
+        else alert('⚠️ ' + (r ? r.message : 'Failed'));
+    }, 'json');
+}
 function saveRfq(e) {
     e.preventDefault();
     $.post('<?php echo base_url("index.php/Commercial/rfq_save"); ?>', $('#rfq_form').serialize(), function(r) {
@@ -242,3 +279,4 @@ function saveRfq(e) {
     return false;
 }
 </script>
+<?php $this->load->view('include/erp_mail_modal'); ?>

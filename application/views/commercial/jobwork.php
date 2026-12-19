@@ -81,6 +81,7 @@ foreach ($challans as $c) { if ($c['status'] !== 'Closed') { $open_cnt++; $tot_o
                             <td><span class="mc-badge <?php echo $cls; ?>"><?php echo htmlspecialchars($c['status']); ?></span></td>
                             <td style="white-space:nowrap;">
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Commercial/jobwork_print/' . $c['id']); ?>">🖨 Challan</a>
+                                <button type="button" class="btn btn-xs btn-primary" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Commercial/jobwork_mail_preview/' . intval($c['id'])); ?>', sendUrl: '<?php echo base_url('index.php/Commercial/jobwork_mail_send'); ?>' })">✉ Mail</button>
                                 <?php if ($c['status'] !== 'Closed'): ?>
                                     <button type="button" class="btn btn-xs btn-success" onclick="recJw(<?php echo $c['id']; ?>, '<?php echo htmlspecialchars($c['challan_no']); ?>', <?php echo floatval($c['balance_kg']); ?>)">📥 Receive</button>
                                 <?php endif; ?>
@@ -112,3 +113,4 @@ function recJw(id, no, bal) {
     }, 'json');
 }
 </script>
+<?php $this->load->view('include/erp_mail_modal'); ?>

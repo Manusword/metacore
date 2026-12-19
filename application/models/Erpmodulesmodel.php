@@ -485,6 +485,76 @@ class Erpmodulesmodel extends CI_Model
                 PRIMARY KEY (stock_inout_id),
                 KEY idx_si_dept_date (stock_dept, entry_date),
                 KEY idx_si_prod_grade (product_id, grade_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 14. Daily Factory Digest Log (Telegram + Email)
+            "CREATE TABLE IF NOT EXISTS erp_digest_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                digest_date DATE NOT NULL,
+                slot_key VARCHAR(30) NOT NULL,
+                channel VARCHAR(30) NOT NULL DEFAULT 'telegram',
+                recipients_count INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'Sent',
+                summary_text TEXT NULL,
+                sent_at DATETIME NOT NULL,
+                UNIQUE KEY uq_dig_slot (company_id, digest_date, slot_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 15. Machine OEE Shift Targets
+            "CREATE TABLE IF NOT EXISTS erp_machine_targets (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                machine_id INT NOT NULL,
+                daily_target_kg DECIMAL(12,2) NOT NULL DEFAULT 500.00,
+                planned_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 16.00,
+                shifts_per_day INT NOT NULL DEFAULT 2,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_mt_mc (company_id, machine_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 16. Proforma Invoices (PI) & Advance Receipts
+            "CREATE TABLE IF NOT EXISTS erp_proforma_invoices (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                pi_no VARCHAR(40) NOT NULL,
+                pi_date DATE NOT NULL,
+                valid_until DATE DEFAULT NULL,
+                quotation_id INT NOT NULL DEFAULT 0,
+                quotation_no VARCHAR(40) DEFAULT '',
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(200) NOT NULL DEFAULT '',
+                customer_gst VARCHAR(30) DEFAULT '',
+                customer_address TEXT NULL,
+                customer_po_ref VARCHAR(80) DEFAULT '',
+                payment_terms VARCHAR(160) DEFAULT '50% Advance, 50% Before Dispatch',
+                delivery_terms VARCHAR(160) DEFAULT 'Ex-Works Factory',
+                subtotal DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                gst_pct DECIMAL(5,2) NOT NULL DEFAULT 18.00,
+                gst_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                grand_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                advance_received DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                advance_date DATE DEFAULT NULL,
+                advance_mode VARCHAR(40) DEFAULT '',
+                advance_ref VARCHAR(80) DEFAULT '',
+                status VARCHAR(30) NOT NULL DEFAULT 'Issued',
+                remarks TEXT NULL,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_pi_co (company_id, status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS erp_proforma_items (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                pi_id INT NOT NULL,
+                product_id INT NOT NULL DEFAULT 0,
+                product_name VARCHAR(200) NOT NULL DEFAULT '',
+                grade_name VARCHAR(50) DEFAULT '',
+                hsn_code VARCHAR(20) DEFAULT '7312',
+                qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                rate_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                line_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                INDEX idx_pit_pid (pi_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
 
@@ -579,6 +649,7 @@ class Erpmodulesmodel extends CI_Model
         };
 
         $m_dispatch = $find_menu(array('dispatch', 'despatch', 'sales'), 'Dispatch', 'i-Car-2', 11);
+        $m_prod     = $find_menu(array('production'), 'Production', 'i-Gear', 8);
         $m_po       = $find_menu(array('po', 'purchase'), 'PO', 'i-Shopping-Cart', 5);
         $m_store    = $find_menu(array('store', 'stock'), 'Store', 'i-Shop-2', 6);
         $m_maint    = $find_menu(array('maint'), 'Maintenance', 'i-Wrench', 8);
@@ -591,8 +662,13 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_dispatch, 'name' => 'Costing & Margin',           'id_name' => 'Sales/costing',          'order' => 81),
             array('menu_id' => $m_dispatch, 'name' => 'New Quotation (CRM)',        'id_name' => 'Sales/quotation_add',    'order' => 82),
             array('menu_id' => $m_dispatch, 'name' => 'Quotation Register',         'id_name' => 'Sales/quotation_list',   'order' => 83),
-            array('menu_id' => $m_dispatch, 'name' => 'Reels / Bobbins Ledger',     'id_name' => 'Plantops/reels',         'order' => 84),
-            array('menu_id' => $m_dispatch, 'name' => 'QR Scan Dispatch & Audit',   'id_name' => 'Plantops/qr_audit',      'order' => 85),
+            array('menu_id' => $m_dispatch, 'name' => 'Proforma Invoices (PI)',     'id_name' => 'Sales/proforma_list',    'order' => 84),
+            array('menu_id' => $m_dispatch, 'name' => 'Reels / Bobbins Ledger',     'id_name' => 'Plantops/reels',         'order' => 85),
+            array('menu_id' => $m_dispatch, 'name' => 'QR Scan Dispatch & Audit',   'id_name' => 'Plantops/qr_audit',      'order' => 86),
+
+            // Production OEE & Mobile Floor Hub
+            array('menu_id' => $m_prod,     'name' => 'Machine OEE & Targets',      'id_name' => 'Plantops/oee',           'order' => 81),
+            array('menu_id' => $m_prod,     'name' => 'Mobile Floor Hub',           'id_name' => 'Plantops/floor_mobile',  'order' => 82),
 
             // Procurement & Job Work (under PO / Store)
             array('menu_id' => $m_po,       'name' => 'Indent, RFQ & Scorecard',    'id_name' => 'Commercial/procurement', 'order' => 81),
@@ -605,9 +681,10 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_qc,       'name' => 'Instrument Calibration',     'id_name' => 'Plantops/pm_calibration','order' => 81),
             array('menu_id' => $m_qc,       'name' => 'Customer Complaint & CAPA',  'id_name' => 'Governance/capa',        'order' => 82),
 
-            // Accounts & Compliance (Ageing, GST Hub)
+            // Accounts & Compliance (Ageing, GST Hub, Tally XML)
             array('menu_id' => $m_account,  'name' => 'AR/AP Ageing & Credit Ctrl', 'id_name' => 'Commercial/ageing',      'order' => 81),
             array('menu_id' => $m_account,  'name' => 'GST Hub (EWB / IRN / 2B)',   'id_name' => 'Commercial/gst_hub',     'order' => 82),
+            array('menu_id' => $m_account,  'name' => 'Tally XML & GSTR-1 Export',  'id_name' => 'Commercial/tally_export','order' => 83),
 
             // Governance & System Hub (Backup, Licenses, Global Audit)
             array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),

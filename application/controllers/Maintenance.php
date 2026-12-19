@@ -451,6 +451,20 @@ class Maintenance extends CI_Controller {
 			$this->Maintenancemodel->sync_machine_breakdown_status($prev_mc_no);
 		}
 
+		// Instant Telegram owner alert on new open breakdown
+		if ($resp === 'Save' && ($comp_date === '' || $comp_date === '0000-00-00')) {
+			try {
+				$this->load->model('Digestmodel');
+				$mc_row = $this->db->select('name')->get_where('machine_list', array('machine_id' => $mc_no))->row_array();
+				$mc_lbl = !empty($mc_row['name']) ? $mc_row['name'] : ('Machine #' . $mc_no);
+				$this->Digestmodel->send_instant_alert(
+					"Machine Breakdown Reported",
+					"Machine: {$mc_lbl}\nProblem: {$problem}\nPriority: {$priority} | Shift: {$shift}",
+					$company_id
+				);
+			} catch (Throwable $e) {}
+		}
+
 		echo $resp;
 	}//function close
 

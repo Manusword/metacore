@@ -1,0 +1,402 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * Metalcore ERP — Daily Factory Digest (Telegram + Email), Instant Owner Alerts & Live Notification Feed
+ */
+class Digestmodel extends CI_Model
+{
+    private static $table_ready = false;
+
+    public function ensure_tables()
+    {
+        if (self::$table_ready) return true;
+        self::$table_ready = true;
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS erp_digest_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                digest_date DATE NOT NULL,
+                slot_key VARCHAR(30) NOT NULL,
+                channel VARCHAR(30) NOT NULL DEFAULT 'telegram',
+                recipients_count INT NOT NULL DEFAULT 0,
+                status VARCHAR(20) NOT NULL DEFAULT 'Sent',
+                summary_text TEXT NULL,
+                sent_at DATETIME NOT NULL,
+                UNIQUE KEY uq_dig_slot (company_id, digest_date, slot_key)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        return true;
+    }
+
+    public function get_low_stock_rm($limit = 20)
+    {
+        if (!$this->db->table_exists('product') || !$this->db->table_exists('product_stock')) return array();
+        $sql = "
+            SELECT P.product_id, P.name, P.size, P.product_type, P.reorder, P.max_level,
+                   COALESCE(SUM(CAST(PS.recive_stock_level AS DECIMAL(12,2))), 0) AS current_qty,
+                   COALESCE(U.name, 'Kg') AS unit_name
+            FROM product P
+            LEFT JOIN product_stock PS ON PS.product_id = P.product_id
+            LEFT JOIN unit U ON U.unit_id = P.unit_id
+            WHERE P.status != 'Delete'
+              AND CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2)) > 0
+            GROUP BY P.product_id
+            HAVING current_qty <= CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2))
+            ORDER BY (CAST(COALESCE(P.reorder, 0) AS DECIMAL(12,2)) - current_qty) DESC
+            LIMIT " . intval($limit);
+        $q = $this->db->query($sql);
+        return $q ? $q->result_array() : array();
+    }
+
+    public function build_factory_digest($cid = 1, $date = null)
+    {
+        $cid = intval($cid) ?: 1;
+        $today = $date ?: date('Y-m-d');
+        $d = array(
+            'date'              => $today,
+            'prod_kg'           => 0.0,
+            'prod_entries'      => 0,
+            'scrap_kg'          => 0.0,
+            'scrap_pct'         => 0.0,
+            'dispatch_kg'       => 0.0,
+            'dispatch_amt'      => 0.0,
+            'dispatch_cnt'      => 0,
+            'energy_kwh'        => 0.0,
+            'energy_per_kg'     => 0.0,
+            'pending_order_kg'  => 0.0,
+            'pending_orders'    => 0,
+            'pending_pos'       => 0,
+            'low_stock_items'   => array(),
+            'overdue_rgp'       => 0,
+            'open_breakdowns'   => 0,
+            'due_calibrations'  => 0,
+            'expiring_licenses' => 0,
+            'due_tasks_today'   => 0,
+        );
+
+        // 1. Production today
+        if ($this->db->table_exists('production_entry')) {
+            $pr = $this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_qty),0) AS kg FROM production_entry WHERE entry_date = ?", array($today))->row_array();
+            $d['prod_entries'] = intval($pr['cnt'] ?? 0);
+            $d['prod_kg'] = round(floatval($pr['kg'] ?? 0), 2);
+        }
+
+        // 2. Scrap today
+        if ($this->db->table_exists('scrap_entry')) {
+            $sc = $this->db->query("SELECT COALESCE(SUM(total_scrap),0) AS kg FROM scrap_entry WHERE entry_date = ?", array($today))->row_array();
+            $d['scrap_kg'] = round(floatval($sc['kg'] ?? 0), 2);
+            if ($d['prod_kg'] > 0) {
+                $d['scrap_pct'] = round(($d['scrap_kg'] / ($d['prod_kg'] + $d['scrap_kg'])) * 100, 2);
+            }
+        }
+
+        // 3. Dispatch today
+        if ($this->db->table_exists('dispatch')) {
+            $dp = $this->db->query("
+                SELECT COUNT(DISTINCT D.dispatch_id) AS cnt,
+                       COALESCE(SUM(D.grandtotal2),0) AS amt
+                FROM dispatch D
+                WHERE DATE(D.entry_date) = ? AND COALESCE(D.is_it_cancel, 0) = 0
+            ", array($today))->row_array();
+            $d['dispatch_cnt'] = intval($dp['cnt'] ?? 0);
+            $d['dispatch_amt'] = round(floatval($dp['amt'] ?? 0), 2);
+            if ($this->db->table_exists('dispatch_details')) {
+                $dk = $this->db->query("
+                    SELECT COALESCE(SUM(DD.qty),0) AS kg
+                    FROM dispatch_details DD
+                    INNER JOIN dispatch D ON D.dispatch_id = DD.dispatch_id
+                    WHERE DATE(D.entry_date) = ? AND COALESCE(D.is_it_cancel, 0) = 0
+                ", array($today))->row_array();
+                $d['dispatch_kg'] = round(floatval($dk['kg'] ?? 0), 2);
+            }
+        }
+
+        // 4. Energy today (energy_gate_reading)
+        if ($this->db->table_exists('energy_gate_reading')) {
+            $en = $this->db->query("SELECT COALESCE(SUM(units_kwh),0) AS kwh FROM energy_gate_reading WHERE reading_date = ?", array($today))->row_array();
+            $d['energy_kwh'] = round(floatval($en['kwh'] ?? 0), 2);
+            if ($d['prod_kg'] > 0 && $d['energy_kwh'] > 0) {
+                $d['energy_per_kg'] = round($d['energy_kwh'] / $d['prod_kg'], 3);
+            }
+        }
+
+        // 5. Pending Customer Orders
+        if ($this->db->table_exists('customer_schedule_details')) {
+            $poq = $this->db->query("
+                SELECT COUNT(*) AS cnt,
+                       COALESCE(SUM(GREATEST(0, CAST(order_qty AS DECIMAL(12,2)) - CAST(COALESCE(send_qty,0) AS DECIMAL(12,2)))), 0) AS rem
+                FROM customer_schedule_details
+                WHERE CAST(order_qty AS DECIMAL(12,2)) > CAST(COALESCE(send_qty,0) AS DECIMAL(12,2))
+            ")->row_array();
+            $d['pending_orders'] = intval($poq['cnt'] ?? 0);
+            $d['pending_order_kg'] = round(floatval($poq['rem'] ?? 0), 1);
+        }
+
+        // 6. Pending PO Approvals (stage = 1 or 2)
+        if ($this->db->table_exists('po_entry')) {
+            $pp = $this->db->query("SELECT COUNT(*) AS cnt FROM po_entry WHERE stage IN (1, 2) AND COALESCE(status,'') != 'Delete'")->row_array();
+            $d['pending_pos'] = intval($pp['cnt'] ?? 0);
+        }
+
+        // 7. Low-Stock RM items
+        $d['low_stock_items'] = $this->get_low_stock_rm(10);
+
+        // 8. Overdue RGP
+        if ($this->db->table_exists('gate_pass')) {
+            $rg = $this->db->query("SELECT COUNT(*) AS cnt FROM gate_pass WHERE pass_type='RGP' AND status='Active' AND return_status NOT IN ('Returned','Cancelled') AND expected_return_date IS NOT NULL AND expected_return_date < ?", array($today))->row_array();
+            $d['overdue_rgp'] = intval($rg['cnt'] ?? 0);
+        }
+
+        // 9. Open Breakdowns
+        if ($this->db->table_exists('maint_problem')) {
+            $bd = $this->db->query("SELECT COUNT(*) AS cnt FROM maint_problem WHERE COALESCE(active,'') NOT IN ('Close','Closed','Completed','Resolved','Delete') AND (comp_date IS NULL OR comp_date = '' OR comp_date = '0000-00-00')")->row_array();
+            $d['open_breakdowns'] = intval($bd['cnt'] ?? 0);
+        }
+
+        // 10. Overdue Calibrations / PM
+        if ($this->db->table_exists('erp_calibrations')) {
+            $cal = $this->db->query("SELECT COUNT(*) AS cnt FROM erp_calibrations WHERE company_id = ? AND due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(status,'Active') != 'Inactive'", array($cid, $today))->row_array();
+            $d['due_calibrations'] = intval($cal['cnt'] ?? 0);
+        }
+
+        // 11. Expiring Licenses (next 30 days)
+        if ($this->db->table_exists('erp_compliance_licenses')) {
+            $lic = $this->db->query("SELECT COUNT(*) AS cnt FROM erp_compliance_licenses WHERE company_id = ? AND expiry_date <= DATE_ADD(?, INTERVAL 30 DAY) AND status='Active'", array($cid, $today))->row_array();
+            $d['expiring_licenses'] = intval($lic['cnt'] ?? 0);
+        }
+
+        // 12. Today's Due Tasks / Reminders
+        if ($this->db->table_exists('mom')) {
+            $tk = $this->db->query("SELECT COUNT(*) AS cnt FROM mom WHERE COALESCE(status,'') NOT IN ('Completed','Done','Cancelled','Delete','Closed') AND (target_date = ? OR entry_date = ?)", array($today, $today))->row_array();
+            $d['due_tasks_today'] = intval($tk['cnt'] ?? 0);
+        }
+
+        return $d;
+    }
+
+    public function format_digest_telegram($d, $slot_label = 'Daily Factory Digest')
+    {
+        $dt_lbl = date('d M Y (D)', strtotime($d['date']));
+        $lines = array(
+            "🏭 *MetalCore Industries — {$slot_label}*",
+            "📅 {$dt_lbl}",
+            "━━━━━━━━━━━━━━━━━━━━",
+            "⚙️ *Production:* " . number_format($d['prod_kg'], 1) . " Kg ({$d['prod_entries']} entries)",
+            "♻️ *Scrap:* " . number_format($d['scrap_kg'], 1) . " Kg ({$d['scrap_pct']}%)",
+            "🚚 *Dispatch:* " . number_format($d['dispatch_kg'], 1) . " Kg | ₹" . number_format($d['dispatch_amt'], 0) . " ({$d['dispatch_cnt']} inv)",
+            "⚡ *Energy:* " . number_format($d['energy_kwh'], 1) . " kWh" . ($d['energy_per_kg'] > 0 ? " ({$d['energy_per_kg']} kWh/Kg)" : ""),
+            "📦 *Pending Orders:* " . number_format($d['pending_order_kg'], 1) . " Kg ({$d['pending_orders']} lines)",
+            "━━━━━━━━━━━━━━━━━━━━",
+            "🚨 *Action Alerts:*",
+            "• Pending PO Approvals: *{$d['pending_pos']}*",
+            "• Low-Stock RM Wires: *" . count($d['low_stock_items']) . "*",
+            "• Open Machine Breakdowns: *{$d['open_breakdowns']}*",
+            "• Overdue RGP Gate Passes: *{$d['overdue_rgp']}*",
+            "• Calibrations Due (7d): *{$d['due_calibrations']}*",
+            "• Licenses Expiring (30d): *{$d['expiring_licenses']}*",
+            "• Today's Tasks / Reminders: *{$d['due_tasks_today']}*",
+        );
+
+        if (!empty($d['low_stock_items'])) {
+            $lines[] = "";
+            $lines[] = "📉 *Low-Stock RM Alerts:*";
+            $c = 0;
+            foreach ($d['low_stock_items'] as $ls) {
+                $lines[] = "  - {$ls['name']}: *" . number_format(floatval($ls['current_qty']), 1) . " {$ls['unit_name']}* (Reorder: " . number_format(floatval($ls['reorder']), 0) . ")";
+                if (++$c >= 5) break;
+            }
+        }
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Send scheduled Morning (09:00) & Evening (20:00) Factory Digest to Telegram (and Email if enabled).
+     */
+    public function dispatch_scheduled_digest($cid = 1, $force = false, $slot_override = '')
+    {
+        $this->ensure_tables();
+        $cid = intval($cid) ?: 1;
+        $today = date('Y-m-d');
+        $hour = intval(date('H'));
+
+        if ($force) {
+            $slot_key = $slot_override ?: ('manual_' . date('His'));
+            $slot_label = 'Live Factory Summary';
+        } else {
+            if ($hour === 9) {
+                $slot_key = 'morning_09';
+                $slot_label = 'Morning Factory Briefing (9 AM)';
+            } elseif ($hour === 20) {
+                $slot_key = 'evening_20';
+                $slot_label = 'Evening Shift Wrap-Up (8 PM)';
+            } else {
+                return array('ok' => true, 'skipped' => 'outside_digest_window');
+            }
+
+            $exists = $this->db->get_where('erp_digest_log', array(
+                'company_id'  => $cid,
+                'digest_date' => $today,
+                'slot_key'    => $slot_key,
+            ))->row_array();
+            if (!empty($exists)) {
+                return array('ok' => true, 'skipped' => 'already_sent');
+            }
+        }
+
+        $d = $this->build_factory_digest($cid, $today);
+        $msg = $this->format_digest_telegram($d, $slot_label);
+
+        $sent_cnt = $this->_push_telegram_to_all($msg, $cid);
+
+        // Also send digest email to company's configured email if SMTP is enabled
+        try {
+            $this->load->model('Erpmailmodel');
+            $mcfg = $this->Erpmailmodel->get_settings($cid);
+            if (!empty($mcfg['enabled']) && !empty($mcfg['username'])) {
+                $comp = $this->db->select('email, po_email_list')->get_where('company', array('company_id' => $cid))->row_array();
+                $to = trim((string)($comp['email'] ?? $mcfg['username']));
+                if ($to !== '') {
+                    $html = '<div style="font-family:Arial,sans-serif;font-size:13.5px;line-height:1.65;color:#1e293b;">' . nl2br(htmlspecialchars(str_replace('*', '', $msg))) . '</div>';
+                    $this->Erpmailmodel->send_mail($to, "MetalCore {$slot_label} — " . date('d-m-Y'), $html, array(
+                        'company_id' => $cid,
+                        'module_key' => 'daily_digest',
+                        'ref_no'     => $slot_key . '_' . $today,
+                    ));
+                }
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'Digest email error: ' . $e->getMessage());
+        }
+
+        $this->db->query("
+            INSERT IGNORE INTO erp_digest_log (company_id, digest_date, slot_key, channel, recipients_count, status, summary_text, sent_at)
+            VALUES (?, ?, ?, 'telegram+email', ?, ?, ?, ?)
+        ", array($cid, $today, $slot_key, $sent_cnt, ($sent_cnt > 0 ? 'Sent' : 'Logged'), $msg, date('Y-m-d H:i:s')));
+
+        return array('ok' => true, 'slot' => $slot_key, 'telegram_sent' => $sent_cnt, 'preview' => $msg);
+    }
+
+    /**
+     * Send an instant owner alert to Telegram (non-blocking, safe if bot not configured).
+     */
+    public function send_instant_alert($title, $details, $cid = 1)
+    {
+        try {
+            $text = "🔔 *MetalCore Alert: {$title}*\n" . trim((string)$details) . "\n🕒 " . date('d-m-Y h:i A');
+            return $this->_push_telegram_to_all($text, intval($cid) ?: 1);
+        } catch (Throwable $e) {
+            return 0;
+        }
+    }
+
+    private function _push_telegram_to_all($text, $cid = 1)
+    {
+        $this->load->model('Telegrammodel');
+        $token = $this->Telegrammodel->get_token($cid);
+        if ($token === '') return 0;
+
+        $chat_ids = array();
+        if ($this->db->table_exists('ai_telegram_chats')) {
+            $rows = $this->db->query("SELECT DISTINCT chat_id FROM ai_telegram_chats WHERE company_id = ? AND is_active = 1 AND chat_id != ''", array($cid))->result_array();
+            foreach ($rows as $r) $chat_ids[$r['chat_id']] = $r['chat_id'];
+        }
+        if (empty($chat_ids)) return 0;
+
+        $sent = 0;
+        foreach ($chat_ids as $chat_id) {
+            $r = $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                'chat_id'    => $chat_id,
+                'text'       => $text,
+                'parse_mode' => 'Markdown',
+            ));
+            if (!empty($r['ok'])) $sent++;
+        }
+        return $sent;
+    }
+
+    /**
+     * Unified live notification feed for Top Header Bell Icon.
+     */
+    public function get_header_notifications($cid = 1)
+    {
+        $cid = intval($cid) ?: 1;
+        $d = $this->build_factory_digest($cid);
+        $items = array();
+
+        if ($d['pending_pos'] > 0) {
+            $items[] = array(
+                'type' => 'amber', 'icon' => '📝',
+                'title' => "{$d['pending_pos']} Purchase Order(s) Pending Approval",
+                'sub' => 'Review & approve in PO Register',
+                'route' => 'Po/new_po_list',
+                'count' => $d['pending_pos'],
+            );
+        }
+        if (!empty($d['low_stock_items'])) {
+            $cnt = count($d['low_stock_items']);
+            $first = $d['low_stock_items'][0]['name'];
+            $items[] = array(
+                'type' => 'red', 'icon' => '📉',
+                'title' => "{$cnt} RM Wire Item(s) Below Reorder Level",
+                'sub' => "e.g. {$first} — Click to raise Indent",
+                'route' => 'Commercial/procurement',
+                'count' => $cnt,
+            );
+        }
+        if ($d['overdue_rgp'] > 0) {
+            $items[] = array(
+                'type' => 'red', 'icon' => '🚪',
+                'title' => "{$d['overdue_rgp']} Overdue RGP Gate Pass(es)",
+                'sub' => 'Returnable material pending beyond due date',
+                'route' => 'Gatepass/list_all',
+                'count' => $d['overdue_rgp'],
+            );
+        }
+        if ($d['open_breakdowns'] > 0) {
+            $items[] = array(
+                'type' => 'red', 'icon' => '🛠️',
+                'title' => "{$d['open_breakdowns']} Open Machine Breakdown(s)",
+                'sub' => 'Pending maintenance resolution',
+                'route' => 'Maintenance/list_breakdown',
+                'count' => $d['open_breakdowns'],
+            );
+        }
+        if ($d['due_tasks_today'] > 0) {
+            $items[] = array(
+                'type' => 'cyan', 'icon' => '📌',
+                'title' => "{$d['due_tasks_today']} Task / Reminder(s) Due Today",
+                'sub' => 'Open Tasks & Notes Hub',
+                'route' => 'Meeting/add',
+                'count' => $d['due_tasks_today'],
+            );
+        }
+        if ($d['due_calibrations'] > 0) {
+            $items[] = array(
+                'type' => 'amber', 'icon' => '📏',
+                'title' => "{$d['due_calibrations']} Instrument Calibration(s) Due",
+                'sub' => 'Due within next 7 days',
+                'route' => 'Plantops/pm_calibration',
+                'count' => $d['due_calibrations'],
+            );
+        }
+        if ($d['expiring_licenses'] > 0) {
+            $items[] = array(
+                'type' => 'amber', 'icon' => '📜',
+                'title' => "{$d['expiring_licenses']} Statutory License(s) Expiring Soon",
+                'sub' => 'Check Compliance Tracker (30d)',
+                'route' => 'Governance/system_hub',
+                'count' => $d['expiring_licenses'],
+            );
+        }
+
+        $total_badge = 0;
+        foreach ($items as $it) $total_badge += intval($it['count']);
+
+        return array(
+            'total_count' => $total_badge,
+            'items'       => $items,
+            'digest'      => $d,
+        );
+    }
+}

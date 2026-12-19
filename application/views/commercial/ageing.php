@@ -60,6 +60,7 @@ foreach ($ap as $r) { $ap_tot += floatval($r['total_billed']); }
                             </td>
                             <td style="white-space:nowrap;">
                                 <button type="button" class="btn btn-xs btn-outline-primary" onclick="editCreditLimit(<?php echo $r['customer_id']; ?>, '<?php echo htmlspecialchars($r['customer_name']); ?>', <?php echo floatval($r['credit_limit']); ?>, <?php echo intval($r['credit_days']); ?>, <?php echo intval($r['block_on_exceed']); ?>)">⚙ Limit</button>
+                                <button type="button" class="btn btn-xs btn-primary" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Commercial/ageing_mail_preview/' . intval($r['customer_id'])); ?>', sendUrl: '<?php echo base_url('index.php/Commercial/ageing_mail_send'); ?>' })">✉ Mail</button>
                                 <button type="button" class="btn btn-xs btn-success" onclick="sendPayReminder(<?php echo $r['customer_id']; ?>, '<?php echo htmlspecialchars($r['customer_name']); ?>', '<?php echo htmlspecialchars($r['phone']); ?>', <?php echo round(floatval($r['total_billed'])); ?>)">💬 WhatsApp</button>
                             </td>
                         </tr>
@@ -117,3 +118,4 @@ function sendPayReminder(cid, name, phone, amt) {
     }
 }
 </script>
+<?php $this->load->view('include/erp_mail_modal'); ?>

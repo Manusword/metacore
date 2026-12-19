@@ -68,6 +68,8 @@
                             </td>
                             <td style="white-space:nowrap;">
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Sales/quotation_print/' . $qid); ?>">🖨 Print</a>
+                                <button type="button" class="btn btn-xs btn-primary" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Sales/quotation_mail_preview/' . $qid); ?>', sendUrl: '<?php echo base_url('index.php/Sales/quotation_mail_send'); ?>', onSuccess: function(){ showPage('Sales/quotation_list'); } })">✉ Mail</button>
+                                <button type="button" class="btn btn-xs btn-outline-warning" onclick="createPiFromQtn(<?php echo $qid; ?>, '<?php echo htmlspecialchars($r['quote_no']); ?>')">🧾 Create PI</button>
                                 <button type="button" class="btn btn-xs btn-outline-primary" onclick="showPage('Sales/quotation_add/<?php echo $qid; ?>')">Edit</button>
                                 <?php if (empty($r['converted_schedule_ids']) && $r['status'] !== 'Lost'): ?>
                                     <button type="button" class="btn btn-xs btn-success" onclick="convertQtnOrder(<?php echo $qid; ?>, '<?php echo htmlspecialchars($r['quote_no']); ?>')">✅ Convert to Order</button>
@@ -129,4 +131,16 @@ function convertQtnOrder(id, qno) {
         }
     }, 'json');
 }
+function createPiFromQtn(id, qno) {
+    if (!confirm('Generate Proforma Invoice (PI) from Quotation ' + qno + '?')) return;
+    $.post('<?php echo base_url("index.php/Sales/proforma_from_quote/"); ?>' + id, {}, function(res) {
+        if (res && res.status === 'success') {
+            alert('✅ ' + res.message);
+            showPage('Sales/proforma_list');
+        } else {
+            alert('⚠️ ' + (res ? res.message : 'Failed to create PI'));
+        }
+    }, 'json');
+}
 </script>
+<?php $this->load->view('include/erp_mail_modal'); ?>

@@ -3004,21 +3004,180 @@ class Qc extends CI_Controller
 	
 
 
-	//track rod
+	//track rod -> upgraded to Wire Rope & Strand End-to-End Lot No & Spool Traceability
 	public function track_finish_rod_form()
 	{
-		if (strlen($this->uri->segment(3)) > 0) {
-			$id = $this->uri->segment(3);
-			$type = $this->uri->segment(4);
-			$result['qc_test1_id'] = $id;
-			$result['type'] = $type;
-		}else{
-			$result['qc_test1_id'] = 0;
-			$result['type'] = '';
-		}
-
+		$q_prefill = trim((string)urldecode((string)$this->uri->segment(3)));
+		if ($q_prefill === '0') $q_prefill = '';
+		$result = array(
+			'qc_test1_id' => $q_prefill,
+			'type'        => trim((string)$this->uri->segment(4)),
+			'recent_spools' => $this->db->query("
+				SELECT T.id, T.coil_no, T.coil_weight, T.qc_decision, L.qc_batch_no AS lot_no, L.entry_date,
+				       COALESCE(P.name, L.construction) AS product_name
+				FROM qc_test1 T
+				INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+				LEFT JOIN product P ON P.product_id = L.product_id
+				ORDER BY T.id DESC LIMIT 20
+			")->result_array(),
+			'recent_rm_lots' => $this->db->table_exists('qc_rm_inspection')
+				? $this->db->query("
+					SELECT R.id, R.rm_qc_no, R.heat_no AS lot_no, R.invoice_no, R.inspection_date,
+					       COALESCE(P.name, '') AS product_name, COALESCE(S.name, '') AS supplier_name
+					FROM qc_rm_inspection R
+					LEFT JOIN product P ON P.product_id = R.product_id
+					LEFT JOIN supplier S ON S.id = R.supplier_id
+					WHERE COALESCE(R.heat_no,'') != ''
+					ORDER BY R.id DESC LIMIT 15
+				")->result_array()
+				: array(),
+		);
 		$this->load->view('qc/track', $result);
 	} //function close
+
+	public function track_wire_rope_ajax()
+	{
+		header('Content-Type: application/json');
+		$q = trim((string)$this->input->get_post('q'));
+		if ($q === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'Please enter a Spool No., Lot No., or Invoice No.'));
+			return;
+		}
+		$like = '%' . $this->db->escape_like_str($q) . '%';
+
+		// 1. Matching QC Spools (by coil_no OR qc_batch_no Lot No)
+		$spools = $this->db->query("
+			SELECT T.*, L.qc_batch_no AS lot_no, L.entry_date AS qc_date, L.shift AS qc_shift,
+			       L.mc_no, L.product_id, L.product_grade, L.construction, L.operator1, L.inspector_name,
+			       L.plan_id, COALESCE(P.name, L.construction) AS product_name,
+			       COALESCE(G.name, '') AS grade_name, COALESCE(M.name, '') AS machine_name,
+			       COALESCE(PL.plan_code, '') AS plan_code
+			FROM qc_test1 T
+			INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+			LEFT JOIN product P ON P.product_id = L.product_id
+			LEFT JOIN product_grade G ON G.id = L.product_grade
+			LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+			LEFT JOIN production_plan PL ON PL.plan_id = L.plan_id
+			WHERE T.coil_no LIKE ? OR L.qc_batch_no LIKE ?
+			ORDER BY T.id DESC LIMIT 25
+		", array($like, $like))->result_array();
+
+		// 2. Linked Production Runs
+		$prod_ids = array();
+		$disp_ids = array();
+		$grade_ids = array();
+		foreach ($spools as $s) {
+			if (intval($s['prod_entry_id']) > 0) $prod_ids[intval($s['prod_entry_id'])] = intval($s['prod_entry_id']);
+			if (intval($s['dispatch_id']) > 0) $disp_ids[intval($s['dispatch_id'])] = intval($s['dispatch_id']);
+			if (intval($s['product_grade']) > 0) $grade_ids[intval($s['product_grade'])] = intval($s['product_grade']);
+		}
+
+		$prods = array();
+		if (!empty($prod_ids)) {
+			$prods = $this->db->query("
+				SELECT PE.entry_id, PE.entry_date, PE.shift, PE.operation, PE.spec_label, PE.construction,
+				       PE.material_grade, PE.size, PE.input_wire_dia, PE.total_qty, PE.qty_in_meter, PE.scrap_qty,
+				       PE.no_of_spools, PE.bom_consumption_json,
+				       COALESCE(M.name, '') AS machine_name, COALESCE(E.name, '') AS operator_name,
+				       COALESCE(PL.plan_code, '') AS plan_code
+				FROM production_entry PE
+				LEFT JOIN machine_list M ON M.mc_id = PE.mc_id
+				LEFT JOIN employee E ON E.id = PE.operator_id
+				LEFT JOIN production_plan PL ON PL.plan_id = PE.plan_id
+				WHERE PE.entry_id IN (" . implode(',', $prod_ids) . ")
+				ORDER BY PE.entry_date DESC, PE.entry_id DESC
+			")->result_array();
+		}
+
+		// 3. Matching Incoming RM QC Lots (Lot No stored in heat_no column)
+		$rm_lots = array();
+		if ($this->db->table_exists('qc_rm_inspection')) {
+			$rm_lots = $this->db->query("
+				SELECT R.id, R.rm_qc_no, R.heat_no AS lot_no, R.invoice_no, R.invoice_date, R.inspection_date,
+				       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
+				       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
+				       COALESCE(S.name, '') AS supplier_name
+				FROM qc_rm_inspection R
+				LEFT JOIN product P ON P.product_id = R.product_id
+				LEFT JOIN product_grade G ON G.id = R.grade_id
+				LEFT JOIN supplier S ON S.id = R.supplier_id
+				WHERE R.heat_no LIKE ? OR R.rm_qc_no LIKE ? OR R.invoice_no LIKE ?
+				ORDER BY R.id DESC LIMIT 20
+			", array($like, $like, $like))->result_array();
+
+			if (empty($rm_lots) && !empty($grade_ids)) {
+				$rm_lots = $this->db->query("
+					SELECT R.id, R.rm_qc_no, R.heat_no AS lot_no, R.invoice_no, R.invoice_date, R.inspection_date,
+					       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
+					       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
+					       COALESCE(S.name, '') AS supplier_name
+					FROM qc_rm_inspection R
+					LEFT JOIN product P ON P.product_id = R.product_id
+					LEFT JOIN product_grade G ON G.id = R.grade_id
+					LEFT JOIN supplier S ON S.id = R.supplier_id
+					WHERE R.grade_id IN (" . implode(',', $grade_ids) . ")
+					ORDER BY R.inspection_date DESC LIMIT 8
+				")->result_array();
+			}
+		}
+
+		// 4. Dispatches matching spool/dispatch_ids
+		$dispatches = array();
+		if ($this->db->table_exists('dispatch_details') && $this->db->table_exists('dispatch')) {
+			$cond = "DD.spool_nos LIKE ? OR DD.spool_batch_no LIKE ?";
+			$params = array($like, $like);
+			if (!empty($disp_ids)) {
+				$cond .= " OR D.dispatch_id IN (" . implode(',', $disp_ids) . ")";
+			}
+			$dispatches = $this->db->query("
+				SELECT D.dispatch_id, D.dispatch_no AS bill_no, D.entry_date AS dispatch_date, D.vehicle_no, D.lr_no, D.grandtotal2 AS grand_total,
+				       COALESCE(C.name, '') AS customer_name,
+				       DD.qty, DD.unit_name, DD.rate, DD.spool_nos, DD.spool_batch_no,
+				       COALESCE(P.name, '') AS product_name
+				FROM dispatch_details DD
+				INNER JOIN dispatch D ON D.dispatch_id = DD.dispatch_id
+				LEFT JOIN customer C ON C.id = D.customer_id
+				LEFT JOIN product P ON P.product_id = DD.product_id
+				WHERE ({$cond})
+				ORDER BY D.dispatch_id DESC LIMIT 20
+			", $params)->result_array();
+		}
+
+		// 5. Sales Returns & CAPA complaints
+		$returns = array();
+		if ($this->db->table_exists('sales_return_items') && $this->db->table_exists('sales_return')) {
+			$returns = $this->db->query("
+				SELECT SRI.product_name, SRI.return_qty, SRI.returned_spool_nos, SRI.defect_category, SRI.disposition_status,
+				       SR.srn_no, SR.return_date, SR.material_status, COALESCE(C.name, '') AS customer_name
+				FROM sales_return_items SRI
+				INNER JOIN sales_return SR ON SR.id = SRI.srn_id
+				LEFT JOIN customer C ON C.id = SR.customer_id
+				WHERE SRI.returned_spool_nos LIKE ? OR SR.srn_no LIKE ?
+				ORDER BY SRI.id DESC LIMIT 10
+			", array($like, $like))->result_array();
+		}
+
+		$capas = array();
+		if ($this->db->table_exists('erp_capa_complaints')) {
+			$capas = $this->db->query("
+				SELECT id, capa_no, complaint_date, customer_name, product_name, spool_lot_no, severity, status, d2_problem_desc
+				FROM erp_capa_complaints
+				WHERE spool_lot_no LIKE ? OR capa_no LIKE ?
+				ORDER BY id DESC LIMIT 10
+			", array($like, $like))->result_array();
+		}
+
+		echo json_encode(array(
+			'status'     => 'success',
+			'query'      => $q,
+			'rm_lots'    => $rm_lots,
+			'prods'      => $prods,
+			'spools'     => $spools,
+			'dispatches' => $dispatches,
+			'returns'    => $returns,
+			'capas'      => $capas,
+		));
+	}
 
 
 	//track rod

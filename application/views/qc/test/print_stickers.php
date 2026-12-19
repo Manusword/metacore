@@ -42,7 +42,7 @@ foreach ($coils as $c) {
         . "ITEM: " . $prod_name . ($grade_name ? " (" . $grade_name . ")" : "") . "\n"
         . "WT: " . $wt . " Kg | LEN: " . ($len > 0 ? round($len) . " m" : "-") . " | JNT: " . $jnt . "\n"
         . "DIA: " . $dia . " mm | BL: " . $bl . " kN | UTS: " . $uts . " MPa\n"
-        . "BATCH: " . $batch_no . " | DATE: " . $entry_date_full;
+        . "LOT NO: " . $batch_no . " | DATE: " . $entry_date_full;
 
     // Live Web Traceability URL (opens formatted mobile page when on LAN/live domain)
     $url = base_url() . 'index.php/Welcome/spool_qr/' . $cid;

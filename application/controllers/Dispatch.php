@@ -2875,4 +2875,75 @@ class Dispatch extends CI_Controller {
 		));
 	}
 
+	public function print_packing($id = 0)
+	{
+		$this->_render_packing_or_dc(intval($id ?: $this->uri->segment(3)), 'packing');
+	}
+
+	public function print_dc($id = 0)
+	{
+		$this->_render_packing_or_dc(intval($id ?: $this->uri->segment(3)), 'dc');
+	}
+
+	private function _render_packing_or_dc($dispatch_id, $mode = 'packing')
+	{
+		if ($dispatch_id <= 0) { show_404(); return; }
+		$hdr = $this->db->query("
+			SELECT D.*, C.name AS customer_name, C.gst_no AS customer_gst, C.address AS customer_address,
+			       C.city AS customer_city, C.state AS customer_state, C.mob1 AS customer_mob
+			FROM dispatch D
+			LEFT JOIN customer C ON C.id = D.customer_id
+			WHERE D.dispatch_id = ? LIMIT 1
+		", array($dispatch_id))->row_array();
+		if (empty($hdr)) { show_404(); return; }
+
+		$items = $this->db->query("
+			SELECT DD.*, COALESCE(P.name, '') AS product_name, COALESCE(P.size, '') AS product_size,
+			       COALESCE(G.name, '') AS grade_name
+			FROM dispatch_details DD
+			LEFT JOIN product P ON P.product_id = DD.product_id
+			LEFT JOIN customer_schedule_details CSD ON CSD.details_id = DD.customer_schedule_details_id
+			LEFT JOIN product_grade G ON G.id = CSD.product_grade
+			WHERE DD.dispatch_id = ?
+			ORDER BY DD.dispatch_details_id ASC
+		", array($dispatch_id))->result_array();
+
+		$spools = array();
+		if ($this->db->table_exists('qc_test1')) {
+			$sp_ids = array();
+			foreach ($items as $it) {
+				if (!empty($it['spool_ids'])) {
+					foreach (explode(',', (string)$it['spool_ids']) as $sid) {
+						$si = intval(trim($sid));
+						if ($si > 0) $sp_ids[$si] = $si;
+					}
+				}
+			}
+			$cond = "T.dispatch_id = " . $dispatch_id;
+			if (!empty($sp_ids)) $cond .= " OR T.id IN (" . implode(',', $sp_ids) . ")";
+			$spools = $this->db->query("
+				SELECT T.*, L.qc_batch_no AS lot_no, COALESCE(P.name, L.construction) AS product_name,
+				       COALESCE(G.name, '') AS grade_name
+				FROM qc_test1 T
+				INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+				LEFT JOIN product P ON P.product_id = L.product_id
+				LEFT JOIN product_grade G ON G.id = L.product_grade
+				WHERE ({$cond})
+				ORDER BY T.id ASC
+			")->result_array();
+		}
+
+		$comp_id = intval($this->session->userdata('company_id')) ?: 1;
+		$comp = $this->db->get_where('company', array('company_id' => $comp_id))->row_array();
+		if (empty($comp)) $comp = $this->db->limit(1)->get('company')->row_array();
+
+		$this->load->view('dispatch/print_packing_dc', array(
+			'mode'    => $mode,
+			'company' => $comp ?: array(),
+			'hdr'     => $hdr,
+			'items'   => $items,
+			'spools'  => $spools,
+		));
+	}
+
 }//close class

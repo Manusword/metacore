@@ -259,6 +259,12 @@ foreach ($rows as $r) {
                             <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" title="Print 4-Copy Invoice">
                                 <i class="nav-icon i-Billing"></i> Print
                             </a>
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_packing/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(168,85,247,0.5);color:#9333ea !important;" title="Print Packing List (Spool-wise Weight, No Rate)">
+                                📦 Packing
+                            </a>
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_dc/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(100,116,139,0.5);color:var(--erp-text-strong) !important;" title="Print Delivery Challan (Without Rate)">
+                                📄 DC
+                            </a>
                             <?php if ($cancel_st === 0) { ?>
                             <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Bobbin Details &amp; TC to Customer">
                                 ✉ Mail
@@ -296,7 +302,7 @@ foreach ($rows as $r) {
                                             <th class="text-right">Net Wt</th>
                                             <th class="text-right">Gross Wt</th>
                                             <th>Reels &amp; Packing</th>
-                                            <th>Reel / Batch / Heat No.</th>
+                                            <th>Reel / Batch / Lot No.</th>
                                             <th>HSN</th>
                                             <th class="text-right">Rate (₹)</th>
                                             <th class="text-right">Amount (₹)</th>

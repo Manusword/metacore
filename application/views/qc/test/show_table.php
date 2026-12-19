@@ -210,6 +210,8 @@ $batches = isset($batches) ? $batches : array();
                             <?php } ?>
                         </td>
                         <td class="text-center" style="white-space:nowrap;">
+                            <a target="_blank" class="qcr-act" style="text-decoration:none;" href="<?php echo base_url() . 'index.php/Welcome/print_qc_stickers/' . intval($c['qc_log_test_id']); ?>" title="Print QR Sticker">&#127991; QR</a>
+                            <button type="button" class="qcr-act" onclick="qcrGo('Qc/track_finish_rod_form/<?php echo urlencode((string)$c['coil_no']); ?>')" title="Trace Lot & Spool End-to-End">&#128269; Trace</button>
                             <button type="button" class="qcr-act" onclick="qcrGo('Qc/long_test_add/<?php echo intval($c['qc_log_test_id']); ?>')">Edit</button>
                             <button type="button" class="qcr-act del" onclick="deleteQcCoil(<?php echo intval($c['id']); ?>, '<?php echo htmlspecialchars(addslashes($c['coil_no'])); ?>')">Del</button>
                         </td>

@@ -333,4 +333,197 @@ class Plantops extends CI_Controller
         $this->Erpmodulesmodel->log_audit('StockAudit', 'AUDIT', $ano, "Audited " . count($items) . " items (Net variance: {$tot_v_kg} Kg / Rs.{$tot_v_val})");
         echo json_encode(array('status' => 'success', 'audit_no' => $ano, 'variance_kg' => round($tot_v_kg, 2)));
     }
+
+    /* ================= MACHINE OEE & SHIFT TARGET VS ACTUAL ================= */
+    private function _ensure_oee_table()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS erp_machine_targets (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                machine_id INT NOT NULL,
+                daily_target_kg DECIMAL(12,2) NOT NULL DEFAULT 500.00,
+                planned_hours_per_day DECIMAL(5,2) NOT NULL DEFAULT 16.00,
+                shifts_per_day INT NOT NULL DEFAULT 2,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_mt_mc (company_id, machine_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
+    public function oee()
+    {
+        $this->ensure_spa('Plantops/oee');
+        $this->_ensure_oee_table();
+        $cid  = $this->Plantopsmodel->cid();
+        $from = trim((string)$this->input->get_post('from_date')) ?: date('Y-m-01');
+        $to   = trim((string)$this->input->get_post('to_date')) ?: date('Y-m-d');
+        $days = max(1, intval((strtotime($to) - strtotime($from)) / 86400) + 1);
+
+        $machines = $this->db->query("SELECT mc_id, name, machine_code, process_stage, dept FROM machine_list WHERE COALESCE(status,'Active') NOT IN ('Delete','Rejected') ORDER BY name ASC")->result_array();
+        $trows = $this->db->get_where('erp_machine_targets', array('company_id' => $cid))->result_array();
+        $tmap = array();
+        foreach ($trows as $tr) $tmap[intval($tr['machine_id'])] = $tr;
+
+        // Production by machine
+        $pmap = array();
+        if ($this->db->table_exists('production_entry')) {
+            $pr = $this->db->query("
+                SELECT mc_id, COUNT(DISTINCT entry_date) AS active_days, COUNT(*) AS entries,
+                       COALESCE(SUM(total_qty),0) AS prod_kg, COALESCE(SUM(scrap_qty),0) AS scrap_kg,
+                       COALESCE(SUM(down_time),0) AS prod_down_min
+                FROM production_entry
+                WHERE entry_date BETWEEN ? AND ?
+                GROUP BY mc_id
+            ", array($from, $to))->result_array();
+            foreach ($pr as $r) $pmap[intval($r['mc_id'])] = $r;
+        }
+
+        // Breakdown downtime by machine (maint_problem)
+        $bmap = array();
+        if ($this->db->table_exists('maint_problem')) {
+            $br = $this->db->query("
+                SELECT CAST(mc_no AS UNSIGNED) AS mc_id, COUNT(*) AS bd_cnt,
+                       COALESCE(SUM(CAST(COALESCE(breakdown_total_time_in_min,0) AS DECIMAL(12,2))), 0) AS bd_min
+                FROM maint_problem
+                WHERE entry_date BETWEEN ? AND ? AND COALESCE(active,'') != 'Delete'
+                GROUP BY CAST(mc_no AS UNSIGNED)
+            ", array($from, $to))->result_array();
+            foreach ($br as $r) $bmap[intval($r['mc_id'])] = $r;
+        }
+
+        $rows = array();
+        $sum_target = 0; $sum_actual = 0; $sum_scrap = 0; $sum_down_hr = 0; $oee_acc = 0; $oee_cnt = 0;
+        foreach ($machines as $m) {
+            $mid = intval($m['mc_id']);
+            $tg  = isset($tmap[$mid]) ? $tmap[$mid] : array('daily_target_kg' => 500, 'planned_hours_per_day' => 16, 'shifts_per_day' => 2);
+            $pr  = isset($pmap[$mid]) ? $pmap[$mid] : array('active_days' => 0, 'entries' => 0, 'prod_kg' => 0, 'scrap_kg' => 0, 'prod_down_min' => 0);
+            $bd  = isset($bmap[$mid]) ? $bmap[$mid] : array('bd_cnt' => 0, 'bd_min' => 0);
+
+            $daily_tgt   = floatval($tg['daily_target_kg']);
+            $plan_hrs_d  = max(1, floatval($tg['planned_hours_per_day']));
+            $eff_days    = max(1, intval($pr['active_days']) > 0 ? intval($pr['active_days']) : $days);
+            $period_tgt  = round($daily_tgt * $eff_days, 1);
+            $planned_hrs = round($plan_hrs_d * $eff_days, 2);
+            $down_hrs    = round((floatval($pr['prod_down_min']) + floatval($bd['bd_min'])) / 60.0, 2);
+            $run_hrs     = max(0, $planned_hrs - $down_hrs);
+            $actual_kg   = round(floatval($pr['prod_kg']), 2);
+            $scrap_kg    = round(floatval($pr['scrap_kg']), 2);
+
+            $avail_pct   = $planned_hrs > 0 ? round(min(100, ($run_hrs / $planned_hrs) * 100), 1) : 100.0;
+            $perf_pct    = $period_tgt > 0 ? round(min(125, ($actual_kg / $period_tgt) * 100), 1) : 0.0;
+            $qual_pct    = ($actual_kg + $scrap_kg) > 0 ? round(($actual_kg / ($actual_kg + $scrap_kg)) * 100, 1) : 100.0;
+            $oee_pct     = ($actual_kg > 0) ? round(($avail_pct / 100.0) * (min(100, $perf_pct) / 100.0) * ($qual_pct / 100.0) * 100, 1) : 0.0;
+
+            $sum_target += $period_tgt;
+            $sum_actual += $actual_kg;
+            $sum_scrap  += $scrap_kg;
+            $sum_down_hr += $down_hrs;
+            if ($actual_kg > 0) { $oee_acc += $oee_pct; $oee_cnt++; }
+
+            $rows[] = array(
+                'mc_id'          => $mid,
+                'name'           => $m['name'],
+                'machine_code'   => $m['machine_code'],
+                'stage'          => $m['process_stage'] ?: $m['dept'],
+                'daily_target'   => $daily_tgt,
+                'planned_hrs_d'  => $plan_hrs_d,
+                'shifts_per_day' => intval($tg['shifts_per_day']),
+                'active_days'    => intval($pr['active_days']),
+                'period_target'  => $period_tgt,
+                'actual_kg'      => $actual_kg,
+                'scrap_kg'       => $scrap_kg,
+                'bd_cnt'         => intval($bd['bd_cnt']),
+                'down_hrs'       => $down_hrs,
+                'avail_pct'      => $avail_pct,
+                'perf_pct'       => $perf_pct,
+                'qual_pct'       => $qual_pct,
+                'oee_pct'        => $oee_pct,
+            );
+        }
+
+        usort($rows, function($a, $b) { return $b['actual_kg'] <=> $a['actual_kg']; });
+        $this->load->view('plantops/oee', array(
+            'from_date'  => $from,
+            'to_date'    => $to,
+            'rows'       => $rows,
+            'avg_oee'    => $oee_cnt > 0 ? round($oee_acc / $oee_cnt, 1) : 0.0,
+            'sum_target' => round($sum_target, 1),
+            'sum_actual' => round($sum_actual, 1),
+            'sum_scrap'  => round($sum_scrap, 1),
+            'sum_down'   => round($sum_down_hr, 1),
+        ));
+    }
+
+    public function oee_target_save()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_oee_table();
+        $cid = $this->Plantopsmodel->cid();
+        $mid = intval($this->input->post('machine_id'));
+        $tgt = max(1, round(floatval($this->input->post('daily_target_kg')), 2));
+        $hrs = max(1, min(24, round(floatval($this->input->post('planned_hours_per_day')), 2)));
+        $shf = max(1, min(3, intval($this->input->post('shifts_per_day') ?: 2)));
+        if ($mid <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid machine.')); return; }
+
+        $this->db->query("
+            INSERT INTO erp_machine_targets (company_id, machine_id, daily_target_kg, planned_hours_per_day, shifts_per_day)
+            VALUES (?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE daily_target_kg = VALUES(daily_target_kg), planned_hours_per_day = VALUES(planned_hours_per_day), shifts_per_day = VALUES(shifts_per_day)
+        ", array($cid, $mid, $tgt, $hrs, $shf));
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= MOBILE QUICK FLOOR ENTRY HUB (SUPERVISOR & GATE PWA) ================= */
+    public function floor_mobile()
+    {
+        $this->ensure_spa('Plantops/floor_mobile');
+        $today = date('Y-m-d');
+        $last_meter = $this->db->table_exists('energy_gate_reading')
+            ? $this->db->query("SELECT * FROM energy_gate_reading ORDER BY reading_date DESC, id DESC LIMIT 1")->row_array()
+            : array();
+        $recent_gates = $this->db->table_exists('erp_gate_register')
+            ? $this->db->query("SELECT * FROM erp_gate_register WHERE entry_date = ? ORDER BY id DESC LIMIT 8", array($today))->result_array()
+            : array();
+        $this->load->view('plantops/floor_mobile', array(
+            'last_meter'   => $last_meter ?: array(),
+            'recent_gates' => $recent_gates,
+        ));
+    }
+
+    public function floor_quick_meter_save()
+    {
+        header('Content-Type: application/json');
+        if (!$this->db->table_exists('energy_gate_reading')) {
+            echo json_encode(array('status' => 'error', 'message' => 'Energy meter module not initialized yet. Open Maintenance > Energy Meter Entry once.'));
+            return;
+        }
+        $dt = trim((string)$this->input->post('reading_date')) ?: date('Y-m-d');
+        $open = floatval($this->input->post('opening_kwh'));
+        $close = floatval($this->input->post('closing_kwh'));
+        if ($close <= 0 || $close < $open) {
+            echo json_encode(array('status' => 'error', 'message' => 'Closing kWh must be >= Opening kWh.'));
+            return;
+        }
+        $units = round($close - $open, 2);
+        $rate = floatval($this->input->post('rate_per_unit') ?: 9.0);
+        $cost = round($units * $rate, 2);
+        $this->db->insert('energy_gate_reading', array(
+            'company_id'         => $this->Plantopsmodel->cid(),
+            'reading_date'       => $dt,
+            'reading_time'       => date('H:i:s'),
+            'meter_name'         => trim((string)$this->input->post('meter_name')) ?: 'Main Gate Meter',
+            'prev_kwh'           => $open,
+            'curr_kwh'           => $close,
+            'multiplying_factor' => 1,
+            'units_kwh'          => $units,
+            'rate_per_unit'      => $rate,
+            'total_cost'         => $cost,
+            'recorded_by'        => (string)($this->session->userdata('login_username') ?: 'Floor'),
+            'remarks'            => trim((string)$this->input->post('remarks')) ?: 'Quick Mobile Floor Entry',
+            'save_by'            => (string)$this->session->userdata('login_emp_id'),
+            'save_date'          => date('Y-m-d H:i:s'),
+        ));
+        echo json_encode(array('status' => 'success', 'units' => $units, 'message' => "Saved Gate Meter Reading: {$units} kWh!"));
+    }
 }

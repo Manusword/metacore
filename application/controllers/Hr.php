@@ -3462,6 +3462,7 @@ class Hr extends CI_Controller {
 	{
 		$result['dept']=$this->Base->get_hr_dept();
 		$result['role']=$this->Base->get_all_dept_role();
+		$result['employees'] = $this->db->query("SELECT id, pay_code, bio_code, first_name, last_name FROM employee WHERE COALESCE(status,'Active') != 'Delete' ORDER BY first_name ASC, last_name ASC")->result_array();
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);

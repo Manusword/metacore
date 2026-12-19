@@ -619,7 +619,75 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         </div>
                     </div>
                 </div>
-                <!-- Notificaiton-->
+                <!-- Live In-App Notification Bell -->
+                <div class="dropdown" style="position:relative; margin:0 6px;">
+                    <button type="button" id="hdrNotifBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                        title="Factory Alerts &amp; Notifications"
+                        style="position:relative; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); color:#fff; width:36px; height:36px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px;">
+                        &#128276;
+                        <span id="hdrNotifBadge" style="display:none; position:absolute; top:-4px; right:-5px; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:#ef4444; color:#fff; font-size:10.5px; font-weight:800; line-height:19px; text-align:center; box-shadow:0 2px 6px rgba(239,68,68,0.5);">0</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="hdrNotifBtn" style="width:330px; padding:0; border-radius:10px; overflow:hidden; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); box-shadow:0 16px 40px rgba(0,0,0,0.35);">
+                        <div style="padding:10px 14px; background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); display:flex; align-items:center; justify-content:space-between;">
+                            <strong style="font-size:13px; color:var(--erp-text-strong);">&#128276; Live Factory Alerts</strong>
+                            <button type="button" onclick="pushFactoryDigestNow(this)" style="background:#e37209; color:#fff; border:none; border-radius:5px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;" title="Send Today's Factory Digest to Telegram">&#128242; TG Digest</button>
+                        </div>
+                        <div id="hdrNotifList" style="max-height:310px; overflow-y:auto; padding:6px 0;">
+                            <div style="padding:16px; text-align:center; font-size:12px; color:var(--erp-text-muted);">Loading alerts...</div>
+                        </div>
+                        <div style="padding:8px 12px; background:var(--erp-surface-2); border-top:1px solid var(--erp-border); display:flex; justify-content:space-between; font-size:11.5px;">
+                            <a href="javascript:void(0)" onclick="showPage('Plantops/floor_mobile')" style="font-weight:700;">&#128241; Mobile Floor Hub</a>
+                            <a href="javascript:void(0)" onclick="refreshHeaderNotifs()" style="font-weight:700;">&#8635; Refresh</a>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                function refreshHeaderNotifs() {
+                    if (typeof jQuery === 'undefined') return;
+                    jQuery.getJSON("<?php echo base_url('index.php/Welcome/notifications_json'); ?>", function(res) {
+                        if (!res) return;
+                        var cnt = parseInt(res.total_count, 10) || 0;
+                        var $b = jQuery('#hdrNotifBadge');
+                        if (cnt > 0) $b.text(cnt > 99 ? '99+' : cnt).show(); else $b.hide();
+                        var items = res.items || [];
+                        if (!items.length) {
+                            jQuery('#hdrNotifList').html('<div style="padding:18px;text-align:center;font-size:12px;color:var(--erp-green);font-weight:700;">&#10004; All clear! No pending alerts.</div>');
+                            return;
+                        }
+                        var html = '';
+                        for (var i = 0; i < items.length; i++) {
+                            var it = items[i];
+                            html += '<a href="javascript:void(0)" onclick="showPage(\'' + String(it.route).replace(/'/g, '') + '\')" style="display:flex;align-items:flex-start;gap:9px;padding:9px 14px;border-bottom:1px solid var(--erp-border-soft);text-decoration:none;">'
+                                  + '<span style="font-size:16px;line-height:1.2;">' + (it.icon || '&#128276;') + '</span>'
+                                  + '<div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;color:var(--erp-text-strong);">' + jQuery('<div>').text(it.title || '').html() + '</div>'
+                                  + '<div style="font-size:11px;color:var(--erp-text-muted);margin-top:2px;">' + jQuery('<div>').text(it.sub || '').html() + '</div></div>'
+                                  + '</a>';
+                        }
+                        jQuery('#hdrNotifList').html(html);
+                    });
+                }
+                function pushFactoryDigestNow(btn) {
+                    var $btn = jQuery(btn);
+                    $btn.prop('disabled', true).text('Sending...');
+                    jQuery.post("<?php echo base_url('index.php/Ai_telegram/send_digest_now'); ?>", {}, function(res) {
+                        $btn.prop('disabled', false).html('&#128242; TG Digest');
+                        if (res && res.ok) {
+                            if (typeof fun_message === 'function') fun_message('success', 'Factory Digest Sent', 'Telegram chats notified: ' + (res.telegram_sent || 0), 'toast-bottom-right');
+                            else alert('Factory Digest sent! Telegram recipients: ' + (res.telegram_sent || 0));
+                        } else {
+                            alert('Could not send digest: ' + (res ? (res.error || 'Check Telegram settings') : 'Error'));
+                        }
+                    }, 'json').fail(function() {
+                        $btn.prop('disabled', false).html('&#128242; TG Digest');
+                    });
+                }
+                if (typeof jQuery !== 'undefined') {
+                    jQuery(function() {
+                        setTimeout(refreshHeaderNotifs, 900);
+                        setInterval(refreshHeaderNotifs, 300000);
+                    });
+                }
+                </script>
                 
                 <!-- User avatar dropdown-->
                 <div class="dropdown">

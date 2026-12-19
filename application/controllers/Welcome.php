@@ -499,6 +499,23 @@ class Welcome extends CI_Controller {
 		}
 	}//function close
 
+	// Live In-App Header Notification Bell JSON
+	public function notifications_json()
+	{
+		header('Content-Type: application/json');
+		if (!$this->session->userdata('login_emp_id')) {
+			echo json_encode(array('total_count' => 0, 'items' => array()));
+			return;
+		}
+		$this->load->model('Digestmodel');
+		$cid = intval($this->session->userdata('company_id')) ?: 1;
+		$data = $this->Digestmodel->get_header_notifications($cid);
+		echo json_encode(array(
+			'total_count' => intval($data['total_count']),
+			'items'       => $data['items'],
+		));
+	}
+
 	/*
 	public function mail_dispatch()
 	{

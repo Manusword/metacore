@@ -288,6 +288,7 @@ html[data-theme="dark"] .gpr-b-ret  { color: #86efac; }
         <div id="gpHistBody"></div>
     </div>
 </div>
+<?php $this->load->view('include/erp_mail_modal'); ?>
 
 <script>
 (function(){

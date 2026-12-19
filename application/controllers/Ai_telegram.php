@@ -15,6 +15,7 @@ class Ai_telegram extends CI_Controller
         $this->load->model('Aimodel');
         $this->load->model('Telegrammodel');
         $this->load->model('Meetingmodel');
+        $this->load->model('Digestmodel');
     }
 
     private function json_out($data, $status = 200)
@@ -79,6 +80,7 @@ class Ai_telegram extends CI_Controller
                 if (isset($this->db)) $this->db->reconnect();
                 $res = $this->Telegrammodel->poll_updates(1);
                 $this->Meetingmodel->send_today_reminders_to_telegram(1, false);
+                $this->Digestmodel->dispatch_scheduled_digest(1, false);
                 if (!empty($res['processed'])) {
                     $log("Processed {$res['processed']} update(s): " . implode(' | ', $res['notes'] ?? array()));
                 } elseif (empty($res['ok'])) {
@@ -131,11 +133,12 @@ class Ai_telegram extends CI_Controller
         $webhook_cleared = false;
 
         try {
-            // Check & dispatch any due-today Reminders / Work / Tasks once per cron tick
+            // Check & dispatch any due-today Reminders / Work / Tasks + Morning/Evening Factory Digest
             try {
                 $this->Meetingmodel->send_today_reminders_to_telegram($cid, false);
+                $this->Digestmodel->dispatch_scheduled_digest($cid, false);
             } catch (Throwable $re) {
-                log_message('error', 'Meeting reminder telegram push error: ' . $re->getMessage());
+                log_message('error', 'Meeting reminder / digest telegram push error: ' . $re->getMessage());
             }
 
             do {
@@ -272,5 +275,14 @@ class Ai_telegram extends CI_Controller
             $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_webhook_url' => $url));
         }
         $this->json_out($res, !empty($res['ok']) ? 200 : 400);
+    }
+
+    /* ---------- 8. SEND LIVE FACTORY DIGEST NOW (1-CLICK OWNER PUSH) ---------- */
+    public function send_digest_now()
+    {
+        $this->require_login();
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $res = $this->Digestmodel->dispatch_scheduled_digest($cid, true);
+        $this->json_out($res, 200);
     }
 }

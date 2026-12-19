@@ -588,4 +588,99 @@ class Gatepass extends CI_Controller
             'returns' => $full['returns'],
         ));
     }
+
+    public function mail_preview($id = 0)
+    {
+        header('Content-Type: application/json');
+        $gp_id = intval($id);
+        $full = $this->Gatepassmodel->get_gate_pass_full($gp_id);
+        if (empty($full)) { echo json_encode(array('status' => 'error', 'message' => 'Gate Pass not found.')); return; }
+        $this->load->model('Erpmailmodel');
+        $cfg = $this->Erpmailmodel->get_settings();
+        $h = $full['header'];
+        $to_email = '';
+        if (!empty($h['supplier_id'])) {
+            $sr = $this->db->select('email')->get_where('supplier', array('id' => intval($h['supplier_id'])))->row_array();
+            $to_email = trim((string)($sr['email'] ?? ''));
+        } elseif (!empty($h['customer_id'])) {
+            $cr = $this->db->select('email, mail_id, email_id')->get_where('customer', array('id' => intval($h['customer_id'])))->row_array();
+            if (!empty($cr)) $to_email = trim((string)($cr['email'] ?? $cr['mail_id'] ?? $cr['email_id'] ?? ''));
+        }
+        $ptype = strtoupper((string)$h['pass_type']);
+        $pno   = $h['pass_no'];
+        $pdt   = !empty($h['pass_date']) ? date('d-m-Y', strtotime($h['pass_date'])) : date('d-m-Y');
+        $exp   = !empty($h['expected_return_date']) ? date('d-m-Y', strtotime($h['expected_return_date'])) : '';
+        $is_overdue = ($ptype === 'RGP' && !empty($h['expected_return_date']) && $h['expected_return_date'] < date('Y-m-d') && !in_array($h['return_status'], array('Returned', 'Cancelled'), true));
+
+        $lines = array(
+            "Dear Sir,",
+            "",
+            $is_overdue
+                ? "This is a gentle reminder regarding our Returnable Gate Pass (RGP) #{$pno} dated {$pdt} (Expected Return Date: {$exp}), which is currently pending/overdue for return:"
+                : "Please find attached our {$ptype} Gate Pass #{$pno} dated {$pdt} with the following material details:",
+        );
+        $idx = 1;
+        foreach ($full['items'] as $it) {
+            $lines[] = "{$idx}. {$it['item_name']} — Qty: " . number_format(floatval($it['qty']), 2) . " {$it['unit']}" . (!empty($it['work_to_be_done']) ? " ({$it['work_to_be_done']})" : "");
+            $idx++;
+        }
+        if ($exp !== '' && $ptype === 'RGP') $lines[] = "• Expected Return Date: {$exp}";
+        if (!empty($h['vehicle_no'])) $lines[] = "• Vehicle No: {$h['vehicle_no']}";
+        $lines[] = "";
+        $lines[] = ($ptype === 'RGP')
+            ? "Kindly arrange repair/processing and return the material at the earliest referencing Gate Pass #{$pno}."
+            : "Please acknowledge receipt of the above non-returnable material.";
+        $lines[] = "";
+        $lines[] = "Warm Regards,";
+        $lines[] = $cfg['company_name'];
+
+        $safe_pno = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string)$pno);
+        echo json_encode(array(
+            'status'       => 'success',
+            'title'        => '&#9993; Email ' . $ptype . ' Gate Pass #' . htmlspecialchars($pno),
+            'to_email'     => $to_email,
+            'subject'      => ($is_overdue ? "OVERDUE Return Reminder: " : "") . "{$ptype} Gate Pass #{$pno} ({$pdt}) - {$cfg['company_name']}",
+            'body'         => implode("\n", $lines),
+            'party_html'   => '<div><strong>Party:</strong> ' . htmlspecialchars($h['party_name']) . ' (' . htmlspecialchars($h['party_type']) . ')</div><div><strong>Type:</strong> ' . $ptype . ' • ' . htmlspecialchars($h['return_status']) . '</div>',
+            'pdf_url'      => base_url('index.php/Gatepass/print_pass/' . $gp_id),
+            'pdf_filename' => $ptype . '_' . $safe_pno . '.pdf',
+            'extra_post'   => array('id' => $gp_id, 'pass_type' => $ptype),
+        ));
+    }
+
+    public function mail_send()
+    {
+        header('Content-Type: application/json');
+        $id = intval($this->input->post('id'));
+        $full = $this->Gatepassmodel->get_gate_pass_full($id);
+        if (empty($full)) { echo json_encode(array('status' => 'error', 'message' => 'Gate Pass not found.')); return; }
+        $this->load->model('Erpmailmodel');
+        $this->load->model('Erpmodulesmodel');
+        $to  = trim((string)$this->input->post('to_email'));
+        $cc  = trim((string)$this->input->post('cc_email'));
+        $sub = trim((string)$this->input->post('subject'));
+        $txt = trim((string)$this->input->post('body'));
+        $b64 = trim((string)$this->input->post('pdf_base64'));
+        $fn  = trim((string)$this->input->post('pdf_filename')) ?: ('GatePass_' . $id . '.pdf');
+        $ptype = strtoupper((string)$full['header']['pass_type']);
+
+        $html = '<div style="font-family:Arial,sans-serif;font-size:13.5px;color:#1e293b;line-height:1.6;">' . nl2br(htmlspecialchars($txt)) . '</div>';
+        $atts = array();
+        if ($b64 !== '') {
+            $bin = base64_decode($b64);
+            if ($bin !== false && strlen($bin) > 200) $atts[] = array('filename' => $fn, 'content' => $bin, 'mime' => 'application/pdf');
+        }
+        $res = $this->Erpmailmodel->send_mail($to, $sub, $html, array(
+            'cc'          => $cc,
+            'module_key'  => ($ptype === 'NRGP') ? 'send_nrgp' : 'send_rgp',
+            'ref_no'      => $full['header']['pass_no'],
+            'attachments' => $atts,
+        ));
+        if (!empty($res['ok'])) {
+            $this->Erpmodulesmodel->log_audit('GatePass', 'MAIL_SENT', $full['header']['pass_no'], "Emailed {$ptype} {$full['header']['pass_no']} to {$to}");
+            echo json_encode(array('status' => 'success', 'message' => "{$ptype} Gate Pass emailed to {$to}" . (!empty($atts) ? ' with PDF attached!' : '!')));
+        } else {
+            echo json_encode(array('status' => 'error', 'message' => $res['error'] ?? 'Failed to send email.'));
+        }
+    }
 }

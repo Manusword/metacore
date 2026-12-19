@@ -986,6 +986,14 @@ class Store extends CI_Controller {
 					'update_by' => $user_email,
 					'update_date' => $today
 				));
+				try {
+					$this->load->model('Digestmodel');
+					$this->Digestmodel->send_instant_alert(
+						"Manual {$dept} Stock Adjusted",
+						"Item: {$spec_label}\nOld: " . number_format($old_wt, 2) . " Kg -> New: " . number_format($weight, 2) . " Kg" . ($remarks !== '' ? "\nRemarks: {$remarks}" : ""),
+						intval($this->session->userdata('company_id')) ?: 1
+					);
+				} catch (Throwable $e) {}
 			}
 			echo "Update";
 		}
