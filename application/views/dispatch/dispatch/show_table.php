@@ -280,37 +280,39 @@ foreach ($rows as $r) {
                             $wa_lines[] = "Invoice PDF / Packing List / TC sent via Email.";
                             $wa_href = "https://wa.me/" . $c_wa_digits . "?text=" . rawurlencode(implode("\n", $wa_lines));
                         ?>
-                        <div class="d-inline-flex align-items-center justify-content-center" style="gap:4px;">
-                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" title="Print Invoice, Packing List, Spools &amp; TC">
+                        <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:3px; min-width:215px;">
+                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch/' . $did; ?>" class="dl-act-btn edit" style="padding:2px 6px;font-size:10.5px;justify-content:center;" title="Edit Dispatch">
+                                ✎ Edit
+                            </a>
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" style="padding:2px 6px;font-size:10.5px;justify-content:center;" title="Print Invoice, Packing List, Spools &amp; TC">
                                 🖨 Print
                             </a>
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_dc/' . $did; ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(100,116,139,0.5);color:var(--erp-text-strong) !important;" title="Print Delivery Challan (Without Rate)">
+                                📄 DC
+                            </a>
                             <?php if ($cancel_st === 0) { ?>
-                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Packing List, Spools &amp; TC PDFs">
+                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Packing List, Spools &amp; TC PDFs">
                                 ✉ Mail
                             </button>
-                            <a href="<?php echo $wa_href; ?>" target="_blank" class="dl-act-btn" style="border-color:rgba(34,197,94,0.5);color:#16a34a !important;" title="Send Clean Dispatch Summary on WhatsApp (no URL)">
+                            <a href="<?php echo $wa_href; ?>" target="_blank" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(34,197,94,0.5);color:#16a34a !important;" title="Send Clean Dispatch Summary on WhatsApp (no URL)">
                                 💬 WA
                             </a>
+                            <button type="button" onclick="openMediaProofModal('dispatch', <?php echo $did; ?>, 'Invoice #<?php echo htmlspecialchars($r['dispatch_no'] ?? $did, ENT_QUOTES); ?>')" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(168,85,247,0.5);color:#9333ea !important;" title="Upload Loading / Vehicle / Weigh-Slip Photo Proof">
+                                📷 Photo
+                            </button>
+                            <a href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(16,185,129,0.5);color:#10b981 !important;" title="Download NIC E-Way Bill JSON for Portal Upload">
+                                ⬇ EWB
+                            </a>
+                            <button type="button" onclick="openDlGstModal(<?php echo $did; ?>, '<?php echo htmlspecialchars($r['dispatch_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['vehicle_no'] ?? '', ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['eway_bill_no'] ?? '', ENT_QUOTES); ?>');" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(56,189,248,0.5);color:#0ea5e9 !important;" title="Save E-Way Bill No / E-Invoice IRN &amp; Ack No">
+                                🇮🇳 GST
+                            </button>
+                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(227,114,9,0.45);color:#e37209 !important;" title="Record Customer Sales Return">
+                                ↩ Ret
+                            </a>
+                            <button type="button" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" class="dl-act-btn cancel" style="grid-column:1 / -1;padding:2px 6px;font-size:10.5px;justify-content:center;" title="Cancel Bill &amp; Revert Stock">
+                                &times; Cancel Bill
+                            </button>
                             <?php } ?>
-                            <div class="dropdown d-inline-block">
-                                <button type="button" class="dl-act-btn dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="border-color:var(--erp-border-strong);color:var(--erp-text-strong) !important;background:var(--erp-surface-2);" title="More Actions">
-                                    ⋮ More
-                                </button>
-                                <div class="dropdown-menu dropdown-menu-right" style="min-width:175px;font-size:12px;background:var(--erp-surface-raised);border:1px solid var(--erp-border-strong);box-shadow:0 12px 28px rgba(0,0,0,0.32);padding:4px 0;">
-                                    <a class="dropdown-item py-1 px-3" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch/' . $did; ?>" style="color:var(--erp-text-strong);">✎ Edit Dispatch</a>
-                                    <a class="dropdown-item py-1 px-3" target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?copy=packing'; ?>" style="color:var(--erp-text-strong);">📦 Packing List</a>
-                                    <a class="dropdown-item py-1 px-3" target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_dc/' . $did; ?>" style="color:var(--erp-text-strong);">📄 Delivery Challan (DC)</a>
-                                    <?php if ($cancel_st === 0) { ?>
-                                    <div class="dropdown-divider my-1" style="border-color:var(--erp-border);"></div>
-                                    <a class="dropdown-item py-1 px-3" href="javascript:void(0)" onclick="openMediaProofModal('dispatch', <?php echo $did; ?>, 'Invoice #<?php echo htmlspecialchars($r['dispatch_no'] ?? $did, ENT_QUOTES); ?>')" style="color:#9333ea;font-weight:600;">📷 Loading / Gate Photos</a>
-                                    <a class="dropdown-item py-1 px-3" href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" style="color:#10b981;font-weight:600;">⬇ Download EWB JSON</a>
-                                    <a class="dropdown-item py-1 px-3" href="javascript:void(0)" onclick="openDlGstModal(<?php echo $did; ?>, '<?php echo htmlspecialchars($r['dispatch_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['vehicle_no'] ?? '', ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['eway_bill_no'] ?? '', ENT_QUOTES); ?>');" style="color:#0ea5e9;font-weight:600;">🇮🇳 GST / EWB / IRN</a>
-                                    <a class="dropdown-item py-1 px-3" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" style="color:#e37209;font-weight:600;">↩ Sales Return</a>
-                                    <div class="dropdown-divider my-1" style="border-color:var(--erp-border);"></div>
-                                    <a class="dropdown-item py-1 px-3" href="javascript:void(0)" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" style="color:#dc2626;font-weight:700;">&times; Cancel Bill</a>
-                                    <?php } ?>
-                                </div>
-                            </div>
                         </div>
                     </td>
                 </tr>
