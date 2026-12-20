@@ -772,7 +772,10 @@ class Dispatchmodel extends CI_Model
                 A.payment_terms,A.tc_no,A.isexport,A.remarks,
                 A.total,A.grandtotal,A.is_it_cancel,A.discount_offer,A.other_discount_per,A.discount,
                 A.sgst_val,A.cgst_val,A.igst_val,A.roundoff,A.tds_per,A.tds_val,A.grandtotal2,
-                C.name as cname, C.city as ccity, C.gst_no as cgst, C.telphone as cphone
+                C.name as cname, C.city as ccity, C.state as cstate, C.gst_no as cgst,
+                C.telphone as cphone, C.whatsapp_no as cwa, C.email as cemail,
+                C.con_name1 as ccon_name1, C.con_mob1 as ccon_mob1, C.con_email1 as ccon_email1,
+                C.sales_person as csales_person
 
                 FROM dispatch as A
                 

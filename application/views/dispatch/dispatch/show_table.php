@@ -162,12 +162,27 @@ foreach ($rows as $r) {
                         <?php } ?>
                     </td>
                     <td>
-                        <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['cname']); ?></div>
-                        <?php if (!empty($r['place_of_supply']) || !empty($r['ccity'])) { ?>
-                            <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo htmlspecialchars(!empty($r['place_of_supply']) ? $r['place_of_supply'] : $r['ccity']); ?></div>
+                        <div style="font-weight:800; color:var(--erp-text-strong); font-size:12.5px;"><?php echo htmlspecialchars($r['cname']); ?></div>
+                        <?php
+                            $c_loc = trim(implode(', ', array_filter(array(!empty($r['ccity']) ? $r['ccity'] : '', !empty($r['cstate']) ? $r['cstate'] : (!empty($r['place_of_supply']) ? $r['place_of_supply'] : '')))));
+                            $c_person = trim((string)($r['ccon_name1'] ?? ''));
+                            $c_mob = trim((string)(!empty($r['ccon_mob1']) ? $r['ccon_mob1'] : (!empty($r['cwa']) ? $r['cwa'] : ($r['cphone'] ?? ''))));
+                            $c_mail = trim((string)(!empty($r['ccon_email1']) ? $r['ccon_email1'] : ($r['cemail'] ?? '')));
+                            $c_wa_digits = preg_replace('/\D/', '', (string)(!empty($r['cwa']) ? $r['cwa'] : $c_mob));
+                            if (strlen($c_wa_digits) === 10) $c_wa_digits = '91' . $c_wa_digits;
+                        ?>
+                        <?php if ($c_loc !== '') { ?>
+                            <div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($c_loc); ?><?php if (!empty($r['cgst'])) echo ' &bull; <span style="color:var(--erp-cyan);font-weight:600;">GST: ' . htmlspecialchars($r['cgst']) . '</span>'; ?></div>
+                        <?php } elseif (!empty($r['cgst'])) { ?>
+                            <div style="font-size:10.5px; color:var(--erp-cyan); font-weight:600;">GST: <?php echo htmlspecialchars($r['cgst']); ?></div>
                         <?php } ?>
-                        <?php if (!empty($r['cgst'])) { ?>
-                            <div style="font-size:10.5px; color:var(--erp-cyan);">GST: <?php echo htmlspecialchars($r['cgst']); ?></div>
+                        <?php if ($c_person !== '' || $c_mob !== '' || $c_mail !== '') { ?>
+                            <div style="font-size:10.5px; color:var(--erp-text-label); margin-top:2px; line-height:1.35;">
+                                <?php if ($c_person !== '') echo '<b>' . htmlspecialchars($c_person) . '</b>'; ?>
+                                <?php if ($c_person !== '' && $c_mob !== '') echo ' &bull; '; ?>
+                                <?php if ($c_mob !== '') echo '<a href="tel:' . htmlspecialchars($c_mob) . '" style="color:var(--erp-text-strong);text-decoration:none;">' . htmlspecialchars($c_mob) . '</a>'; ?>
+                                <?php if ($c_mail !== '') echo '<div style="font-size:10px;color:var(--erp-text-muted);">' . htmlspecialchars($c_mail) . '</div>'; ?>
+                            </div>
                         <?php } ?>
                     </td>
                     <td>
@@ -248,43 +263,54 @@ foreach ($rows as $r) {
                             $ml_map = isset($mail_log_map) && is_array($mail_log_map) ? $mail_log_map : array();
                             $ml_info = isset($ml_map[$did]) ? $ml_map[$did] : null;
                             if (!empty($ml_info['last_sent_at'])) {
-                                $ml_fmt = date('d-m-Y h:i A', strtotime($ml_info['last_sent_at']));
-                                echo '<div style="margin-bottom:4px;"><span style="display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;background:rgba(14,165,233,0.16);color:#0284c7;border:1px solid rgba(14,165,233,0.4);">📧 Sent • ' . htmlspecialchars($ml_fmt) . '</span></div>';
+                                $ml_fmt = date('d-m-y h:i A', strtotime($ml_info['last_sent_at']));
+                                echo '<div style="margin-bottom:3px;"><span style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:9.5px;font-weight:700;background:rgba(14,165,233,0.14);color:#0284c7;border:1px solid rgba(14,165,233,0.35);">📧 ' . htmlspecialchars($ml_fmt) . '</span></div>';
                             }
+                            $wa_lines = array(
+                                "Namaste " . ($c_person !== '' ? $c_person . " ji" : "Sir") . ",",
+                                "Material dispatched from MetalCore Industries:",
+                                "Invoice No: #" . ($r['dispatch_no'] ?? $did),
+                                "Date: " . $this->Base->change_date_dmy($r['entry_date']),
+                                "Qty: " . number_format($row_net, 2) . " Kg (" . $row_reels . " Reel/Pkg)",
+                                "Amount: Rs. " . number_format(floatval($r['grandtotal2']), 2),
+                            );
+                            if ($vno !== '') $wa_lines[] = "Vehicle: " . $vno;
+                            if ($lr !== '')  $wa_lines[] = "LR No: " . $lr;
+                            if ($eway !== '') $wa_lines[] = "E-Way Bill: " . $eway;
+                            $wa_lines[] = "Invoice PDF / Packing List / TC sent via Email.";
+                            $wa_href = "https://wa.me/" . $c_wa_digits . "?text=" . rawurlencode(implode("\n", $wa_lines));
                         ?>
-                        <div class="d-flex justify-content-center flex-wrap" style="gap:4px;">
-                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch/' . $did; ?>" class="dl-act-btn edit" title="Edit Dispatch">
-                                <i class="nav-icon i-Pen-2"></i> Edit
-                            </a>
-                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" title="Print 4-Copy Invoice">
-                                <i class="nav-icon i-Billing"></i> Print
-                            </a>
-                            <a target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_dc/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(100,116,139,0.5);color:var(--erp-text-strong) !important;" title="Print Delivery Challan (Without Rate)">
-                                📄 DC
+                        <div class="d-inline-flex align-items-center justify-content-center" style="gap:4px;">
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?page_no=1&item=18'; ?>" class="dl-act-btn print" title="Print Invoice, Packing List, Spools &amp; TC">
+                                🖨 Print
                             </a>
                             <?php if ($cancel_st === 0) { ?>
-                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Packing List, Bobbin Details &amp; TC to Customer">
+                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Packing List, Spools &amp; TC PDFs">
                                 ✉ Mail
                             </button>
-                            <a href="https://wa.me/?text=<?php echo rawurlencode('Namaste ' . ($r['cname'] ?? 'Sir') . ', your material against Tax Invoice #' . ($r['dispatch_no'] ?? $did) . ' (Total: Rs. ' . number_format(floatval($r['grandtotal2']), 2) . ') has been dispatched by MetalCore Industries. Print Invoice/TC: ' . base_url('index.php/Welcome/print_dispatch/' . $did . '?copy=4')); ?>" target="_blank" class="dl-act-btn" style="border-color:rgba(34,197,94,0.5);color:#16a34a !important;" title="Share Invoice on WhatsApp">
+                            <a href="<?php echo $wa_href; ?>" target="_blank" class="dl-act-btn" style="border-color:rgba(34,197,94,0.5);color:#16a34a !important;" title="Send Clean Dispatch Summary on WhatsApp (no URL)">
                                 💬 WA
                             </a>
-                            <button type="button" onclick="openMediaProofModal('dispatch', <?php echo $did; ?>, 'Invoice #<?php echo htmlspecialchars($r['dispatch_no'] ?? $did, ENT_QUOTES); ?>')" class="dl-act-btn" style="border-color:rgba(168,85,247,0.5);color:#9333ea !important;" title="Upload Loading / Vehicle / Weigh-Slip Photo Proof">
-                                📷 Photos
-                            </button>
-                            <a href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(16,185,129,0.5);color:#10b981 !important;" title="Download NIC E-Way Bill JSON for Portal Upload">
-                                ⬇ EWB JSON
-                            </a>
-                            <button type="button" onclick="openDlGstModal(<?php echo $did; ?>, '<?php echo htmlspecialchars($r['dispatch_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['vehicle_no'] ?? '', ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['eway_bill_no'] ?? '', ENT_QUOTES); ?>');" class="dl-act-btn" style="border-color:rgba(56,189,248,0.5);color:#0ea5e9 !important;" title="Save E-Way Bill No / E-Invoice IRN & Ack No">
-                                🇮🇳 GST/EWB
-                            </button>
-                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(227,114,9,0.45);color:#e37209 !important;" title="Record Customer Sales Return (Full / Partial / Spool)">
-                                &#8617; Return
-                            </a>
-                            <button type="button" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" class="dl-act-btn cancel" title="Cancel Bill &amp; Revert Stock">
-                                &times; Cancel
-                            </button>
                             <?php } ?>
+                            <div class="dropdown d-inline-block">
+                                <button type="button" class="dl-act-btn dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="border-color:var(--erp-border-strong);color:var(--erp-text-strong) !important;background:var(--erp-surface-2);" title="More Actions">
+                                    ⋮ More
+                                </button>
+                                <div class="dropdown-menu dropdown-menu-right" style="min-width:175px;font-size:12px;background:var(--erp-surface-raised);border:1px solid var(--erp-border-strong);box-shadow:0 12px 28px rgba(0,0,0,0.32);padding:4px 0;">
+                                    <a class="dropdown-item py-1 px-3" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch/' . $did; ?>" style="color:var(--erp-text-strong);">✎ Edit Dispatch</a>
+                                    <a class="dropdown-item py-1 px-3" target="_blank" href="<?php echo base_url() . 'index.php/Welcome/print_dispatch/' . $did . '?copy=packing'; ?>" style="color:var(--erp-text-strong);">📦 Packing List</a>
+                                    <a class="dropdown-item py-1 px-3" target="_blank" href="<?php echo base_url() . 'index.php/Dispatch/print_dc/' . $did; ?>" style="color:var(--erp-text-strong);">📄 Delivery Challan (DC)</a>
+                                    <?php if ($cancel_st === 0) { ?>
+                                    <div class="dropdown-divider my-1" style="border-color:var(--erp-border);"></div>
+                                    <a class="dropdown-item py-1 px-3" href="javascript:void(0)" onclick="openMediaProofModal('dispatch', <?php echo $did; ?>, 'Invoice #<?php echo htmlspecialchars($r['dispatch_no'] ?? $did, ENT_QUOTES); ?>')" style="color:#9333ea;font-weight:600;">📷 Loading / Gate Photos</a>
+                                    <a class="dropdown-item py-1 px-3" href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" style="color:#10b981;font-weight:600;">⬇ Download EWB JSON</a>
+                                    <a class="dropdown-item py-1 px-3" href="javascript:void(0)" onclick="openDlGstModal(<?php echo $did; ?>, '<?php echo htmlspecialchars($r['dispatch_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['vehicle_no'] ?? '', ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['eway_bill_no'] ?? '', ENT_QUOTES); ?>');" style="color:#0ea5e9;font-weight:600;">🇮🇳 GST / EWB / IRN</a>
+                                    <a class="dropdown-item py-1 px-3" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" style="color:#e37209;font-weight:600;">↩ Sales Return</a>
+                                    <div class="dropdown-divider my-1" style="border-color:var(--erp-border);"></div>
+                                    <a class="dropdown-item py-1 px-3" href="javascript:void(0)" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" style="color:#dc2626;font-weight:700;">&times; Cancel Bill</a>
+                                    <?php } ?>
+                                </div>
+                            </div>
                         </div>
                     </td>
                 </tr>

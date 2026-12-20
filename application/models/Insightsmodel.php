@@ -160,6 +160,8 @@ class Insightsmodel extends CI_Model
                    department_id, status
             FROM employee
             WHERE COALESCE(status,'Active') != 'Delete'
+              AND LOWER(TRIM(COALESCE(username,''))) != 'admin'
+              AND LOWER(TRIM(COALESCE(first_name,''))) != 'admin'
             ORDER BY first_name ASC, last_name ASC
         ")->result_array();
 
@@ -480,7 +482,7 @@ class Insightsmodel extends CI_Model
             $energy_est = round(floatval($en['tot'] ?? 0), 0);
         }
         if ($this->db->table_exists('payroll_salary_sheet')) {
-            $sl = $this->db->query("SELECT COALESCE(SUM(net_salary),0) AS tot FROM payroll_salary_sheet ORDER BY id DESC LIMIT 50")->row_array();
+            $sl = $this->db->query("SELECT COALESCE(SUM(net_pay_salary),0) AS tot FROM payroll_salary_sheet ORDER BY id DESC LIMIT 50")->row_array();
             $sal_est = round(floatval($sl['tot'] ?? 0), 0);
         }
 
