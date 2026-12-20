@@ -2666,6 +2666,82 @@ class Dashboardmodel extends CI_Model
             }
         }
 
+        // ---- Today's New Modules: Daily Karcha/Kamai, Scrap Recovery, Landed Cost, Proforma Invoice, Photo Proofs ----
+        if ($want('ACCOUNTS') && $this->db->table_exists('erp_daily_cashbook')) {
+            $rows = $this->db->query("SELECT * FROM erp_daily_cashbook WHERE company_id = ? AND entry_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 40", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $is_in = (strcasecmp($r['entry_type'], 'Income') === 0);
+                $ts = $r['created_at'] ?: ($r['entry_date'] . ' 16:00:00');
+                $push(array(
+                    'id' => 'dcb_' . $r['id'], 'date' => $r['entry_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'ACCOUNTS', 'dept_label' => 'Daily Cashbook', 'color' => $is_in ? '#22c55e' : '#ef4444', 'icon' => $is_in ? '💵' : '💸',
+                    'category' => $is_in ? 'Kamai (Income)' : 'Karcha (Expense)', 'ref_no' => '#' . $r['id'],
+                    'title' => ($is_in ? 'Kamai: ' : 'Karcha: ') . $r['party_or_title'] . ' (₹' . number_format(floatval($r['amount']), 2) . ')',
+                    'subtitle' => ($r['category'] ?: 'General') . ' • Mode: ' . ($r['payment_mode'] ?: 'Cash'),
+                    'meta' => 'By: ' . ($r['created_by'] ?: 'Admin'),
+                    'badge_text' => $is_in ? '+₹' . number_format(floatval($r['amount']), 0) : '-₹' . number_format(floatval($r['amount']), 0),
+                    'badge_tone' => $is_in ? 'ok' : 'bad', 'route' => 'Insights/cashflow_daily',
+                ));
+            }
+        }
+        if ($want('PRODUCTION') && $this->db->table_exists('erp_scrap_recoveries')) {
+            $rows = $this->db->query("SELECT * FROM erp_scrap_recoveries WHERE company_id = ? AND sale_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['sale_date'] . ' 15:00:00');
+                $push(array(
+                    'id' => 'scrr_' . $r['id'], 'date' => $r['sale_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'PRODUCTION', 'dept_label' => 'Scrap Recovery', 'color' => '#16a34a', 'icon' => '♻️',
+                    'category' => 'Scrap Sale', 'ref_no' => $r['invoice_no'] ?: ('SCR-' . $r['id']),
+                    'title' => 'Scrap Sold to ' . $r['buyer_name'] . ' — ' . number_format(floatval($r['qty_kg']), 1) . ' Kg (₹' . number_format(floatval($r['total_amount']), 0) . ')',
+                    'subtitle' => trim($r['material_type'] . ' ' . $r['grade_name']) . ' @ ₹' . number_format(floatval($r['rate_per_kg']), 2) . '/Kg',
+                    'meta' => 'Mode: ' . ($r['payment_mode'] ?: 'Bank'), 'badge_text' => 'Recovered', 'badge_tone' => 'ok', 'route' => 'Insights/scrap_pareto',
+                ));
+            }
+        }
+        if ($want('PO') && $this->db->table_exists('erp_landed_cost_log')) {
+            $rows = $this->db->query("SELECT * FROM erp_landed_cost_log WHERE company_id = ? AND calc_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['calc_date'] . ' 14:00:00');
+                $push(array(
+                    'id' => 'lcl_' . $r['id'], 'date' => $r['calc_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'PO', 'dept_label' => 'Landed Cost', 'color' => '#0ea5e9', 'icon' => '🚚',
+                    'category' => 'TDS / Landed Cost', 'ref_no' => $r['invoice_no'] ?: ('LC-' . $r['id']),
+                    'title' => 'Landed Cost Calculated: ' . ($r['supplier_name'] ?: 'Purchase Bill') . ' @ ₹' . number_format(floatval($r['landed_rate_per_kg']), 2) . '/Kg',
+                    'subtitle' => 'Basic: ₹' . number_format(floatval($r['basic_rate_per_kg']), 2) . '/Kg • Overhead: ₹' . number_format(floatval($r['overhead_per_kg']), 2) . '/Kg • TDS: ₹' . number_format(floatval($r['tds_amount']), 0),
+                    'meta' => number_format(floatval($r['total_qty_kg']), 1) . ' Kg', 'badge_text' => 'Verified', 'badge_tone' => 'info', 'route' => 'Insights/wire_price_trend',
+                ));
+            }
+        }
+        if ($want('DISPATCH') && $this->db->table_exists('erp_proforma_invoices')) {
+            $rows = $this->db->query("SELECT * FROM erp_proforma_invoices WHERE company_id = ? AND pi_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $ts = $r['created_at'] ?: ($r['pi_date'] . ' 12:30:00');
+                $push(array(
+                    'id' => 'pi_' . $r['id'], 'date' => $r['pi_date'], 'time' => date('h:i A', strtotime($ts)), 'sort_ts' => $ts,
+                    'dept' => 'DISPATCH', 'dept_label' => 'Proforma Invoice', 'color' => '#8b5cf6', 'icon' => '🧾',
+                    'category' => 'Proforma (PI)', 'ref_no' => $r['pi_no'],
+                    'title' => 'PI ' . $r['pi_no'] . ' — ' . $r['customer_name'] . ' (₹' . number_format(floatval($r['grand_total']), 2) . ')',
+                    'subtitle' => 'Advance Rec: ₹' . number_format(floatval($r['advance_received']), 2) . ($r['quotation_no'] ? (' • From ' . $r['quotation_no']) : ''),
+                    'meta' => 'Status: ' . $r['status'], 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Full Advance' ? 'ok' : 'info'), 'route' => 'Sales/proforma_list',
+                ));
+            }
+        }
+        if ($want('DISPATCH') && $this->db->table_exists('erp_media_proofs')) {
+            $rows = $this->db->query("SELECT * FROM erp_media_proofs WHERE company_id = ? AND DATE(uploaded_at) BETWEEN ? AND ? ORDER BY id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $dt = substr((string)$r['uploaded_at'], 0, 10);
+                $push(array(
+                    'id' => 'mp_' . $r['id'], 'date' => $dt, 'time' => date('h:i A', strtotime($r['uploaded_at'])), 'sort_ts' => $r['uploaded_at'],
+                    'dept' => 'DISPATCH', 'dept_label' => 'Gate / Dispatch Proof', 'color' => '#9333ea', 'icon' => '📷',
+                    'category' => 'Photo Proof', 'ref_no' => strtoupper($r['module_type']) . ' #' . $r['ref_id'],
+                    'title' => ($r['photo_label'] ?: 'Loading Photo') . ' uploaded for ' . ucfirst($r['module_type']) . ' #' . $r['ref_id'],
+                    'subtitle' => 'By: ' . ($r['uploaded_by'] ?: 'Gate'),
+                    'meta' => 'Proof Attached', 'badge_text' => 'Photo Saved', 'badge_tone' => 'info',
+                    'route' => ($r['module_type'] === 'gatepass' ? 'Gatepass/list_all' : 'Dispatch/dispatch_list'),
+                ));
+            }
+        }
+
         // Sort newest first by date + timestamp
         usort($events, function($a, $b) {
             $c = strcmp((string)$b['date'], (string)$a['date']);

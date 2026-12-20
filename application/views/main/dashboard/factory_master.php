@@ -183,6 +183,67 @@ $monthStart = date('Y-m-01');
         </div>
     </div>
 
+    <!-- Live Smart Controls & Cashbook Strip -->
+    <?php
+        $fm_cid = intval($this->session->userdata('company_id')) ?: 1;
+        $fm_today = date('Y-m-d');
+        $fm_kamai = 0.0; $fm_karcha = 0.0;
+        if ($this->db->table_exists('erp_daily_cashbook')) {
+            $cbr = $this->db->query("
+                SELECT COALESCE(SUM(CASE WHEN entry_type='Income' THEN amount ELSE 0 END),0) AS inc,
+                       COALESCE(SUM(CASE WHEN entry_type='Expense' THEN amount ELSE 0 END),0) AS exp
+                FROM erp_daily_cashbook WHERE company_id = ? AND entry_date = ?
+            ", array($fm_cid, $fm_today))->row_array();
+            $fm_kamai = floatval($cbr['inc'] ?? 0);
+            $fm_karcha = floatval($cbr['exp'] ?? 0);
+        }
+        $fm_scr_rec = 0.0;
+        if ($this->db->table_exists('erp_scrap_recoveries')) {
+            $srr = $this->db->query("SELECT COALESCE(SUM(total_amount),0) AS amt FROM erp_scrap_recoveries WHERE company_id = ? AND sale_date BETWEEN ? AND ?", array($fm_cid, $from_date, $to_date))->row_array();
+            $fm_scr_rec = floatval($srr['amt'] ?? 0);
+        }
+        $fm_apv_po = $this->db->table_exists('po_entry') ? intval($this->db->query("SELECT COUNT(*) AS c FROM po_entry WHERE stage IN (1,2) AND COALESCE(status,'')!='Delete'")->row_array()['c'] ?? 0) : 0;
+        $fm_apv_adv = $this->db->table_exists('emp_advance') ? intval($this->db->query("SELECT COUNT(*) AS c FROM emp_advance WHERE COALESCE(status,'') IN ('','Pending')")->row_array()['c'] ?? 0) : 0;
+        $fm_apv_lv = $this->db->table_exists('emp_leave') ? intval($this->db->query("SELECT COUNT(*) AS c FROM emp_leave WHERE COALESCE(status,'') IN ('','Pending')")->row_array()['c'] ?? 0) : 0;
+        $fm_apv_tot = $fm_apv_po + $fm_apv_adv + $fm_apv_lv;
+    ?>
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin-bottom:14px;">
+        <a href="javascript:void(0)" onclick="showPage('Insights/cashflow_daily')" class="fmd-kpi green" style="text-decoration:none; padding:10px 13px;">
+            <div class="kl">💰 Aaj Kamai / Karcha</div>
+            <div class="kv" style="font-size:15px;">
+                <span style="color:var(--erp-green);">+₹<?php echo number_format($fm_kamai, 0); ?></span>
+                <span style="color:var(--erp-text-muted);font-weight:400;"> / </span>
+                <span style="color:var(--erp-red);">-₹<?php echo number_format($fm_karcha, 0); ?></span>
+            </div>
+            <div class="ks">30d Cash Flow &amp; Daily Book &rarr;</div>
+        </a>
+        <a href="javascript:void(0)" onclick="showPage('Insights/approvals')" class="fmd-kpi <?php echo $fm_apv_tot > 0 ? 'red' : 'green'; ?>" style="text-decoration:none; padding:10px 13px;">
+            <div class="kl">✅ Pending Approvals</div>
+            <div class="kv" style="font-size:17px; color:<?php echo $fm_apv_tot > 0 ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo $fm_apv_tot; ?> Pending</div>
+            <div class="ks">PO: <?php echo $fm_apv_po; ?> &bull; Adv: <?php echo $fm_apv_adv; ?> &bull; Leave: <?php echo $fm_apv_lv; ?> &rarr;</div>
+        </a>
+        <a href="javascript:void(0)" onclick="showPage('Insights/scrap_pareto')" class="fmd-kpi amber" style="text-decoration:none; padding:10px 13px;">
+            <div class="kl">♻️ Scrap Recovery</div>
+            <div class="kv" style="font-size:16px; color:var(--erp-green);">₹<?php echo number_format($fm_scr_rec, 0); ?></div>
+            <div class="ks">Pareto Chart &amp; Sale Log &rarr;</div>
+        </a>
+        <a href="javascript:void(0)" onclick="showPage('Insights/operator_incentive')" class="fmd-kpi cyan" style="text-decoration:none; padding:10px 13px;">
+            <div class="kl">👷 Operator Incentive</div>
+            <div class="kv" style="font-size:15px; color:var(--erp-cyan);">Skill Matrix</div>
+            <div class="ks">Output, Scrap &amp; QC Bonus &rarr;</div>
+        </a>
+        <a href="javascript:void(0)" onclick="showPage('Insights/wire_price_trend')" class="fmd-kpi" style="text-decoration:none; padding:10px 13px;">
+            <div class="kl">📈 Wire Price &amp; TDS</div>
+            <div class="kv" style="font-size:15px; color:var(--erp-accent-text);">Landed Cost</div>
+            <div class="ks">Rate Trends &amp; Spike Alerts &rarr;</div>
+        </a>
+        <a href="javascript:void(0)" onclick="showPage('Plantops/oee')" class="fmd-kpi purple" style="text-decoration:none; padding:10px 13px;">
+            <div class="kl">⚙️ Machine OEE</div>
+            <div class="kv" style="font-size:15px; color:var(--erp-purple);">9 Strander/Closer</div>
+            <div class="ks">Targets vs Actual &amp; Floor Hub &rarr;</div>
+        </a>
+    </div>
+
     <!-- HERO CHART: Daily Factory Pulse (Production vs Dispatch vs Gate Energy) -->
     <div class="fmd-card">
         <div class="fmd-sec">
