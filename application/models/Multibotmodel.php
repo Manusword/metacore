@@ -69,6 +69,7 @@ class Multibotmodel extends CI_Model
             array('production', 'Production Register Bot',    'Send Production Register Photo → Saves Wire Rope / Strand Production Entry', '', '', ''),
             array('qc',         'QC Testing Register Bot',    'Send QC Register Photo → Saves Spool / Coil QC Inspection Entry', '', '', ''),
             array('dispatch',   'Dispatch Invoice Bot',       'Type Customer Name → Pick Pending Schedule Items & Qty → Creates Sale Invoice', '', '', ''),
+            array('todo',       'AI To-Do List Bot',          'Write anything rough/Hinglish → AI corrects wording, date & priority → Adds to To-Do List', '', '', ''),
         );
 
         foreach ($defaults as $d) {
@@ -103,7 +104,7 @@ class Multibotmodel extends CI_Model
         $rows = $this->db->query("
             SELECT * FROM ai_telegram_bots
             WHERE company_id = ?
-            ORDER BY FIELD(bot_role, 'chat', 'purchase', 'production', 'qc', 'dispatch')
+            ORDER BY FIELD(bot_role, 'chat', 'purchase', 'production', 'qc', 'dispatch', 'todo')
         ", array(intval($cid) ?: 1))->result_array();
         foreach ($rows as &$r) {
             $r['has_token'] = !empty(trim((string)$r['bot_token']));
@@ -261,11 +262,17 @@ class Multibotmodel extends CI_Model
                 'production' => "⚙️ <b>Production Register Bot Connected!</b>\nSend a <b>Photo</b> of your Production Register page.\n• AI extracts Machine, Product, Qty, Scrap & Operator.\n• Tap Confirm to save straight into Production.",
                 'qc'         => "🔬 <b>QC Testing Bot Connected!</b>\nSend a <b>Photo</b> of your QC Spool Testing Register.\n• AI extracts Spool No, Dia, Lay, Breaking Load (kN), UTS & Decision.\n• Tap Confirm to save straight into QC.",
                 'dispatch'   => "🚚 <b>Dispatch Invoice Bot Connected!</b>\nJust type any <b>Customer Name</b> (e.g. <code>ABC</code> or <code>Sharma</code>).\n• I will show their <b>Pending Order Schedule items</b>.\n• Reply with Item# &amp; Qty (e.g. <code>1 500</code> or <code>1:500, 2:300</code>) to create the Sale Invoice!",
+                'todo'       => "📝 <b>AI To-Do List Bot Connected!</b>\nWrite anything in rough Hindi, Hinglish or English!\nExample: <i>\"kal subah 10 baje balaji wire ko payment call karna hai urgent\"</i>\n• AI will fix spelling/grammar, detect date, time &amp; priority, and add it straight to your <b>ERP To-Do List</b>!",
             );
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
                 'chat_id' => $chat_id, 'text' => $guides[$role] ?? 'Connected!', 'parse_mode' => 'HTML'
             ));
             return array('handled' => true, 'note' => '/start sent');
+        }
+
+        // Route AI To-Do Bot -> Clean text & save directly to Meeting/list_mom
+        if ($role === 'todo') {
+            return $this->_handle_todo_bot_message($chat_id, $text, $sender, $msg_id, $token, $cid);
         }
 
         // Route Dispatch Bot -> Interactive Schedule-to-Invoice Flow
@@ -321,7 +328,7 @@ class Multibotmodel extends CI_Model
         }
 
         $scan_hint = $text !== '' ? $text : "Extract this document strictly as {$forced_action}.";
-        $ai = $this->Aimodel->vision_analyze($dl['base64'], $dl['mime_type'], $forced_action, $scan_hint, $cid);
+        $ai = $this->Aimodel->vision_analyze($scan_hint, $dl['base64'], $dl['mime_type'], $forced_action, $cid, "TG-{$role}", 'TG:' . $sender, $fhash);
         if (empty($ai['ok'])) {
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
                 'chat_id' => $chat_id,
@@ -638,6 +645,181 @@ class Multibotmodel extends CI_Model
             return array('handled' => true, 'note' => "Created dispatch invoice #{$next_no}");
         }
 
+        if ($role === 'todo' && strpos($data, 'td_done:') === 0) {
+            $mid = intval(substr($data, 8));
+            if ($mid > 0) {
+                $this->db->where('mom_id', $mid)->update('mom', array(
+                    'status'      => 'Completed',
+                    'comp_date'   => date('Y-m-d'),
+                    'update_by'   => 'TG:' . $user,
+                    'update_date' => date('Y-m-d'),
+                ));
+            }
+            $this->Telegrammodel->tg_request($token, 'answerCallbackQuery', array('callback_query_id' => $cb_id, 'text' => 'Marked Done!'));
+            if ($chat_id && $msg_id) {
+                $old_txt = (string)($cb['message']['text'] ?? 'Task');
+                $this->Telegrammodel->tg_request($token, 'editMessageText', array(
+                    'chat_id' => $chat_id, 'message_id' => $msg_id,
+                    'text'    => "✅ <b>DONE</b> — " . htmlspecialchars(mb_strimwidth($old_txt, 0, 220, '...')) . "\n<i>(Updated by " . htmlspecialchars($user) . ")</i>",
+                    'parse_mode' => 'HTML',
+                ));
+            }
+            return array('handled' => true, 'note' => "Todo #{$mid} marked Done");
+        }
+
+        if ($role === 'todo' && strpos($data, 'td_del:') === 0) {
+            $mid = intval(substr($data, 7));
+            if ($mid > 0) {
+                $this->load->model('Meetingmodel');
+                $this->Meetingmodel->delete_hub_entry($mid);
+            }
+            $this->Telegrammodel->tg_request($token, 'answerCallbackQuery', array('callback_query_id' => $cb_id, 'text' => 'Deleted!'));
+            if ($chat_id && $msg_id) {
+                $this->Telegrammodel->tg_request($token, 'editMessageText', array(
+                    'chat_id' => $chat_id, 'message_id' => $msg_id,
+                    'text'    => "🗑 Deleted from To-Do List by " . htmlspecialchars($user),
+                    'parse_mode' => 'HTML',
+                ));
+            }
+            return array('handled' => true, 'note' => "Todo #{$mid} deleted");
+        }
+
         return array('handled' => false);
+    }
+
+    /* ---------- AI TO-DO LIST BOT (CORRECTS TEXT & ADDS TO Meeting/list_mom) ---------- */
+    private function _handle_todo_bot_message($chat_id, $text, $sender, $msg_id, $token, $cid)
+    {
+        $raw = trim((string)$text);
+        if ($raw === '') {
+            $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                'chat_id' => $chat_id,
+                'text'    => "✍️ Please type any task, reminder or note (e.g. <i>\"kal 11 baje steel wire rate puchhna hai urgent\"</i>).",
+                'parse_mode' => 'HTML',
+                'reply_to_message_id' => $msg_id,
+            ));
+            return array('handled' => true, 'note' => 'Prompted for text');
+        }
+
+        $today = date('Y-m-d');
+        $tomorrow = date('Y-m-d', strtotime('+1 day'));
+        $cfg = $this->Aimodel->get_settings($cid);
+        $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
+        $provider = strtolower(trim((string)($cfg['llm_provider'] ?? 'gemini')));
+        $model    = trim((string)($cfg['llm_model'] ?? 'gemini-3.1-flash-lite'));
+
+        $clean = array(
+            'title'         => ucfirst(preg_replace('/\s+/', ' ', $raw)),
+            'details'       => $raw,
+            'entry_type'    => 'Todo',
+            'priority'      => 'Normal',
+            'target_date'   => $today,
+            'reminder_time' => '',
+            'resp'          => $sender,
+            'department'    => '',
+        );
+
+        $used_ai = false;
+        if ($api_key !== '') {
+            $sys_prompt = "You are a smart Personal Assistant for Metalcore Industries (a Wire Rope & Strand factory owner).\n"
+                . "Today is {$today} (" . date('l') . "). Tomorrow is {$tomorrow}.\n"
+                . "The user will send a rough message in Hindi, Hinglish, or English with typos or shorthand.\n"
+                . "Correct the grammar, spelling, and clarity into a concise, professional, action-oriented task.\n"
+                . "Return ONLY valid JSON (no markdown fences) with exact keys:\n"
+                . "{\n"
+                . "  \"title\": \"Short clear corrected task title (max 80 chars, English)\",\n"
+                . "  \"details\": \"Clean expanded description (1-2 sentences, include Hindi/English clarity if helpful)\",\n"
+                . "  \"entry_type\": \"Todo\" | \"Reminder\" | \"Work\",\n"
+                . "  \"priority\": \"Urgent\" | \"High\" | \"Normal\" | \"Low\",\n"
+                . "  \"target_date\": \"YYYY-MM-DD\",\n"
+                . "  \"reminder_time\": \"HH:MM or empty string\",\n"
+                . "  \"resp\": \"Person name if mentioned else empty string\",\n"
+                . "  \"department\": \"Department if clearly mentioned (Production/QC/Purchase/Dispatch/Accounts/HR/Maintenance) else empty string\"\n"
+                . "}";
+            $ai_res = $this->Aimodel->call_llm_provider($provider, $model, $api_key, $sys_prompt, $raw, '', '', $cfg['llm_base_url'] ?? '');
+            if (!empty($ai_res['ok'])) {
+                $txt = trim((string)($ai_res['text'] ?? ''));
+                $txt = preg_replace('/^```(?:json)?\s*/i', '', $txt);
+                $txt = preg_replace('/\s*```$/', '', $txt);
+                $parsed = json_decode($txt, true);
+                if (!is_array($parsed) && preg_match('/\{[\s\S]*\}/', $txt, $m)) {
+                    $parsed = json_decode($m[0], true);
+                }
+                if (is_array($parsed) && !empty(trim((string)($parsed['title'] ?? '')))) {
+                    $clean['title'] = mb_strimwidth(trim((string)$parsed['title']), 0, 120, '...');
+                    $clean['details'] = trim((string)($parsed['details'] ?? $raw));
+                    $et = trim((string)($parsed['entry_type'] ?? 'Todo'));
+                    $clean['entry_type'] = in_array($et, array('Todo', 'Reminder', 'Work'), true) ? $et : 'Todo';
+                    $pr = trim((string)($parsed['priority'] ?? 'Normal'));
+                    $clean['priority'] = in_array($pr, array('Urgent', 'High', 'Normal', 'Low'), true) ? $pr : 'Normal';
+                    $td = trim((string)($parsed['target_date'] ?? ''));
+                    $clean['target_date'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $td) ? $td : $today;
+                    $rt = trim((string)($parsed['reminder_time'] ?? ''));
+                    $clean['reminder_time'] = preg_match('/^\d{2}:\d{2}/', $rt) ? substr($rt, 0, 5) : '';
+                    $clean['resp'] = trim((string)($parsed['resp'] ?? '')) !== '' ? trim((string)$parsed['resp']) : $sender;
+                    $clean['department'] = trim((string)($parsed['department'] ?? ''));
+                    $used_ai = true;
+                }
+            }
+        }
+
+        $prio_num = ($clean['priority'] === 'Urgent') ? 1 : (($clean['priority'] === 'High') ? 2 : (($clean['priority'] === 'Normal') ? 3 : 4));
+        $this->load->model('Meetingmodel');
+        $this->Meetingmodel->ensure_schema();
+        $hdr = array(
+            'entry_type'     => $clean['entry_type'],
+            'title'          => $clean['title'],
+            'department'     => $clean['department'],
+            'entry_date'     => $today,
+            'chair_person'   => 'TG:' . $sender,
+            'participants'   => '',
+            'review'         => $clean['details'] . ($clean['details'] !== $raw ? "\n\n(Original: {$raw})" : ''),
+            'current_status' => '',
+            'action_taken'   => '',
+            'resp'           => $clean['resp'],
+            'target_date'    => $clean['target_date'],
+            'reminder_time'  => $clean['reminder_time'],
+            'comp_date'      => '0000-00-00',
+            'status'         => 'Pending',
+            'md_review'      => '',
+            'priority'       => $prio_num,
+            'priority_label' => $clean['priority'],
+            'save_by'        => 'TG-Todo:' . $sender,
+            'save_date'      => $today,
+        );
+        $new_id = intval($this->Meetingmodel->save_hub_entry(0, $hdr, array()));
+
+        if ($new_id <= 0) {
+            $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                'chat_id' => $chat_id,
+                'text'    => "⚠️ Could not save task to ERP database.",
+                'reply_to_message_id' => $msg_id,
+            ));
+            return array('handled' => true);
+        }
+
+        $due_lbl = date('d M Y', strtotime($clean['target_date'])) . ($clean['reminder_time'] ? (' ' . date('h:i A', strtotime($clean['reminder_time']))) : '');
+        $msg_txt = "✅ <b>Added to To-Do List!</b>" . ($used_ai ? " <i>(AI Corrected)</i>" : "") . "\n\n"
+                 . "📌 <b>" . htmlspecialchars($clean['title']) . "</b>\n"
+                 . "🏷 Type: <b>{$clean['entry_type']}</b> | ⚡ Priority: <b>{$clean['priority']}</b>\n"
+                 . "📅 Due: <b>{$due_lbl}</b>"
+                 . ($clean['department'] ? " | 🏭 {$clean['department']}" : "") . "\n"
+                 . "👤 Owner: <b>" . htmlspecialchars($clean['resp']) . "</b>";
+
+        $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+            'chat_id'             => $chat_id,
+            'text'                => $msg_txt,
+            'parse_mode'          => 'HTML',
+            'reply_to_message_id' => $msg_id,
+            'reply_markup'        => array(
+                'inline_keyboard' => array(
+                    array(
+                        array('text' => '✅ Mark Done', 'callback_data' => "td_done:{$new_id}"),
+                        array('text' => '🗑 Delete', 'callback_data' => "td_del:{$new_id}"),
+                    ),
+                ),
+            ),
+        ));
+        return array('handled' => true, 'note' => "Added Todo #{$new_id}: {$clean['title']}");
     }
 }

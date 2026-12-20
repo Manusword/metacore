@@ -11,10 +11,10 @@ $type_icons = array(
 ?>
 
 <?php if (empty($rows)): ?>
-    <div class="text-center py-5" style="background:var(--erp-surface-raised); border:1px dashed var(--erp-border-strong); border-radius:10px; color:var(--erp-text-muted);">
-        <div style="font-size:2rem; margin-bottom:6px;">📋</div>
-        <div style="font-size:14px; font-weight:700; color:var(--erp-text-strong);">No Meetings, Audits, Tasks or Reminders found</div>
-        <div style="font-size:12px; margin-top:4px;">Use the <strong>Quick Add</strong> bar above for instant To-Do / Reminders, or click <strong>+ New Meeting / Audit</strong> to record multi-point MOMs!</div>
+    <div class="text-center py-4" style="grid-column:1 / -1; background:var(--erp-surface-raised); border:1px dashed var(--erp-border-strong); border-radius:10px; color:var(--erp-text-muted);">
+        <div style="font-size:1.8rem; margin-bottom:4px;">📋</div>
+        <div style="font-size:13.5px; font-weight:700; color:var(--erp-text-strong);">No Meetings, Audits, Tasks or Reminders found</div>
+        <div style="font-size:11.5px; margin-top:3px;">Use the <strong>Quick Add</strong> bar above for instant To-Do / Reminders, or click <strong>+ New Meeting / Audit</strong> to record multi-point MOMs!</div>
     </div>
 <?php else: ?>
     <?php foreach ($rows as $r):
@@ -24,6 +24,7 @@ $type_icons = array(
         $title  = !empty($r['title']) ? $r['title'] : mb_strimwidth((string)($r['review'] ?? ''), 0, 100, '...');
         $status = !empty($r['status']) ? $r['status'] : 'Pending';
         $is_done = ($status === 'Completed');
+        $st_cls = ($status === 'Completed') ? 'st-Completed' : (($status === 'Under Process') ? 'st-Process' : 'st-Pending');
         $prio   = !empty($r['priority_label']) ? $r['priority_label'] : 'Normal';
         $tdate  = (!empty($r['target_date']) && $r['target_date'] !== '0000-00-00') ? $r['target_date'] : '';
         $edate  = (!empty($r['entry_date']) && $r['entry_date'] !== '0000-00-00') ? $r['entry_date'] : '';
@@ -37,27 +38,27 @@ $type_icons = array(
         $pt_pct = ($pt_tot > 0) ? round(($pt_done / $pt_tot) * 100) : ($is_done ? 100 : 0);
 
         $due_cls = 'mh-due-ok';
-        $due_lbl = $tdate ? date('d M Y', strtotime($tdate)) : '';
+        $due_lbl = $tdate ? date('d M', strtotime($tdate)) : '';
         if ($tdate && !$is_done) {
             if ($tdate < $today_ymd) {
                 $due_cls = 'mh-due-over';
-                $due_lbl = 'OVERDUE • ' . date('d M', strtotime($tdate));
+                $due_lbl = 'OVER • ' . date('d M', strtotime($tdate));
             } elseif ($tdate === $today_ymd) {
                 $due_cls = 'mh-due-today';
-                $due_lbl = 'DUE TODAY' . ($rtime ? (' ' . date('h:i A', strtotime($rtime))) : '');
+                $due_lbl = 'TODAY' . ($rtime ? (' ' . date('h:i A', strtotime($rtime))) : '');
             } elseif ($rtime) {
                 $due_lbl .= ' ' . date('h:i A', strtotime($rtime));
             }
         } elseif ($is_done && !empty($r['comp_date']) && $r['comp_date'] !== '0000-00-00') {
-            $due_lbl = 'Done ' . date('d M Y', strtotime($r['comp_date']));
+            $due_lbl = 'Done ' . date('d M', strtotime($r['comp_date']));
         }
     ?>
-    <div class="mh-card type-<?php echo htmlspecialchars($etype, ENT_QUOTES, 'UTF-8'); ?> <?php echo $is_done ? 'is-done' : ''; ?>">
+    <div class="mh-card type-<?php echo htmlspecialchars($etype, ENT_QUOTES, 'UTF-8'); ?> <?php echo $is_done ? 'is-done' : ''; ?> <?php echo $pt_tot > 0 ? 'has-points' : ''; ?>">
         <div class="mh-card-top">
             <div class="mh-card-left">
                 <input type="checkbox" class="mh-main-chk" <?php echo $is_done ? 'checked' : ''; ?> onchange="mhToggleMainStatus(<?php echo $mid; ?>, this.checked)" title="Mark Completed / Pending">
-                <div style="flex:1;">
-                    <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                <div style="flex:1; min-width:0;">
+                    <div class="d-flex align-items-center flex-wrap" style="gap:4px;">
                         <span class="mh-pill mh-pill-<?php echo htmlspecialchars($etype, ENT_QUOTES, 'UTF-8'); ?>"><?php echo $eicon . ' ' . htmlspecialchars($etype, ENT_QUOTES, 'UTF-8'); ?></span>
                         <span class="mh-pill mh-prio-<?php echo htmlspecialchars($prio, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($prio, ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php if ($due_lbl !== ''): ?>
@@ -65,25 +66,25 @@ $type_icons = array(
                         <?php endif; ?>
                         <?php if ($pt_tot > 0): ?>
                             <span class="mh-pill" style="background:rgba(14,165,233,0.16);color:var(--erp-cyan-bright);border:1px solid rgba(14,165,233,0.4);">
-                                ☑ <?php echo $pt_done; ?>/<?php echo $pt_tot; ?> Points (<?php echo $pt_pct; ?>%)
+                                ☑ <?php echo $pt_done; ?>/<?php echo $pt_tot; ?> (<?php echo $pt_pct; ?>%)
                             </span>
                         <?php endif; ?>
                         <?php if (!empty($r['reminder_notified_date']) && $r['reminder_notified_date'] === $today_ymd): ?>
-                            <span class="mh-pill" style="background:rgba(0,136,204,0.16);color:#0088cc;border:1px solid rgba(0,136,204,0.4);">📲 Telegram Sent</span>
+                            <span class="mh-pill" style="background:rgba(0,136,204,0.16);color:#0088cc;border:1px solid rgba(0,136,204,0.4);">📲 TG</span>
                         <?php endif; ?>
                     </div>
 
                     <div class="mh-card-title mt-1"><?php echo htmlspecialchars($title, ENT_QUOTES, 'UTF-8'); ?></div>
 
                     <?php if (!empty($r['review']) && trim($r['review']) !== trim($title)): ?>
-                        <div style="font-size:12.5px; color:var(--erp-text); margin-top:4px; line-height:1.45;">
+                        <div class="mh-card-desc">
                             <?php echo nl2br(htmlspecialchars($r['review'], ENT_QUOTES, 'UTF-8')); ?>
                         </div>
                     <?php endif; ?>
 
                     <?php if (!empty($r['action_taken'])): ?>
-                        <div style="font-size:12px; color:var(--erp-green); margin-top:4px;">
-                            <strong>Action / Remark:</strong> <?php echo htmlspecialchars($r['action_taken'], ENT_QUOTES, 'UTF-8'); ?>
+                        <div style="font-size:11px; color:var(--erp-green); margin-top:2px;">
+                            <strong>Action:</strong> <?php echo htmlspecialchars($r['action_taken'], ENT_QUOTES, 'UTF-8'); ?>
                         </div>
                     <?php endif; ?>
 
@@ -101,22 +102,24 @@ $type_icons = array(
                             <span>👥 <?php echo htmlspecialchars($r['participants'], ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
                         <?php if ($edate !== ''): ?>
-                            <span>🗓 Created: <?php echo date('d M Y', strtotime($edate)); ?></span>
+                            <span>🗓 <?php echo date('d M', strtotime($edate)); ?></span>
                         <?php endif; ?>
                     </div>
                 </div>
             </div>
+        </div>
 
-            <!-- Right Side: Status Quick Selector + Actions -->
-            <div class="d-flex align-items-center flex-wrap" style="gap: 5px;">
-                <select class="form-control form-control-sm" style="width:118px; height:28px; font-size:11px; font-weight:700;" onchange="mhChangeStatusSelect(<?php echo $mid; ?>, this.value)">
-                    <option value="Pending" <?php if ($status === 'Pending') echo 'selected'; ?>>⏳ Pending</option>
-                    <option value="Under Process" <?php if ($status === 'Under Process') echo 'selected'; ?>>🔄 In Progress</option>
-                    <option value="Completed" <?php if ($status === 'Completed') echo 'selected'; ?>>✅ Done</option>
-                </select>
-                <button type="button" class="mh-act-btn" onclick="mhSendTodayTelegram(<?php echo $mid; ?>)" title="Send this item to Telegram now" style="color:#0088cc !important; border-color:rgba(0,136,204,0.45);">📲 TG</button>
-                <button type="button" class="mh-act-btn" onclick="mhEditEntry(<?php echo $mid; ?>)" title="Edit / Add Points">✏ Edit</button>
-                <a target="_blank" href="<?php echo base_url('index.php/Meeting/print_mom/' . $mid); ?>" class="mh-act-btn" title="Print MOM / Action Sheet">🖨 Print</a>
+        <!-- Direct Visible Status Select Box + Compact Action Buttons -->
+        <div class="mh-card-bar">
+            <select class="form-control form-control-sm mh-status-sel <?php echo $st_cls; ?>" onchange="mhChangeStatusSelect(<?php echo $mid; ?>, this.value)" title="Quickly update status">
+                <option value="Pending" <?php if ($status === 'Pending') echo 'selected'; ?>>⏳ Pending</option>
+                <option value="Under Process" <?php if ($status === 'Under Process') echo 'selected'; ?>>🔄 Process</option>
+                <option value="Completed" <?php if ($status === 'Completed') echo 'selected'; ?>>✅ Done</option>
+            </select>
+            <div class="d-flex align-items-center" style="gap:3px;">
+                <button type="button" class="mh-act-btn" onclick="mhSendTodayTelegram(<?php echo $mid; ?>)" title="Send to Telegram" style="color:#0088cc !important; border-color:rgba(0,136,204,0.45);">📲</button>
+                <button type="button" class="mh-act-btn" onclick="mhEditEntry(<?php echo $mid; ?>)" title="Edit / Add Points">✏</button>
+                <a target="_blank" href="<?php echo base_url('index.php/Meeting/print_mom/' . $mid); ?>" class="mh-act-btn" title="Print">🖨</a>
                 <button type="button" class="mh-act-btn danger" onclick="mhDeleteEntry(<?php echo $mid; ?>)" title="Delete">🗑</button>
             </div>
         </div>

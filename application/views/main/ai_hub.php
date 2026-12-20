@@ -222,14 +222,14 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
 
     <!-- ===================== TAB 1B: TELEGRAM GROUP BOT ===================== -->
     <div id="aih_pane_telegram" class="aih-pane" style="display:none;">
-        <!-- 5 DEDICATED TELEGRAM BOTS MANAGER -->
+        <!-- 6 DEDICATED TELEGRAM BOTS MANAGER -->
         <div class="aih-card mb-3">
             <div class="aih-sec">
-                <span>🤖 5 Dedicated Telegram Bots (Chat + Purchase + Production + QC + Dispatch Invoice)</span>
+                <span>🤖 6 Dedicated Telegram Bots (Chat + Purchase + Production + QC + Dispatch + AI To-Do)</span>
                 <button type="button" class="aih-btn info" onclick="mbLoadBots()">↻ Refresh Bots</button>
             </div>
             <div style="font-size:11.5px; color:var(--erp-text-muted); margin-bottom:10px;">
-                Har department ke liye alag bot banayein (<b>@BotFather → /newbot</b>), token paste karein aur <b>Save</b> dabayein. Sabhi 5 bots aapke <b>Strict Whitelist Lock</b> se protected hain!
+                Har department ke liye alag bot banayein (<b>@BotFather → /newbot</b>), token paste karein aur <b>Save</b> dabayein. Sabhi 6 bots aapke <b>Strict Whitelist Lock</b> se protected hain!
             </div>
             <div class="table-responsive">
                 <table class="aih-tbl">
@@ -253,7 +253,7 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
             $.getJSON('<?php echo base_url("index.php/Ai_telegram/bots_list"); ?>', function(res) {
                 var bots = (res && res.bots) ? res.bots : [];
                 if (!bots.length) return;
-                var icons = { chat: '💬', purchase: '📥', production: '⚙️', qc: '🔬', dispatch: '🚚' };
+                var icons = { chat: '💬', purchase: '📥', production: '⚙️', qc: '🔬', dispatch: '🚚', todo: '📝' };
                 var html = '';
                 for (var i = 0; i < bots.length; i++) {
                     var b = bots[i];

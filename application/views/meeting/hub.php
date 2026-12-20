@@ -70,11 +70,22 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
     .mh-cat-btn:hover { border-color: #e37209; color: #e37209; }
     .mh-cat-btn.active { background: #e37209 !important; border-color: #e37209 !important; color: #ffffff !important; }
 
-    /* Cards */
+    /* Cards — Compact Responsive Grid (less scrolling, easy scan) */
+    #mhListContainer {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+        gap: 9px;
+        align-items: start;
+    }
     .mh-card {
         background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
-        border-left: 4px solid #64748b; border-radius: 10px; padding: 13px 15px; margin-bottom: 11px;
+        border-left: 4px solid #64748b; border-radius: 8px; padding: 8px 10px;
         transition: border-color 0.15s ease;
+        display: flex; flex-direction: column; justify-content: space-between;
+        min-width: 0;
+    }
+    .mh-card.has-points {
+        grid-column: 1 / -1;
     }
     .mh-card:hover { border-color: #e37209; }
     .mh-card.type-Meeting  { border-left-color: #0284c7; }
@@ -82,26 +93,46 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
     .mh-card.type-Work     { border-left-color: #e37209; }
     .mh-card.type-Reminder { border-left-color: #d97706; }
     .mh-card.type-Todo     { border-left-color: #16a34a; }
-    .mh-card.is-done { opacity: 0.72; }
+    .mh-card.is-done { opacity: 0.70; }
     .mh-card.is-done .mh-card-title { text-decoration: line-through; color: var(--erp-text-muted); }
 
     .mh-card-top {
-        display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+        display: flex; align-items: flex-start; gap: 7px;
     }
-    .mh-card-left { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 240px; }
+    .mh-card-left { display: flex; align-items: flex-start; gap: 7px; flex: 1; min-width: 0; }
     .mh-main-chk {
-        width: 19px; height: 19px; margin-top: 3px; accent-color: #16a34a; cursor: pointer; flex-shrink: 0;
+        width: 16px; height: 16px; margin-top: 2px; accent-color: #16a34a; cursor: pointer; flex-shrink: 0;
     }
     .mh-card-title {
-        font-size: 14.5px; font-weight: 800; color: var(--erp-text-strong); line-height: 1.3;
+        font-size: 13px; font-weight: 800; color: var(--erp-text-strong); line-height: 1.25;
+        word-break: break-word;
+    }
+    .mh-card-desc {
+        font-size: 11.5px; color: var(--erp-text); margin-top: 3px; line-height: 1.35;
+        word-break: break-word;
     }
     .mh-meta-row {
-        display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 5px;
-        font-size: 11.5px; color: var(--erp-text-muted);
+        display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px;
+        font-size: 10.5px; color: var(--erp-text-muted);
     }
+    .mh-card-bar {
+        display: flex; align-items: center; justify-content: space-between; gap: 5px;
+        margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--erp-border);
+        flex-wrap: wrap;
+    }
+    .mh-status-sel {
+        height: 24px !important; padding: 0 6px !important; font-size: 10.5px !important; font-weight: 700 !important;
+        border-radius: 5px !important; width: auto !important; min-width: 104px;
+        background: var(--erp-surface-2) !important; color: var(--erp-text-strong) !important;
+        border: 1px solid var(--erp-border-strong) !important; cursor: pointer;
+    }
+    .mh-status-sel.st-Completed { border-color: #16a34a !important; color: #16a34a !important; }
+    .mh-status-sel.st-Process   { border-color: #0284c7 !important; color: #0284c7 !important; }
+    .mh-status-sel.st-Pending   { border-color: #d97706 !important; color: #d97706 !important; }
+
     .mh-pill {
-        display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
-        font-size: 10.5px; font-weight: 700; white-space: nowrap;
+        display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 999px;
+        font-size: 9.5px; font-weight: 700; white-space: nowrap;
     }
     .mh-pill-Meeting  { background: rgba(2,132,199,0.16); color: #0284c7; border: 1px solid rgba(2,132,199,0.4); }
     .mh-pill-Audit    { background: rgba(220,38,38,0.16); color: #dc2626; border: 1px solid rgba(220,38,38,0.4); }
@@ -131,9 +162,10 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
     .mh-point-row.pt-done .mh-pt-txt { text-decoration: line-through; color: var(--erp-text-muted); }
 
     .mh-act-btn {
-        display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 5px;
-        font-size: 11px; font-weight: 700; cursor: pointer; text-decoration: none !important;
+        display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 5px;
+        font-size: 10.5px; font-weight: 700; cursor: pointer; text-decoration: none !important;
         border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text-strong) !important;
+        line-height: 1.4;
     }
     .mh-act-btn:hover { border-color: #e37209; color: #e37209 !important; }
     .mh-act-btn.danger:hover { border-color: #ef4444; color: #ef4444 !important; }
