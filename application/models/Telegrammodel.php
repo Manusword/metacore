@@ -557,6 +557,27 @@ class Telegrammodel extends CI_Model
             return array('handled' => true, 'note' => 'Cancelled inbox #' . $iid);
         }
 
+        // Inline Approval Workflow Matrix callbacks (PO / Advance / Leave)
+        if (strpos($data, 'apv_ok:') === 0 || strpos($data, 'apv_no:') === 0) {
+            $parts = explode(':', $data);
+            $decision = ($parts[0] === 'apv_ok') ? 'approve' : 'reject';
+            $apv_type = $parts[1] ?? '';
+            $apv_id   = intval($parts[2] ?? 0);
+            $this->load->model('Insightsmodel');
+            $res = $this->Insightsmodel->apply_approval_action($apv_type, $apv_id, $decision, 'TG:' . $user);
+            $this->tg_request($token, 'answerCallbackQuery', array(
+                'callback_query_id' => $cb_id,
+                'text' => !empty($res['ok']) ? ($decision === 'approve' ? 'Approved!' : 'Rejected!') : ('Error: ' . ($res['error'] ?? 'Failed')),
+            ));
+            $new_txt = !empty($res['ok'])
+                ? (($decision === 'approve' ? '✅ <b>APPROVED</b>' : '❌ <b>REJECTED</b>') . "\n" . htmlspecialchars($res['summary'] ?? ''))
+                : ("⚠️ <b>Action Failed:</b> " . htmlspecialchars($res['error'] ?? 'Error'));
+            if ($chat_id && $msg_id) {
+                $this->tg_request($token, 'editMessageText', array('chat_id' => $chat_id, 'message_id' => $msg_id, 'text' => $new_txt, 'parse_mode' => 'HTML'));
+            }
+            return array('handled' => true, 'note' => "Approval {$decision} {$apv_type}#{$apv_id}");
+        }
+
         return array('handled' => false);
     }
 

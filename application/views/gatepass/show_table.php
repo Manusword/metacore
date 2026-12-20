@@ -176,6 +176,10 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M 
                                     onclick="openErpMailModal({ previewUrl: '<?php echo site_url('Gatepass/mail_preview/' . intval($r['id'])); ?>', sendUrl: '<?php echo site_url('Gatepass/mail_send'); ?>' })">
                                     &#9993; Mail
                                 </button>
+                                <button type="button" class="gpr-btn" style="padding:4px 8px;font-size:11px;border-color:#9333ea;color:#9333ea;"
+                                    onclick="openMediaProofModal('gatepass', <?php echo intval($r['id']); ?>, '<?php echo htmlspecialchars($r['pass_no'], ENT_QUOTES); ?>')">
+                                    &#128247; Photos
+                                </button>
                                 <?php if (!$is_canc): ?>
                                     <button type="button" class="gpr-btn" style="padding:4px 8px;font-size:11px;"
                                         onclick="showPage('Gatepass/add/edit/<?php echo intval($r['id']); ?>')">

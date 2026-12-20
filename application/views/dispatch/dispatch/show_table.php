@@ -263,8 +263,14 @@ foreach ($rows as $r) {
                                 📄 DC
                             </a>
                             <?php if ($cancel_st === 0) { ?>
-                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Bobbin Details &amp; TC to Customer">
+                            <button type="button" onclick="openDispatchEmailModal(<?php echo $did; ?>);" class="dl-act-btn" style="background:rgba(14,165,233,0.14);border-color:rgba(14,165,233,0.5);color:#0284c7 !important;" title="Email Invoice, Schedule vs Supply, Packing List, Bobbin Details &amp; TC to Customer">
                                 ✉ Mail
+                            </button>
+                            <a href="https://wa.me/?text=<?php echo rawurlencode('Namaste ' . ($r['cname'] ?? 'Sir') . ', your material against Tax Invoice #' . ($r['dispatch_no'] ?? $did) . ' (Total: Rs. ' . number_format(floatval($r['grandtotal2']), 2) . ') has been dispatched by MetalCore Industries. Print Invoice/TC: ' . base_url('index.php/Welcome/print_dispatch/' . $did . '?copy=4')); ?>" target="_blank" class="dl-act-btn" style="border-color:rgba(34,197,94,0.5);color:#16a34a !important;" title="Share Invoice on WhatsApp">
+                                💬 WA
+                            </a>
+                            <button type="button" onclick="openMediaProofModal('dispatch', <?php echo $did; ?>, 'Invoice #<?php echo htmlspecialchars($r['dispatch_no'] ?? $did, ENT_QUOTES); ?>')" class="dl-act-btn" style="border-color:rgba(168,85,247,0.5);color:#9333ea !important;" title="Upload Loading / Vehicle / Weigh-Slip Photo Proof">
+                                📷 Photos
                             </button>
                             <a href="<?php echo base_url() . 'index.php/Commercial/download_ewb_json/' . $did; ?>" class="dl-act-btn" style="border-color:rgba(16,185,129,0.5);color:#10b981 !important;" title="Download NIC E-Way Bill JSON for Portal Upload">
                                 ⬇ EWB JSON

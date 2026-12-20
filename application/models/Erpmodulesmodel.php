@@ -555,6 +555,110 @@ class Erpmodulesmodel extends CI_Model
                 rate_per_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
                 line_total DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 INDEX idx_pit_pid (pi_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 17. Operator Skill Matrix & Incentive Rules
+            "CREATE TABLE IF NOT EXISTS erp_operator_skills (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                emp_id INT NOT NULL,
+                machine_types VARCHAR(255) DEFAULT '',
+                skill_level VARCHAR(20) NOT NULL DEFAULT 'B',
+                winding_rating TINYINT NOT NULL DEFAULT 3,
+                stranding_rating TINYINT NOT NULL DEFAULT 3,
+                closing_rating TINYINT NOT NULL DEFAULT 3,
+                qc_awareness TINYINT NOT NULL DEFAULT 3,
+                certified_by VARCHAR(100) DEFAULT '',
+                remarks VARCHAR(255) DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_op_skill (company_id, emp_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS erp_incentive_rules (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                rate_per_kg DECIMAL(10,3) NOT NULL DEFAULT 0.500,
+                scrap_free_pct DECIMAL(5,2) NOT NULL DEFAULT 2.00,
+                scrap_penalty_per_kg DECIMAL(10,2) NOT NULL DEFAULT 5.00,
+                qc_pass_bonus_pct DECIMAL(5,2) NOT NULL DEFAULT 98.00,
+                qc_bonus_amt DECIMAL(10,2) NOT NULL DEFAULT 1000.00,
+                min_monthly_kg DECIMAL(12,2) NOT NULL DEFAULT 500.00,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_inc_rule (company_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 18. Scrap Sale / Recovery Value Log
+            "CREATE TABLE IF NOT EXISTS erp_scrap_recoveries (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                sale_date DATE NOT NULL,
+                buyer_name VARCHAR(180) NOT NULL,
+                invoice_no VARCHAR(60) DEFAULT '',
+                material_type VARCHAR(20) NOT NULL DEFAULT 'GI',
+                grade_name VARCHAR(40) DEFAULT '',
+                qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                rate_per_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                total_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                payment_mode VARCHAR(40) DEFAULT 'Bank / RTGS',
+                remarks TEXT NULL,
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_sr_co (company_id, sale_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 19. Auto TDS / Freight / Unloading & Landed Cost Log
+            "CREATE TABLE IF NOT EXISTS erp_landed_cost_log (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                invoice_entry_id INT NOT NULL DEFAULT 0,
+                invoice_no VARCHAR(80) DEFAULT '',
+                supplier_name VARCHAR(180) DEFAULT '',
+                calc_date DATE NOT NULL,
+                total_qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                basic_amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                freight_amt DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                unloading_amt DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                other_charges DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                tds_pct DECIMAL(6,3) NOT NULL DEFAULT 0.100,
+                tds_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                net_payable DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                basic_rate_per_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                overhead_per_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                landed_rate_per_kg DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                remarks VARCHAR(255) DEFAULT '',
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_lcl_co (company_id, calc_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 20. Daily Karcha & Kamai Cashbook
+            "CREATE TABLE IF NOT EXISTS erp_daily_cashbook (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                entry_date DATE NOT NULL,
+                entry_type VARCHAR(15) NOT NULL DEFAULT 'Expense',
+                category VARCHAR(80) NOT NULL DEFAULT 'General',
+                party_or_title VARCHAR(180) NOT NULL,
+                amount DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+                payment_mode VARCHAR(40) NOT NULL DEFAULT 'Cash',
+                ref_no VARCHAR(80) DEFAULT '',
+                remarks VARCHAR(255) DEFAULT '',
+                created_by VARCHAR(80) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_dcb_co_dt (company_id, entry_date, entry_type)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 21. CCTV / Gate Dispatch Photo Proof
+            "CREATE TABLE IF NOT EXISTS erp_media_proofs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                module_type VARCHAR(30) NOT NULL DEFAULT 'dispatch',
+                ref_id INT NOT NULL,
+                photo_label VARCHAR(80) DEFAULT 'Loading Photo',
+                file_path VARCHAR(255) NOT NULL,
+                uploaded_by VARCHAR(80) DEFAULT '',
+                uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                INDEX idx_mp_ref (module_type, ref_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
 
@@ -667,24 +771,29 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_dispatch, 'name' => 'QR Scan Dispatch & Audit',   'id_name' => 'Plantops/qr_audit',      'order' => 86),
 
             // Production OEE & Mobile Floor Hub
-            array('menu_id' => $m_prod,     'name' => 'Machine OEE & Targets',      'id_name' => 'Plantops/oee',           'order' => 81),
-            array('menu_id' => $m_prod,     'name' => 'Mobile Floor Hub',           'id_name' => 'Plantops/floor_mobile',  'order' => 82),
+            array('menu_id' => $m_prod,     'name' => 'Machine OEE & Targets',      'id_name' => 'Plantops/oee',                 'order' => 81),
+            array('menu_id' => $m_prod,     'name' => 'Mobile Floor Hub',           'id_name' => 'Plantops/floor_mobile',        'order' => 82),
+            array('menu_id' => $m_prod,     'name' => 'Operator Skill & Incentive', 'id_name' => 'Insights/operator_incentive',  'order' => 83),
+            array('menu_id' => $m_prod,     'name' => 'Scrap Pareto & Recovery',    'id_name' => 'Insights/scrap_pareto',        'order' => 84),
 
             // Procurement & Job Work (under PO / Store)
-            array('menu_id' => $m_po,       'name' => 'Indent, RFQ & Scorecard',    'id_name' => 'Commercial/procurement', 'order' => 81),
-            array('menu_id' => $m_po,       'name' => 'Job Work (57F4 / ITC-04)',   'id_name' => 'Commercial/jobwork',     'order' => 82),
-            array('menu_id' => $m_store,    'name' => 'Main Gate Vehicle & Visitor','id_name' => 'Governance/gate_register','order' => 81),
-            array('menu_id' => $m_store,    'name' => 'Physical Stock Audit',       'id_name' => 'Plantops/qr_audit',      'order' => 82),
+            array('menu_id' => $m_po,       'name' => 'Indent, RFQ & Scorecard',    'id_name' => 'Commercial/procurement',       'order' => 81),
+            array('menu_id' => $m_po,       'name' => 'Job Work (57F4 / ITC-04)',   'id_name' => 'Commercial/jobwork',           'order' => 82),
+            array('menu_id' => $m_po,       'name' => 'Wire Price & Landed Cost',   'id_name' => 'Insights/wire_price_trend',    'order' => 83),
+            array('menu_id' => $m_po,       'name' => 'Approval Workflow Hub',      'id_name' => 'Insights/approvals',           'order' => 84),
+            array('menu_id' => $m_store,    'name' => 'Main Gate Vehicle & Visitor','id_name' => 'Governance/gate_register',     'order' => 81),
+            array('menu_id' => $m_store,    'name' => 'Physical Stock Audit',       'id_name' => 'Plantops/qr_audit',            'order' => 82),
 
             // Maintenance & QC (PM, Calibration, CAPA)
-            array('menu_id' => $m_maint,    'name' => 'Preventive Maint. & Calib.', 'id_name' => 'Plantops/pm_calibration','order' => 81),
-            array('menu_id' => $m_qc,       'name' => 'Instrument Calibration',     'id_name' => 'Plantops/pm_calibration','order' => 81),
-            array('menu_id' => $m_qc,       'name' => 'Customer Complaint & CAPA',  'id_name' => 'Governance/capa',        'order' => 82),
+            array('menu_id' => $m_maint,    'name' => 'Preventive Maint. & Calib.', 'id_name' => 'Plantops/pm_calibration',      'order' => 81),
+            array('menu_id' => $m_qc,       'name' => 'Instrument Calibration',     'id_name' => 'Plantops/pm_calibration',      'order' => 81),
+            array('menu_id' => $m_qc,       'name' => 'Customer Complaint & CAPA',  'id_name' => 'Governance/capa',              'order' => 82),
 
-            // Accounts & Compliance (Ageing, GST Hub, Tally XML)
-            array('menu_id' => $m_account,  'name' => 'AR/AP Ageing & Credit Ctrl', 'id_name' => 'Commercial/ageing',      'order' => 81),
-            array('menu_id' => $m_account,  'name' => 'GST Hub (EWB / IRN / 2B)',   'id_name' => 'Commercial/gst_hub',     'order' => 82),
-            array('menu_id' => $m_account,  'name' => 'Tally XML & GSTR-1 Export',  'id_name' => 'Commercial/tally_export','order' => 83),
+            // Accounts & Compliance (Ageing, GST Hub, Tally XML, Cash Flow)
+            array('menu_id' => $m_account,  'name' => 'AR/AP Ageing & Credit Ctrl', 'id_name' => 'Commercial/ageing',            'order' => 81),
+            array('menu_id' => $m_account,  'name' => 'GST Hub (EWB / IRN / 2B)',   'id_name' => 'Commercial/gst_hub',           'order' => 82),
+            array('menu_id' => $m_account,  'name' => 'Tally XML & GSTR-1 Export',  'id_name' => 'Commercial/tally_export',      'order' => 83),
+            array('menu_id' => $m_account,  'name' => 'Cash Flow & Karcha/Kamai',   'id_name' => 'Insights/cashflow_daily',      'order' => 84),
 
             // Governance & System Hub (Backup, Licenses, Global Audit)
             array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),

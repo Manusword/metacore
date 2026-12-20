@@ -289,6 +289,7 @@ html[data-theme="dark"] .gpr-b-ret  { color: #86efac; }
     </div>
 </div>
 <?php $this->load->view('include/erp_mail_modal'); ?>
+<?php $this->load->view('include/erp_media_proof_modal'); ?>
 
 <script>
 (function(){

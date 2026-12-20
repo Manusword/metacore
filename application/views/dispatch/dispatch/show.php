@@ -661,3 +661,4 @@
         });
     }
 </script>
+<?php $this->load->view('include/erp_media_proof_modal'); ?>

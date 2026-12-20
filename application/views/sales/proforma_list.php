@@ -100,6 +100,7 @@ foreach ($rows as $r) {
                             <td style="white-space:nowrap;">
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Sales/proforma_print/' . intval($r['id'])); ?>">🖨 Print</a>
                                 <button type="button" class="btn btn-xs btn-primary" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Sales/proforma_mail_preview/' . intval($r['id'])); ?>', sendUrl: '<?php echo base_url('index.php/Sales/proforma_mail_send'); ?>' })">✉ Mail</button>
+                                <a class="btn btn-xs btn-outline-success" target="_blank" href="https://wa.me/?text=<?php echo rawurlencode('Namaste ' . $r['customer_name'] . ', please find Proforma Invoice #' . $r['pi_no'] . ' (Total: Rs. ' . number_format($r['grand_total'], 2) . ', Balance: Rs. ' . number_format($bal, 2) . ') from MetalCore Industries: ' . base_url('index.php/Sales/proforma_print/' . intval($r['id']))); ?>">💬 WA</a>
                                 <?php if ($bal > 0): ?>
                                     <button type="button" class="btn btn-xs btn-success" onclick="recordPiAdvance(<?php echo intval($r['id']); ?>, '<?php echo htmlspecialchars($r['pi_no']); ?>', <?php echo round($bal, 2); ?>)">💰 Advance</button>
                                 <?php endif; ?>

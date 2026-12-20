@@ -69,6 +69,8 @@
                             <td style="white-space:nowrap;">
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Sales/quotation_print/' . $qid); ?>">🖨 Print</a>
                                 <button type="button" class="btn btn-xs btn-primary" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Sales/quotation_mail_preview/' . $qid); ?>', sendUrl: '<?php echo base_url('index.php/Sales/quotation_mail_send'); ?>', onSuccess: function(){ showPage('Sales/quotation_list'); } })">✉ Mail</button>
+                                <?php $qwa_ph = preg_replace('/\D/', '', (string)($r['contact_phone'] ?? '')); if (strlen($qwa_ph) === 10) $qwa_ph = '91' . $qwa_ph; ?>
+                                <a class="btn btn-xs btn-outline-success" target="_blank" href="https://wa.me/<?php echo $qwa_ph; ?>?text=<?php echo rawurlencode('Namaste ' . $r['customer_name'] . ', please find Quotation #' . $r['quote_no'] . ' (Total: Rs. ' . number_format($r['grand_total'], 2) . ') from MetalCore Industries: ' . base_url('index.php/Sales/quotation_print/' . $qid)); ?>">💬 WA</a>
                                 <button type="button" class="btn btn-xs btn-outline-warning" onclick="createPiFromQtn(<?php echo $qid; ?>, '<?php echo htmlspecialchars($r['quote_no']); ?>')">🧾 Create PI</button>
                                 <button type="button" class="btn btn-xs btn-outline-primary" onclick="showPage('Sales/quotation_add/<?php echo $qid; ?>')">Edit</button>
                                 <?php if (empty($r['converted_schedule_ids']) && $r['status'] !== 'Lost'): ?>
