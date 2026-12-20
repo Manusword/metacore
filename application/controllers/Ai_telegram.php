@@ -16,6 +16,7 @@ class Ai_telegram extends CI_Controller
         $this->load->model('Telegrammodel');
         $this->load->model('Meetingmodel');
         $this->load->model('Digestmodel');
+        $this->load->model('Multibotmodel');
     }
 
     private function json_out($data, $status = 200)
@@ -35,23 +36,27 @@ class Ai_telegram extends CI_Controller
         return true;
     }
 
-    /* ---------- 1. PUBLIC TELEGRAM WEBHOOK RECEIVER ---------- */
-    public function webhook()
+    /* ---------- 1. PUBLIC TELEGRAM WEBHOOK RECEIVER (MAIN + DEDICATED BOTS) ---------- */
+    public function webhook($role = 'chat')
     {
+        $role = strtolower(trim((string)($role ?: 'chat')));
         $raw = file_get_contents('php://input');
         $upd = json_decode((string)$raw, true);
         if (is_array($upd)) {
-            $this->Telegrammodel->process_single_update($upd, 1);
+            $this->Multibotmodel->process_bot_update($role, $upd, 1);
         }
-        $this->json_out(array('ok' => true));
+        $this->json_out(array('ok' => true, 'role' => $role));
     }
 
-    /* ---------- 2. LIVE LOCALHOST POLLER (CALLED FROM BROWSER OR BAT) ---------- */
+    /* ---------- 2. LIVE LOCALHOST POLLER (MAIN + ALL 4 DEDICATED BOTS) ---------- */
     public function poll_now()
     {
         $this->require_login();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
         $res = $this->Telegrammodel->poll_updates($cid);
+        $mb  = $this->Multibotmodel->poll_all_dedicated_bots($cid);
+        $res['processed'] = intval($res['processed'] ?? 0) + intval($mb['processed'] ?? 0);
+        $res['notes'] = array_merge($res['notes'] ?? array(), $mb['notes'] ?? array());
         $res['groups'] = $this->Telegrammodel->get_groups($cid);
         $res['inbox']  = $this->Telegrammodel->get_inbox(25, $cid);
         $this->json_out($res);
@@ -79,6 +84,7 @@ class Ai_telegram extends CI_Controller
                 // Reconnect MySQL safely if idle
                 if (isset($this->db)) $this->db->reconnect();
                 $res = $this->Telegrammodel->poll_updates(1);
+                $this->Multibotmodel->poll_all_dedicated_bots(1);
                 $this->Meetingmodel->send_today_reminders_to_telegram(1, false);
                 $this->Digestmodel->dispatch_scheduled_digest(1, false);
                 if (!empty($res['processed'])) {
@@ -147,6 +153,7 @@ class Ai_telegram extends CI_Controller
                     $this->db->reconnect();
                 }
                 $res = $this->Telegrammodel->poll_updates($cid);
+                try { $this->Multibotmodel->poll_all_dedicated_bots($cid); } catch (Throwable $me) {}
                 if (empty($res['ok'])) {
                     $last_err = (string)($res['error'] ?? 'poll_failed');
                     // If a blocked webhook is preventing getUpdates, auto-delete webhook once
@@ -284,5 +291,37 @@ class Ai_telegram extends CI_Controller
         $cid = intval($this->session->userdata('company_id')) ?: 1;
         $res = $this->Digestmodel->dispatch_scheduled_digest($cid, true);
         $this->json_out($res, 200);
+    }
+
+    /* ---------- 9. 5-BOT DEDICATED MANAGER ENDPOINTS ---------- */
+    public function bots_list()
+    {
+        $this->require_login();
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $this->json_out(array('ok' => true, 'bots' => $this->Multibotmodel->get_all_bots($cid)));
+    }
+
+    public function bot_save()
+    {
+        $this->require_login();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $cid  = intval($this->session->userdata('company_id')) ?: 1;
+        $res  = $this->Multibotmodel->save_bot(
+            $body['bot_role'] ?? '',
+            $body['bot_token'] ?? '',
+            $body['save_mode'] ?? 'confirm',
+            isset($body['is_active']) ? intval($body['is_active']) : 1,
+            $cid
+        );
+        $this->json_out($res, !empty($res['ok']) ? 200 : 400);
+    }
+
+    public function bot_set_webhook()
+    {
+        $this->require_login();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $cid  = intval($this->session->userdata('company_id')) ?: 1;
+        $res  = $this->Multibotmodel->set_bot_webhook($body['bot_role'] ?? '', $body['webhook_url'] ?? '', $cid);
+        $this->json_out($res, !empty($res['ok']) ? 200 : 400);
     }
 }

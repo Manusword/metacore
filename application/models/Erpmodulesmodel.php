@@ -659,6 +659,34 @@ class Erpmodulesmodel extends CI_Model
                 uploaded_by VARCHAR(80) DEFAULT '',
                 uploaded_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 INDEX idx_mp_ref (module_type, ref_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            // 22. 5-Bot Dedicated Telegram Orchestrator
+            "CREATE TABLE IF NOT EXISTS ai_telegram_bots (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                bot_role VARCHAR(30) NOT NULL,
+                bot_label VARCHAR(100) NOT NULL,
+                bot_desc VARCHAR(255) DEFAULT '',
+                bot_token VARCHAR(255) DEFAULT '',
+                bot_username VARCHAR(100) DEFAULT '',
+                save_mode VARCHAR(20) NOT NULL DEFAULT 'confirm',
+                webhook_url VARCHAR(255) DEFAULT '',
+                last_update_id BIGINT NOT NULL DEFAULT 0,
+                is_active TINYINT(1) NOT NULL DEFAULT 1,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_bot_role (company_id, bot_role)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS ai_telegram_bot_sessions (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                bot_role VARCHAR(30) NOT NULL,
+                chat_id VARCHAR(64) NOT NULL,
+                step VARCHAR(40) NOT NULL DEFAULT 'idle',
+                state_json LONGTEXT NULL,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_bot_sess (company_id, bot_role, chat_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
         );
 

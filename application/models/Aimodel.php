@@ -1181,6 +1181,52 @@ class Aimodel extends CI_Model
             $prod = $this->resolve_product($it['product_id'] ?? ($it['product_name'] ?? ''));
             $qty  = $this->safe_num($it['qty'] ?? ($it['net_qty'] ?? 0));
             $rate = $this->safe_num($it['rate'] ?? ($prod ? $prod['purchase_rate'] : 0));
+            $auto_created_flag = false;
+            if (!$prod && !empty($p['auto_create_products'])) {
+                $raw_pname = trim($this->safe_str($it['product_name'] ?? ''));
+                if ($raw_pname !== '') {
+                    $is_ss = (stripos($raw_pname, 'SS') !== false || stripos($raw_pname, 'Stainless') !== false || stripos($raw_pname, '304') !== false || stripos($raw_pname, '316') !== false);
+                    $auto_hsn = $this->safe_str($it['hsn'] ?? ($is_ss ? '7223' : '7217'));
+                    $auto_size = '';
+                    if (preg_match('/(\d+\.\d+|\d+)\s*(?:mm)?/i', $raw_pname, $sm)) {
+                        $auto_size = $sm[1];
+                    }
+                    // Determine category_id (prefer Raw Material / Wire category from `category` table)
+                    $cat_id = 1;
+                    if ($this->db->table_exists('category')) {
+                        $cat_row = $this->db->query("SELECT category_id FROM category WHERE UPPER(product_type) = 'RM' OR LOWER(name) LIKE '%raw%' OR LOWER(name) LIKE '%wire%' ORDER BY CASE WHEN UPPER(product_type)='RM' THEN 0 ELSE 1 END, category_id ASC LIMIT 1")->row_array();
+                        if (!empty($cat_row['category_id'])) $cat_id = intval($cat_row['category_id']);
+                    }
+                    $now_dt = date('Y-m-d');
+                    $now_ts = date('Y-m-d H:i:s');
+                    $this->db->insert('product', array(
+                        'category_id'   => $cat_id,
+                        'name'          => $raw_pname,
+                        'product_code2' => '',
+                        'details'       => 'Auto-created by Purchase Telegram Bot from invoice',
+                        'unit_id'       => 1,
+                        'size'          => $auto_size,
+                        'outer_dia_1'   => $auto_size,
+                        'product_type'  => 'RM',
+                        'hsn_code'      => $auto_hsn,
+                        'sgst'          => 9,
+                        'cgst'          => 9,
+                        'igst'          => 18,
+                        'purchase_rate' => $rate > 0 ? $rate : 0,
+                        'sales_rate'    => 0,
+                        'status'        => 'Active',
+                        'save_by'       => $actor,
+                        'save_date'     => $now_dt,
+                        'update_by'     => $actor,
+                        'update_date'   => $now_ts,
+                    ));
+                    $new_pid = intval($this->db->insert_id());
+                    if ($new_pid > 0) {
+                        $prod = $this->db->get_where('product', array('product_id' => $new_pid))->row_array();
+                        $auto_created_flag = true;
+                    }
+                }
+            }
             if (!$prod) {
                 $errs[] = "Item #{$row_no} ('" . $this->safe_str($it['product_name'] ?? '') . "') does not match any Active Product in ERP.";
                 continue;

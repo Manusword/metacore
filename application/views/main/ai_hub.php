@@ -222,6 +222,88 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
 
     <!-- ===================== TAB 1B: TELEGRAM GROUP BOT ===================== -->
     <div id="aih_pane_telegram" class="aih-pane" style="display:none;">
+        <!-- 5 DEDICATED TELEGRAM BOTS MANAGER -->
+        <div class="aih-card mb-3">
+            <div class="aih-sec">
+                <span>🤖 5 Dedicated Telegram Bots (Chat + Purchase + Production + QC + Dispatch Invoice)</span>
+                <button type="button" class="aih-btn info" onclick="mbLoadBots()">↻ Refresh Bots</button>
+            </div>
+            <div style="font-size:11.5px; color:var(--erp-text-muted); margin-bottom:10px;">
+                Har department ke liye alag bot banayein (<b>@BotFather → /newbot</b>), token paste karein aur <b>Save</b> dabayein. Sabhi 5 bots aapke <b>Strict Whitelist Lock</b> se protected hain!
+            </div>
+            <div class="table-responsive">
+                <table class="aih-tbl">
+                    <thead>
+                        <tr>
+                            <th>Bot Role &amp; Purpose</th>
+                            <th style="min-width:210px;">Bot Token (from @BotFather)</th>
+                            <th>Status / Username</th>
+                            <th>Save Mode</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mb_bots_tbody">
+                        <tr><td colspan="5" class="text-center" style="padding:14px;color:var(--erp-text-muted);">Loading 5 bot slots...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <script>
+        function mbLoadBots() {
+            $.getJSON('<?php echo base_url("index.php/Ai_telegram/bots_list"); ?>', function(res) {
+                var bots = (res && res.bots) ? res.bots : [];
+                if (!bots.length) return;
+                var icons = { chat: '💬', purchase: '📥', production: '⚙️', qc: '🔬', dispatch: '🚚' };
+                var html = '';
+                for (var i = 0; i < bots.length; i++) {
+                    var b = bots[i];
+                    var whUrl = 'https://metalcoreind.com/erp/index.php/Ai_telegram/webhook/' + b.bot_role;
+                    var badge = b.has_token
+                        ? ('<span class="aih-pill ok">@' + $('<div>').text(b.bot_username || 'Connected').html() + ' ✓</span>')
+                        : '<span class="aih-pill warn">Not Linked</span>';
+                    html += '<tr>'
+                        + '<td><b>' + (icons[b.bot_role] || '🤖') + ' ' + $('<div>').text(b.bot_label).html() + '</b><br><small style="color:var(--erp-text-muted);">' + $('<div>').text(b.bot_desc).html() + '</small></td>'
+                        + '<td><input type="password" id="mb_tok_' + b.bot_role + '" class="aih-input" style="font-size:11.5px;" placeholder="' + (b.has_token ? ('Saved (' + b.token_masked + ') — paste to change') : 'Paste BotFather token here') + '"></td>'
+                        + '<td>' + badge + (b.webhook_url ? '<div style="font-size:10px;color:var(--erp-green);margin-top:2px;">Webhook Live</div>' : '<div style="font-size:10px;color:var(--erp-text-muted);margin-top:2px;">Cron/Poll Mode</div>') + '</td>'
+                        + '<td><select id="mb_mode_' + b.bot_role + '" class="aih-input" style="font-size:11.5px;width:115px;">'
+                        + '<option value="confirm"' + (b.save_mode !== 'auto' ? ' selected' : '') + '>Confirm Button</option>'
+                        + '<option value="auto"' + (b.save_mode === 'auto' ? ' selected' : '') + '>Auto-Save</option>'
+                        + '</select></td>'
+                        + '<td style="white-space:nowrap;">'
+                        + '<button type="button" class="aih-btn primary" style="padding:4px 9px;font-size:11px;" onclick="mbSaveBot(\'' + b.bot_role + '\')">Save</button> '
+                        + (b.has_token ? '<button type="button" class="aih-btn success" style="padding:4px 9px;font-size:11px;" onclick="mbSetWebhook(\'' + b.bot_role + '\',\'' + whUrl + '\')" title="Enable 24x7 Live HTTPS Webhook">Live Hook</button>' : '')
+                        + '</td></tr>';
+                }
+                $('#mb_bots_tbody').html(html);
+            });
+        }
+        function mbSaveBot(role) {
+            var tok = ($('#mb_tok_' + role).val() || '').trim();
+            var mode = $('#mb_mode_' + role).val();
+            $.ajax({
+                url: '<?php echo base_url("index.php/Ai_telegram/bot_save"); ?>',
+                type: 'POST', contentType: 'application/json', dataType: 'json',
+                data: JSON.stringify({ bot_role: role, bot_token: tok, save_mode: mode, is_active: 1 }),
+                success: function(r) {
+                    if (r && r.ok) { alert('✅ ' + role.toUpperCase() + ' Bot Saved: @' + (r.bot_username || 'Connected')); mbLoadBots(); }
+                    else alert('⚠️ ' + (r ? r.error : 'Failed'));
+                },
+                error: function(xhr) { alert('⚠️ ' + (xhr.responseJSON ? xhr.responseJSON.error : 'Error saving bot')); }
+            });
+        }
+        function mbSetWebhook(role, url) {
+            $.ajax({
+                url: '<?php echo base_url("index.php/Ai_telegram/bot_set_webhook"); ?>',
+                type: 'POST', contentType: 'application/json', dataType: 'json',
+                data: JSON.stringify({ bot_role: role, webhook_url: url }),
+                success: function(r) {
+                    if (r && r.ok) { alert('🌐 Live Webhook activated for ' + role.toUpperCase() + ' bot!'); mbLoadBots(); }
+                    else alert('⚠️ ' + (r ? (r.description || r.error) : 'Failed'));
+                }
+            });
+        }
+        $(function(){ setTimeout(mbLoadBots, 500); });
+        </script>
         <div class="row">
             <div class="col-lg-5 mb-3">
                 <div class="aih-card h-100 mb-0">
