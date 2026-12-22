@@ -787,7 +787,13 @@ class Erpmodulesmodel extends CI_Model
         $m_maint    = $find_menu(array('maint'), 'Maintenance', 'i-Wrench', 8);
         $m_qc       = $find_menu(array('qc', 'quality'), 'QC', 'i-Checked-User', 10);
         $m_account  = $find_menu(array('account'), 'Account', 'i-Financial', 12);
+        $m_iso      = $find_menu(array('iso 9001', 'iso9001', 'iso'), 'ISO 9001', 'i-Shield', 13);
         $m_setting  = $find_menu(array('setting', 'admin', 'system'), 'Setting', 'i-Gear', 20);
+
+        // Move any old Iso/* submenus out of QC into the dedicated ISO 9001 top-level menu
+        if ($m_iso > 0 && $m_qc > 0 && $m_iso !== $m_qc) {
+            $this->db->where('main_menu_id', $m_qc)->like('id_name', 'Iso/', 'after')->delete('erp_sub_menu');
+        }
 
         $sub_items = array(
             // Sales & Costing (under Dispatch/Sales)
@@ -826,14 +832,14 @@ class Erpmodulesmodel extends CI_Model
             // Governance & System Hub (Backup, Licenses, Global Audit)
             array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),
 
-            // ISO 9001:2015 Compliance Pack (under QC menu)
-            array('menu_id' => $m_qc,       'name' => 'ISO 9001 Compliance Hub',    'id_name' => 'Iso/dashboard',          'order' => 83),
-            array('menu_id' => $m_qc,       'name' => 'ISO Docs & SOP Vault',       'id_name' => 'Iso/documents',          'order' => 84),
-            array('menu_id' => $m_qc,       'name' => 'ISO Calibration Register',   'id_name' => 'Iso/calibration',        'order' => 85),
-            array('menu_id' => $m_qc,       'name' => 'ISO Supplier Scorecard',     'id_name' => 'Iso/supplier_scorecard', 'order' => 86),
-            array('menu_id' => $m_qc,       'name' => 'ISO Audits & MRM',           'id_name' => 'Iso/audits',             'order' => 87),
-            array('menu_id' => $m_qc,       'name' => 'ISO Risks & Objectives',     'id_name' => 'Iso/risk_objectives',    'order' => 88),
-            array('menu_id' => $m_qc,       'name' => 'ISO Feedback & Training',    'id_name' => 'Iso/feedback_training',  'order' => 89),
+            // ISO 9001:2015 Dedicated Top-Level Menu
+            array('menu_id' => $m_iso,      'name' => 'ISO Compliance Hub',         'id_name' => 'Iso/dashboard',          'order' => 1),
+            array('menu_id' => $m_iso,      'name' => 'Docs & SOP Vault',           'id_name' => 'Iso/documents',          'order' => 2),
+            array('menu_id' => $m_iso,      'name' => 'Calibration Register',       'id_name' => 'Iso/calibration',        'order' => 3),
+            array('menu_id' => $m_iso,      'name' => 'Supplier Scorecard',         'id_name' => 'Iso/supplier_scorecard', 'order' => 4),
+            array('menu_id' => $m_iso,      'name' => 'Audits & MRM',               'id_name' => 'Iso/audits',             'order' => 5),
+            array('menu_id' => $m_iso,      'name' => 'Risks & Objectives',         'id_name' => 'Iso/risk_objectives',    'order' => 6),
+            array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
         );
 
         foreach ($sub_items as $it) {

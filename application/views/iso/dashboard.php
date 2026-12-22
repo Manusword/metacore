@@ -3,6 +3,18 @@ $s = is_array($summary) ? $summary : array();
 $score = intval($s['readiness_score'] ?? 0);
 $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626');
 ?>
+<style>
+    .iso-open-btn {
+        display: inline-flex; align-items: center; gap: 4px;
+        padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 700;
+        cursor: pointer; border: 1px solid var(--erp-border-strong);
+        background: var(--erp-surface-2); color: var(--erp-text-strong);
+        transition: all 0.14s ease; white-space: nowrap;
+    }
+    .iso-open-btn:hover {
+        border-color: #e37209; color: #e37209; background: rgba(227,114,9,0.08);
+    }
+</style>
 <div class="main-content" style="color:var(--erp-text);">
     <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap:10px;">
         <div>
@@ -93,14 +105,14 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                     <tr>
                         <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
                         <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($d['doc_title']); ?></td>
-                        <td><span class="badge badge-secondary"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
+                        <td><span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:rgba(227,114,9,0.14); color:#b45309; border:1px solid rgba(227,114,9,0.38); white-space:nowrap;"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
                         <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
                         <td><?php echo htmlspecialchars($d['department']); ?></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
                         <td><?php echo !empty($d['effective_date']) ? date('d-m-Y', strtotime($d['effective_date'])) : '-'; ?></td>
                         <td>
                             <?php if (!empty($d['erp_route'])): ?>
-                                <button type="button" class="btn btn-xs btn-info" style="font-size:10.5px; padding:2px 7px;" onclick="loadPage('<?php echo htmlspecialchars($d['erp_route']); ?>')">Open →</button>
+                                <button type="button" class="iso-open-btn" onclick="loadPage('<?php echo htmlspecialchars($d['erp_route']); ?>')">Open →</button>
                             <?php else: ?>
                                 <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
                             <?php endif; ?>
