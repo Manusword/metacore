@@ -111,7 +111,18 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
     .e360-info { background: #e0f2fe; color: #075985; }
     .e360-pane { display: none; }
     .e360-pane.active { display: block; }
-    @media print { .e360-noprint { display: none !important; } .e360-pane { display: block !important; } }
+    @media print {
+        .e360-noprint, .main-header, .side-content-wrap, .sidebar-left, .sidebar-left-secondary, .layout-sidebar-large .main-content-wrap::before, nav, header, aside { display: none !important; }
+        body, html, .app-admin-wrap, .main-content-wrap, .main-content {
+            background: #fff !important; color: #111 !important;
+            margin: 0 !important; padding: 0 !important; width: 100% !important;
+            height: auto !important; overflow: visible !important; position: static !important;
+        }
+        .e360-wrap { visibility: visible !important; display: block !important; width: 100% !important; padding: 4mm !important; }
+        .e360-wrap * { visibility: visible !important; color: #111 !important; }
+        .e360-pane { display: block !important; page-break-inside: avoid; }
+        .e360-card { border: 1px solid #bbb !important; background: #fff !important; box-shadow: none !important; }
+    }
 </style>
 
 <div class="main-content e360-wrap">
@@ -119,7 +130,7 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
     <div class="e360-hero">
         <div class="d-flex align-items-center" style="gap:14px;">
             <?php if ($pic): ?>
-                <img src="<?php echo htmlspecialchars($pic); ?>" class="e360-avatar" alt="Photo" onerror="this.style.display='none'">
+                <img src="<?php echo htmlspecialchars($pic); ?>" class="e360-avatar" alt="Photo" style="cursor:zoom-in;" title="Click to view full size DP" onclick="e360OpenDp('<?php echo htmlspecialchars($pic); ?>')" onerror="this.style.display='none'">
             <?php else: ?>
                 <div class="e360-avatar"><?php echo strtoupper(substr($fname, 0, 1)); ?></div>
             <?php endif; ?>
@@ -145,7 +156,7 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
             <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="btn btn-sm btn-primary font-weight-bold">📷 Upload DP / Docs</a>
             <button type="button" class="btn btn-sm" style="background:#e37209;color:#fff;font-weight:700;" onclick="window.print()">🖨 Print 360° Profile</button>
             <a href="<?php echo base_url('index.php/Hr/profile2/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-info font-weight-bold">📝 Employment Form</a>
-            <a href="<?php echo base_url('index.php/Welcome/home?Hr/appointment_latter/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-secondary">📄 Appointment Letter</a>
+            <a href="<?php echo base_url('index.php/Hr/appointment_latter/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-secondary">📄 Appointment Letter</a>
         </div>
     </div>
 
@@ -198,42 +209,52 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
         </div>
     </div>
 
-    <div class="e360-card">
-        <div class="d-flex justify-content-between align-items-center mb-2">
-            <div class="e360-sec mb-0">📎 Uploaded KYC &amp; Employee Documents</div>
-            <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="e360-noprint" style="font-size:11px; font-weight:700; color:#e37209; text-decoration:none;">+ Upload / Update Docs &rarr;</a>
-        </div>
-        <div class="e360-doc-grid">
-            <?php $any_doc = false; foreach ($doc_map as $col => $meta):
-                if (empty($emp[$col])) continue;
-                $any_doc = true;
-                $durl = $resolve_emp_file($col, $meta['folder']);
-                $ext = strtolower(pathinfo((string)$emp[$col], PATHINFO_EXTENSION));
-                $is_img = in_array($ext, array('jpg','jpeg','png','webp','gif'), true);
-            ?>
-                <a href="<?php echo htmlspecialchars($durl); ?>" target="_blank" class="e360-doc-card" title="Open <?php echo htmlspecialchars($meta['label']); ?>">
-                    <?php if ($is_img): ?>
-                        <img src="<?php echo htmlspecialchars($durl); ?>" class="e360-doc-thumb" alt="<?php echo htmlspecialchars($meta['label']); ?>" onerror="this.outerHTML='<div class=&quot;e360-doc-thumb&quot;>📄</div>'">
-                    <?php else: ?>
-                        <div class="e360-doc-thumb">📕</div>
-                    <?php endif; ?>
-                    <span style="font-size:10.5px; font-weight:700;"><?php echo htmlspecialchars($meta['label']); ?></span>
-                </a>
-            <?php endforeach; if (!$any_doc): ?>
-                <div style="grid-column:1/-1; color:var(--erp-text-muted); font-size:11.5px;">No documents uploaded yet. Upload DP, Aadhaar, PAN, Bank, EPF, ESI &amp; Resume from <b>Hr/emp_dp_save</b>.</div>
-            <?php endif; ?>
-        </div>
-    </div>
-
-    <!-- Year-Wise Activity Tabs -->
+    <!-- Year-Wise Activity Tabs (Documents moved to its own dedicated tab!) -->
     <div class="e360-tabs e360-noprint">
         <button class="e360-tbtn active" onclick="e360Tab('att', this)">🕒 Attendance (<?php echo count($d['attendance'] ?? array()); ?>)</button>
+        <button class="e360-tbtn" onclick="e360Tab('docs', this)">📎 Documents</button>
         <button class="e360-tbtn" onclick="e360Tab('pay', this)">💰 Payroll / Adv / Loan</button>
         <button class="e360-tbtn" onclick="e360Tab('leave', this)">🗓 Leave &amp; Apps (<?php echo count($d['leaves'] ?? array()) + count($d['apps'] ?? array()); ?>)</button>
         <button class="e360-tbtn" onclick="e360Tab('prod', this)">⚙️ Production &amp; Scrap (<?php echo count($d['production'] ?? array()); ?>)</button>
         <button class="e360-tbtn" onclick="e360Tab('qc', this)">🔬 QC &amp; Complaints (<?php echo count($d['qc_logs'] ?? array()) + count($d['capas'] ?? array()); ?>)</button>
         <button class="e360-tbtn" onclick="e360Tab('maint', this)">🔧 Breakdown / Store / RGP</button>
         <button class="e360-tbtn" onclick="e360Tab('skill', this)">🎓 Training &amp; Skill (<?php echo count($d['trainings'] ?? array()); ?>)</button>
+    </div>
+
+    <!-- DEDICATED DOCUMENTS TAB -->
+    <div id="e360_docs" class="e360-pane">
+        <div class="e360-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="e360-sec mb-0">📎 Uploaded KYC &amp; Employee Documents</div>
+                <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="e360-noprint" style="font-size:11px; font-weight:700; color:#e37209; text-decoration:none;">+ Upload / Update Docs &rarr;</a>
+            </div>
+            <div class="e360-doc-grid">
+                <?php if ($pic): ?>
+                <a href="javascript:void(0)" onclick="e360OpenDp('<?php echo htmlspecialchars($pic); ?>')" class="e360-doc-card" title="Click to zoom DP">
+                    <img src="<?php echo htmlspecialchars($pic); ?>" class="e360-doc-thumb" alt="DP">
+                    <span style="font-size:10.5px; font-weight:700;">Profile DP</span>
+                </a>
+                <?php endif; ?>
+                <?php $any_doc = !empty($pic); foreach ($doc_map as $col => $meta):
+                    if (empty($emp[$col])) continue;
+                    $any_doc = true;
+                    $durl = $resolve_emp_file($col, $meta['folder']);
+                    $ext = strtolower(pathinfo((string)$emp[$col], PATHINFO_EXTENSION));
+                    $is_img = in_array($ext, array('jpg','jpeg','png','webp','gif'), true);
+                ?>
+                    <a href="<?php echo htmlspecialchars($durl); ?>" target="_blank" class="e360-doc-card" title="Open <?php echo htmlspecialchars($meta['label']); ?>">
+                        <?php if ($is_img): ?>
+                            <img src="<?php echo htmlspecialchars($durl); ?>" class="e360-doc-thumb" alt="<?php echo htmlspecialchars($meta['label']); ?>" onerror="this.outerHTML='<div class=&quot;e360-doc-thumb&quot;>📄</div>'">
+                        <?php else: ?>
+                            <div class="e360-doc-thumb">📕</div>
+                        <?php endif; ?>
+                        <span style="font-size:10.5px; font-weight:700;"><?php echo htmlspecialchars($meta['label']); ?></span>
+                    </a>
+                <?php endforeach; if (!$any_doc): ?>
+                    <div style="grid-column:1/-1; color:var(--erp-text-muted); font-size:11.5px;">No documents uploaded yet. Upload DP, Aadhaar, PAN, Bank, EPF, ESI &amp; Resume from <b>Hr/emp_dp_save</b>.</div>
+                <?php endif; ?>
+            </div>
+        </div>
     </div>
 
     <!-- TAB 1: ATTENDANCE & MONTHLY SALARY (Exact Original Year-Wise Matrix!) -->
@@ -435,6 +456,11 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
     </div>
 </div>
 
+<!-- DP Zoom Lightbox Modal -->
+<div id="e360DpModal" onclick="this.style.display='none'" style="display:none; position:fixed; inset:0; z-index:99999; background:rgba(0,0,0,0.82); align-items:center; justify-content:center; padding:20px; cursor:zoom-out;">
+    <img id="e360DpFull" src="" alt="Full DP" style="max-width:92vw; max-height:90vh; border-radius:10px; border:3px solid #fff; box-shadow:0 12px 40px rgba(0,0,0,0.5);">
+</div>
+
 <script>
 function e360Tab(key, btn) {
     document.querySelectorAll('.e360-pane').forEach(function(p){ p.classList.remove('active'); });
@@ -442,5 +468,10 @@ function e360Tab(key, btn) {
     var pane = document.getElementById('e360_' + key);
     if (pane) pane.classList.add('active');
     if (btn) btn.classList.add('active');
+}
+function e360OpenDp(url) {
+    var m = document.getElementById('e360DpModal');
+    var img = document.getElementById('e360DpFull');
+    if (m && img) { img.src = url; m.style.display = 'flex'; }
 }
 </script>

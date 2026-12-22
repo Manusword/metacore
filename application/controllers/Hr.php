@@ -4819,12 +4819,20 @@ class Hr extends CI_Controller {
 
 	public function appointment_latter()
 	{
-		$company_id = $this->session->userdata('company_id');
+		$company_id = intval($this->session->userdata('company_id')) ?: 1;
 		if(strlen($this->uri->segment(3))>0)
 		{
-			$id = $this->uri->segment(3);
+			$id = preg_replace('/[&?].*$/', '', (string)$this->uri->segment(3));
 			$where=" emp_code='$id' and company_id='$company_id' ";
-			$result['res2']=$this->Mymodel->select_where('employee',$where);
+			$res2 = $this->Mymodel->select_where('employee',$where);
+			$result['res2'] = $res2;
+			$result['company'] = $this->db->get_where('company', array('company_id' => $company_id))->row_array() ?: array();
+			$dept_name = '';
+			if (!empty($res2) && !empty($res2[0]['department_id']) && $this->db->table_exists('department')) {
+				$dr = $this->db->select('name')->get_where('department', array('department_id' => intval($res2[0]['department_id'])))->row_array();
+				$dept_name = $dr['name'] ?? '';
+			}
+			$result['dept_name'] = $dept_name;
 			$this->load->view('hr/emp/docs/appointment_latter',$result);
 		}//strlen
 	}//function close
