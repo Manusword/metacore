@@ -150,6 +150,19 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
                     <?php if (!empty($emp['mob'])): ?>📞 <?php echo htmlspecialchars($emp['mob']); ?><?php endif; ?>
                     <?php if (!empty($emp['email'])): ?> • ✉ <?php echo htmlspecialchars($emp['email']); ?><?php endif; ?>
                 </div>
+                <?php $ten = $d['tenure'] ?? array(); if (!empty($ten['valid'])): ?>
+                <div class="d-flex flex-wrap align-items-center" style="gap:7px; margin-top:6px;">
+                    <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(227,114,9,0.16); color:#c25a00; border:1px solid rgba(227,114,9,0.45);">
+                        ⏳ Tenure: <?php echo htmlspecialchars($ten['label']); ?>
+                    </span>
+                    <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:#e0f2fe; color:#075985; border:1px solid #7dd3fc;">
+                        📆 Total Days Since DOJ: <?php echo number_format(intval($ten['total_days'])); ?> Days
+                    </span>
+                    <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:#dcfce7; color:#166534; border:1px solid #86efac;">
+                        ✅ Total Present: <?php echo number_format(intval($ten['lifetime_present'])); ?> Days (<?php echo $ten['present_pct']; ?>%)
+                    </span>
+                </div>
+                <?php endif; ?>
             </div>
         </div>
         <div class="d-flex flex-wrap e360-noprint" style="gap:6px;">

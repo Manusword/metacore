@@ -263,12 +263,36 @@ class Empprofilemodel extends CI_Model
             $skill = $this->db->get_where('erp_operator_skills', array('company_id' => $cid, 'emp_id' => $eid))->row_array() ?: array();
         }
 
+        // Tenure & Lifetime Present Days (DOJ -> Today)
+        $tenure = array('valid' => false, 'label' => '', 'total_days' => 0, 'lifetime_present' => 0, 'present_pct' => 0.0);
+        if (!empty($emp['doj']) && $emp['doj'] !== '0000-00-00') {
+            $d_doj = new DateTime($emp['doj']);
+            $d_now = new DateTime(date('Y-m-d'));
+            if ($d_doj <= $d_now) {
+                $diff = $d_doj->diff($d_now);
+                $tenure['valid']      = true;
+                $tenure['label']      = "{$diff->y}y {$diff->m}m {$diff->d}d";
+                $tenure['total_days'] = intval($diff->days) + 1;
+                if ($this->db->table_exists('daily_attendance')) {
+                    $pr = $this->db->query("
+                        SELECT COUNT(*) AS p_cnt
+                        FROM daily_attendance
+                        WHERE emp_code IN (?, ?) AND entry_date >= ?
+                          AND (full_day_duty >= 1 OR UPPER(TRIM(in_status)) IN ('PRESENT','ON TIME','LATE','P'))
+                    ", array($ecode, $uname, $emp['doj']))->row_array();
+                    $tenure['lifetime_present'] = intval($pr['p_cnt'] ?? 0);
+                    $tenure['present_pct'] = $tenure['total_days'] > 0 ? round(($tenure['lifetime_present'] / $tenure['total_days']) * 100, 1) : 0.0;
+                }
+            }
+        }
+
         return array(
             'emp'          => $emp,
             'full_name'    => $fname,
             'emp_code'     => $ecode,
             'dept_name'    => $dept_name,
             'desig_name'   => $desig_name,
+            'tenure'       => $tenure,
             'year'         => $year_str,
             'years'        => $years,
             'att_kpi'      => $att_kpi,
