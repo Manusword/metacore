@@ -4778,11 +4778,16 @@ class Hr extends CI_Controller {
 
 	public function profile()
 	{
-		$company_id = $this->session->userdata('company_id');
+		$company_id = intval($this->session->userdata('company_id')) ?: 1;
 		if(strlen($this->uri->segment(3))>0)
 		{
-			$id = $this->uri->segment(3);
-			$yr = $this->input->get('year') ?: ($this->uri->segment(4) ?: date('Y'));
+			$raw_id = (string)$this->uri->segment(3);
+			$id = preg_replace('/[&?].*$/', '', $raw_id);
+			$yr = $this->input->get('year') ?: ($this->uri->segment(4) ?: '');
+			if ($yr === '' && preg_match('/year=([A-Za-z0-9]+)/', $raw_id, $ym)) {
+				$yr = $ym[1];
+			}
+			if ($yr === '') $yr = date('Y');
 			$this->load->model('Empprofilemodel');
 			$p360 = $this->Empprofilemodel->get_employee_360($id, $yr, $company_id);
 			$where = " emp_code='$id' and company_id='$company_id' ";

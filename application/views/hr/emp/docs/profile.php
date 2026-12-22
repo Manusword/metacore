@@ -41,7 +41,7 @@ $doc_map = array(
     'other_docs3_photo' => array('label' => 'Other Doc 3',  'folder' => 'other_docs3'),
     'other_docs4_photo' => array('label' => 'Other Doc 4',  'folder' => 'other_docs4'),
 );
-$url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . '&year=');
+$url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . '/');
 ?>
 <style>
     .e360-wrap { color: var(--erp-text); font-size: 12.5px; }
