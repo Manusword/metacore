@@ -23,7 +23,8 @@ body { font-family:'Segoe UI', Arial, sans-serif; color:#111; background:#fff; p
             <div><?php echo htmlspecialchars($company['address'] ?? ''); ?></div>
         </div>
         <div style="text-align:right;">
-            <div style="font-size:16px; font-weight:800;">8D CORRECTIVE & PREVENTIVE ACTION (CAPA)</div>
+            <div style="font-size:16px; font-weight:800;">8D CORRECTIVE &amp; PREVENTIVE ACTION (CAPA)</div>
+            <div style="font-size:11px; color:#0284c7; font-weight:700; margin-bottom:2px;">ISO 9001:2015 • Doc No: MC-QMS-F-07 | Rev: 00 | Clause 10.2</div>
             <div><b>CAPA No:</b> <?php echo htmlspecialchars($c['capa_no']); ?> | <b>Date:</b> <?php echo htmlspecialchars($c['complaint_date']); ?></div>
             <div><b>Status:</b> <?php echo htmlspecialchars($c['status']); ?> (Severity: <?php echo htmlspecialchars($c['severity']); ?>)</div>
         </div>

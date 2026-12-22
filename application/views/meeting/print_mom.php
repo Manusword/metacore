@@ -47,7 +47,10 @@ $comp_addr = !empty($c['full_address']) ? $c['full_address'] : '';
             <div class="hdr-name"><?php echo htmlspecialchars($comp_name); ?></div>
             <?php if ($comp_addr !== ''): ?><div style="font-size:10.5px; color:#475569;"><?php echo nl2br(htmlspecialchars($comp_addr)); ?></div><?php endif; ?>
         </div>
-        <div class="hdr-tag"><?php echo htmlspecialchars($etype); ?> Record #<?php echo intval($r['mom_id'] ?? 0); ?></div>
+        <div style="text-align:right;">
+            <div class="hdr-tag"><?php echo htmlspecialchars($etype); ?> Record #<?php echo intval($r['mom_id'] ?? 0); ?></div>
+            <div style="font-size:9.5px; color:#0284c7; font-weight:700; margin-top:4px;">ISO 9001:2015 • Doc No: <?php echo ($etype === 'Audit') ? 'MC-QMS-F-11' : 'MC-QMS-F-12'; ?> | Rev: 00</div>
+        </div>
     </div>
 
     <table class="meta">

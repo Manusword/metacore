@@ -1,0 +1,114 @@
+<?php
+$s = is_array($summary) ? $summary : array();
+$score = intval($s['readiness_score'] ?? 0);
+$score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626');
+?>
+<div class="main-content" style="color:var(--erp-text);">
+    <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap:10px;">
+        <div>
+            <h2 style="margin:0; font-size:1.4rem; font-weight:800; color:var(--erp-text-strong);">🏛 ISO 9001:2015 Compliance Hub</h2>
+            <div style="font-size:12px; color:var(--erp-text-muted);">
+                <?php echo htmlspecialchars($company['full_name'] ?? ($company['name'] ?? 'Metalcore Industries')); ?> — Wire Rope &amp; Strand Quality Management System (QMS)
+            </div>
+        </div>
+        <div class="d-flex align-items-center" style="gap:10px; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:8px 14px;">
+            <div style="text-align:right;">
+                <div style="font-size:10px; font-weight:700; text-transform:uppercase; color:var(--erp-text-muted);">Audit Readiness</div>
+                <div style="font-size:22px; font-weight:800; color:<?php echo $score_col; ?>; line-height:1.1;"><?php echo $score; ?>%</div>
+            </div>
+            <div style="width:90px; height:10px; background:var(--erp-surface-2); border-radius:99px; overflow:hidden;">
+                <div style="width:<?php echo $score; ?>%; height:100%; background:<?php echo $score_col; ?>;"></div>
+            </div>
+        </div>
+    </div>
+
+    <?php $this->load->view('iso/doc_bar', array('doc' => $doc, 'print_type' => 'documents')); ?>
+
+    <!-- KPI Cards -->
+    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(175px, 1fr)); gap:10px; margin-bottom:14px;">
+        <div onclick="loadPage('Iso/documents')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid #0284c7; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Controlled Docs / SOPs</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);"><?php echo intval($s['doc_total'] ?? 0); ?></div>
+            <div style="font-size:10.5px; color:#0284c7; font-weight:700;">Clause 7.5 → Manage</div>
+        </div>
+        <div onclick="loadPage('Iso/calibration')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid <?php echo intval($s['cal_overdue'] ?? 0) > 0 ? '#dc2626' : '#16a34a'; ?>; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Calibration Gauges</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);"><?php echo intval($s['cal_total'] ?? 0); ?></div>
+            <div style="font-size:10.5px; color:<?php echo intval($s['cal_overdue'] ?? 0) > 0 ? '#dc2626' : '#16a34a'; ?>; font-weight:700;">
+                Overdue: <?php echo intval($s['cal_overdue'] ?? 0); ?> | Soon: <?php echo intval($s['cal_due_soon'] ?? 0); ?>
+            </div>
+        </div>
+        <div onclick="loadPage('Iso/supplier_scorecard')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid #e37209; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Supplier Scorecard</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);">Auto</div>
+            <div style="font-size:10.5px; color:#e37209; font-weight:700;">Clause 8.4 → Live Rating</div>
+        </div>
+        <div onclick="loadPage('Iso/audits')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid #7c3aed; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Audits &amp; MRM</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);"><?php echo intval($s['aud_total'] ?? 0); ?></div>
+            <div style="font-size:10.5px; color:#7c3aed; font-weight:700;">Open NCs: <?php echo intval($s['aud_open'] ?? 0); ?></div>
+        </div>
+        <div onclick="loadPage('Iso/risk_objectives')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid #d97706; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Risks &amp; Objectives</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);"><?php echo intval($s['risk_cnt'] ?? 0); ?> / <?php echo intval($s['obj_cnt'] ?? 0); ?></div>
+            <div style="font-size:10.5px; color:#d97706; font-weight:700;">Clauses 6.1 &amp; 6.2</div>
+        </div>
+        <div onclick="loadPage('Iso/feedback_training')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid #0ea5e9; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Feedback &amp; Training</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);"><?php echo intval($s['fb_cnt'] ?? 0); ?> / <?php echo intval($s['tr_cnt'] ?? 0); ?></div>
+            <div style="font-size:10.5px; color:#0ea5e9; font-weight:700;">Avg CSAT: <?php echo $s['fb_avg']; ?>%</div>
+        </div>
+        <div onclick="loadPage('Governance/capa')" style="cursor:pointer; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-left:4px solid #dc2626; border-radius:9px; padding:11px 13px;">
+            <div style="font-size:10.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Open CAPAs</div>
+            <div style="font-size:22px; font-weight:800; color:var(--erp-text-strong);"><?php echo intval($s['capa_open'] ?? 0); ?></div>
+            <div style="font-size:10.5px; color:#dc2626; font-weight:700;">Clause 10.2 → Trace</div>
+        </div>
+    </div>
+
+    <!-- Master List of Controlled ISO 9001:2015 Documents -->
+    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
+            <h5 style="margin:0; font-size:14px; font-weight:800; color:var(--erp-text-strong);">📚 Master Document Control Index (ISO 9001:2015)</h5>
+            <div class="d-flex" style="gap:6px;">
+                <a href="<?php echo base_url('index.php/Iso/print_report/documents'); ?>" target="_blank" class="btn btn-sm" style="background:#e37209; color:#fff; font-weight:700;">🖨 Print Master List</a>
+                <button type="button" class="btn btn-sm btn-primary" onclick="loadPage('Iso/documents')">✏ Manage Docs / Rev</button>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
+                <thead style="background:var(--erp-surface-2); color:var(--erp-text-strong);">
+                    <tr>
+                        <th style="width:130px;">Doc No.</th>
+                        <th>Document / Report Title</th>
+                        <th style="width:85px;">Type</th>
+                        <th style="width:85px;">Clause</th>
+                        <th style="width:95px;">Dept</th>
+                        <th style="width:55px;" class="text-center">Rev</th>
+                        <th style="width:95px;">Eff. Date</th>
+                        <th style="width:110px;">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php foreach (($s['docs'] ?? array()) as $d): ?>
+                    <tr>
+                        <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
+                        <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($d['doc_title']); ?></td>
+                        <td><span class="badge badge-secondary"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
+                        <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
+                        <td><?php echo htmlspecialchars($d['department']); ?></td>
+                        <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
+                        <td><?php echo !empty($d['effective_date']) ? date('d-m-Y', strtotime($d['effective_date'])) : '-'; ?></td>
+                        <td>
+                            <?php if (!empty($d['erp_route'])): ?>
+                                <button type="button" class="btn btn-xs btn-info" style="font-size:10.5px; padding:2px 7px;" onclick="loadPage('<?php echo htmlspecialchars($d['erp_route']); ?>')">Open →</button>
+                            <?php else: ?>
+                                <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

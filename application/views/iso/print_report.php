@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title><?php echo htmlspecialchars(($doc['doc_no'] ?? 'MC-QMS') . ' — ' . $title); ?></title>
+<style>
+    body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111; margin: 16px; }
+    .no-print { margin-bottom: 10px; }
+    .iso-hdr { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+    .iso-hdr td, .iso-hdr th { border: 1.5px solid #222; padding: 5px 8px; }
+    .data-tbl { width: 100%; border-collapse: collapse; }
+    .data-tbl th { background: #e5e7eb; border: 1px solid #333; padding: 5px; font-size: 10.5px; text-align: left; }
+    .data-tbl td { border: 1px solid #555; padding: 4px 5px; font-size: 10.5px; vertical-align: top; }
+    .sig-tbl { width: 100%; border-collapse: collapse; margin-top: 26px; }
+    .sig-tbl td { border: 1px solid #444; width: 33.3%; padding: 28px 8px 6px; text-align: center; font-weight: bold; }
+    @media print { .no-print { display: none; } body { margin: 6mm; } }
+</style>
+</head>
+<body>
+<div class="no-print">
+    <button onclick="window.print()" style="padding:6px 14px;background:#e37209;color:#fff;border:none;border-radius:4px;font-weight:bold;cursor:pointer;">🖨 Print Controlled Copy (A4)</button>
+</div>
+
+<!-- Formal ISO 9001:2015 Controlled Document Header Box -->
+<table class="iso-hdr">
+    <tr>
+        <td rowspan="3" style="width:26%; text-align:center;">
+            <div style="font-size:15px; font-weight:bold; letter-spacing:0.5px;"><?php echo htmlspecialchars(strtoupper($company['full_name'] ?? ($company['name'] ?? 'METALCORE INDUSTRIES'))); ?></div>
+            <div style="font-size:9px; color:#444; margin-top:3px;">ISO 9001:2015 QMS • CONTROLLED COPY</div>
+        </td>
+        <td rowspan="3" style="width:46%; text-align:center;">
+            <div style="font-size:14px; font-weight:bold;"><?php echo htmlspecialchars($title); ?></div>
+            <div style="font-size:10px; color:#444; margin-top:2px;">Clause Ref: <?php echo htmlspecialchars($doc['clause_ref'] ?? 'ISO 9001:2015'); ?> | Dept: <?php echo htmlspecialchars($doc['department'] ?? 'Quality'); ?></div>
+        </td>
+        <td style="width:28%; font-size:10px;"><strong>Doc No.:</strong> <?php echo htmlspecialchars($doc['doc_no'] ?? ''); ?></td>
+    </tr>
+    <tr><td style="font-size:10px;"><strong>Rev No.:</strong> <?php echo htmlspecialchars($doc['rev_no'] ?? '00'); ?> &nbsp;|&nbsp; <strong>Eff. Date:</strong> <?php echo !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y'); ?></td></tr>
+    <tr><td style="font-size:10px;"><strong>Print Date:</strong> <?php echo date('d-m-Y h:i A'); ?></td></tr>
+</table>
+
+<table class="data-tbl">
+<?php if ($type === 'documents'): ?>
+    <thead><tr><th>Doc No.</th><th>Document Title</th><th>Type</th><th>Clause</th><th>Dept</th><th>Rev</th><th>Eff. Date</th><th>Status</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><strong><?php echo htmlspecialchars($r['doc_no']); ?></strong></td><td><?php echo htmlspecialchars($r['doc_title']); ?></td><td><?php echo htmlspecialchars($r['doc_type']); ?></td><td><?php echo htmlspecialchars($r['clause_ref']); ?></td><td><?php echo htmlspecialchars($r['department']); ?></td><td><?php echo htmlspecialchars($r['rev_no']); ?></td><td><?php echo $r['effective_date'] ? date('d-m-Y', strtotime($r['effective_date'])) : '-'; ?></td><td><?php echo htmlspecialchars($r['status']); ?></td></tr><?php endforeach; ?></tbody>
+<?php elseif ($type === 'calibration'): ?>
+    <thead><tr><th>Code</th><th>Instrument</th><th>Make / Range</th><th>Location</th><th>Calib Date</th><th>Next Due</th><th>Agency / Cert No.</th><th>Result</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><?php echo htmlspecialchars($r['equip_code']); ?></td><td><?php echo htmlspecialchars($r['equip_name']); ?></td><td><?php echo htmlspecialchars($r['make_model'].' '.$r['range_lc']); ?></td><td><?php echo htmlspecialchars($r['location']); ?></td><td><?php echo $r['calib_date']?date('d-m-Y',strtotime($r['calib_date'])):'-'; ?></td><td><?php echo $r['next_due_date']?date('d-m-Y',strtotime($r['next_due_date'])):'-'; ?></td><td><?php echo htmlspecialchars($r['agency'].' / '.$r['cert_no']); ?></td><td><?php echo htmlspecialchars($r['result_status']); ?></td></tr><?php endforeach; ?></tbody>
+<?php elseif ($type === 'suppliers'): ?>
+    <thead><tr><th>#</th><th>Supplier</th><th>City</th><th>POs</th><th>Invoices</th><th>Lots Tested</th><th>Rejected</th><th>Qual %</th><th>Fulfill %</th><th>Score</th><th>Grade</th></tr></thead>
+    <tbody><?php foreach ($rows as $i => $r): ?><tr><td><?php echo $i+1; ?></td><td><?php echo htmlspecialchars($r['supplier_name']); ?></td><td><?php echo htmlspecialchars($r['city']); ?></td><td><?php echo $r['po_count']; ?></td><td><?php echo $r['inv_count']; ?></td><td><?php echo $r['lots_tested']; ?></td><td><?php echo $r['lots_rejected']; ?></td><td><?php echo $r['quality_pct']; ?>%</td><td><?php echo $r['otd_pct']; ?>%</td><td><?php echo $r['total_score']; ?></td><td><?php echo htmlspecialchars($r['grade']); ?></td></tr><?php endforeach; ?></tbody>
+<?php elseif ($type === 'audits'): ?>
+    <thead><tr><th>No.</th><th>Type</th><th>Date</th><th>Dept/Clause</th><th>Finding Type</th><th>Finding</th><th>Corrective Action</th><th>Status</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><?php echo htmlspecialchars($r['audit_no']); ?></td><td><?php echo htmlspecialchars($r['record_type']); ?></td><td><?php echo $r['audit_date']?date('d-m-Y',strtotime($r['audit_date'])):'-'; ?></td><td><?php echo htmlspecialchars($r['department'].' / '.$r['clause_ref']); ?></td><td><?php echo htmlspecialchars($r['finding_type']); ?></td><td><?php echo htmlspecialchars($r['finding_text']); ?></td><td><?php echo htmlspecialchars($r['corrective_action']); ?></td><td><?php echo htmlspecialchars($r['status']); ?></td></tr><?php endforeach; ?></tbody>
+<?php elseif ($type === 'risks'): ?>
+    <thead><tr><th>No.</th><th>Process</th><th>Type</th><th>Description</th><th>S×L = RPN</th><th>Mitigation Plan</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><?php echo htmlspecialchars($r['risk_no']); ?></td><td><?php echo htmlspecialchars($r['process_area']); ?></td><td><?php echo htmlspecialchars($r['impact_type']); ?></td><td><?php echo htmlspecialchars($r['risk_desc']); ?></td><td><?php echo $r['severity'].'×'.$r['likelihood'].'='.$r['rpn_score']; ?></td><td><?php echo htmlspecialchars($r['mitigation_plan']); ?></td></tr><?php endforeach; ?></tbody>
+<?php elseif ($type === 'objectives'): ?>
+    <thead><tr><th>No.</th><th>Dept</th><th>Quality Objective</th><th>Target</th><th>Actual</th><th>Freq</th><th>Owner</th><th>Status</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><?php echo htmlspecialchars($r['obj_no']); ?></td><td><?php echo htmlspecialchars($r['department']); ?></td><td><?php echo htmlspecialchars($r['objective_title']); ?></td><td><?php echo htmlspecialchars($r['target_val'].' '.$r['unit']); ?></td><td><?php echo htmlspecialchars($r['actual_val']); ?></td><td><?php echo htmlspecialchars($r['frequency']); ?></td><td><?php echo htmlspecialchars($r['owner_name']); ?></td><td><?php echo htmlspecialchars($r['status']); ?></td></tr><?php endforeach; ?></tbody>
+<?php elseif ($type === 'feedback'): ?>
+    <thead><tr><th>Date</th><th>Customer</th><th>Quality</th><th>Delivery</th><th>Packing</th><th>Service</th><th>Overall %</th><th>Comments</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><?php echo $r['feedback_date']?date('d-m-Y',strtotime($r['feedback_date'])):'-'; ?></td><td><?php echo htmlspecialchars($r['customer_name']); ?></td><td><?php echo $r['quality_score']; ?>/5</td><td><?php echo $r['delivery_score']; ?>/5</td><td><?php echo $r['packing_score']; ?>/5</td><td><?php echo $r['service_score']; ?>/5</td><td><?php echo $r['overall_pct']; ?>%</td><td><?php echo htmlspecialchars($r['comments']); ?></td></tr><?php endforeach; ?></tbody>
+<?php else: ?>
+    <thead><tr><th>Date</th><th>Topic</th><th>Type</th><th>Trainer</th><th>Attendees</th><th>Count</th><th>Effectiveness</th></tr></thead>
+    <tbody><?php foreach ($rows as $r): ?><tr><td><?php echo $r['training_date']?date('d-m-Y',strtotime($r['training_date'])):'-'; ?></td><td><?php echo htmlspecialchars($r['topic']); ?></td><td><?php echo htmlspecialchars($r['training_type']); ?></td><td><?php echo htmlspecialchars($r['trainer_name']); ?></td><td><?php echo htmlspecialchars($r['attendees']); ?></td><td><?php echo intval($r['attendee_count']); ?></td><td><?php echo htmlspecialchars($r['effectiveness']); ?></td></tr><?php endforeach; ?></tbody>
+<?php endif; ?>
+</table>
+
+<table class="sig-tbl">
+    <tr>
+        <td>Prepared By</td>
+        <td>Reviewed By (QMR)</td>
+        <td>Approved By (MD / Director)</td>
+    </tr>
+</table>
+</body>
+</html>

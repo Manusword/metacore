@@ -1,0 +1,433 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+/**
+ * Metalcore ERP — ISO 9001:2015 Compliance Pack Model
+ * Auto-creates & seeds all ISO QMS tables (zero manual SQL needed on localhost or live cPanel).
+ * Uses `company` table filtered by session `company_id` per Metalcore rules.
+ */
+class Isomodel extends CI_Model
+{
+    private static $ready = false;
+
+    public function __construct()
+    {
+        parent::__construct();
+        $this->ensure_tables();
+    }
+
+    public function cid()
+    {
+        return intval($this->session->userdata('company_id')) ?: 1;
+    }
+
+    public function get_company_info()
+    {
+        $cid = $this->cid();
+        if ($this->db->table_exists('company')) {
+            $row = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+            if (!empty($row)) return $row;
+            $row = $this->db->get('company')->row_array();
+            if (!empty($row)) return $row;
+        }
+        return array('company_id' => $cid, 'name' => 'Metalcore Industries', 'address' => '', 'gst_no' => '');
+    }
+
+    public function ensure_tables()
+    {
+        if (self::$ready) return true;
+        self::$ready = true;
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_documents (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                doc_no VARCHAR(40) NOT NULL,
+                doc_title VARCHAR(180) NOT NULL,
+                doc_type VARCHAR(30) NOT NULL DEFAULT 'Form',
+                clause_ref VARCHAR(40) DEFAULT '',
+                department VARCHAR(80) DEFAULT 'Quality',
+                rev_no VARCHAR(10) NOT NULL DEFAULT '00',
+                effective_date DATE NULL,
+                erp_route VARCHAR(150) DEFAULT '',
+                owner_name VARCHAR(100) DEFAULT '',
+                status VARCHAR(30) NOT NULL DEFAULT 'Controlled',
+                notes TEXT NULL,
+                updated_by VARCHAR(100) DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_iso_doc (company_id, doc_no)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_calibration (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                equip_code VARCHAR(40) NOT NULL,
+                equip_name VARCHAR(150) NOT NULL,
+                make_model VARCHAR(120) DEFAULT '',
+                serial_no VARCHAR(80) DEFAULT '',
+                range_lc VARCHAR(100) DEFAULT '',
+                location VARCHAR(100) DEFAULT 'QC Lab',
+                calib_date DATE NULL,
+                freq_months INT NOT NULL DEFAULT 12,
+                next_due_date DATE NULL,
+                agency VARCHAR(150) DEFAULT '',
+                cert_no VARCHAR(100) DEFAULT '',
+                result_status VARCHAR(30) NOT NULL DEFAULT 'Pass',
+                remarks TEXT NULL,
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_audits (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                record_type VARCHAR(40) NOT NULL DEFAULT 'Internal Audit',
+                audit_no VARCHAR(40) NOT NULL,
+                audit_date DATE NULL,
+                department VARCHAR(80) DEFAULT '',
+                clause_ref VARCHAR(40) DEFAULT '',
+                auditor VARCHAR(100) DEFAULT '',
+                auditee VARCHAR(100) DEFAULT '',
+                finding_type VARCHAR(30) NOT NULL DEFAULT 'Observation',
+                finding_text TEXT NULL,
+                root_cause TEXT NULL,
+                corrective_action TEXT NULL,
+                target_date DATE NULL,
+                closed_date DATE NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'Open',
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_risks (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                risk_no VARCHAR(30) NOT NULL,
+                process_area VARCHAR(80) NOT NULL DEFAULT 'Production',
+                impact_type VARCHAR(20) NOT NULL DEFAULT 'Risk',
+                risk_desc TEXT NOT NULL,
+                severity TINYINT NOT NULL DEFAULT 3,
+                likelihood TINYINT NOT NULL DEFAULT 3,
+                rpn_score INT NOT NULL DEFAULT 9,
+                mitigation_plan TEXT NULL,
+                owner_name VARCHAR(100) DEFAULT '',
+                review_date DATE NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'Active',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_objectives (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                obj_no VARCHAR(30) NOT NULL,
+                department VARCHAR(80) DEFAULT 'Quality',
+                objective_title VARCHAR(200) NOT NULL,
+                clause_ref VARCHAR(30) DEFAULT '6.2',
+                target_val VARCHAR(40) DEFAULT '',
+                actual_val VARCHAR(40) DEFAULT '',
+                unit VARCHAR(20) DEFAULT '%',
+                frequency VARCHAR(30) DEFAULT 'Monthly',
+                owner_name VARCHAR(100) DEFAULT '',
+                status VARCHAR(20) NOT NULL DEFAULT 'On Track',
+                review_date DATE NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_feedback (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                feedback_date DATE NULL,
+                customer_id INT NOT NULL DEFAULT 0,
+                customer_name VARCHAR(160) NOT NULL,
+                contact_person VARCHAR(100) DEFAULT '',
+                quality_score TINYINT NOT NULL DEFAULT 5,
+                delivery_score TINYINT NOT NULL DEFAULT 5,
+                packing_score TINYINT NOT NULL DEFAULT 5,
+                service_score TINYINT NOT NULL DEFAULT 5,
+                overall_pct DECIMAL(5,1) NOT NULL DEFAULT 100.0,
+                comments TEXT NULL,
+                action_taken TEXT NULL,
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_training (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                training_date DATE NULL,
+                topic VARCHAR(200) NOT NULL,
+                training_type VARCHAR(40) NOT NULL DEFAULT 'Quality / QC',
+                department VARCHAR(80) DEFAULT 'Production',
+                trainer_name VARCHAR(120) DEFAULT '',
+                attendees TEXT NULL,
+                attendee_count INT NOT NULL DEFAULT 0,
+                duration_hrs DECIMAL(4,1) NOT NULL DEFAULT 1.0,
+                effectiveness VARCHAR(30) NOT NULL DEFAULT 'Effective',
+                remarks TEXT NULL,
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->_seed_defaults();
+        return true;
+    }
+
+    private function _seed_defaults()
+    {
+        $cid = $this->cid();
+        $today = date('Y-m-d');
+
+        // 1. Seed 24 Controlled ISO 9001:2015 Documents
+        $cnt = intval($this->db->where('company_id', $cid)->count_all_results('iso_documents'));
+        if ($cnt === 0) {
+            $docs = array(
+                array('MC-QMS-QM-01',  'Quality Manual — Wire Rope & Strand Manufacturing', 'Manual',    '4.0–10.0', 'Management', '00', 'Iso/dashboard'),
+                array('MC-QMS-SOP-01', 'Control of Documented Information (SOP)',           'SOP',       '7.5',      'Quality',    '00', 'Iso/documents'),
+                array('MC-QMS-SOP-02', 'Purchasing & Approved Supplier Evaluation (SOP)',   'SOP',       '8.4',      'Purchase',   '00', 'Iso/supplier_scorecard'),
+                array('MC-QMS-SOP-03', 'Incoming Raw Wire Inspection — SS/GI 0.30–0.60mm',  'SOP',       '8.4.2',    'Quality',    '00', 'Qc/rm_qc_list'),
+                array('MC-QMS-SOP-04', 'Bobbin Winding, Stranding & Rope Closing Process',  'SOP',       '8.5.1',    'Production', '00', ''),
+                array('MC-QMS-SOP-05', 'In-Process / Final Spool Testing & TC Release',     'SOP',       '8.6',      'Quality',    '00', 'Qc/list_test1'),
+                array('MC-QMS-SOP-06', 'Non-Conforming Product Control & CAPA Procedure',   'SOP',       '8.7/10.2', 'Quality',    '00', 'Governance/capa'),
+                array('MC-QMS-SOP-07', 'Internal Audit & Management Review Procedure',      'SOP',       '9.2/9.3',  'Management', '00', 'Iso/audits'),
+                array('MC-QMS-F-01',   'Purchase Order Format',                             'Form',      '8.4.3',    'Purchase',   '00', 'Po/new_po_list'),
+                array('MC-QMS-F-02',   'Incoming Raw Material QC Inspection Report',        'Form',      '8.4.2',    'Quality',    '00', 'Qc/rm_qc_list'),
+                array('MC-QMS-F-03',   'Daily Wire Rope / Strand Production Log',           'Form',      '8.5.1',    'Production', '00', ''),
+                array('MC-QMS-F-04',   'Spool / Bobbin Final QC Test Report',               'Form',      '8.6',      'Quality',    '00', 'Qc/list_test1'),
+                array('MC-QMS-F-05',   'Quality Test Certificate (TC) — SS/GI Rope/Strand', 'Form',      '8.6',      'Quality',    '00', 'Qc/list_tc'),
+                array('MC-QMS-F-06',   'RM Rejection / Supplier Return Note',               'Form',      '8.7',      'Quality',    '00', 'Qc/rm_reject_list'),
+                array('MC-QMS-F-07',   'Customer Complaint & CAPA Action Report',           'Form',      '10.2',     'Quality',    '00', 'Governance/capa'),
+                array('MC-QMS-F-08',   'Dispatch Tax Invoice / Packing List / DC',          'Form',      '8.5.4',    'Dispatch',   '00', 'Dispatch/dispatch_list'),
+                array('MC-QMS-F-09',   'Measuring Equipment Calibration Register',          'Register',  '7.1.5',    'Quality',    '00', 'Iso/calibration'),
+                array('MC-QMS-F-10',   'Approved Supplier Evaluation Scorecard',            'Register',  '8.4.1',    'Purchase',   '00', 'Iso/supplier_scorecard'),
+                array('MC-QMS-F-11',   'Internal Audit Schedule & Findings Log',            'Register',  '9.2',      'Management', '00', 'Iso/audits'),
+                array('MC-QMS-F-12',   'Management Review Meeting (MRM) Minutes',           'Form',      '9.3',      'Management', '00', 'Meeting/list_mom'),
+                array('MC-QMS-F-13',   'Risk & Opportunity Assessment Register',            'Register',  '6.1',      'Management', '00', 'Iso/risk_objectives'),
+                array('MC-QMS-F-14',   'Quality Objectives & KPI Monitoring Sheet',         'Register',  '6.2',      'Quality',    '00', 'Iso/risk_objectives'),
+                array('MC-QMS-F-15',   'Customer Satisfaction & Feedback Register',         'Register',  '9.1.2',    'Sales',      '00', 'Iso/feedback_training'),
+                array('MC-QMS-F-16',   'Employee Training & Competence Record',             'Register',  '7.2',      'HR',         '00', 'Iso/feedback_training'),
+            );
+            foreach ($docs as $d) {
+                $this->db->insert('iso_documents', array(
+                    'company_id'     => $cid,
+                    'doc_no'         => $d[0],
+                    'doc_title'      => $d[1],
+                    'doc_type'       => $d[2],
+                    'clause_ref'     => $d[3],
+                    'department'     => $d[4],
+                    'rev_no'         => $d[5],
+                    'effective_date' => $today,
+                    'erp_route'      => $d[6],
+                    'owner_name'     => 'QMR / Admin',
+                    'status'         => 'Controlled',
+                ));
+            }
+        }
+
+        // 2. Seed baseline calibration instruments if empty
+        $cal_cnt = intval($this->db->where('company_id', $cid)->count_all_results('iso_calibration'));
+        if ($cal_cnt === 0) {
+            $next1 = date('Y-m-d', strtotime('+9 months'));
+            $next2 = date('Y-m-d', strtotime('+6 months'));
+            $inst = array(
+                array('INST-01', 'Digital Micrometer (Wire Dia)',     'Mitutoyo 0–25 mm', '0.001 mm', 'QC Lab',       12, $next1),
+                array('INST-02', 'Digital Vernier Caliper',           'Mitutoyo 0–150 mm','0.01 mm',  'QC Lab',       12, $next1),
+                array('INST-03', 'Tensile / Breaking Load Machine',   'UTM 10 kN',        '0.01 kN',  'QC Lab',       12, $next2),
+                array('INST-04', 'Digital Weighing Scale (Spools)',   'Platform 300 Kg',  '0.01 Kg',  'Dispatch/FG',  12, $next1),
+                array('INST-05', 'Precision Weighing Scale (Samples)','Table Top 5 Kg',   '0.1 g',    'QC Lab',       12, $next2),
+                array('INST-06', 'Lay Length / Pitch Gauge & Ruler',  'Steel 300 mm',     '0.5 mm',   'Stranding',    12, $next1),
+            );
+            foreach ($inst as $i) {
+                $this->db->insert('iso_calibration', array(
+                    'company_id'    => $cid,
+                    'equip_code'    => $i[0],
+                    'equip_name'    => $i[1],
+                    'make_model'    => $i[2],
+                    'range_lc'      => $i[3],
+                    'location'      => $i[4],
+                    'calib_date'    => $today,
+                    'freq_months'   => $i[5],
+                    'next_due_date' => $i[6],
+                    'agency'        => 'NABL Accredited Lab',
+                    'cert_no'       => 'PENDING-UPDATE',
+                    'result_status' => 'Pass',
+                    'remarks'       => 'Sample master entry — update actual certificate & dates',
+                    'created_by'    => 'System',
+                ));
+            }
+        }
+
+        // 3. Seed baseline Quality Objectives if empty
+        $obj_cnt = intval($this->db->where('company_id', $cid)->count_all_results('iso_objectives'));
+        if ($obj_cnt === 0) {
+            $objs = array(
+                array('OBJ-01', 'Production', 'Keep Wire Rope & Strand Production Rejection below 1.5%', '6.2', '1.5', '', '%', 'Monthly', 'Production Head'),
+                array('OBJ-02', 'Dispatch',   'Achieve On-Time Customer Dispatch Delivery >= 95%',       '6.2', '95',  '', '%', 'Monthly', 'Dispatch Incharge'),
+                array('OBJ-03', 'Quality',    'Maintain 100% Valid Instrument Calibration Compliance',   '7.1.5','100','', '%', 'Monthly', 'QC Head'),
+                array('OBJ-04', 'Quality',    'Limit Customer Quality Complaints to <= 2 per Quarter',   '9.1.2','2',  '', 'Nos','Quarterly','QMR'),
+                array('OBJ-05', 'Purchase',   'Maintain Incoming RM Wire Lot Acceptance Rate >= 98%',    '8.4', '98',  '', '%', 'Monthly', 'Purchase Head'),
+            );
+            foreach ($objs as $o) {
+                $this->db->insert('iso_objectives', array(
+                    'company_id'      => $cid,
+                    'obj_no'          => $o[0],
+                    'department'      => $o[1],
+                    'objective_title' => $o[2],
+                    'clause_ref'      => $o[3],
+                    'target_val'      => $o[4],
+                    'actual_val'      => $o[5],
+                    'unit'            => $o[6],
+                    'frequency'       => $o[7],
+                    'owner_name'      => $o[8],
+                    'status'          => 'On Track',
+                    'review_date'     => $today,
+                ));
+            }
+        }
+    }
+
+    /**
+     * Fetch a single controlled document metadata by doc_no (for printing ISO headers on any ERP report).
+     */
+    public function get_doc_meta($doc_no)
+    {
+        $cid = $this->cid();
+        $row = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $doc_no))->row_array();
+        if (!empty($row)) return $row;
+        return array(
+            'doc_no'         => $doc_no,
+            'doc_title'      => 'Controlled QMS Record',
+            'rev_no'         => '00',
+            'effective_date' => date('Y-m-d'),
+            'clause_ref'     => 'ISO 9001:2015',
+            'department'     => 'Quality',
+        );
+    }
+
+    /* ---------- DASHBOARD READINESS SUMMARY ---------- */
+    public function get_dashboard_summary()
+    {
+        $cid = $this->cid();
+        $today = date('Y-m-d');
+        $soon  = date('Y-m-d', strtotime('+30 days'));
+
+        $doc_total = intval($this->db->where('company_id', $cid)->count_all_results('iso_documents'));
+        $cal_total = intval($this->db->where('company_id', $cid)->count_all_results('iso_calibration'));
+        $cal_over  = intval($this->db->where('company_id', $cid)->where('next_due_date <', $today)->count_all_results('iso_calibration'));
+        $cal_soon  = intval($this->db->where('company_id', $cid)->where('next_due_date >=', $today)->where('next_due_date <=', $soon)->count_all_results('iso_calibration'));
+        $aud_open  = intval($this->db->where('company_id', $cid)->where('status', 'Open')->count_all_results('iso_audits'));
+        $aud_total = intval($this->db->where('company_id', $cid)->count_all_results('iso_audits'));
+        $risk_cnt  = intval($this->db->where('company_id', $cid)->where('status', 'Active')->count_all_results('iso_risks'));
+        $obj_cnt   = intval($this->db->where('company_id', $cid)->count_all_results('iso_objectives'));
+        $fb_cnt    = intval($this->db->where('company_id', $cid)->count_all_results('iso_feedback'));
+        $tr_cnt    = intval($this->db->where('company_id', $cid)->count_all_results('iso_training'));
+        $capa_open = $this->db->table_exists('erp_capa_complaints')
+            ? intval($this->db->where('company_id', $cid)->where('status !=', 'Closed')->count_all_results('erp_capa_complaints')) : 0;
+
+        $fb_avg_row = $this->db->query("SELECT AVG(overall_pct) AS avg_pct FROM iso_feedback WHERE company_id = ?", array($cid))->row_array();
+        $fb_avg = !empty($fb_avg_row['avg_pct']) ? round(floatval($fb_avg_row['avg_pct']), 1) : 0;
+
+        // Calculate ISO readiness score (simple transparent weighted check)
+        $score = 0;
+        if ($doc_total >= 15) $score += 20;
+        if ($cal_total > 0 && $cal_over === 0) $score += 20; elseif ($cal_total > 0) $score += 10;
+        if ($aud_total > 0) $score += 15;
+        if ($risk_cnt > 0) $score += 10;
+        if ($obj_cnt > 0) $score += 10;
+        if ($fb_cnt > 0) $score += 10;
+        if ($tr_cnt > 0) $score += 10;
+        if ($capa_open === 0) $score += 5;
+
+        return array(
+            'readiness_score' => min(100, $score),
+            'doc_total'       => $doc_total,
+            'cal_total'       => $cal_total,
+            'cal_overdue'     => $cal_over,
+            'cal_due_soon'    => $cal_soon,
+            'aud_total'       => $aud_total,
+            'aud_open'        => $aud_open,
+            'risk_cnt'        => $risk_cnt,
+            'obj_cnt'         => $obj_cnt,
+            'fb_cnt'          => $fb_cnt,
+            'fb_avg'          => $fb_avg,
+            'tr_cnt'          => $tr_cnt,
+            'capa_open'       => $capa_open,
+            'docs'            => $this->db->where('company_id', $cid)->order_by('doc_no', 'ASC')->get('iso_documents')->result_array(),
+        );
+    }
+
+    /* ---------- AUTO SUPPLIER EVALUATION SCORECARD (Clause 8.4.1) ---------- */
+    public function get_supplier_scorecard()
+    {
+        if (!$this->db->table_exists('supplier')) return array();
+        $sups = $this->db->query("SELECT id, name, city, state, status FROM supplier WHERE status = 'Active' ORDER BY name ASC")->result_array();
+        $has_pinv = $this->db->table_exists('product_invoice_entry');
+        $has_po   = $this->db->table_exists('po_entry');
+        $has_rej  = $this->db->table_exists('qc_rm_inspection_coils') && $this->db->table_exists('qc_rm_inspection');
+
+        $out = array();
+        foreach ($sups as $s) {
+            $sid = intval($s['id']);
+            $po_cnt = $has_po ? intval($this->db->query("SELECT COUNT(*) AS c FROM po_entry WHERE supplier_id = ?", array($sid))->row()->c) : 0;
+            $inv_cnt = $has_pinv ? intval($this->db->query("SELECT COUNT(*) AS c FROM product_invoice_entry WHERE supplier_id = ?", array($sid))->row()->c) : 0;
+            $inv_val = $has_pinv ? floatval($this->db->query("SELECT COALESCE(SUM(grandtotal),0) AS v FROM product_invoice_entry WHERE supplier_id = ?", array($sid))->row()->v) : 0;
+
+            $lot_tot = 0; $lot_fail = 0;
+            if ($has_rej) {
+                $r = $this->db->query("
+                    SELECT COUNT(*) AS tot,
+                           SUM(CASE WHEN UPPER(COALESCE(C.qc_decision,'')) IN ('REJECT','REJECTED','FAIL') THEN 1 ELSE 0 END) AS fail_c
+                    FROM qc_rm_inspection_coils C
+                    INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+                    WHERE Q.supplier_id = ?
+                ", array($sid))->row_array();
+                $lot_tot  = intval($r['tot'] ?? 0);
+                $lot_fail = intval($r['fail_c'] ?? 0);
+            }
+
+            // Quality Score (60 marks) + Fulfillment/Consistency Score (40 marks)
+            $qual_pct = ($lot_tot > 0) ? round((($lot_tot - $lot_fail) / $lot_tot) * 100, 1) : 100.0;
+            $otd_pct  = ($po_cnt > 0) ? min(100.0, round(($inv_cnt / $po_cnt) * 100, 1)) : ($inv_cnt > 0 ? 100.0 : 0.0);
+            $rating_score = ($po_cnt > 0 || $inv_cnt > 0 || $lot_tot > 0)
+                ? round(($qual_pct * 0.6) + ($otd_pct * 0.4), 1)
+                : 0.0;
+
+            $grade = 'New / Unrated';
+            if ($rating_score >= 90) $grade = 'A — Approved';
+            elseif ($rating_score >= 75) $grade = 'B — Conditional';
+            elseif ($rating_score > 0) $grade = 'C — Needs Improvement';
+
+            $out[] = array(
+                'supplier_id'   => $sid,
+                'supplier_name' => $s['name'],
+                'city'          => $s['city'] ?: '',
+                'po_count'      => $po_cnt,
+                'inv_count'     => $inv_cnt,
+                'inv_value'     => $inv_val,
+                'lots_tested'   => $lot_tot,
+                'lots_rejected' => $lot_fail,
+                'quality_pct'   => $qual_pct,
+                'otd_pct'       => $otd_pct,
+                'total_score'   => $rating_score,
+                'grade'         => $grade,
+            );
+        }
+        usort($out, function ($a, $b) {
+            if ($b['inv_value'] !== $a['inv_value']) return ($b['inv_value'] <=> $a['inv_value']);
+            return strcmp($a['supplier_name'], $b['supplier_name']);
+        });
+        return $out;
+    }
+}

@@ -1,0 +1,451 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+class Iso extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        if (!$this->session->userdata('login_emp_id')) {
+            if ($this->input->is_ajax_request()) {
+                header('Content-Type: application/json');
+                echo json_encode(array('status' => 'error', 'message' => 'Session expired. Please login again.'));
+                exit;
+            }
+            redirect('Welcome/index');
+        }
+        $this->load->model('Isomodel');
+        $this->load->model('Erpmodulesmodel');
+    }
+
+    private function ensure_spa($route)
+    {
+        if (!$this->input->is_ajax_request() && !isset($_REQUEST['standalone'])) {
+            redirect('Welcome/home?' . $route);
+            exit;
+        }
+    }
+
+    private function actor()
+    {
+        return (string)($this->session->userdata('login_username') ?: 'Admin');
+    }
+
+    public function index()
+    {
+        $this->dashboard();
+    }
+
+    /* ================= 1. ISO 9001:2015 COMPLIANCE HUB ================= */
+    public function dashboard()
+    {
+        $this->ensure_spa('Iso/dashboard');
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'summary' => $this->Isomodel->get_dashboard_summary(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-QM-01'),
+        );
+        $this->load->view('iso/dashboard', $data);
+    }
+
+    /* ================= 2. DOCUMENT CONTROL & SOP VAULT (MC-QMS-SOP-01) ================= */
+    public function documents()
+    {
+        $this->ensure_spa('Iso/documents');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-SOP-01'),
+            'rows'    => $this->db->where('company_id', $cid)->order_by('doc_no', 'ASC')->get('iso_documents')->result_array(),
+        );
+        $this->load->view('iso/documents', $data);
+    }
+
+    public function doc_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        $doc_no = strtoupper(trim((string)$this->input->post('doc_no')));
+        $doc_title = trim((string)$this->input->post('doc_title'));
+        if ($doc_no === '' || $doc_title === '') {
+            echo json_encode(array('status' => 'error', 'message' => 'Document No. and Title are required.'));
+            return;
+        }
+        $payload = array(
+            'company_id'     => $cid,
+            'doc_no'         => $doc_no,
+            'doc_title'      => $doc_title,
+            'doc_type'       => trim((string)$this->input->post('doc_type')) ?: 'Form',
+            'clause_ref'     => trim((string)$this->input->post('clause_ref')),
+            'department'     => trim((string)$this->input->post('department')) ?: 'Quality',
+            'rev_no'         => trim((string)$this->input->post('rev_no')) ?: '00',
+            'effective_date' => trim((string)$this->input->post('effective_date')) ?: date('Y-m-d'),
+            'erp_route'      => trim((string)$this->input->post('erp_route')),
+            'owner_name'     => trim((string)$this->input->post('owner_name')) ?: $this->actor(),
+            'status'         => trim((string)$this->input->post('status')) ?: 'Controlled',
+            'notes'          => trim((string)$this->input->post('notes')),
+            'updated_by'     => $this->actor(),
+        );
+        if ($id > 0) {
+            $this->db->where('id', $id)->where('company_id', $cid)->update('iso_documents', $payload);
+        } else {
+            $ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $doc_no))->row_array();
+            if (!empty($ex)) {
+                $this->db->where('id', intval($ex['id']))->update('iso_documents', $payload);
+            } else {
+                $this->db->insert('iso_documents', $payload);
+            }
+        }
+        $this->Erpmodulesmodel->log_audit('ISO-QMS', 'DOC_SAVE', $doc_no, "Saved controlled document {$doc_no} Rev {$payload['rev_no']}");
+        echo json_encode(array('status' => 'success', 'message' => 'Controlled document saved!'));
+    }
+
+    public function doc_delete()
+    {
+        header('Content-Type: application/json');
+        $id = intval($this->input->post('id'));
+        $this->db->where('id', $id)->where('company_id', $this->Isomodel->cid())->delete('iso_documents');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= 3. CALIBRATION REGISTER (MC-QMS-F-09) ================= */
+    public function calibration()
+    {
+        $this->ensure_spa('Iso/calibration');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-09'),
+            'rows'    => $this->db->where('company_id', $cid)->order_by('next_due_date', 'ASC')->get('iso_calibration')->result_array(),
+        );
+        $this->load->view('iso/calibration', $data);
+    }
+
+    public function calib_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        $code = strtoupper(trim((string)$this->input->post('equip_code')));
+        $name = trim((string)$this->input->post('equip_name'));
+        if ($code === '' || $name === '') {
+            echo json_encode(array('status' => 'error', 'message' => 'Equipment Code and Name are required.'));
+            return;
+        }
+        $calib_dt = trim((string)$this->input->post('calib_date')) ?: date('Y-m-d');
+        $freq = max(1, intval($this->input->post('freq_months') ?: 12));
+        $next_dt = trim((string)$this->input->post('next_due_date'));
+        if ($next_dt === '') {
+            $next_dt = date('Y-m-d', strtotime("+{$freq} months", strtotime($calib_dt)));
+        }
+        $payload = array(
+            'company_id'    => $cid,
+            'equip_code'    => $code,
+            'equip_name'    => $name,
+            'make_model'    => trim((string)$this->input->post('make_model')),
+            'serial_no'     => trim((string)$this->input->post('serial_no')),
+            'range_lc'      => trim((string)$this->input->post('range_lc')),
+            'location'      => trim((string)$this->input->post('location')) ?: 'QC Lab',
+            'calib_date'    => $calib_dt,
+            'freq_months'   => $freq,
+            'next_due_date' => $next_dt,
+            'agency'        => trim((string)$this->input->post('agency')),
+            'cert_no'       => trim((string)$this->input->post('cert_no')),
+            'result_status' => trim((string)$this->input->post('result_status')) ?: 'Pass',
+            'remarks'       => trim((string)$this->input->post('remarks')),
+            'created_by'    => $this->actor(),
+        );
+        if ($id > 0) {
+            $this->db->where('id', $id)->where('company_id', $cid)->update('iso_calibration', $payload);
+        } else {
+            $this->db->insert('iso_calibration', $payload);
+        }
+        $this->Erpmodulesmodel->log_audit('ISO-QMS', 'CALIB_SAVE', $code, "Calibration recorded for {$name} (Due: {$next_dt})");
+        echo json_encode(array('status' => 'success', 'message' => 'Calibration record saved!'));
+    }
+
+    public function calib_delete()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_calibration');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= 4. SUPPLIER EVALUATION SCORECARD (MC-QMS-F-10) ================= */
+    public function supplier_scorecard()
+    {
+        $this->ensure_spa('Iso/supplier_scorecard');
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-10'),
+            'rows'    => $this->Isomodel->get_supplier_scorecard(),
+        );
+        $this->load->view('iso/supplier_scorecard', $data);
+    }
+
+    /* ================= 5. INTERNAL AUDIT & MRM REGISTER (MC-QMS-F-11 / F-12) ================= */
+    public function audits()
+    {
+        $this->ensure_spa('Iso/audits');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-11'),
+            'rows'    => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->order_by('id', 'DESC')->get('iso_audits')->result_array(),
+        );
+        $this->load->view('iso/audits', $data);
+    }
+
+    public function audit_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        $rtype = trim((string)$this->input->post('record_type')) ?: 'Internal Audit';
+        $ano = trim((string)$this->input->post('audit_no'));
+        if ($ano === '') $ano = ($rtype === 'Management Review (MRM)' ? 'MRM-' : 'IA-') . date('Ymd-His');
+        $payload = array(
+            'company_id'        => $cid,
+            'record_type'       => $rtype,
+            'audit_no'          => $ano,
+            'audit_date'        => trim((string)$this->input->post('audit_date')) ?: date('Y-m-d'),
+            'department'        => trim((string)$this->input->post('department')),
+            'clause_ref'        => trim((string)$this->input->post('clause_ref')),
+            'auditor'           => trim((string)$this->input->post('auditor')) ?: $this->actor(),
+            'auditee'           => trim((string)$this->input->post('auditee')),
+            'finding_type'      => trim((string)$this->input->post('finding_type')) ?: 'Observation',
+            'finding_text'      => trim((string)$this->input->post('finding_text')),
+            'root_cause'        => trim((string)$this->input->post('root_cause')),
+            'corrective_action' => trim((string)$this->input->post('corrective_action')),
+            'target_date'       => trim((string)$this->input->post('target_date')) ?: NULL,
+            'status'            => trim((string)$this->input->post('status')) ?: 'Open',
+            'created_by'        => $this->actor(),
+        );
+        if ($payload['status'] === 'Closed') $payload['closed_date'] = date('Y-m-d');
+        if ($id > 0) {
+            $this->db->where('id', $id)->where('company_id', $cid)->update('iso_audits', $payload);
+        } else {
+            $this->db->insert('iso_audits', $payload);
+        }
+        $this->Erpmodulesmodel->log_audit('ISO-QMS', 'AUDIT_SAVE', $ano, "{$rtype}: {$payload['finding_type']} ({$payload['department']})");
+        echo json_encode(array('status' => 'success', 'message' => 'Audit / MRM record saved!'));
+    }
+
+    public function audit_close()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())
+                 ->update('iso_audits', array('status' => 'Closed', 'closed_date' => date('Y-m-d')));
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function audit_delete()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_audits');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= 6. RISK REGISTER & QUALITY OBJECTIVES (MC-QMS-F-13 / F-14) ================= */
+    public function risk_objectives()
+    {
+        $this->ensure_spa('Iso/risk_objectives');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc_risk'   => $this->Isomodel->get_doc_meta('MC-QMS-F-13'),
+            'doc_obj'    => $this->Isomodel->get_doc_meta('MC-QMS-F-14'),
+            'risks'      => $this->db->where('company_id', $cid)->order_by('rpn_score', 'DESC')->get('iso_risks')->result_array(),
+            'objectives' => $this->db->where('company_id', $cid)->order_by('obj_no', 'ASC')->get('iso_objectives')->result_array(),
+        );
+        $this->load->view('iso/risk_objectives', $data);
+    }
+
+    public function risk_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        $sev = max(1, min(5, intval($this->input->post('severity') ?: 3)));
+        $lik = max(1, min(5, intval($this->input->post('likelihood') ?: 3)));
+        $desc = trim((string)$this->input->post('risk_desc'));
+        if ($desc === '') { echo json_encode(array('status' => 'error', 'message' => 'Description is required.')); return; }
+        $rno = trim((string)$this->input->post('risk_no')) ?: ('RSK-' . rand(100, 999));
+        $payload = array(
+            'company_id'      => $cid,
+            'risk_no'         => $rno,
+            'process_area'    => trim((string)$this->input->post('process_area')) ?: 'Production',
+            'impact_type'     => trim((string)$this->input->post('impact_type')) ?: 'Risk',
+            'risk_desc'       => $desc,
+            'severity'        => $sev,
+            'likelihood'      => $lik,
+            'rpn_score'       => $sev * $lik,
+            'mitigation_plan' => trim((string)$this->input->post('mitigation_plan')),
+            'owner_name'      => trim((string)$this->input->post('owner_name')) ?: $this->actor(),
+            'review_date'     => trim((string)$this->input->post('review_date')) ?: date('Y-m-d'),
+            'status'          => trim((string)$this->input->post('status')) ?: 'Active',
+        );
+        if ($id > 0) $this->db->where('id', $id)->where('company_id', $cid)->update('iso_risks', $payload);
+        else $this->db->insert('iso_risks', $payload);
+        echo json_encode(array('status' => 'success', 'message' => 'Risk / Opportunity saved!'));
+    }
+
+    public function risk_delete()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_risks');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function objective_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        $title = trim((string)$this->input->post('objective_title'));
+        if ($title === '') { echo json_encode(array('status' => 'error', 'message' => 'Objective title is required.')); return; }
+        $payload = array(
+            'company_id'      => $cid,
+            'obj_no'          => trim((string)$this->input->post('obj_no')) ?: ('OBJ-' . rand(10, 99)),
+            'department'      => trim((string)$this->input->post('department')) ?: 'Quality',
+            'objective_title' => $title,
+            'clause_ref'      => trim((string)$this->input->post('clause_ref')) ?: '6.2',
+            'target_val'      => trim((string)$this->input->post('target_val')),
+            'actual_val'      => trim((string)$this->input->post('actual_val')),
+            'unit'            => trim((string)$this->input->post('unit')) ?: '%',
+            'frequency'       => trim((string)$this->input->post('frequency')) ?: 'Monthly',
+            'owner_name'      => trim((string)$this->input->post('owner_name')) ?: $this->actor(),
+            'status'          => trim((string)$this->input->post('status')) ?: 'On Track',
+            'review_date'     => date('Y-m-d'),
+        );
+        if ($id > 0) $this->db->where('id', $id)->where('company_id', $cid)->update('iso_objectives', $payload);
+        else $this->db->insert('iso_objectives', $payload);
+        echo json_encode(array('status' => 'success', 'message' => 'Quality objective saved!'));
+    }
+
+    public function objective_delete()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_objectives');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= 7. CUSTOMER FEEDBACK & TRAINING (MC-QMS-F-15 / F-16) ================= */
+    public function feedback_training()
+    {
+        $this->ensure_spa('Iso/feedback_training');
+        $cid = $this->Isomodel->cid();
+        $customers = $this->db->table_exists('customer')
+            ? $this->db->select('id, name')->where('status', 'Active')->order_by('name', 'ASC')->get('customer')->result_array()
+            : array();
+        $data = array(
+            'company'      => $this->Isomodel->get_company_info(),
+            'doc_fb'       => $this->Isomodel->get_doc_meta('MC-QMS-F-15'),
+            'doc_tr'       => $this->Isomodel->get_doc_meta('MC-QMS-F-16'),
+            'customers'    => $customers,
+            'feedbacks'    => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->order_by('id', 'DESC')->get('iso_feedback')->result_array(),
+            'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
+        );
+        $this->load->view('iso/feedback_training', $data);
+    }
+
+    public function feedback_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $cname = trim((string)$this->input->post('customer_name'));
+        if ($cname === '') { echo json_encode(array('status' => 'error', 'message' => 'Customer name is required.')); return; }
+        $q = max(1, min(5, intval($this->input->post('quality_score') ?: 5)));
+        $d = max(1, min(5, intval($this->input->post('delivery_score') ?: 5)));
+        $p = max(1, min(5, intval($this->input->post('packing_score') ?: 5)));
+        $s = max(1, min(5, intval($this->input->post('service_score') ?: 5)));
+        $pct = round((($q + $d + $p + $s) / 20.0) * 100, 1);
+
+        $this->db->insert('iso_feedback', array(
+            'company_id'     => $cid,
+            'feedback_date'  => trim((string)$this->input->post('feedback_date')) ?: date('Y-m-d'),
+            'customer_id'    => intval($this->input->post('customer_id')),
+            'customer_name'  => $cname,
+            'contact_person' => trim((string)$this->input->post('contact_person')),
+            'quality_score'  => $q,
+            'delivery_score' => $d,
+            'packing_score'  => $p,
+            'service_score'  => $s,
+            'overall_pct'    => $pct,
+            'comments'       => trim((string)$this->input->post('comments')),
+            'action_taken'   => trim((string)$this->input->post('action_taken')),
+            'created_by'     => $this->actor(),
+        ));
+        echo json_encode(array('status' => 'success', 'message' => 'Customer feedback saved!'));
+    }
+
+    public function feedback_delete()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_feedback');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function training_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $topic = trim((string)$this->input->post('topic'));
+        if ($topic === '') { echo json_encode(array('status' => 'error', 'message' => 'Training topic is required.')); return; }
+        $att_txt = trim((string)$this->input->post('attendees'));
+        $att_cnt = intval($this->input->post('attendee_count'));
+        if ($att_cnt <= 0 && $att_txt !== '') {
+            $att_cnt = count(array_filter(array_map('trim', explode(',', $att_txt))));
+        }
+        $this->db->insert('iso_training', array(
+            'company_id'     => $cid,
+            'training_date'  => trim((string)$this->input->post('training_date')) ?: date('Y-m-d'),
+            'topic'          => $topic,
+            'training_type'  => trim((string)$this->input->post('training_type')) ?: 'Quality / QC',
+            'department'     => trim((string)$this->input->post('department')) ?: 'Production',
+            'trainer_name'   => trim((string)$this->input->post('trainer_name')) ?: $this->actor(),
+            'attendees'      => $att_txt,
+            'attendee_count' => $att_cnt,
+            'duration_hrs'   => floatval($this->input->post('duration_hrs') ?: 1.0),
+            'effectiveness'  => trim((string)$this->input->post('effectiveness')) ?: 'Effective',
+            'remarks'        => trim((string)$this->input->post('remarks')),
+            'created_by'     => $this->actor(),
+        ));
+        echo json_encode(array('status' => 'success', 'message' => 'Training record saved!'));
+    }
+
+    public function training_delete()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_training');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= 8. FORMAL A4 ISO PRINTABLE REPORTS ================= */
+    public function print_report($type = 'documents')
+    {
+        $cid = $this->Isomodel->cid();
+        $company = $this->Isomodel->get_company_info();
+        $map = array(
+            'documents'  => array('doc_no' => 'MC-QMS-SOP-01', 'title' => 'Master List of Controlled Documents & SOPs', 'rows' => $this->db->where('company_id', $cid)->order_by('doc_no', 'ASC')->get('iso_documents')->result_array()),
+            'calibration'=> array('doc_no' => 'MC-QMS-F-09',   'title' => 'Measuring Equipment Calibration Register',   'rows' => $this->db->where('company_id', $cid)->order_by('next_due_date', 'ASC')->get('iso_calibration')->result_array()),
+            'suppliers'  => array('doc_no' => 'MC-QMS-F-10',   'title' => 'Approved Supplier Evaluation Scorecard',     'rows' => $this->Isomodel->get_supplier_scorecard()),
+            'audits'     => array('doc_no' => 'MC-QMS-F-11',   'title' => 'Internal Audit & MRM Findings Report',       'rows' => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->get('iso_audits')->result_array()),
+            'risks'      => array('doc_no' => 'MC-QMS-F-13',   'title' => 'Risk & Opportunity Register',                'rows' => $this->db->where('company_id', $cid)->order_by('rpn_score', 'DESC')->get('iso_risks')->result_array()),
+            'objectives' => array('doc_no' => 'MC-QMS-F-14',   'title' => 'Quality Objectives & KPI Monitoring Sheet',  'rows' => $this->db->where('company_id', $cid)->order_by('obj_no', 'ASC')->get('iso_objectives')->result_array()),
+            'feedback'   => array('doc_no' => 'MC-QMS-F-15',   'title' => 'Customer Satisfaction & Feedback Register',  'rows' => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->get('iso_feedback')->result_array()),
+            'training'   => array('doc_no' => 'MC-QMS-F-16',   'title' => 'Employee Training & Competence Record',      'rows' => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->get('iso_training')->result_array()),
+        );
+        if (!isset($map[$type])) $type = 'documents';
+        $meta = $this->Isomodel->get_doc_meta($map[$type]['doc_no']);
+        $data = array(
+            'type'    => $type,
+            'company' => $company,
+            'title'   => $map[$type]['title'],
+            'doc'     => $meta,
+            'rows'    => $map[$type]['rows'],
+        );
+        $this->load->view('iso/print_report', $data);
+    }
+}

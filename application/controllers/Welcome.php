@@ -172,10 +172,10 @@ class Welcome extends CI_Controller {
 	public function home()
 	{
 		$this->Base->check_session();
-		if (!$this->session->userdata('erp_modules_synced_v3')) {
+		if (!$this->session->userdata('erp_modules_synced_v4')) {
 			$this->load->model('Erpmodulesmodel');
 			$this->Erpmodulesmodel->sync_menus();
-			$this->session->set_userdata('erp_modules_synced_v3', 1);
+			$this->session->set_userdata('erp_modules_synced_v4', 1);
 		}
 		$login_emp_id = intval($this->session->userdata('login_emp_id'));
 		$user_theme = 'dark';

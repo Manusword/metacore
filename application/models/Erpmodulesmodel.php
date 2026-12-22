@@ -825,6 +825,15 @@ class Erpmodulesmodel extends CI_Model
 
             // Governance & System Hub (Backup, Licenses, Global Audit)
             array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),
+
+            // ISO 9001:2015 Compliance Pack (under QC menu)
+            array('menu_id' => $m_qc,       'name' => 'ISO 9001 Compliance Hub',    'id_name' => 'Iso/dashboard',          'order' => 83),
+            array('menu_id' => $m_qc,       'name' => 'ISO Docs & SOP Vault',       'id_name' => 'Iso/documents',          'order' => 84),
+            array('menu_id' => $m_qc,       'name' => 'ISO Calibration Register',   'id_name' => 'Iso/calibration',        'order' => 85),
+            array('menu_id' => $m_qc,       'name' => 'ISO Supplier Scorecard',     'id_name' => 'Iso/supplier_scorecard', 'order' => 86),
+            array('menu_id' => $m_qc,       'name' => 'ISO Audits & MRM',           'id_name' => 'Iso/audits',             'order' => 87),
+            array('menu_id' => $m_qc,       'name' => 'ISO Risks & Objectives',     'id_name' => 'Iso/risk_objectives',    'order' => 88),
+            array('menu_id' => $m_qc,       'name' => 'ISO Feedback & Training',    'id_name' => 'Iso/feedback_training',  'order' => 89),
         );
 
         foreach ($sub_items as $it) {
