@@ -65,14 +65,17 @@ class Empprofilemodel extends CI_Model
         $att_kpi = array('days' => 0, 'full_days' => 0, 'duty_hrs' => 0.0, 'ot_hrs' => 0.0);
         if ($this->db->table_exists('daily_attendance')) {
             $attendance = $this->db->query("
-                SELECT entry_date, shift, in_time, out_time, in_status, out_status, duty_hours, full_day_duty, ot_hours
+                SELECT entry_date, shift, in_time, out_time, in_status, out_status, duty_hours, full_day_duty, duty_type, ot_hours
                 FROM daily_attendance
                 WHERE emp_code IN (?, ?) AND entry_date BETWEEN ? AND ?
                 ORDER BY entry_date DESC LIMIT 366
             ", array($ecode, $uname, $d_from, $d_to))->result_array();
             $att_kpi['days'] = count($attendance);
             foreach ($attendance as $a) {
-                if (floatval($a['full_day_duty']) >= 1 || strtoupper(trim((string)$a['in_status'])) === 'PRESENT' || strtoupper(trim((string)$a['in_status'])) === 'ON TIME') {
+                $dt_up = strtoupper(trim((string)($a['duty_type'] ?? '')));
+                $fd_up = strtoupper(trim((string)($a['full_day_duty'] ?? '')));
+                $is_up = strtoupper(trim((string)($a['in_status'] ?? '')));
+                if ($dt_up === 'P' || $dt_up === 'PRESENT' || $fd_up === 'F' || $fd_up === 'P' || $fd_up === '1' || in_array($is_up, array('PRESENT', 'ON TIME', 'LATE', 'P'), true)) {
                     $att_kpi['full_days']++;
                 }
                 $att_kpi['duty_hrs'] += floatval($a['duty_hours']);
@@ -278,7 +281,11 @@ class Empprofilemodel extends CI_Model
                         SELECT COUNT(*) AS p_cnt
                         FROM daily_attendance
                         WHERE emp_code IN (?, ?) AND entry_date >= ?
-                          AND (full_day_duty >= 1 OR UPPER(TRIM(in_status)) IN ('PRESENT','ON TIME','LATE','P'))
+                          AND (
+                              UPPER(TRIM(COALESCE(duty_type,''))) IN ('P','PRESENT')
+                              OR UPPER(TRIM(COALESCE(full_day_duty,''))) IN ('F','P','1','FULL')
+                              OR UPPER(TRIM(COALESCE(in_status,''))) IN ('PRESENT','ON TIME','LATE','P')
+                          )
                     ", array($ecode, $uname, $emp['doj']))->row_array();
                     $tenure['lifetime_present'] = intval($pr['p_cnt'] ?? 0);
                     $tenure['present_pct'] = $tenure['total_days'] > 0 ? round(($tenure['lifetime_present'] / $tenure['total_days']) * 100, 1) : 0.0;
