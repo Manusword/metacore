@@ -518,18 +518,32 @@ html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul.menu >
     color: #e37209 !important;
 }
 html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul,
-html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul ul {
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul ul,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul > li {
     background-color: #ffffff !important;
     background: #ffffff !important;
+    color: #1e293b !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul ul,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul {
     border: 1px solid #cbd5e1 !important;
     box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
 }
 html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li a,
-html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li a .item-name {
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li a .item-name,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul > li > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul > li > a .item-name {
     color: #1e293b !important;
+    background-color: #ffffff !important;
 }
 html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a,
-html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a .item-name {
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a .item-name,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul > li:hover > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav li.has-submenu > ul > li:hover > a .item-name {
     color: #e37209 !important;
     background-color: #fff7ed !important;
 }
