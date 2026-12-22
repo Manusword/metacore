@@ -55,6 +55,14 @@ $dcl = $d['clause_ref'] ?? 'ISO 9001:2015';
     </div>
 </div>
 <script>
+window.isoGo = function(route) {
+    route = String(route || '').replace(/^\/+/, '');
+    if (typeof window.isoLoadSpa === 'function') { window.isoLoadSpa(route); return; }
+    window.location.href = '<?php echo base_url('index.php/Welcome/home?'); ?>' + route;
+};
+if (typeof window.loadPage !== 'function') {
+    window.loadPage = window.isoGo;
+}
 if (typeof window.isoSendTelegramDigest !== 'function') {
     window.isoSendTelegramDigest = function() {
         $.post('<?php echo base_url('index.php/Iso/send_reminders_telegram'); ?>', {}, function(r) {

@@ -112,7 +112,7 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                         <td><?php echo !empty($d['effective_date']) ? date('d-m-Y', strtotime($d['effective_date'])) : '-'; ?></td>
                         <td>
                             <?php if (!empty($d['erp_route'])): ?>
-                                <button type="button" class="iso-open-btn" onclick="loadPage('<?php echo htmlspecialchars($d['erp_route']); ?>')">Open →</button>
+                                <a href="<?php echo base_url('index.php/Welcome/home?' . ltrim($d['erp_route'], '/')); ?>" target="_blank" class="iso-open-btn" style="text-decoration:none !important;">Open ↗</a>
                             <?php else: ?>
                                 <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
                             <?php endif; ?>
