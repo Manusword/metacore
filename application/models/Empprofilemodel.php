@@ -33,12 +33,12 @@ class Empprofilemodel extends CI_Model
 
         $dept_name = '';
         if (!empty($emp['department_id']) && $this->db->table_exists('department')) {
-            $dr = $this->db->select('name')->get_where('department', array('id' => intval($emp['department_id'])))->row_array();
+            $dr = $this->db->select('name')->get_where('department', array('department_id' => intval($emp['department_id'])))->row_array();
             $dept_name = $dr['name'] ?? '';
         }
         $desig_name = '';
-        if (!empty($emp['role_in_department']) && $this->db->table_exists('dept_role')) {
-            $rr = $this->db->select('name')->get_where('dept_role', array('id' => intval($emp['role_in_department'])))->row_array();
+        if (!empty($emp['role_in_department']) && $this->db->table_exists('department_role')) {
+            $rr = $this->db->select('name')->get_where('department_role', array('role_id' => intval($emp['role_in_department'])))->row_array();
             $desig_name = $rr['name'] ?? '';
         }
 
