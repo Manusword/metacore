@@ -638,11 +638,41 @@ class Iso extends CI_Controller
         $this->ensure_spa('Iso/reliability_fifo');
         $days = max(30, intval($this->input->get('days') ?: 90));
         $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
-            'days'    => $days,
-            'fifo'    => $this->Isomodel->get_fifo_stock_alerts(),
-            'mtbf'    => $this->Isomodel->get_machine_reliability($days),
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'days'     => $days,
+            'fifo'     => $this->Isomodel->get_fifo_stock_alerts(),
+            'mtbf'     => $this->Isomodel->get_machine_reliability($days),
+            'only_tab' => 'both',
+        );
+        $this->load->view('iso/reliability_fifo', $data);
+    }
+
+    public function fifo_alerts()
+    {
+        $this->ensure_spa('Iso/fifo_alerts');
+        $data = array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'days'     => 90,
+            'fifo'     => $this->Isomodel->get_fifo_stock_alerts(),
+            'mtbf'     => array(),
+            'only_tab' => 'fifo',
+        );
+        $this->load->view('iso/reliability_fifo', $data);
+    }
+
+    public function machine_reliability()
+    {
+        $this->ensure_spa('Iso/machine_reliability');
+        $days = max(30, intval($this->input->get('days') ?: 90));
+        $data = array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'days'     => $days,
+            'fifo'     => array(),
+            'mtbf'     => $this->Isomodel->get_machine_reliability($days),
+            'only_tab' => 'mtbf',
         );
         $this->load->view('iso/reliability_fifo', $data);
     }

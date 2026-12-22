@@ -1,10 +1,14 @@
+<?php $ot = isset($only_tab) ? $only_tab : 'both'; ?>
 <div class="main-content" style="color:var(--erp-text);">
-    <h2 style="margin:0 0 8px; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">📦 FIFO Stock Age Alert &amp; 🔧 Machine MTBF / MTTR</h2>
+    <h2 style="margin:0 0 8px; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">
+        <?php echo ($ot === 'fifo') ? '📦 FIFO Stock Age Alert' : (($ot === 'mtbf') ? '🔧 Machine MTBF / MTTR Reliability' : '📦 FIFO Stock Age Alert &amp; 🔧 Machine MTBF / MTTR'); ?>
+    </h2>
     <?php $this->load->view('iso/doc_bar', array('doc' => $doc, 'print_type' => 'documents')); ?>
     <div style="font-size:11.5px; color:var(--erp-text-muted); margin-bottom:12px;">
-        <strong>Zero Extra Entry:</strong> Live auto-calculated from existing <b>Store Stock (`product_stock`)</b> and <b>Maintenance Breakdowns (`maint_problem`)</b>.
+        <strong>Zero Extra Entry:</strong> Live auto-calculated from existing <b><?php echo ($ot === 'fifo') ? 'Store Stock (product_stock)' : (($ot === 'mtbf') ? 'Maintenance Breakdowns (maint_problem)' : 'Store Stock &amp; Maintenance Breakdowns'); ?></b>.
     </div>
 
+    <?php if ($ot === 'both' || $ot === 'mtbf'): ?>
     <!-- 1. MACHINE MTBF / MTTR RELIABILITY -->
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
@@ -36,6 +40,9 @@
         </table></div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if ($ot === 'both' || $ot === 'fifo'): ?>
     <!-- 2. FIFO STOCK AGE ALERT -->
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
@@ -73,4 +80,5 @@
             </tbody>
         </table></div>
     </div>
+    <?php endif; ?>
 </div>

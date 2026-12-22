@@ -793,10 +793,24 @@ class Erpmodulesmodel extends CI_Model
         $m_po       = $find_menu(array('po', 'purchase'), 'PO', 'i-Shopping-Cart', 5);
         $m_store    = $find_menu(array('store', 'stock'), 'Store', 'i-Shop-2', 6);
         $m_maint    = $find_menu(array('maint'), 'Maintenance', 'i-Wrench', 8);
+        $m_machine  = $this->db->query("SELECT id FROM erp_menu WHERE LOWER(name) = 'machine' OR LOWER(id_name) = 'machine' LIMIT 1")->row_array();
+        if (!empty($m_machine['id']) && $m_maint > 0 && intval($m_machine['id']) !== $m_maint) {
+            $mc_mid = intval($m_machine['id']);
+            // Move all Machine submenu items into Maintenance menu & update their role permissions
+            $this->db->where('main_menu_id', $mc_mid)->update('erp_sub_menu', array('main_menu_id' => $m_maint));
+            if ($this->db->table_exists('erp_role_permission')) {
+                $this->db->where('menu_id', $mc_mid)->where('sub_menu_id IS NOT NULL', null, false)->update('erp_role_permission', array('menu_id' => $m_maint));
+            }
+            // Hide / deactivate the standalone Machine top-level menu
+            $this->db->where('id', $mc_mid)->update('erp_menu', array('status' => 'Deactive', 'show_in_list' => 'No'));
+        }
         $m_qc       = $find_menu(array('qc', 'quality'), 'QC', 'i-Checked-User', 10);
         $m_account  = $find_menu(array('account'), 'Account', 'i-Financial', 12);
         $m_iso      = $find_menu(array('iso 9001', 'iso9001', 'iso'), 'ISO 9001', 'i-Shield', 13);
         $m_setting  = $find_menu(array('setting', 'admin', 'system'), 'Setting', 'i-Gear', 20);
+
+        // Remove old combined FIFO/MTBF item from ISO menu (now split into Store & Maintenance)
+        $this->db->where('id_name', 'Iso/reliability_fifo')->delete('erp_sub_menu');
 
         // Move any old Iso/* submenus out of QC into the dedicated ISO 9001 top-level menu
         if ($m_iso > 0 && $m_qc > 0 && $m_iso !== $m_qc) {
@@ -825,9 +839,11 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_po,       'name' => 'Approval Workflow Hub',      'id_name' => 'Insights/approvals',           'order' => 84),
             array('menu_id' => $m_store,    'name' => 'Main Gate Vehicle & Visitor','id_name' => 'Governance/gate_register',     'order' => 81),
             array('menu_id' => $m_store,    'name' => 'Physical Stock Audit',       'id_name' => 'Plantops/qr_audit',            'order' => 82),
+            array('menu_id' => $m_store,    'name' => 'FIFO Stock Age Alert',       'id_name' => 'Iso/fifo_alerts',              'order' => 83),
 
-            // Maintenance & QC (PM, Calibration, CAPA)
+            // Maintenance & QC (PM, Calibration, MTBF/MTTR, CAPA)
             array('menu_id' => $m_maint,    'name' => 'Preventive Maint. & Calib.', 'id_name' => 'Plantops/pm_calibration',      'order' => 81),
+            array('menu_id' => $m_maint,    'name' => 'Machine MTBF / MTTR',        'id_name' => 'Iso/machine_reliability',      'order' => 82),
             array('menu_id' => $m_qc,       'name' => 'Instrument Calibration',     'id_name' => 'Plantops/pm_calibration',      'order' => 81),
             array('menu_id' => $m_qc,       'name' => 'Customer Complaint & CAPA',  'id_name' => 'Governance/capa',              'order' => 82),
 
@@ -849,7 +865,6 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => 'Risks & Objectives',         'id_name' => 'Iso/risk_objectives',    'order' => 6),
             array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
             array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',       'order' => 8),
-            array('menu_id' => $m_iso,      'name' => 'FIFO Age & MTBF / MTTR',     'id_name' => 'Iso/reliability_fifo',   'order' => 9),
 
             // Customer Feedback (under Customer menu) & Employee Training (under HR/Employee menu)
             array('menu_id' => $m_customer, 'name' => 'Customer Feedback (ISO)',    'id_name' => 'Iso/customer_feedback',  'order' => 81),
