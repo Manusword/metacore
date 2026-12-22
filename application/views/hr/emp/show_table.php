@@ -13,7 +13,7 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
         <thead>
             <tr>
                 <th style="width:38px;">#</th>
-                <th style="width:52px;">DP</th>
+                <th style="width:76px;">DP</th>
                 <th>Employee &amp; Family</th>
                 <th>Contact</th>
                 <th>Emp / Bio Code</th>
@@ -47,15 +47,28 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
                     <?php endif; ?>
                 </td>
                 <td style="text-align:center;">
-                    <a target="_blank" href="<?php echo htmlspecialchars($profile_url); ?>">
-                        <?php if (strlen((string)$profile_pic) > 0): ?>
-                            <?php $this->Base->emp_dp_from_emp_code($r['emp_code'], 38, 38); ?>
-                        <?php else: ?>
-                            <div style="width:38px;height:38px;border-radius:50%;background:#e37209;color:#fff;font-weight:900;font-size:15px;display:inline-flex;align-items:center;justify-content:center;">
-                                <?php echo htmlspecialchars($letter); ?>
-                            </div>
-                        <?php endif; ?>
-                    </a>
+                    <?php
+                    $dp_cid = intval($r['company_id'] ?? ($this->session->userdata('company_id') ?: 1));
+                    $dp_url = '';
+                    if (strlen((string)$profile_pic) > 0) {
+                        $fn = trim((string)$profile_pic);
+                        if (file_exists(FCPATH . "pic/{$dp_cid}/employee/dp/{$fn}")) $dp_url = base_url("pic/{$dp_cid}/employee/dp/{$fn}");
+                        elseif (file_exists(FCPATH . "pic/employee/dp/{$fn}")) $dp_url = base_url("pic/employee/dp/{$fn}");
+                        else $dp_url = base_url("pic/{$dp_cid}/employee/dp/{$fn}");
+                    }
+                    ?>
+                    <?php if ($dp_url !== ''): ?>
+                        <img src="<?php echo htmlspecialchars($dp_url); ?>"
+                             alt="<?php echo htmlspecialchars($full); ?>"
+                             title="Click to view full DP"
+                             onclick="elOpenDpPopup('<?php echo htmlspecialchars($dp_url, ENT_QUOTES); ?>', '<?php echo htmlspecialchars($full . ' (' . ($r['emp_code'] ?? '') . ')', ENT_QUOTES); ?>')"
+                             style="width:62px;height:72px;border-radius:8px;object-fit:cover;border:2px solid #e37209;cursor:zoom-in;box-shadow:0 2px 6px rgba(0,0,0,0.16);"
+                             onerror="this.outerHTML='<div style=&quot;width:62px;height:72px;border-radius:8px;background:#e37209;color:#fff;font-weight:900;font-size:22px;display:inline-flex;align-items:center;justify-content:center;&quot;><?php echo htmlspecialchars($letter); ?></div>'">
+                    <?php else: ?>
+                        <div style="width:62px;height:72px;border-radius:8px;background:#e37209;color:#fff;font-weight:900;font-size:22px;display:inline-flex;align-items:center;justify-content:center;">
+                            <?php echo htmlspecialchars($letter); ?>
+                        </div>
+                    <?php endif; ?>
                 </td>
                 <td>
                     <a target="_blank" href="<?php echo htmlspecialchars($profile_url); ?>" style="font-size:13px;font-weight:800;color:<?php echo $is_act ? '#e37209' : '#dc2626'; ?>;">
@@ -110,7 +123,7 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
                     }
                     if (!empty($r['past_exp'])) {
                         $tot_e = floatval($r['past_exp']) + floatval($current_exp);
-                        echo '<div>Past: ' . htmlspecialchars($r['past_exp']) . 'y &bull; <strong>Tot: ' . $tot_e . 'y</strong></div>';
+                        echo '<div><strong>Past Exp.:</strong> ' . htmlspecialchars($r['past_exp']) . 'y &bull; <strong>Tot Exp.: ' . $tot_e . 'y</strong></div>';
                     }
                     if (!empty($r['dor']) && $r['dor'] !== '0000-00-00') {
                         echo '<div style="color:#dc2626;font-weight:700;">DOR: ' . htmlspecialchars($this->Base->change_date_dmy($r['dor'])) . '</div>';
@@ -150,4 +163,22 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
         </tbody>
     </table>
 </div>
+
+<!-- Employee DP Popup Lightbox (No new tab!) -->
+<div id="elDpPopup" onclick="this.style.display='none'" style="display:none; position:fixed; inset:0; z-index:99999; background:rgba(0,0,0,0.82); align-items:center; justify-content:center; flex-direction:column; gap:10px; padding:20px; cursor:zoom-out;">
+    <img id="elDpPopupImg" src="" alt="Employee DP" style="max-width:90vw; max-height:82vh; border-radius:10px; border:3px solid #fff; box-shadow:0 12px 40px rgba(0,0,0,0.5);">
+    <div id="elDpPopupCap" style="color:#fff; font-size:14px; font-weight:800;"></div>
+</div>
+<script>
+window.elOpenDpPopup = function(url, label) {
+    var m = document.getElementById('elDpPopup');
+    var img = document.getElementById('elDpPopupImg');
+    var cap = document.getElementById('elDpPopupCap');
+    if (m && img) {
+        img.src = url;
+        if (cap) cap.textContent = label || '';
+        m.style.display = 'flex';
+    }
+};
+</script>
 <?php endif; ?>
