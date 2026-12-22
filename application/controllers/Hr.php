@@ -4782,9 +4782,13 @@ class Hr extends CI_Controller {
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = $this->uri->segment(3);
-			$where=" emp_code='$id' and company_id='$company_id' ";
-			$result['res2']=$this->Mymodel->select_where('employee',$where);
-			$this->load->view('hr/emp/docs/profile',$result);
+			$yr = $this->input->get('year') ?: ($this->uri->segment(4) ?: date('Y'));
+			$this->load->model('Empprofilemodel');
+			$p360 = $this->Empprofilemodel->get_employee_360($id, $yr, $company_id);
+			$where = " emp_code='$id' and company_id='$company_id' ";
+			$result['res2'] = $this->Mymodel->select_where('employee', $where);
+			$result['p360'] = $p360;
+			$this->load->view('hr/emp/docs/profile', $result);
 		}//strlen
 	}//function close
 

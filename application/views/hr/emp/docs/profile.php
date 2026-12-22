@@ -1,426 +1,376 @@
-<?php 
-    $loginId =$this->session->userdata('login_emp_id');
-    $company_id = $this->session->userdata('company_id');
-    $year=date("Y");
-    $today_date=date("Y-m-d");
-    $yes_date=date("Y-m-d",strtotime("-1 day"));
-
-
-    $first_day=date("Y-m-01");
-    $last_day=date("Y-m-31");
-
-    $date1 = date_create($first_day);
-    $date2 = date_create($today_date);
-    $dateDifference = date_diff($date1, $date2)->format('%d')+1;
-
-    $current_year = date('Y');
-    $last_year = date('Y')-1;
-    $last_last_year = date('Y')-2;
-
-    $entry_start_year = 2021;
-    
-   
-    $dept_id= $res2[0]['department_id'];
-    $where=" department_id='$dept_id' ";
-    $out=$this->Mymodel->select_where('department',$where);
-    $dept_name=$out[0]['name'];
-    $role_in_department= $res2[0]['role_in_department'];
-    $where=" role_id='$role_in_department' ";
-    $out=$this->Mymodel->select_where('department_role',$where);
-    $dept_role_name=$out[0]['name'];
-
-    //age
-    if(!empty($res2[0]['dob']) and $res2[0]['dob']!='0000-00-00')
-    {
-        $current_age = $this->Base->get_age_years($res2[0]['dob']);
-        if($current_age <19 or $current_age > 59){$age_color = "red";}else{$age_color = "green";}
-        $dobhtml =  "<br><span style='color:white;background-color:$age_color'>($current_age Year)</span>";
-    }else{ $dobhtml=''; }
-
-    if(!empty($res2[0]['doj']) and $res2[0]['doj']!='0000-00-00')
-    {
-        $doj = $this->Base->change_date_dmy($res2[0]['doj']);
-        $current_exp = $this->Base->get_age_years_month($doj);
-        if($current_exp <1){$age_color = "orange";}else{$age_color = "blue";}
-        $dojhtml = "<span style='color:$age_color'>$current_exp Year</span>";
-    }else {  $dojhtml='';}
-
-    if(isset($res2[0]['dob']) && $res2[0]['dob'] != '0000-00-00'){$dob=$this->Base->change_date_dmy($res2[0]['dob']);}else{$dob='';}
-    if(isset($res2[0]['doj']) && $res2[0]['doj'] != '0000-00-00'){$doj=$this->Base->change_date_dmy($res2[0]['doj']);}else{$doj='';}
-
-    $loans = $this->Hrmodel->getEmpLoanstatus($res2[0]['emp_code']);
-
-?> 
-<script>
-    const name = <?php echo json_encode($res2[0]['first_name'] . ' ' . $res2[0]['last_name']); ?>;
-    document.title = name;
-</script>
+<?php
+$d = (isset($p360) && is_array($p360) && !empty($p360['emp'])) ? $p360 : array();
+$emp = $d['emp'] ?? array();
+if (empty($emp) && !empty($res2)) {
+    $emp = is_array($res2[0] ?? null) ? $res2[0] : (array)$res2[0];
+}
+if (empty($emp)) {
+    echo '<div class="alert alert-danger m-3">Employee record not found.</div>';
+    return;
+}
+$ecode = $d['emp_code'] ?? ($emp['emp_code'] ?? ($emp['username'] ?? ''));
+$fname = $d['full_name'] ?? trim(($emp['first_name'] ?? '') . ' ' . ($emp['last_name'] ?? '')) ?: $ecode;
+$dept  = $d['dept_name'] ?? '';
+$desig = $d['desig_name'] ?? ($emp['join_desig'] ?? '');
+$yr    = $d['year'] ?? date('Y');
+$years = $d['years'] ?? array(date('Y'));
+$ak    = $d['att_kpi'] ?? array('days'=>0,'full_days'=>0,'duty_hrs'=>0,'ot_hrs'=>0);
+$pk    = $d['prod_kpi'] ?? array('entries'=>0,'total_kg'=>0,'scrap_kg'=>0,'spools'=>0,'avg_eff'=>0,'down_min'=>0);
+$sk    = $d['skill'] ?? array();
+$pic   = !empty($emp['profile_pic']) ? base_url($emp['profile_pic']) : '';
+$url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . '&year=');
+?>
 <style>
-    .loan-wa-list {
-    max-width: 100%;
-}
-
-.loan-wa-item {
-    padding: 6px 8px;
-    margin-bottom: 6px;
-    border-radius: 6px;
-    background: #f1f3f4;
-    font-size: 12px;
-    line-height: 1.4;
-}
-
-.loan-wa-item:last-child {
-    margin-bottom: 0;
-}
-
-.wa-line-1 {
-    display: flex;
-    justify-content: space-between;
-    font-weight: 600;
-    font-size: 13px;
-}
-
-.wa-title {
-    color: #222;
-}
-
-.wa-amount {
-    color: #0b8043;
-}
-
-.wa-line-2 {
-    font-size: 11px;
-    color: #555;
-    margin-top: 2px;
-}
-
-/* STATUS COLORS */
-.wa-running {
-    border-left: 4px solid #ff9800;
-}
-
-.wa-closed {
-    border-left: 4px solid #4caf50;
-    background: #e8f5e9;
-}
-
+    .e360-wrap { color: var(--erp-text); font-size: 12.5px; }
+    .e360-hero {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
+        border-left: 5px solid #e37209; border-radius: 12px; padding: 14px 18px; margin-bottom: 12px;
+    }
+    .e360-avatar {
+        width: 68px; height: 68px; border-radius: 50%; object-fit: cover;
+        border: 2px solid #e37209; background: var(--erp-surface-2);
+        display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; color: #e37209; flex-shrink: 0;
+    }
+    .e360-yrbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
+    .e360-yrbtn {
+        padding: 4px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700; text-decoration: none !important;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text-strong) !important;
+    }
+    .e360-yrbtn.active { background: #e37209 !important; border-color: #e37209 !important; color: #fff !important; }
+    .e360-kpis {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; margin-bottom: 14px;
+    }
+    .e360-kpi {
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
+        border-top: 3px solid #e37209; border-radius: 9px; padding: 9px 12px;
+    }
+    .e360-kpi.blue   { border-top-color: #0284c7; }
+    .e360-kpi.green  { border-top-color: #16a34a; }
+    .e360-kpi.red    { border-top-color: #dc2626; }
+    .e360-kpi.purple { border-top-color: #7c3aed; }
+    .e360-kpi.amber  { border-top-color: #d97706; }
+    .e360-kl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--erp-text-muted); }
+    .e360-kv { font-size: 19px; font-weight: 800; color: var(--erp-text-strong); line-height: 1.25; }
+    .e360-ks { font-size: 10.5px; color: var(--erp-text-muted); }
+    .e360-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .e360-tbtn {
+        padding: 6px 12px; border-radius: 7px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text-strong);
+    }
+    .e360-tbtn.active { background: #0f172a !important; color: #fff !important; border-color: #e37209 !important; }
+    .e360-card {
+        background: var(--erp-surface-raised); border: 1px solid var(--erp-border-strong);
+        border-radius: 10px; padding: 12px 14px; margin-bottom: 12px;
+    }
+    .e360-sec { font-size: 13px; font-weight: 800; color: #e37209; margin-bottom: 8px; }
+    .e360-tbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+    .e360-tbl th { background: var(--erp-surface-2); color: var(--erp-text-strong); border: 1px solid var(--erp-border-strong); padding: 5px 7px; text-align: left; white-space: nowrap; }
+    .e360-tbl td { border: 1px solid var(--erp-border); padding: 5px 7px; vertical-align: top; }
+    .e360-kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+    .e360-kv-box { background: var(--erp-surface-2); border: 1px solid var(--erp-border); border-radius: 7px; padding: 7px 10px; }
+    .e360-kv-box small { display: block; font-size: 10px; font-weight: 700; color: var(--erp-text-muted); text-transform: uppercase; }
+    .e360-kv-box b { color: var(--erp-text-strong); font-size: 12px; }
+    .e360-pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .e360-ok { background: #dcfce7; color: #166534; }
+    .e360-warn { background: #fef3c7; color: #92400e; }
+    .e360-bad { background: #fee2e2; color: #991b1b; }
+    .e360-info { background: #e0f2fe; color: #075985; }
+    .e360-pane { display: none; }
+    .e360-pane.active { display: block; }
+    @media print { .e360-noprint { display: none !important; } .e360-pane { display: block !important; } }
 </style>
 
-    
+<div class="main-content e360-wrap">
+    <!-- Hero Profile Card -->
+    <div class="e360-hero">
+        <div class="d-flex align-items-center" style="gap:14px;">
+            <?php if ($pic): ?>
+                <img src="<?php echo htmlspecialchars($pic); ?>" class="e360-avatar" alt="Photo" onerror="this.style.display='none'">
+            <?php else: ?>
+                <div class="e360-avatar"><?php echo strtoupper(substr($fname, 0, 1)); ?></div>
+            <?php endif; ?>
+            <div>
+                <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                    <h2 style="margin:0; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($fname); ?></h2>
+                    <span class="e360-pill e360-info"><?php echo htmlspecialchars($ecode); ?></span>
+                    <span class="e360-pill <?php echo (($emp['status'] ?? '') === 'Active') ? 'e360-ok' : 'e360-bad'; ?>"><?php echo htmlspecialchars($emp['status'] ?? 'Active'); ?></span>
+                    <?php if (!empty($sk['skill_level'])): ?>
+                        <span class="e360-pill e360-warn">⭐ <?php echo htmlspecialchars($sk['skill_level']); ?></span>
+                    <?php endif; ?>
+                </div>
+                <div style="font-size:12px; color:var(--erp-text-muted); margin-top:3px;">
+                    <?php if ($dept): ?>🏭 <b><?php echo htmlspecialchars($dept); ?></b> • <?php endif; ?>
+                    <?php if ($desig): ?>💼 <?php echo htmlspecialchars($desig); ?> • <?php endif; ?>
+                    <?php if (!empty($emp['doj']) && $emp['doj'] !== '0000-00-00'): ?>📅 Joined: <b><?php echo date('d M Y', strtotime($emp['doj'])); ?></b> • <?php endif; ?>
+                    <?php if (!empty($emp['mob'])): ?>📞 <?php echo htmlspecialchars($emp['mob']); ?><?php endif; ?>
+                    <?php if (!empty($emp['email'])): ?> • ✉ <?php echo htmlspecialchars($emp['email']); ?><?php endif; ?>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap e360-noprint" style="gap:6px;">
+            <button type="button" class="btn btn-sm" style="background:#e37209;color:#fff;font-weight:700;" onclick="window.print()">🖨 Print 360° Profile</button>
+            <a href="<?php echo base_url('index.php/Welcome/home?Hr/appointment_latter/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-secondary">📄 Appointment Letter</a>
+        </div>
+    </div>
 
+    <!-- Year-Wise Selector Bar -->
+    <div class="e360-yrbar e360-noprint">
+        <span style="font-size:11.5px; font-weight:800; color:var(--erp-text-muted);">📅 YEAR:</span>
+        <?php foreach ($years as $y): ?>
+            <a href="<?php echo $url_base . $y; ?>" class="e360-yrbtn <?php echo ($yr === $y) ? 'active' : ''; ?>"><?php echo $y; ?></a>
+        <?php endforeach; ?>
+        <a href="<?php echo $url_base . 'ALL'; ?>" class="e360-yrbtn <?php echo ($yr === 'ALL') ? 'active' : ''; ?>">ALL YEARS</a>
+        <span style="margin-left:auto; font-size:11px; color:var(--erp-text-muted);">Showing data for: <b style="color:#e37209;"><?php echo htmlspecialchars($yr); ?></b></span>
+    </div>
 
+    <!-- 8 High-Impact KPI Cards -->
+    <div class="e360-kpis">
+        <div class="e360-kpi blue"><div class="e360-kl">Attendance</div><div class="e360-kv"><?php echo intval($ak['days']); ?> Days</div><div class="e360-ks">Full: <?php echo intval($ak['full_days']); ?> • OT: <?php echo number_format($ak['ot_hrs'], 1); ?>h</div></div>
+        <div class="e360-kpi green"><div class="e360-kl">Salary Paid</div><div class="e360-kv">₹<?php echo number_format($d['sal_total'] ?? 0, 0); ?></div><div class="e360-ks"><?php echo count($d['salaries'] ?? array()); ?> Sheets</div></div>
+        <div class="e360-kpi amber"><div class="e360-kl">Advances</div><div class="e360-kv">₹<?php echo number_format($d['adv_total'] ?? 0, 0); ?></div><div class="e360-ks"><?php echo count($d['advances'] ?? array()); ?> Adv • <?php echo count($d['loans'] ?? array()); ?> Loans</div></div>
+        <div class="e360-kpi"><div class="e360-kl">Production</div><div class="e360-kv"><?php echo number_format($pk['total_kg'], 0); ?> Kg</div><div class="e360-ks">Avg Eff: <b><?php echo $pk['avg_eff']; ?>%</b> • <?php echo intval($pk['spools']); ?> Spools</div></div>
+        <div class="e360-kpi red"><div class="e360-kl">Scrap</div><div class="e360-kv"><?php echo number_format($pk['scrap_kg'], 1); ?> Kg</div><div class="e360-ks"><?php echo count($d['scraps'] ?? array()); ?> Scrap Logs</div></div>
+        <div class="e360-kpi blue"><div class="e360-kl">QC Batches</div><div class="e360-kv"><?php echo count($d['qc_logs'] ?? array()); ?></div><div class="e360-ks">Complaints: <?php echo count($d['capas'] ?? array()); ?></div></div>
+        <div class="e360-kpi purple"><div class="e360-kl">Breakdowns</div><div class="e360-kv"><?php echo count($d['breakdowns'] ?? array()); ?></div><div class="e360-ks">Store: <?php echo count($d['store_issues'] ?? array()); ?> • GP: <?php echo count($d['gate_passes'] ?? array()); ?></div></div>
+        <div class="e360-kpi green"><div class="e360-kl">ISO Training</div><div class="e360-kv"><?php echo count($d['trainings'] ?? array()); ?></div><div class="e360-ks">Skill: <?php echo htmlspecialchars($sk['skill_level'] ?? 'Unrated'); ?></div></div>
+    </div>
 
-    <div class="main-content">
-        <div class="row" >  
-            <div class="col-md-2 mb-4" >
-                <div class="user-info mb-4" style="border-radius: 50%;">
-                <?php  
-                        $profile_pic=$res2[0]['profile_pic'];
-                        if(strlen($profile_pic)>0)
-                        {
-                            ?>
-                            <a target="_blank" href="<?php echo base_url().'pic/'.$company_id.'/employee/dp/'.$profile_pic?>">
-                                <img class="profile-picture avatar-lg mb-2" src="<?php echo base_url().'pic/'.$company_id.'/employee/dp/'.$profile_pic?>" alt="" style="height:250px; width:250px; border-radius: 50%"  />
-                            </a>
-                            <?php
-                        }
-                        else
-                        {
-                            ?><img src="<?php echo base_url()?>assets/user.png" alt=""><?php
-                        }
-                    ?>
-                </div>  
-                
-                <p>
-                    <?php   $badge = ($res2[0]['active'] == 'Active') ? "success" : "danger"; ?>
-                    Employee: <span class="badge badge-<?php echo $badge;?>"><?php echo $res2[0]['active'];?></span>
-                </p>
-                <p>
-                    <?php   $badge = ($res2[0]['status'] == 'Active') ? "success" : "danger"; ?>
-                    Login: <span class="badge badge-<?php echo $badge;?>"><?php echo $res2[0]['status'];?></span>
-                </p>
-                <?php if($this->Company->checkPermission3("Hr/add_emp")){ ?>
-                <p>
-                    <a  href="<?php base_url()?>home?Hr/add_emp/<?php if(isset($res2[0]['id']))echo $res2[0]['id']?>" target="_blank"   class="btn btn-warning" >Update Profile<i class="nav-icon i-Pen-2"></i></a>
-                </p>
-                <?php } ?>
-            </div>  <!-- column -->
-            
-            
+    <!-- Tabs -->
+    <div class="e360-tabs e360-noprint">
+        <button class="e360-tbtn active" onclick="e360Tab('overview', this)">👤 Overview &amp; Docs</button>
+        <button class="e360-tbtn" onclick="e360Tab('att', this)">🕒 Attendance (<?php echo count($d['attendance'] ?? array()); ?>)</button>
+        <button class="e360-tbtn" onclick="e360Tab('pay', this)">💰 Payroll / Adv / Loan</button>
+        <button class="e360-tbtn" onclick="e360Tab('leave', this)">🗓 Leave &amp; Apps (<?php echo count($d['leaves'] ?? array()) + count($d['apps'] ?? array()); ?>)</button>
+        <button class="e360-tbtn" onclick="e360Tab('prod', this)">⚙️ Production &amp; Scrap (<?php echo count($d['production'] ?? array()); ?>)</button>
+        <button class="e360-tbtn" onclick="e360Tab('qc', this)">🔬 QC &amp; Complaints (<?php echo count($d['qc_logs'] ?? array()) + count($d['capas'] ?? array()); ?>)</button>
+        <button class="e360-tbtn" onclick="e360Tab('maint', this)">🔧 Breakdown / Store / RGP</button>
+        <button class="e360-tbtn" onclick="e360Tab('skill', this)">🎓 Training &amp; Skill (<?php echo count($d['trainings'] ?? array()); ?>)</button>
+    </div>
 
-           <div class="col-md-2 mb-4" > 
-                <h3 class="text-left"><?php echo $res2[0]['first_name'].' '.$res2[0]['last_name'];?></h3>
-                <h5 class="text-left">Emp Code : <?php echo $emp_code=$res2[0]['emp_code'];?> </h5>  
-                <h6 class="text-left">Bio Id : <?php echo $res2[0]['bio_code'];?></h6>              
-                <ul class="list-unstyled text-left">
-                    <li>From Unit: <?php if(isset($res2[0]['company_role']))echo $res2[0]['company_role'];?></li>
-                    <li>Working Unit <?php if(isset($res2[0]['plant']))echo $res2[0]['plant'];?></li>
-                    <br>
-                    <li>Gender: <?php echo $res2[0]['gender']; echo $dobhtml;?> <?php echo $res2[0]['emp_marrige_status'];?></li>
-                    <li>D.O.B: <?php echo $dob;?></li>
-                    <br>
-                    <li>Father Name: <?php echo $res2[0]['father_name'];?></li>
-                    <li>Cast Category: <?php echo $res2[0]['emp_cast_category'];?></li>
-                    <li>Mobile : <?php echo $res2[0]['mob'].' '.$res2[0]['home_town_no'];?></li>
-                    <li>Email: <?php echo $res2[0]['email'];?></li>
-                    <br>
-                    <li>Present Address : <?php echo $res2[0]['present_address'];?></li>
-                    <li>Permanent Address : <?php echo $res2[0]['permanent_address'].' '.$res2[0]['pin_code_permanet'].' '.$res2[0]['state_par_address'];?></li>
-                </ul>
-            </div> <!-- column -->  
-            
-            <div class="col-md-2 mb-4" >
-                <ul class="list-unstyled text-left">
-                    <li>D.O.J: <?php  echo $doj?></li>
-                    <li>No of Year's: <?php  echo $dojhtml;?></li>
-                    <li>Department: <?php echo $dept_name;?></li>
-                    <li>Desigantion: <?php echo $dept_role_name;?></li>
-                    <br>
-                    <li>HOD: <?php echo $res2[0]['hod_status'];?></li>
-                    <li>Staff / Tech.: <?php echo $res2[0]['staff_tech'];?></li>
-                    <li>Qualification: <?php echo $res2[0]['quli'];?></li>
-                    <br>
-                    <li>Total Experience: <?php echo $res2[0]['total_exp'];?></li>
-                    <li>Last Organisation: <br><?php echo $res2[0]['last_org'];?></li>
-                </ul>
-            </div> <!-- column --> 
+    <!-- TAB 1: OVERVIEW & DOCS -->
+    <div id="e360_overview" class="e360-pane active">
+        <div class="e360-card">
+            <div class="e360-sec">👤 Personal, Job &amp; Statutory Details</div>
+            <div class="e360-kv-grid">
+                <?php
+                $kv = array(
+                    'Employee Code' => $ecode, 'Bio / Pay Code' => trim(($emp['bio_code'] ?? '') . ' / ' . ($emp['pay_code'] ?? '')),
+                    'Gender / Blood' => trim(($emp['gender'] ?? '-') . ' / ' . ($emp['blood_group'] ?? '-')),
+                    'DOB' => ($emp['dob'] ?? '') && $emp['dob'] !== '0000-00-00' ? date('d M Y', strtotime($emp['dob'])) : '-',
+                    'Father / Spouse' => trim(($emp['father_name'] ?? '-') . ($emp['spouse_name'] ? ' / ' . $emp['spouse_name'] : '')),
+                    'Qualification' => $emp['quli'] ?? '-',
+                    'Current Shift' => $emp['current_shift'] ?? '-', 'Grade / Level' => trim(($emp['current_grade'] ?? '-') . ' / ' . ($emp['current_level'] ?? '-')),
+                    'PAN / Aadhaar' => trim(($emp['pan_no'] ?? '-') . ' / ' . ($emp['aadhar_no'] ?? '-')),
+                    'Bank / Account' => trim(($emp['bank_name'] ?? '-') . ' / ' . ($emp['bank_account_no'] ?? '-')),
+                    'UAN / EPF / ESI' => trim(($emp['emp_uan'] ?? '-') . ' / ' . ($emp['epf_code'] ?? '-') . ' / ' . ($emp['esi_code'] ?? '-')),
+                    'Current CTC / Gross' => '₹' . number_format(floatval($emp['current_ctc'] ?? 0), 0) . ' / ₹' . number_format(floatval($emp['basic_salary'] ?? 0) + floatval($emp['hra'] ?? 0) + floatval($emp['conv'] ?? 0) + floatval($emp['other_allow'] ?? 0), 0),
+                    'Increment Due' => ($emp['increment_due_date'] ?? '') && $emp['increment_due_date'] !== '0000-00-00' ? date('d M Y', strtotime($emp['increment_due_date'])) : ($emp['increment_due_month'] ?? '-'),
+                    'Last Promotion' => ($emp['last_promotion_date'] ?? '') && $emp['last_promotion_date'] !== '0000-00-00' ? date('d M Y', strtotime($emp['last_promotion_date'])) : '-',
+                    'Leave Quota (CL/SL/EL)' => intval($emp['leave_cl'] ?? 0) . ' / ' . intval($emp['leave_sl'] ?? 0) . ' / ' . intval($emp['leave_el'] ?? 0),
+                    'Present Address' => $emp['present_address'] ?? '-',
+                );
+                foreach ($kv as $k => $v): ?>
+                    <div class="e360-kv-box"><small><?php echo $k; ?></small><b><?php echo htmlspecialchars((string)$v ?: '-'); ?></b></div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">📎 Uploaded KYC &amp; Documents</div>
+            <div class="d-flex flex-wrap" style="gap:8px;">
+                <?php
+                $docs = array('resume_photo'=>'Resume','adhar_photo'=>'Aadhaar','bank_photo'=>'Bank','epf_photo'=>'EPF','esi_photo'=>'ESI','other_id_photo'=>'Other ID','other_docs_photo'=>'Doc 1','other_docs2_photo'=>'Doc 2');
+                $any_doc = false;
+                foreach ($docs as $col => $lbl): if (!empty($emp[$col])): $any_doc = true; ?>
+                    <a href="<?php echo base_url($emp[$col]); ?>" target="_blank" class="e360-yrbtn">📄 <?php echo $lbl; ?> ↗</a>
+                <?php endif; endforeach;
+                if (!$any_doc) echo '<span style="color:var(--erp-text-muted);">No documents uploaded yet.</span>'; ?>
+            </div>
+        </div>
+    </div>
 
-            <div class="col-md-2 mb-4" >
-                <ul class="list-unstyled text-left">
-                    <li>Basic: <?php echo $res2[0]['basic_salary'];?></li>
-                    <li>HRA: <?php echo $res2[0]['hra'];?></li>
-                    <li>Conv.: <?php echo $res2[0]['conv'];?></li>
-                    <li>City comp.: <?php echo $res2[0]['city_comp'];?></li>
-                    <li>Other.: <?php echo $res2[0]['other_allow'];?></li>
-                    <li>Gross Total: <?php echo $res2[0]['current_ctc'];?></li>
-                    <li style="color:blue;">CTC: <?php echo $res2[0]['current_total_ctc'];?> Rs.</li>
-                    <br>
-                    <li>E.P.F. Deduction: <?php echo $res2[0]['pf_ded'];?></li>
-                    <li>ESIC Deduction: <?php echo $res2[0]['esic_ded'];?></li>
-                    <br>
-                    <li>Overtime Status: <?php echo $res2[0]['get_overtime'];?></li>
-                    <li>Working : <?php echo $res2[0]['working_hr'];?> Hrs</li>
-                    <li>Shift Status: <?php echo $res2[0]['shift_status'];?></li>
-                    <br>
-                    <li>
-                        <strong>Active Loans</strong>
+    <!-- TAB 2: ATTENDANCE -->
+    <div id="e360_att" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">🕒 Daily Attendance Log (<?php echo $yr; ?>) — Total Duty: <?php echo number_format($ak['duty_hrs'], 1); ?> hrs | OT: <?php echo number_format($ak['ot_hrs'], 1); ?> hrs</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Shift</th><th>In</th><th>Out</th><th>In Status</th><th>Out Status</th><th>Duty Hrs</th><th>OT Hrs</th><th>Day</th></tr></thead>
+                <tbody><?php if (empty($d['attendance'])): ?><tr><td colspan="9" class="text-center text-muted py-3">No attendance records for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['attendance'] as $a): ?>
+                    <tr><td><?php echo date('d M Y', strtotime($a['entry_date'])); ?></td><td><?php echo htmlspecialchars($a['shift']); ?></td><td><?php echo htmlspecialchars($a['in_time']); ?></td><td><?php echo htmlspecialchars($a['out_time']); ?></td><td><?php echo htmlspecialchars($a['in_status']); ?></td><td><?php echo htmlspecialchars($a['out_status']); ?></td><td><?php echo htmlspecialchars($a['duty_hours']); ?></td><td><?php echo htmlspecialchars($a['ot_hours']); ?></td><td><?php echo htmlspecialchars($a['full_day_duty']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+    </div>
 
-                        <ul class="list-unstyled mt-2 loan-wa-list">
-                            <?php if (!empty($loans)) {
-                                $j = 1;
-                                foreach ($loans as $l) {
+    <!-- TAB 3: PAYROLL / ADVANCES / LOANS / REIMB / TDS -->
+    <div id="e360_pay" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">💰 Payroll / Salary Sheets (<?php echo $yr; ?>)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Ref / Month</th><th>Days</th><th>Gross Earn</th><th>EPF</th><th>ESI</th><th>Advance</th><th>Deduction</th><th>Net Pay</th></tr></thead>
+                <tbody><?php if (empty($d['salaries'])): ?><tr><td colspan="8" class="text-center text-muted py-2">No salary sheets for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['salaries'] as $s): ?>
+                    <tr><td><b><?php echo htmlspecialchars($s['reff']); ?></b></td><td><?php echo $s['days_final'] ?: $s['working_days']; ?></td><td>₹<?php echo number_format(floatval($s['gross_salary_net']), 0); ?></td><td>₹<?php echo number_format(floatval($s['epf']), 0); ?></td><td>₹<?php echo number_format(floatval($s['esi']), 0); ?></td><td>₹<?php echo number_format(floatval($s['adv']), 0); ?></td><td>₹<?php echo number_format(floatval($s['total_salary_deduction']), 0); ?></td><td><b>₹<?php echo number_format(floatval($s['net_pay_salary']), 0); ?></b></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">💵 Advances, Loans, Reimbursements &amp; TDS</div>
+            <div class="table-responsive mb-2"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Reason</th><th>Ask Amt</th><th>Approved</th><th>Mode</th><th>Status</th></tr></thead>
+                <tbody><?php if (empty($d['advances'])): ?><tr><td colspan="6" class="text-center text-muted py-2">No advances for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['advances'] as $a): ?>
+                    <tr><td><?php echo htmlspecialchars($a['ask_date']); ?></td><td><?php echo htmlspecialchars($a['reason_for']); ?></td><td>₹<?php echo number_format(floatval($a['ask_amount']), 0); ?></td><td><b>₹<?php echo number_format(floatval($a['approve_amount']), 0); ?></b></td><td><?php echo htmlspecialchars($a['payment_type']); ?></td><td><span class="e360-pill e360-info"><?php echo htmlspecialchars($a['status']); ?></span></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+            <?php if (!empty($d['loans']) || !empty($d['reimb']) || !empty($d['tds'])): ?>
+            <div style="font-size:11.5px; color:var(--erp-text-muted);">
+                Active/Past Loans: <b><?php echo count($d['loans']); ?></b> • Reimbursements (<?php echo $yr; ?>): <b><?php echo count($d['reimb']); ?></b> • TDS Entries (<?php echo $yr; ?>): <b><?php echo count($d['tds']); ?></b>
+            </div>
+            <?php endif; ?>
+        </div>
+    </div>
 
-                                    $statusClass = ($l['pending_amount'] <= 0) ? 'wa-closed' : 'wa-running';
-                            ?>
-                                <li class="loan-wa-item <?= $statusClass ?>">
-                                    <div class="wa-line-1">
-                                        <span class="wa-title">Loan #<?= $j ?></span>
-                                        <span class="wa-amount">₹<?= number_format($l['loan_amount'],0) ?></span>
-                                    </div>
+    <!-- TAB 4: LEAVES & OTHER APPLICATIONS -->
+    <div id="e360_leave" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">🗓 Leave History (<?php echo $yr; ?>)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>From</th><th>To</th><th>Ask Days</th><th>Approved</th><th>CL/SL/EL/PL</th><th>Reason</th></tr></thead>
+                <tbody><?php if (empty($d['leaves'])): ?><tr><td colspan="6" class="text-center text-muted py-2">No leave records for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['leaves'] as $l): ?>
+                    <tr><td><?php echo htmlspecialchars($l['ask_from_date']); ?></td><td><?php echo htmlspecialchars($l['ask_to_date']); ?></td><td><?php echo $l['ask_total_days']; ?></td><td><b><?php echo $l['approve_total_days']; ?></b></td><td><?php echo intval($l['no_of_cl']).'/'.intval($l['no_of_sl']).'/'.intval($l['no_of_el']).'/'.intval($l['no_of_pl']); ?></td><td><?php echo htmlspecialchars($l['reason_for'] ?: $l['reason']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">📝 Other HR Applications (Gatepass / OD / Bonus / Notice)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Type</th><th>Subject</th><th>Amount</th><th>Status / Action</th></tr></thead>
+                <tbody><?php if (empty($d['apps'])): ?><tr><td colspan="5" class="text-center text-muted py-2">No applications for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['apps'] as $ap): ?>
+                    <tr><td><?php echo htmlspecialchars($ap['entry_date']); ?></td><td><?php echo htmlspecialchars($ap['type']); ?></td><td><?php echo htmlspecialchars($ap['subject'] ?: $ap['description']); ?></td><td><?php echo $ap['amount'] ? ('₹'.number_format(floatval($ap['amount']),0)) : '-'; ?></td><td><?php echo htmlspecialchars($ap['action']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+    </div>
 
-                                    <div class="wa-line-2">
-                                        Paid ₹<?= number_format($l['total_paid_amount'],0) ?> ·
-                                        Pending ₹<?= number_format($l['pending_amount'],0) ?> ·
-                                        EMI <?= $l['remaining_emi'] ?>/<?= $l['total_emi'] ?>
-                                    </div>
-                                </li>
-                            <?php
-                                $j++;
-                                }
-                            } else { ?>
-                                <li class="text-muted small">No active loans</li>
-                            <?php } ?>
-                        </ul>
-                    </li>
+    <!-- TAB 5: PRODUCTION & SCRAP -->
+    <div id="e360_prod" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">⚙️ Production &amp; Efficiency (<?php echo $yr; ?>) — Total: <?php echo number_format($pk['total_kg'], 1); ?> Kg | Avg Eff: <?php echo $pk['avg_eff']; ?>% | Downtime: <?php echo number_format($pk['down_min'], 0); ?> min</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Shift</th><th>M/C</th><th>Spec / Size</th><th>Qty (Kg)</th><th>Spools</th><th>Scrap (Kg)</th><th>Eff %</th><th>Downtime</th></tr></thead>
+                <tbody><?php if (empty($d['production'])): ?><tr><td colspan="9" class="text-center text-muted py-2">No production entries linked to this employee for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['production'] as $p): ?>
+                    <tr><td><?php echo htmlspecialchars($p['entry_date']); ?></td><td><?php echo htmlspecialchars($p['shift']); ?></td><td><?php echo htmlspecialchars($p['mc_id']); ?></td><td><b><?php echo htmlspecialchars($p['spec_label'] ?: ($p['size'] . ' ' . $p['material_grade'])); ?></b></td><td><b><?php echo number_format(floatval($p['total_qty']), 1); ?></b></td><td><?php echo intval($p['no_of_spools']); ?></td><td><?php echo number_format(floatval($p['scrap_qty']), 1); ?></td><td><span class="e360-pill <?php echo floatval($p['eff_per'])>=80?'e360-ok':(floatval($p['eff_per'])>=60?'e360-warn':'e360-bad'); ?>"><?php echo floatval($p['eff_per']); ?>%</span></td><td><?php echo floatval($p['down_time']); ?>m</td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">♻ Scrap Entries (<?php echo $yr; ?>)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Scrap No</th><th>M/C</th><th>Material / Grade</th><th>Category</th><th>Qty</th><th>Disposition</th></tr></thead>
+                <tbody><?php if (empty($d['scraps'])): ?><tr><td colspan="7" class="text-center text-muted py-2">No scrap entries for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['scraps'] as $sc): ?>
+                    <tr><td><?php echo htmlspecialchars($sc['entry_date']); ?></td><td><?php echo htmlspecialchars($sc['scrap_no']); ?></td><td><?php echo htmlspecialchars($sc['mc_no']); ?></td><td><?php echo htmlspecialchars($sc['material_type'] . ' ' . $sc['grade']); ?></td><td><?php echo htmlspecialchars($sc['scrap_category']); ?></td><td><b><?php echo $sc['qty1'] . ' ' . $sc['unit1']; ?></b></td><td><?php echo htmlspecialchars($sc['disposition']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+    </div>
 
-                </ul>
-            </div> <!-- column --> 
+    <!-- TAB 6: QC & CUSTOMER COMPLAINTS -->
+    <div id="e360_qc" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">🔬 QC Spool Testing Logs (<?php echo $yr; ?>)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Batch</th><th>M/C</th><th>Material / Size</th><th>Coils</th><th>Operator</th><th>Inspector</th></tr></thead>
+                <tbody><?php if (empty($d['qc_logs'])): ?><tr><td colspan="7" class="text-center text-muted py-2">No QC logs linked to this employee for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['qc_logs'] as $q): ?>
+                    <tr><td><?php echo htmlspecialchars($q['entry_date']); ?></td><td><b><?php echo htmlspecialchars($q['qc_batch_no']); ?></b></td><td><?php echo htmlspecialchars($q['mc_no']); ?></td><td><?php echo htmlspecialchars($q['finish_size'] . ' ' . $q['construction'] . ' ' . $q['material_type']); ?></td><td><?php echo intval($q['total_coils']); ?></td><td><?php echo htmlspecialchars($q['operator1']); ?></td><td><?php echo htmlspecialchars($q['inspector_name']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">⚠️ Customer Complaints &amp; CAPA (MC-QMS-F-07)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>CAPA No</th><th>Customer</th><th>Product</th><th>Qty (Kg)</th><th>Severity</th><th>Status</th></tr></thead>
+                <tbody><?php if (empty($d['capas'])): ?><tr><td colspan="7" class="text-center text-muted py-2">Zero customer complaints linked — great!</td></tr>
+                <?php else: foreach ($d['capas'] as $cp): ?>
+                    <tr><td><?php echo htmlspecialchars($cp['complaint_date']); ?></td><td><b><?php echo htmlspecialchars($cp['capa_no']); ?></b></td><td><?php echo htmlspecialchars($cp['customer_name']); ?></td><td><?php echo htmlspecialchars($cp['product_name']); ?></td><td><?php echo $cp['affected_qty_kg']; ?></td><td><span class="e360-pill e360-bad"><?php echo htmlspecialchars($cp['severity']); ?></span></td><td><?php echo htmlspecialchars($cp['status']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+    </div>
 
-            <div class="col-md-2 mb-4" >
-                <ul class="list-unstyled text-left">
-                    <li>Aadhar: <?php echo $res2[0]['aadhar_no'];?></li>
-                    <li>PAN Number: <?php echo $res2[0]['pan_no'];?></li>
-                    <li>Voter ID: <?php echo $res2[0]['voter_id'];?></li>
-                    <br>
-                    <li>UAN: <?php echo $res2[0]['emp_uan'];?></li>
-                    <li>EPF Code: <?php echo $res2[0]['epf_code'];?></li>
-                    <li>ESI Code: <?php echo $res2[0]['esi_code'];?></li>
-                    <br>
-                    <li>Bank Name: <?php echo $res2[0]['bank_name'];?></li>
-                    <li>Bank Account No.: <?php echo $res2[0]['bank_account_no'];?></li>
-                    <li>IFSC Code: <?php echo $res2[0]['co_mob_no'];?></li>
-                    <br>
-                    <li>Asset Issue List:<br>
-                         <?php 
-                            $selectedAssets = [];
-                            if (!empty($res2[0]['asset_issue'])) {
-                                $selectedAssets = array_map('trim', explode(',', $res2[0]['asset_issue']));
-                            }
-                            $assetList = $this->Base->get_all_hr_asset_list();
+    <!-- TAB 7: BREAKDOWNS / STORE ISSUE / RGP-NRGP -->
+    <div id="e360_maint" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">🔧 Machine Breakdowns (<?php echo $yr; ?>)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>M/C</th><th>Problem</th><th>Action Taken</th><th>Min</th><th>Loss (Kg)</th><th>Status</th></tr></thead>
+                <tbody><?php if (empty($d['breakdowns'])): ?><tr><td colspan="7" class="text-center text-muted py-2">No breakdowns linked for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['breakdowns'] as $b): ?>
+                    <tr><td><?php echo htmlspecialchars($b['entry_date']); ?></td><td><b><?php echo htmlspecialchars($b['mc_no']); ?></b></td><td><?php echo htmlspecialchars($b['problem']); ?></td><td><?php echo htmlspecialchars($b['action_taken']); ?></td><td><?php echo intval($b['breakdown_total_time_in_min']); ?></td><td><?php echo floatval($b['production_loss_kg']); ?></td><td><?php echo htmlspecialchars($b['active']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">📦 Store Issue Requests &amp; 🚪 RGP / NRGP Gate Passes</div>
+            <div class="table-responsive mb-3"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Indent No</th><th>Dept / M/C</th><th>Type</th><th>Purpose / Comment</th><th>Stage</th></tr></thead>
+                <tbody><?php if (empty($d['store_issues'])): ?><tr><td colspan="6" class="text-center text-muted py-2">No store issues for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['store_issues'] as $st): ?>
+                    <tr><td><?php echo htmlspecialchars($st['entry_date']); ?></td><td><b><?php echo htmlspecialchars($st['indent_no']); ?></b></td><td><?php echo htmlspecialchars($st['dept'] . ' ' . $st['mc_no']); ?></td><td><?php echo htmlspecialchars($st['issue_type']); ?></td><td><?php echo htmlspecialchars($st['purpose'] ?: $st['comment']); ?></td><td><?php echo htmlspecialchars($st['stage']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Type</th><th>Pass No</th><th>Party</th><th>Purpose</th><th>Qty</th><th>Return Status</th></tr></thead>
+                <tbody><?php if (empty($d['gate_passes'])): ?><tr><td colspan="7" class="text-center text-muted py-2">No RGP / NRGP gate passes for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['gate_passes'] as $gp): ?>
+                    <tr><td><?php echo htmlspecialchars($gp['pass_date']); ?></td><td><span class="e360-pill e360-info"><?php echo htmlspecialchars($gp['pass_type']); ?></span></td><td><b><?php echo htmlspecialchars($gp['pass_no']); ?></b></td><td><?php echo htmlspecialchars($gp['party_name']); ?></td><td><?php echo htmlspecialchars($gp['purpose_category']); ?></td><td><?php echo $gp['total_qty']; ?></td><td><?php echo htmlspecialchars($gp['return_status'] ?: $gp['status']); ?></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+    </div>
 
-                            if(!empty($assetList)){
-                                foreach($assetList as $key => $asset){
+    <!-- TAB 8: ISO TRAINING & OPERATOR SKILL MATRIX -->
+    <div id="e360_skill" class="e360-pane">
+        <div class="e360-card">
+            <div class="e360-sec">⭐ Operator Skill Matrix</div>
+            <?php if (empty($sk)): ?>
+                <div style="color:var(--erp-text-muted);">No skill rating saved yet. Rate this employee under <b>Production → Operator Skill &amp; Incentive</b>.</div>
+            <?php else: ?>
+                <div class="e360-kv-grid">
+                    <div class="e360-kv-box"><small>Skill Level</small><b><?php echo htmlspecialchars($sk['skill_level']); ?></b></div>
+                    <div class="e360-kv-box"><small>Machine Types</small><b><?php echo htmlspecialchars($sk['machine_types'] ?: '-'); ?></b></div>
+                    <div class="e360-kv-box"><small>Bobbin Winding</small><b><?php echo intval($sk['winding_rating']); ?> / 5</b></div>
+                    <div class="e360-kv-box"><small>Stranding</small><b><?php echo intval($sk['stranding_rating']); ?> / 5</b></div>
+                    <div class="e360-kv-box"><small>Rope Closing</small><b><?php echo intval($sk['closing_rating']); ?> / 5</b></div>
+                    <div class="e360-kv-box"><small>QC Awareness</small><b><?php echo intval($sk['qc_awareness']); ?> / 5</b></div>
+                </div>
+            <?php endif; ?>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">🎓 ISO 9001 Employee Training Records (MC-QMS-F-16)</div>
+            <div class="table-responsive"><table class="e360-tbl">
+                <thead><tr><th>Date</th><th>Topic</th><th>Type</th><th>Trainer</th><th>Duration</th><th>Effectiveness</th></tr></thead>
+                <tbody><?php if (empty($d['trainings'])): ?><tr><td colspan="6" class="text-center text-muted py-2">No training records linked for <?php echo $yr; ?>.</td></tr>
+                <?php else: foreach ($d['trainings'] as $tr): ?>
+                    <tr><td><?php echo htmlspecialchars($tr['training_date']); ?></td><td><b><?php echo htmlspecialchars($tr['topic']); ?></b></td><td><?php echo htmlspecialchars($tr['training_type']); ?></td><td><?php echo htmlspecialchars($tr['trainer_name']); ?></td><td><?php echo $tr['duration_hrs']; ?>h</td><td><span class="e360-pill e360-ok"><?php echo htmlspecialchars($tr['effectiveness']); ?></span></td></tr>
+                <?php endforeach; endif; ?></tbody>
+            </table></div>
+        </div>
+    </div>
+</div>
 
-                                    $checked = in_array($asset, $selectedAssets) ? 'checked' : '';
-                            ?>
-                                    <div class="form-check form-check-inline">
-                                        <input 
-                                            class="form-check-input" 
-                                            type="checkbox" 
-                                            name="asset_issue[]" 
-                                            id="asset_<?= $key ?>" 
-                                            value="<?= htmlspecialchars($asset) ?>"
-                                            <?= $checked ?>
-                                        >
-                                        <label class="form-check-label" for="asset_<?= $key ?>">
-                                            <?= htmlspecialchars($asset) ?>
-                                        </label>
-                                    </div>
-                            <?php 
-                                }
-                            } else {
-                                echo '<span class="text-danger">No assets found</span>';
-                            }
-                            ?>
-                    </li>
-                </ul>
-            </div> <!-- column --> 
-             <div class="col-md-2 mb-4" >
-                <ul class="list-unstyled text-left">
-                    <li> In Master Roll: 
-                        <?php 
-                            //master roll
-                            if(isset($res2[0]['mater_roll']) and $res2[0]['mater_roll'] == "Yes")
-                            { 
-                                ?><span class="badge badge-danger">Yes</span><?php
-                            }else{echo "No";}
-                        ?>
-                    </li>
-                   <li>
-                        Login: 
-                        <?php  if(isset($res2[0]['login_from_other_ip'])){if($res2[0]['login_from_other_ip']=='0'){echo "Only From Company";}else{echo "Everywhere";}}?>
-                   </li>
-                   <li class="mt-3">
-                        <a class=" mt-1" target="_blank" href=" <?php echo base_url()."index.php/Hr/profile2/".$res2[0]['emp_code']?>">
-                            Registration Form
-                        </a>
-                    </li>
-                    <li >
-                        <?php 
-                            if(strlen($res2[0]['adhar_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/adhar/'.$res2[0]['adhar_photo']?>">Adhar View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['epf_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/epf/'.$res2[0]['epf_photo']?>">EPF View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['esi_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/esi/'.$res2[0]['esi_photo']?>">ESI View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['other_id_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/pan/'.$res2[0]['other_id_photo']?>">Other ID View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['bank_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/bank/'.$res2[0]['bank_photo']?>">Bank View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['resume_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/resume/'.$res2[0]['resume_photo']?>">Resume View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['other_docs_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/other_docs1/'.$res2[0]['other_docs_photo']?>">Other Docs View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['other_docs2_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/other_docs2/'.$res2[0]['other_docs2_photo']?>">Other Docs View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['other_docs3_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/other_docs3/'.$res2[0]['other_docs3_photo']?>">Other Docs View </a> <?php
-                            }
-                        ?>
-                    </li>
-                    <li>
-                        <?php 
-                            if(strlen($res2[0]['other_docs4_photo'])>0){
-                            ?><a class="mt-5" target="_blank" href="<?php echo base_url().'pic/employee/other_docs4/'.$res2[0]['other_docs4_photo']?>">Other Docs View </a> <?php
-                            }
-                        ?>
-                    </li>
-                </ul>
-            </div> <!-- column --> 
-       
-            <div class="col-md-12 mb-4" > <hr></div> <!-- column --> 
-
-
-            <?php 
-                for($now_year=date('Y');$now_year >= 2025;$now_year--){
-                    if ($now_year == date('Y') && date('m') < 4) continue;
-                ?>
-                    <div class="col-md-12 mb-4" >
-                        <ul class="nav nav-tabs mb-4" >
-                            <li class="nav-item"><a class="nav-link active"><?php echo $now_year;?> Attendance </a></li>
-                        </ul>
-                        <div class="tab-content" >
-                            
-                            <div class="col-md-12 mb-4" >
-                                <?php $this->Hrmodel->date_wise_attendance($now_year,$emp_code); ?>
-                             </div>
-
-                            <div class="col-md-12 mb-4" >
-                                <?php $this->Hrmodel->emp_month_wise_salary($now_year,$res2[0]['id']); ?>
-                            </div>
-                            
-                            <div class="col-md-12 mb-4" >
-                                <?php
-                                    $this->Hrmodel->date_wise_advance($now_year,$emp_code);
-                                    $this->Hrmodel->date_wise_leave($now_year,$emp_code);
-                                    $this->Hrmodel->date_wise_other_application_details($now_year,$emp_code,'Gatepass');
-                                    $this->Hrmodel->date_wise_other_application_details($now_year,$emp_code,'Fine');
-                                    $this->Hrmodel->date_wise_other_application_details($now_year,$emp_code,'Medical');
-                                    $this->Hrmodel->date_wise_other_application_details($now_year,$emp_code,'MEMO');
-                                    $this->Hrmodel->date_wise_other_application_details($now_year,$emp_code,'Others');
-                                ?>
-                            </div>
-                        </div>
-                    </div> <!-- column --> 
-                <?php 
-                 }//for loop
-            ?>
-
-         </div> <!-- row -->
-
-
-            
-    </div><!-- main -->
-
-           
-            
+<script>
+function e360Tab(key, btn) {
+    document.querySelectorAll('.e360-pane').forEach(function(p){ p.classList.remove('active'); });
+    document.querySelectorAll('.e360-tbtn').forEach(function(b){ b.classList.remove('active'); });
+    var pane = document.getElementById('e360_' + key);
+    if (pane) pane.classList.add('active');
+    if (btn) btn.classList.add('active');
+}
+</script>
