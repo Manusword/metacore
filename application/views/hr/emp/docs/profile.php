@@ -236,18 +236,26 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
         <button class="e360-tbtn" onclick="e360Tab('skill', this)">🎓 Training &amp; Skill (<?php echo count($d['trainings'] ?? array()); ?>)</button>
     </div>
 
-    <!-- TAB 1: ATTENDANCE -->
+    <!-- TAB 1: ATTENDANCE & MONTHLY SALARY (Exact Original Year-Wise Matrix!) -->
     <div id="e360_att" class="e360-pane active">
+        <?php
+        $this->load->model('Hrmodel');
+        $att_years = ($yr === 'ALL') ? $years : array(intval($yr) ?: intval(date('Y')));
+        foreach ($att_years as $ay):
+        ?>
         <div class="e360-card">
-            <div class="e360-sec">🕒 Daily Attendance Log (<?php echo $yr; ?>) — Total Duty: <?php echo number_format($ak['duty_hrs'], 1); ?> hrs | OT: <?php echo number_format($ak['ot_hrs'], 1); ?> hrs</div>
-            <div class="table-responsive"><table class="e360-tbl">
-                <thead><tr><th>Date</th><th>Shift</th><th>In</th><th>Out</th><th>In Status</th><th>Out Status</th><th>Duty Hrs</th><th>OT Hrs</th><th>Day</th></tr></thead>
-                <tbody><?php if (empty($d['attendance'])): ?><tr><td colspan="9" class="text-center text-muted py-3">No attendance records for <?php echo $yr; ?>.</td></tr>
-                <?php else: foreach ($d['attendance'] as $a): ?>
-                    <tr><td><?php echo date('d M Y', strtotime($a['entry_date'])); ?></td><td><?php echo htmlspecialchars($a['shift']); ?></td><td><?php echo htmlspecialchars($a['in_time']); ?></td><td><?php echo htmlspecialchars($a['out_time']); ?></td><td><?php echo htmlspecialchars($a['in_status']); ?></td><td><?php echo htmlspecialchars($a['out_status']); ?></td><td><?php echo htmlspecialchars($a['duty_hours']); ?></td><td><?php echo htmlspecialchars($a['ot_hours']); ?></td><td><?php echo htmlspecialchars($a['full_day_duty']); ?></td></tr>
-                <?php endforeach; endif; ?></tbody>
-            </table></div>
+            <div class="e360-sec">🕒 <?php echo $ay; ?> Month-Wise Attendance Matrix (Date 01–31 • Total P / A / L)</div>
+            <div class="table-responsive">
+                <?php $this->Hrmodel->date_wise_attendance($ay, $ecode); ?>
+            </div>
         </div>
+        <div class="e360-card">
+            <div class="e360-sec">💰 <?php echo $ay; ?> Month-Wise Salary Details (Kitna Bana / Kitna Mila)</div>
+            <div class="table-responsive">
+                <?php $this->Hrmodel->emp_month_wise_salary($ay, intval($emp['id'])); ?>
+            </div>
+        </div>
+        <?php endforeach; ?>
     </div>
 
     <!-- TAB 3: PAYROLL / ADVANCES / LOANS / REIMB / TDS -->
@@ -279,10 +287,25 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
         </div>
     </div>
 
-    <!-- TAB 4: LEAVES & OTHER APPLICATIONS -->
+    <!-- TAB 4: LEAVES & OTHER APPLICATIONS (Gatepass / Fine / Medical / MEMO / Others) -->
     <div id="e360_leave" class="e360-pane">
         <div class="e360-card">
-            <div class="e360-sec">🗓 Leave History (<?php echo $yr; ?>)</div>
+            <div class="e360-sec">🗓 Advance, Leave &amp; HR Application Summary (<?php echo $yr; ?>)</div>
+            <div class="table-responsive">
+                <?php
+                $ay_l = ($yr === 'ALL') ? intval(date('Y')) : (intval($yr) ?: intval(date('Y')));
+                $this->Hrmodel->date_wise_advance($ay_l, $ecode);
+                $this->Hrmodel->date_wise_leave($ay_l, $ecode);
+                $this->Hrmodel->date_wise_other_application_details($ay_l, $ecode, 'Gatepass');
+                $this->Hrmodel->date_wise_other_application_details($ay_l, $ecode, 'Fine');
+                $this->Hrmodel->date_wise_other_application_details($ay_l, $ecode, 'Medical');
+                $this->Hrmodel->date_wise_other_application_details($ay_l, $ecode, 'MEMO');
+                $this->Hrmodel->date_wise_other_application_details($ay_l, $ecode, 'Others');
+                ?>
+            </div>
+        </div>
+        <div class="e360-card">
+            <div class="e360-sec">📝 Detailed Leave Records (<?php echo $yr; ?>)</div>
             <div class="table-responsive"><table class="e360-tbl">
                 <thead><tr><th>From</th><th>To</th><th>Ask Days</th><th>Approved</th><th>CL/SL/EL/PL</th><th>Reason</th></tr></thead>
                 <tbody><?php if (empty($d['leaves'])): ?><tr><td colspan="6" class="text-center text-muted py-2">No leave records for <?php echo $yr; ?>.</td></tr>
