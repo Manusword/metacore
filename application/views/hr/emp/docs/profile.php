@@ -127,49 +127,66 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
 
 <div class="main-content e360-wrap">
     <!-- Hero Profile Card -->
-    <div class="e360-hero">
-        <div class="d-flex align-items-center" style="gap:14px;">
-            <?php if ($pic): ?>
-                <img src="<?php echo htmlspecialchars($pic); ?>" class="e360-avatar" alt="Photo" style="cursor:zoom-in;" title="Click to view full size DP" onclick="e360OpenDp('<?php echo htmlspecialchars($pic); ?>')" onerror="this.style.display='none'">
-            <?php else: ?>
-                <div class="e360-avatar"><?php echo strtoupper(substr($fname, 0, 1)); ?></div>
-            <?php endif; ?>
-            <div>
-                <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
-                    <h2 style="margin:0; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($fname); ?></h2>
+    <div class="e360-hero" style="align-items:stretch;">
+        <?php if ($pic): ?>
+            <img src="<?php echo htmlspecialchars($pic); ?>" class="e360-avatar" alt="Photo" style="cursor:zoom-in;" title="Click to view full size DP" onclick="e360OpenDp('<?php echo htmlspecialchars($pic); ?>')" onerror="this.style.display='none'">
+        <?php else: ?>
+            <div class="e360-avatar"><?php echo strtoupper(substr($fname, 0, 1)); ?></div>
+        <?php endif; ?>
+
+        <div style="flex:1; min-width:260px; display:flex; flex-direction:column; justify-content:space-between; gap:9px;">
+            <!-- Row 1: Name/Badges + Compact 2x2 Action Buttons -->
+            <div class="d-flex flex-wrap justify-content-between align-items-start" style="gap:10px;">
+                <div class="d-flex flex-wrap align-items-center" style="gap:7px;">
+                    <h2 style="margin:0; font-size:1.45rem; font-weight:800; color:var(--erp-text-strong); line-height:1.15;"><?php echo htmlspecialchars($fname); ?></h2>
                     <span class="e360-pill e360-info"><?php echo htmlspecialchars($ecode); ?></span>
                     <span class="e360-pill <?php echo (($emp['status'] ?? '') === 'Active') ? 'e360-ok' : 'e360-bad'; ?>"><?php echo htmlspecialchars($emp['status'] ?? 'Active'); ?></span>
                     <?php if (!empty($sk['skill_level'])): ?>
                         <span class="e360-pill e360-warn">⭐ <?php echo htmlspecialchars($sk['skill_level']); ?></span>
                     <?php endif; ?>
                 </div>
-                <div style="font-size:12px; color:var(--erp-text-muted); margin-top:3px;">
-                    <?php if ($dept): ?>🏭 <b><?php echo htmlspecialchars($dept); ?></b> • <?php endif; ?>
-                    <?php if ($desig): ?>💼 <?php echo htmlspecialchars($desig); ?> • <?php endif; ?>
-                    <?php if (!empty($emp['doj']) && $emp['doj'] !== '0000-00-00'): ?>📅 Joined: <b><?php echo date('d M Y', strtotime($emp['doj'])); ?></b> • <?php endif; ?>
-                    <?php if (!empty($emp['mob'])): ?>📞 <?php echo htmlspecialchars($emp['mob']); ?><?php endif; ?>
-                    <?php if (!empty($emp['email'])): ?> • ✉ <?php echo htmlspecialchars($emp['email']); ?><?php endif; ?>
+                <div class="e360-noprint" style="display:grid; grid-template-columns:repeat(2, auto); gap:5px;">
+                    <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="btn btn-sm btn-primary font-weight-bold" style="font-size:11px; padding:4px 9px;">📷 Upload DP / Docs</a>
+                    <button type="button" class="btn btn-sm" style="background:#e37209;color:#fff;font-weight:700;font-size:11px;padding:4px 9px;" onclick="window.print()">🖨 Print 360° Profile</button>
+                    <a href="<?php echo base_url('index.php/Hr/profile2/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-info font-weight-bold" style="font-size:11px; padding:4px 9px;">📝 Employment Form</a>
+                    <a href="<?php echo base_url('index.php/Hr/appointment_latter/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-secondary font-weight-bold" style="font-size:11px; padding:4px 9px;">📄 Appointment Letter</a>
                 </div>
-                <?php $ten = $d['tenure'] ?? array(); if (!empty($ten['valid'])): ?>
-                <div class="d-flex flex-wrap align-items-center" style="gap:7px; margin-top:6px;">
-                    <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(227,114,9,0.16); color:#c25a00; border:1px solid rgba(227,114,9,0.45);">
-                        ⏳ Tenure: <?php echo htmlspecialchars($ten['label']); ?>
-                    </span>
-                    <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:#e0f2fe; color:#075985; border:1px solid #7dd3fc;">
-                        📆 Total Days Since DOJ: <?php echo number_format(intval($ten['total_days'])); ?> Days
-                    </span>
-                    <span style="display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:800; background:#dcfce7; color:#166534; border:1px solid #86efac;">
-                        ✅ Total Present: <?php echo number_format(intval($ten['lifetime_present'])); ?> Days (<?php echo $ten['present_pct']; ?>%)
-                    </span>
-                </div>
-                <?php endif; ?>
             </div>
-        </div>
-        <div class="d-flex flex-wrap e360-noprint" style="gap:6px;">
-            <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="btn btn-sm btn-primary font-weight-bold">📷 Upload DP / Docs</a>
-            <button type="button" class="btn btn-sm" style="background:#e37209;color:#fff;font-weight:700;" onclick="window.print()">🖨 Print 360° Profile</button>
-            <a href="<?php echo base_url('index.php/Hr/profile2/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-info font-weight-bold">📝 Employment Form</a>
-            <a href="<?php echo base_url('index.php/Hr/appointment_latter/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-secondary">📄 Appointment Letter</a>
+
+            <!-- Row 2: Clean 4-Column Mini Info Cards -->
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:7px;">
+                <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:7px; padding:5px 9px;">
+                    <small style="display:block; font-size:9.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Dept / Designation</small>
+                    <b style="font-size:12px; color:var(--erp-text-strong);">🏭 <?php echo htmlspecialchars($dept ?: '-'); ?><?php echo $desig ? (' • ' . htmlspecialchars($desig)) : ''; ?></b>
+                </div>
+                <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:7px; padding:5px 9px;">
+                    <small style="display:block; font-size:9.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Date of Joining</small>
+                    <b style="font-size:12px; color:var(--erp-text-strong);">📅 <?php echo (!empty($emp['doj']) && $emp['doj'] !== '0000-00-00') ? date('d M Y', strtotime($emp['doj'])) : '-'; ?></b>
+                </div>
+                <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:7px; padding:5px 9px;">
+                    <small style="display:block; font-size:9.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Mobile</small>
+                    <b style="font-size:12px; color:var(--erp-text-strong);">📞 <?php echo htmlspecialchars($emp['mob'] ?: '-'); ?></b>
+                </div>
+                <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:7px; padding:5px 9px;">
+                    <small style="display:block; font-size:9.5px; font-weight:700; color:var(--erp-text-muted); text-transform:uppercase;">Email</small>
+                    <b style="font-size:12px; color:var(--erp-text-strong); word-break:break-all;">✉ <?php echo htmlspecialchars($emp['email'] ?: '-'); ?></b>
+                </div>
+            </div>
+
+            <!-- Row 3: Highlighted Tenure / Days / Present Pills -->
+            <?php $ten = $d['tenure'] ?? array(); if (!empty($ten['valid'])): ?>
+            <div class="d-flex flex-wrap align-items-center" style="gap:7px;">
+                <span style="display:inline-flex; align-items:center; gap:4px; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(227,114,9,0.16); color:#c25a00; border:1px solid rgba(227,114,9,0.45);">
+                    ⏳ Tenure: <?php echo htmlspecialchars($ten['label']); ?>
+                </span>
+                <span style="display:inline-flex; align-items:center; gap:4px; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800; background:#e0f2fe; color:#075985; border:1px solid #7dd3fc;">
+                    📆 Total Days Since DOJ: <?php echo number_format(intval($ten['total_days'])); ?> Days
+                </span>
+                <span style="display:inline-flex; align-items:center; gap:4px; padding:4px 11px; border-radius:999px; font-size:11px; font-weight:800; background:#dcfce7; color:#166534; border:1px solid #86efac;">
+                    ✅ Total Present: <?php echo number_format(intval($ten['lifetime_present'])); ?> Days (<?php echo $ten['present_pct']; ?>%)
+                </span>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 
