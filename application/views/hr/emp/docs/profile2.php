@@ -14,7 +14,14 @@ $doj = (!empty($emp['doj']) && $emp['doj'] !== '0000-00-00') ? date('d-m-Y', str
 $ctc_mo = floatval($emp['current_ctc'] ?? 0) > 0 ? number_format(floatval($emp['current_ctc']) / 12, 0) : '';
 $gross_mo = (floatval($emp['basic_salary'] ?? 0) + floatval($emp['hra'] ?? 0) + floatval($emp['conv'] ?? 0) + floatval($emp['other_allow'] ?? 0));
 $sal_disp = $gross_mo > 0 ? ('₹' . number_format($gross_mo, 0) . '/mo') : ($ctc_mo ? ('₹' . $ctc_mo . '/mo') : '');
-$pic = !empty($emp['profile_pic']) ? base_url($emp['profile_pic']) : '';
+$cid = intval($emp['company_id'] ?? ($this->session->userdata('company_id') ?: 1));
+$pic = '';
+if (!empty($emp['profile_pic'])) {
+    $fn = trim((string)$emp['profile_pic']);
+    if (file_exists(FCPATH . "pic/{$cid}/employee/dp/{$fn}")) $pic = base_url("pic/{$cid}/employee/dp/{$fn}");
+    elseif (file_exists(FCPATH . "pic/employee/dp/{$fn}")) $pic = base_url("pic/employee/dp/{$fn}");
+    else $pic = base_url("pic/{$cid}/employee/dp/{$fn}");
+}
 
 // Family rows from employee table
 $family = array();

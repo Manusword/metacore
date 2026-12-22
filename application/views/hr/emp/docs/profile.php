@@ -17,7 +17,30 @@ $years = $d['years'] ?? array(date('Y'));
 $ak    = $d['att_kpi'] ?? array('days'=>0,'full_days'=>0,'duty_hrs'=>0,'ot_hrs'=>0);
 $pk    = $d['prod_kpi'] ?? array('entries'=>0,'total_kg'=>0,'scrap_kg'=>0,'spools'=>0,'avg_eff'=>0,'down_min'=>0);
 $sk    = $d['skill'] ?? array();
-$pic   = !empty($emp['profile_pic']) ? base_url($emp['profile_pic']) : '';
+$cid   = intval($emp['company_id'] ?? ($this->session->userdata('company_id') ?: 1));
+$resolve_emp_file = function($col, $folder) use ($emp, $cid) {
+    $fn = trim((string)($emp[$col] ?? ''));
+    if ($fn === '') return '';
+    if (strpos($fn, '/') !== false && file_exists(FCPATH . ltrim($fn, '/'))) return base_url(ltrim($fn, '/'));
+    $p1 = "pic/{$cid}/employee/{$folder}/{$fn}";
+    if (file_exists(FCPATH . $p1)) return base_url($p1);
+    $p2 = "pic/employee/{$folder}/{$fn}";
+    if (file_exists(FCPATH . $p2)) return base_url($p2);
+    return base_url($p1);
+};
+$pic   = $resolve_emp_file('profile_pic', 'dp');
+$doc_map = array(
+    'resume_photo'      => array('label' => 'Resume',       'folder' => 'resume'),
+    'adhar_photo'       => array('label' => 'Aadhaar Card', 'folder' => 'adhar'),
+    'other_id_photo'    => array('label' => 'PAN Card',     'folder' => 'pan'),
+    'bank_photo'        => array('label' => 'Bank Passbook','folder' => 'bank'),
+    'epf_photo'         => array('label' => 'EPF Doc',      'folder' => 'epf'),
+    'esi_photo'         => array('label' => 'ESI Doc',      'folder' => 'esi'),
+    'other_docs_photo'  => array('label' => 'Other Doc 1',  'folder' => 'other_docs1'),
+    'other_docs2_photo' => array('label' => 'Other Doc 2',  'folder' => 'other_docs2'),
+    'other_docs3_photo' => array('label' => 'Other Doc 3',  'folder' => 'other_docs3'),
+    'other_docs4_photo' => array('label' => 'Other Doc 4',  'folder' => 'other_docs4'),
+);
 $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . '&year=');
 ?>
 <style>
@@ -28,10 +51,20 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
         border-left: 5px solid #e37209; border-radius: 12px; padding: 14px 18px; margin-bottom: 12px;
     }
     .e360-avatar {
-        width: 68px; height: 68px; border-radius: 50%; object-fit: cover;
-        border: 2px solid #e37209; background: var(--erp-surface-2);
-        display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; color: #e37209; flex-shrink: 0;
+        width: 128px; height: 152px; border-radius: 10px; object-fit: cover;
+        border: 3px solid #e37209; background: var(--erp-surface-2);
+        box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+        display: flex; align-items: center; justify-content: center; font-size: 46px; font-weight: 800; color: #e37209; flex-shrink: 0;
     }
+    .e360-doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 9px; }
+    .e360-doc-card {
+        display: flex; flex-direction: column; align-items: center; text-align: center;
+        background: var(--erp-surface-2); border: 1px solid var(--erp-border-strong); border-radius: 8px;
+        padding: 6px; text-decoration: none !important; color: var(--erp-text-strong) !important;
+        transition: border-color 0.14s ease, transform 0.14s ease;
+    }
+    .e360-doc-card:hover { border-color: #e37209; transform: translateY(-2px); }
+    .e360-doc-thumb { width: 100%; height: 68px; object-fit: cover; border-radius: 5px; background: var(--erp-surface-raised); display: flex; align-items: center; justify-content: center; font-size: 24px; margin-bottom: 4px; }
     .e360-yrbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; }
     .e360-yrbtn {
         padding: 4px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700; text-decoration: none !important;
@@ -109,7 +142,9 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
             </div>
         </div>
         <div class="d-flex flex-wrap e360-noprint" style="gap:6px;">
+            <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="btn btn-sm btn-primary font-weight-bold">📷 Upload DP / Docs</a>
             <button type="button" class="btn btn-sm" style="background:#e37209;color:#fff;font-weight:700;" onclick="window.print()">🖨 Print 360° Profile</button>
+            <a href="<?php echo base_url('index.php/Hr/profile2/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-info font-weight-bold">📝 Employment Form</a>
             <a href="<?php echo base_url('index.php/Welcome/home?Hr/appointment_latter/' . urlencode($ecode)); ?>" target="_blank" class="btn btn-sm btn-secondary">📄 Appointment Letter</a>
         </div>
     </div>
@@ -136,10 +171,63 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
         <div class="e360-kpi green"><div class="e360-kl">ISO Training</div><div class="e360-kv"><?php echo count($d['trainings'] ?? array()); ?></div><div class="e360-ks">Skill: <?php echo htmlspecialchars($sk['skill_level'] ?? 'Unrated'); ?></div></div>
     </div>
 
-    <!-- Tabs -->
+    <!-- ALWAYS-VISIBLE OVERVIEW & UPLOADED DOCUMENTS (Above Tabs) -->
+    <div class="e360-card">
+        <div class="e360-sec">👤 Personal, Job &amp; Statutory Details</div>
+        <div class="e360-kv-grid">
+            <?php
+            $kv = array(
+                'Employee Code' => $ecode, 'Bio / Pay Code' => trim(($emp['bio_code'] ?? '') . ' / ' . ($emp['pay_code'] ?? '')),
+                'Gender / Blood' => trim(($emp['gender'] ?? '-') . ' / ' . ($emp['blood_group'] ?? '-')),
+                'DOB' => ($emp['dob'] ?? '') && $emp['dob'] !== '0000-00-00' ? date('d M Y', strtotime($emp['dob'])) : '-',
+                'Father / Spouse' => trim(($emp['father_name'] ?? '-') . ($emp['spouse_name'] ? ' / ' . $emp['spouse_name'] : '')),
+                'Qualification' => $emp['quli'] ?? '-',
+                'Current Shift' => $emp['current_shift'] ?? '-', 'Grade / Level' => trim(($emp['current_grade'] ?? '-') . ' / ' . ($emp['current_level'] ?? '-')),
+                'PAN / Aadhaar' => trim(($emp['pan_no'] ?? '-') . ' / ' . ($emp['aadhar_no'] ?? '-')),
+                'Bank / Account' => trim(($emp['bank_name'] ?? '-') . ' / ' . ($emp['bank_account_no'] ?? '-')),
+                'UAN / EPF / ESI' => trim(($emp['emp_uan'] ?? '-') . ' / ' . ($emp['epf_code'] ?? '-') . ' / ' . ($emp['esi_code'] ?? '-')),
+                'Current CTC / Gross' => '₹' . number_format(floatval($emp['current_ctc'] ?? 0), 0) . ' / ₹' . number_format(floatval($emp['basic_salary'] ?? 0) + floatval($emp['hra'] ?? 0) + floatval($emp['conv'] ?? 0) + floatval($emp['other_allow'] ?? 0), 0),
+                'Increment Due' => ($emp['increment_due_date'] ?? '') && $emp['increment_due_date'] !== '0000-00-00' ? date('d M Y', strtotime($emp['increment_due_date'])) : ($emp['increment_due_month'] ?? '-'),
+                'Last Promotion' => ($emp['last_promotion_date'] ?? '') && $emp['last_promotion_date'] !== '0000-00-00' ? date('d M Y', strtotime($emp['last_promotion_date'])) : '-',
+                'Leave Quota (CL/SL/EL)' => intval($emp['leave_cl'] ?? 0) . ' / ' . intval($emp['leave_sl'] ?? 0) . ' / ' . intval($emp['leave_el'] ?? 0),
+                'Present Address' => $emp['present_address'] ?? '-',
+            );
+            foreach ($kv as $k => $v): ?>
+                <div class="e360-kv-box"><small><?php echo $k; ?></small><b><?php echo htmlspecialchars((string)$v ?: '-'); ?></b></div>
+            <?php endforeach; ?>
+        </div>
+    </div>
+
+    <div class="e360-card">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="e360-sec mb-0">📎 Uploaded KYC &amp; Employee Documents</div>
+            <a href="<?php echo base_url('index.php/Welcome/home?Hr/emp_dp_save'); ?>" class="e360-noprint" style="font-size:11px; font-weight:700; color:#e37209; text-decoration:none;">+ Upload / Update Docs &rarr;</a>
+        </div>
+        <div class="e360-doc-grid">
+            <?php $any_doc = false; foreach ($doc_map as $col => $meta):
+                if (empty($emp[$col])) continue;
+                $any_doc = true;
+                $durl = $resolve_emp_file($col, $meta['folder']);
+                $ext = strtolower(pathinfo((string)$emp[$col], PATHINFO_EXTENSION));
+                $is_img = in_array($ext, array('jpg','jpeg','png','webp','gif'), true);
+            ?>
+                <a href="<?php echo htmlspecialchars($durl); ?>" target="_blank" class="e360-doc-card" title="Open <?php echo htmlspecialchars($meta['label']); ?>">
+                    <?php if ($is_img): ?>
+                        <img src="<?php echo htmlspecialchars($durl); ?>" class="e360-doc-thumb" alt="<?php echo htmlspecialchars($meta['label']); ?>" onerror="this.outerHTML='<div class=&quot;e360-doc-thumb&quot;>📄</div>'">
+                    <?php else: ?>
+                        <div class="e360-doc-thumb">📕</div>
+                    <?php endif; ?>
+                    <span style="font-size:10.5px; font-weight:700;"><?php echo htmlspecialchars($meta['label']); ?></span>
+                </a>
+            <?php endforeach; if (!$any_doc): ?>
+                <div style="grid-column:1/-1; color:var(--erp-text-muted); font-size:11.5px;">No documents uploaded yet. Upload DP, Aadhaar, PAN, Bank, EPF, ESI &amp; Resume from <b>Hr/emp_dp_save</b>.</div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- Year-Wise Activity Tabs -->
     <div class="e360-tabs e360-noprint">
-        <button class="e360-tbtn active" onclick="e360Tab('overview', this)">👤 Overview &amp; Docs</button>
-        <button class="e360-tbtn" onclick="e360Tab('att', this)">🕒 Attendance (<?php echo count($d['attendance'] ?? array()); ?>)</button>
+        <button class="e360-tbtn active" onclick="e360Tab('att', this)">🕒 Attendance (<?php echo count($d['attendance'] ?? array()); ?>)</button>
         <button class="e360-tbtn" onclick="e360Tab('pay', this)">💰 Payroll / Adv / Loan</button>
         <button class="e360-tbtn" onclick="e360Tab('leave', this)">🗓 Leave &amp; Apps (<?php echo count($d['leaves'] ?? array()) + count($d['apps'] ?? array()); ?>)</button>
         <button class="e360-tbtn" onclick="e360Tab('prod', this)">⚙️ Production &amp; Scrap (<?php echo count($d['production'] ?? array()); ?>)</button>
@@ -148,49 +236,8 @@ $url_base = base_url('index.php/Welcome/home?Hr/profile/' . urlencode($ecode) . 
         <button class="e360-tbtn" onclick="e360Tab('skill', this)">🎓 Training &amp; Skill (<?php echo count($d['trainings'] ?? array()); ?>)</button>
     </div>
 
-    <!-- TAB 1: OVERVIEW & DOCS -->
-    <div id="e360_overview" class="e360-pane active">
-        <div class="e360-card">
-            <div class="e360-sec">👤 Personal, Job &amp; Statutory Details</div>
-            <div class="e360-kv-grid">
-                <?php
-                $kv = array(
-                    'Employee Code' => $ecode, 'Bio / Pay Code' => trim(($emp['bio_code'] ?? '') . ' / ' . ($emp['pay_code'] ?? '')),
-                    'Gender / Blood' => trim(($emp['gender'] ?? '-') . ' / ' . ($emp['blood_group'] ?? '-')),
-                    'DOB' => ($emp['dob'] ?? '') && $emp['dob'] !== '0000-00-00' ? date('d M Y', strtotime($emp['dob'])) : '-',
-                    'Father / Spouse' => trim(($emp['father_name'] ?? '-') . ($emp['spouse_name'] ? ' / ' . $emp['spouse_name'] : '')),
-                    'Qualification' => $emp['quli'] ?? '-',
-                    'Current Shift' => $emp['current_shift'] ?? '-', 'Grade / Level' => trim(($emp['current_grade'] ?? '-') . ' / ' . ($emp['current_level'] ?? '-')),
-                    'PAN / Aadhaar' => trim(($emp['pan_no'] ?? '-') . ' / ' . ($emp['aadhar_no'] ?? '-')),
-                    'Bank / Account' => trim(($emp['bank_name'] ?? '-') . ' / ' . ($emp['bank_account_no'] ?? '-')),
-                    'UAN / EPF / ESI' => trim(($emp['emp_uan'] ?? '-') . ' / ' . ($emp['epf_code'] ?? '-') . ' / ' . ($emp['esi_code'] ?? '-')),
-                    'Current CTC / Gross' => '₹' . number_format(floatval($emp['current_ctc'] ?? 0), 0) . ' / ₹' . number_format(floatval($emp['basic_salary'] ?? 0) + floatval($emp['hra'] ?? 0) + floatval($emp['conv'] ?? 0) + floatval($emp['other_allow'] ?? 0), 0),
-                    'Increment Due' => ($emp['increment_due_date'] ?? '') && $emp['increment_due_date'] !== '0000-00-00' ? date('d M Y', strtotime($emp['increment_due_date'])) : ($emp['increment_due_month'] ?? '-'),
-                    'Last Promotion' => ($emp['last_promotion_date'] ?? '') && $emp['last_promotion_date'] !== '0000-00-00' ? date('d M Y', strtotime($emp['last_promotion_date'])) : '-',
-                    'Leave Quota (CL/SL/EL)' => intval($emp['leave_cl'] ?? 0) . ' / ' . intval($emp['leave_sl'] ?? 0) . ' / ' . intval($emp['leave_el'] ?? 0),
-                    'Present Address' => $emp['present_address'] ?? '-',
-                );
-                foreach ($kv as $k => $v): ?>
-                    <div class="e360-kv-box"><small><?php echo $k; ?></small><b><?php echo htmlspecialchars((string)$v ?: '-'); ?></b></div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-        <div class="e360-card">
-            <div class="e360-sec">📎 Uploaded KYC &amp; Documents</div>
-            <div class="d-flex flex-wrap" style="gap:8px;">
-                <?php
-                $docs = array('resume_photo'=>'Resume','adhar_photo'=>'Aadhaar','bank_photo'=>'Bank','epf_photo'=>'EPF','esi_photo'=>'ESI','other_id_photo'=>'Other ID','other_docs_photo'=>'Doc 1','other_docs2_photo'=>'Doc 2');
-                $any_doc = false;
-                foreach ($docs as $col => $lbl): if (!empty($emp[$col])): $any_doc = true; ?>
-                    <a href="<?php echo base_url($emp[$col]); ?>" target="_blank" class="e360-yrbtn">📄 <?php echo $lbl; ?> ↗</a>
-                <?php endif; endforeach;
-                if (!$any_doc) echo '<span style="color:var(--erp-text-muted);">No documents uploaded yet.</span>'; ?>
-            </div>
-        </div>
-    </div>
-
-    <!-- TAB 2: ATTENDANCE -->
-    <div id="e360_att" class="e360-pane">
+    <!-- TAB 1: ATTENDANCE -->
+    <div id="e360_att" class="e360-pane active">
         <div class="e360-card">
             <div class="e360-sec">🕒 Daily Attendance Log (<?php echo $yr; ?>) — Total Duty: <?php echo number_format($ak['duty_hrs'], 1); ?> hrs | OT: <?php echo number_format($ak['ot_hrs'], 1); ?> hrs</div>
             <div class="table-responsive"><table class="e360-tbl">
