@@ -162,7 +162,19 @@ class Iso extends CI_Controller
             $this->db->insert('iso_calibration', $payload);
         }
         $this->Erpmodulesmodel->log_audit('ISO-QMS', 'CALIB_SAVE', $code, "Calibration recorded for {$name} (Due: {$next_dt})");
-        echo json_encode(array('status' => 'success', 'message' => 'Calibration record saved!'));
+        // Auto-sync Calibration due reminder into Meeting/list_mom + Telegram alert if due soon/overdue
+        if ($id === 0) {
+            $this->Isomodel->sync_to_mom(
+                'Reminder',
+                "Calibration Due: {$code} — {$name}",
+                "ISO 9001:2015 (MC-QMS-F-09) • Agency: {$payload['agency']} • Cert: {$payload['cert_no']} • Location: {$payload['location']}",
+                $next_dt, 'Quality', $this->actor(), 'High'
+            );
+        }
+        if ($next_dt <= date('Y-m-d', strtotime('+30 days'))) {
+            $this->Isomodel->send_iso_telegram("📏 <b>Calibration Alert (MC-QMS-F-09)</b>\n<b>{$code}</b> — {$name}\nDue Date: <b>" . date('d M Y', strtotime($next_dt)) . "</b>\nLocation: {$payload['location']}");
+        }
+        echo json_encode(array('status' => 'success', 'message' => 'Calibration record saved & synced to Tasks!'));
     }
 
     public function calib_delete()
@@ -229,7 +241,23 @@ class Iso extends CI_Controller
             $this->db->insert('iso_audits', $payload);
         }
         $this->Erpmodulesmodel->log_audit('ISO-QMS', 'AUDIT_SAVE', $ano, "{$rtype}: {$payload['finding_type']} ({$payload['department']})");
-        echo json_encode(array('status' => 'success', 'message' => 'Audit / MRM record saved!'));
+        // Auto-sync Audit / MRM into Meeting/list_mom + Telegram alert
+        if ($id === 0) {
+            $mom_type = (stripos($rtype, 'MRM') !== false || stripos($rtype, 'Management') !== false) ? 'Meeting' : 'Audit';
+            $this->Isomodel->sync_to_mom(
+                $mom_type,
+                "{$rtype} ({$ano}) — {$payload['finding_type']}",
+                "ISO 9001:2015 • Dept: {$payload['department']} • Clause: {$payload['clause_ref']}\nFinding: {$payload['finding_text']}\nAction: {$payload['corrective_action']}",
+                $payload['target_date'] ?: date('Y-m-d'),
+                $payload['department'] ?: 'Quality',
+                $payload['auditor'] ?: $this->actor(),
+                in_array($payload['finding_type'], array('Major NC', 'Minor NC'), true) ? 'Urgent' : 'Normal'
+            );
+        }
+        if ($payload['status'] !== 'Closed') {
+            $this->Isomodel->send_iso_telegram("🕵 <b>ISO {$rtype} Logged ({$ano})</b>\nType: <b>{$payload['finding_type']}</b> | Dept: {$payload['department']}\nFinding: " . htmlspecialchars(mb_strimwidth((string)$payload['finding_text'], 0, 120, '...')));
+        }
+        echo json_encode(array('status' => 'success', 'message' => 'Audit / MRM record saved & synced to Tasks!'));
     }
 
     public function audit_close()
@@ -346,8 +374,50 @@ class Iso extends CI_Controller
             'customers'    => $customers,
             'feedbacks'    => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->order_by('id', 'DESC')->get('iso_feedback')->result_array(),
             'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
+            'only_section' => 'both',
         );
         $this->load->view('iso/feedback_training', $data);
+    }
+
+    public function customer_feedback()
+    {
+        $this->ensure_spa('Iso/customer_feedback');
+        $cid = $this->Isomodel->cid();
+        $customers = $this->db->table_exists('customer')
+            ? $this->db->select('id, name')->where('status', 'Active')->order_by('name', 'ASC')->get('customer')->result_array()
+            : array();
+        $data = array(
+            'company'      => $this->Isomodel->get_company_info(),
+            'doc_fb'       => $this->Isomodel->get_doc_meta('MC-QMS-F-15'),
+            'doc_tr'       => $this->Isomodel->get_doc_meta('MC-QMS-F-16'),
+            'customers'    => $customers,
+            'feedbacks'    => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->order_by('id', 'DESC')->get('iso_feedback')->result_array(),
+            'trainings'    => array(),
+            'only_section' => 'feedback',
+        );
+        $this->load->view('iso/feedback_training', $data);
+    }
+
+    public function employee_training()
+    {
+        $this->ensure_spa('Iso/employee_training');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company'      => $this->Isomodel->get_company_info(),
+            'doc_fb'       => $this->Isomodel->get_doc_meta('MC-QMS-F-15'),
+            'doc_tr'       => $this->Isomodel->get_doc_meta('MC-QMS-F-16'),
+            'customers'    => array(),
+            'feedbacks'    => array(),
+            'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
+            'only_section' => 'training',
+        );
+        $this->load->view('iso/feedback_training', $data);
+    }
+
+    public function send_reminders_telegram()
+    {
+        header('Content-Type: application/json');
+        echo json_encode($this->Isomodel->send_iso_digest_telegram());
     }
 
     public function feedback_save()
@@ -377,7 +447,9 @@ class Iso extends CI_Controller
             'action_taken'   => trim((string)$this->input->post('action_taken')),
             'created_by'     => $this->actor(),
         ));
-        echo json_encode(array('status' => 'success', 'message' => 'Customer feedback saved!'));
+        $icon = ($pct < 70) ? '⚠️ LOW CSAT' : '😊';
+        $this->Isomodel->send_iso_telegram("{$icon} <b>Customer Feedback Saved (MC-QMS-F-15)</b>\nCustomer: <b>" . htmlspecialchars($cname) . "</b>\nScore: <b>{$pct}%</b> (Q:{$q} D:{$d} P:{$p} S:{$s})");
+        echo json_encode(array('status' => 'success', 'message' => 'Customer feedback saved & sent to Telegram!'));
     }
 
     public function feedback_delete()
@@ -412,7 +484,8 @@ class Iso extends CI_Controller
             'remarks'        => trim((string)$this->input->post('remarks')),
             'created_by'     => $this->actor(),
         ));
-        echo json_encode(array('status' => 'success', 'message' => 'Training record saved!'));
+        $this->Isomodel->send_iso_telegram("🎓 <b>Employee Training Logged (MC-QMS-F-16)</b>\nTopic: <b>" . htmlspecialchars($topic) . "</b>\nAttendees: <b>{$att_cnt}</b> | Type: " . htmlspecialchars($this->input->post('training_type') ?: 'Quality / QC'));
+        echo json_encode(array('status' => 'success', 'message' => 'Training record saved & sent to Telegram!'));
     }
 
     public function training_delete()

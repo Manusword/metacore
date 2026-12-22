@@ -33,7 +33,7 @@
         <div class="table-responsive">
             <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
                 <thead style="background:var(--erp-surface-2);">
-                    <tr><th>Doc No.</th><th>Title</th><th>Type</th><th>Clause</th><th>Dept</th><th>Rev</th><th>Effective</th><th>Owner</th><th>Status</th><th>Action</th></tr>
+                    <tr><th>Doc No.</th><th>Title</th><th>Type</th><th>Clause</th><th>Dept</th><th>Rev</th><th>Effective</th><th>Owner</th><th>Report / Link</th><th>Status</th><th>Action</th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($rows as $r): ?>
@@ -46,6 +46,13 @@
                         <td class="text-center"><strong><?php echo htmlspecialchars($r['rev_no']); ?></strong></td>
                         <td><?php echo !empty($r['effective_date']) ? date('d-m-Y', strtotime($r['effective_date'])) : '-'; ?></td>
                         <td><?php echo htmlspecialchars($r['owner_name']); ?></td>
+                        <td style="white-space:nowrap;">
+                            <?php if (!empty($r['erp_route'])): ?>
+                                <a href="<?php echo base_url('index.php/Welcome/home?' . ltrim($r['erp_route'], '/')); ?>" target="_blank" class="iso-btn iso-btn-sm iso-btn-hub" title="Open linked report in new tab">Open ↗</a>
+                            <?php else: ?>
+                                <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
+                            <?php endif; ?>
+                        </td>
                         <td><span class="iso-pill iso-pill-ok"><?php echo htmlspecialchars($r['status']); ?></span></td>
                         <td style="white-space:nowrap;">
                             <button type="button" class="iso-btn iso-btn-sm iso-btn-edit" onclick='isoEditDoc(<?php echo json_encode($r); ?>)'>✏</button>

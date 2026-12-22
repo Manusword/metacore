@@ -430,4 +430,102 @@ class Isomodel extends CI_Model
         });
         return $out;
     }
+
+    /* ---------- TELEGRAM ALERTS FOR ISO (Calibration, Audit, Feedback, Training) ---------- */
+    public function send_iso_telegram($html_msg)
+    {
+        $cid = $this->cid();
+        $this->load->model('Telegrammodel');
+        $token = $this->Telegrammodel->get_token($cid);
+        if ($token === '') return array('ok' => false, 'error' => 'Telegram bot token not configured.');
+
+        $chat_ids = array();
+        if ($this->db->table_exists('ai_telegram_groups')) {
+            $grps = $this->db->query("SELECT chat_id FROM ai_telegram_groups WHERE company_id = ? AND is_active = 1", array($cid))->result_array();
+            foreach ($grps as $g) { if (!empty($g['chat_id'])) $chat_ids[$g['chat_id']] = $g['chat_id']; }
+        }
+        if (empty($chat_ids) && $this->db->table_exists('ai_settings')) {
+            $st = $this->db->select('telegram_allowed_user_ids')->where('company_id', $cid)->get('ai_settings')->row_array();
+            foreach (explode(',', (string)($st['telegram_allowed_user_ids'] ?? '')) as $u) { if (trim($u) !== '') $chat_ids[trim($u)] = trim($u); }
+        }
+        if (empty($chat_ids)) return array('ok' => false, 'error' => 'No active Telegram chat connected.');
+
+        $sent = 0;
+        foreach ($chat_ids as $chat_id) {
+            $res = $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                'chat_id'    => $chat_id,
+                'text'       => $html_msg,
+                'parse_mode' => 'HTML',
+            ));
+            if (!empty($res['ok'])) $sent++;
+        }
+        return array('ok' => ($sent > 0), 'sent' => $sent);
+    }
+
+    public function send_iso_digest_telegram()
+    {
+        $cid = $this->cid();
+        $today = date('Y-m-d');
+        $soon  = date('Y-m-d', strtotime('+30 days'));
+        $lines = array("🏛 <b>ISO 9001:2015 Daily Reminder</b> (" . date('d M Y') . ")", "");
+
+        $cal_due = $this->db->query("SELECT equip_code, equip_name, next_due_date FROM iso_calibration WHERE company_id = ? AND next_due_date <= ? ORDER BY next_due_date ASC LIMIT 6", array($cid, $soon))->result_array();
+        if (!empty($cal_due)) {
+            $lines[] = "📏 <b>Calibration Due / Overdue:</b>";
+            foreach ($cal_due as $c) {
+                $flag = ($c['next_due_date'] < $today) ? '🔴 OVERDUE' : '🟡 SOON';
+                $lines[] = "• {$flag} — <b>{$c['equip_code']}</b> {$c['equip_name']} (Due: " . date('d M', strtotime($c['next_due_date'])) . ")";
+            }
+            $lines[] = "";
+        }
+
+        $aud_open = $this->db->query("SELECT audit_no, finding_type, department, finding_text FROM iso_audits WHERE company_id = ? AND status = 'Open' ORDER BY id DESC LIMIT 5", array($cid))->result_array();
+        if (!empty($aud_open)) {
+            $lines[] = "🕵 <b>Open Audits / MRM Findings:</b>";
+            foreach ($aud_open as $a) {
+                $lines[] = "• <b>{$a['audit_no']}</b> [{$a['finding_type']}] {$a['department']}: " . mb_strimwidth((string)$a['finding_text'], 0, 50, '...');
+            }
+            $lines[] = "";
+        }
+
+        $fb_cnt = intval($this->db->where('company_id', $cid)->count_all_results('iso_feedback'));
+        $tr_cnt = intval($this->db->where('company_id', $cid)->count_all_results('iso_training'));
+        $lines[] = "😊 Customer Feedback Entries: <b>{$fb_cnt}</b> | 🎓 Training Records: <b>{$tr_cnt}</b>";
+        if (empty($cal_due) && empty($aud_open)) {
+            $lines[] = "✅ All calibrations valid &amp; no open audit NCs!";
+        }
+        return $this->send_iso_telegram(implode("\n", $lines));
+    }
+
+    /* ---------- AUTO-SYNC CALIBRATION / AUDIT / MRM INTO Meeting/list_mom ---------- */
+    public function sync_to_mom($entry_type, $title, $details, $target_date = '', $dept = 'Quality', $owner = 'QMR', $priority_label = 'High')
+    {
+        if (!$this->db->table_exists('mom')) return 0;
+        $this->load->model('Meetingmodel');
+        $this->Meetingmodel->ensure_schema();
+        $today = date('Y-m-d');
+        $prio_num = ($priority_label === 'Urgent') ? 1 : (($priority_label === 'High') ? 2 : 3);
+        $hdr = array(
+            'entry_type'     => $entry_type,
+            'title'          => mb_strimwidth(trim((string)$title), 0, 140, '...'),
+            'department'     => $dept ?: 'Quality',
+            'entry_date'     => $today,
+            'chair_person'   => $owner ?: 'QMR',
+            'participants'   => '',
+            'review'         => trim((string)$details),
+            'current_status' => '',
+            'action_taken'   => '',
+            'resp'           => $owner ?: 'QMR',
+            'target_date'    => $target_date ?: $today,
+            'reminder_time'  => '',
+            'comp_date'      => '0000-00-00',
+            'status'         => 'Pending',
+            'md_review'      => '',
+            'priority'       => $prio_num,
+            'priority_label' => $priority_label,
+            'save_by'        => 'ISO-Auto',
+            'save_date'      => $today,
+        );
+        return intval($this->Meetingmodel->save_hub_entry(0, $hdr, array()));
+    }
 }

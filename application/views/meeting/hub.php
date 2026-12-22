@@ -270,6 +270,12 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
             <button type="button" class="btn btn-sm font-weight-bold" style="background:#dc2626;color:#fff;padding:7px 13px;border-radius:7px;" onclick="openMhModal('Audit')">
                 🔍 + New Audit
             </button>
+            <button type="button" class="btn btn-sm font-weight-bold" style="background:#7c3aed;color:#fff;padding:7px 12px;border-radius:7px;" onclick="$('#mhIsoCalModal').modal('show')">
+                📏 + Calibration
+            </button>
+            <button type="button" class="btn btn-sm font-weight-bold" style="background:#0f766e;color:#fff;padding:7px 12px;border-radius:7px;" onclick="$('#mhIsoAudModal').modal('show')">
+                🕵 + ISO Audit / MRM
+            </button>
             <button type="button" class="btn btn-sm font-weight-bold" style="background:#e37209;color:#fff;padding:7px 14px;border-radius:7px;" onclick="openMhModal('Work')">
                 + New Work / Reminder / To-Do
             </button>
@@ -420,6 +426,89 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
         <?php $this->load->view('meeting/hub_cards', array('entries' => $entries)); ?>
     </div>
 </div>
+
+<!-- Quick ISO Calibration Modal (Saves directly to Iso/calib_save + syncs into Tasks) -->
+<div class="modal fade" id="mhIsoCalModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="background:var(--erp-surface-raised);color:var(--erp-text);border:1px solid var(--erp-border-strong);">
+            <div class="modal-header" style="background:var(--erp-surface-alt);border-bottom:1px solid var(--erp-border-strong);">
+                <h5 class="modal-title font-weight-bold">📏 New Measuring Equipment Calibration (MC-QMS-F-09)</h5>
+                <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong);">&times;</button>
+            </div>
+            <form id="mhIsoCalForm" onsubmit="return mhSaveIsoCal(event);">
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Equip Code *</label><input name="equip_code" class="form-control form-control-sm" placeholder="INST-07" required></div>
+                        <div class="col-md-5 mb-2"><label style="font-size:11px;font-weight:700;">Instrument Name *</label><input name="equip_name" class="form-control form-control-sm" placeholder="Digital Micrometer" required></div>
+                        <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Location / Dept</label><input name="location" class="form-control form-control-sm" value="QC Lab"></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Calib Date</label><input type="date" name="calib_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Next Due Date</label><input type="date" name="next_due_date" class="form-control form-control-sm"></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">NABL Agency</label><input name="agency" class="form-control form-control-sm" value="NABL Lab"></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Certificate No.</label><input name="cert_no" class="form-control form-control-sm"></div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top:1px solid var(--erp-border-strong);">
+                    <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm" style="background:#7c3aed;color:#fff;font-weight:700;">💾 Save Calibration &amp; Add Reminder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Quick ISO Audit / MRM Modal (Saves directly to Iso/audit_save + syncs into Tasks) -->
+<div class="modal fade" id="mhIsoAudModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content" style="background:var(--erp-surface-raised);color:var(--erp-text);border:1px solid var(--erp-border-strong);">
+            <div class="modal-header" style="background:var(--erp-surface-alt);border-bottom:1px solid var(--erp-border-strong);">
+                <h5 class="modal-title font-weight-bold">🕵 New Internal Audit / MRM Finding (MC-QMS-F-11 / F-12)</h5>
+                <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong);">&times;</button>
+            </div>
+            <form id="mhIsoAudForm" onsubmit="return mhSaveIsoAud(event);">
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Record Type</label>
+                            <select name="record_type" class="form-control form-control-sm"><option>Internal Audit</option><option>Management Review (MRM)</option><option>External Surveillance</option></select>
+                        </div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Date</label><input type="date" name="audit_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Department</label><input name="department" class="form-control form-control-sm" placeholder="Production / QC"></div>
+                        <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Clause</label><input name="clause_ref" class="form-control form-control-sm" placeholder="8.5.1"></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Finding Type</label>
+                            <select name="finding_type" class="form-control form-control-sm"><option>Conformity</option><option>Observation</option><option>OFI</option><option>Minor NC</option><option>Major NC</option></select>
+                        </div>
+                        <div class="col-md-6 mb-2"><label style="font-size:11px;font-weight:700;">Finding / Discussion Point *</label><input name="finding_text" class="form-control form-control-sm" required></div>
+                        <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Target Date</label><input type="date" name="target_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
+                        <div class="col-md-8 mb-2"><label style="font-size:11px;font-weight:700;">Corrective Action Plan</label><input name="corrective_action" class="form-control form-control-sm"></div>
+                        <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Auditor</label><input name="auditor" class="form-control form-control-sm"></div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top:1px solid var(--erp-border-strong);">
+                    <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm" style="background:#0f766e;color:#fff;font-weight:700;">💾 Save Audit / MRM &amp; Add Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function mhSaveIsoCal(e){
+    e.preventDefault();
+    $.post('<?php echo base_url('index.php/Iso/calib_save'); ?>', $('#mhIsoCalForm').serialize(), function(r){
+        if(r && r.status==='success'){ $('#mhIsoCalModal').modal('hide'); $('#mhIsoCalForm')[0].reset(); if(typeof mhLoadList==='function') mhLoadList(); else location.reload(); }
+        else { alert((r && r.message) || 'Error saving calibration'); }
+    }, 'json');
+    return false;
+}
+function mhSaveIsoAud(e){
+    e.preventDefault();
+    $.post('<?php echo base_url('index.php/Iso/audit_save'); ?>', $('#mhIsoAudForm').serialize(), function(r){
+        if(r && r.status==='success'){ $('#mhIsoAudModal').modal('hide'); $('#mhIsoAudForm')[0].reset(); if(typeof mhLoadList==='function') mhLoadList(); else location.reload(); }
+        else { alert((r && r.message) || 'Error saving audit'); }
+    }, 'json');
+    return false;
+}
+</script>
 
 <!-- Autocomplete Datalists -->
 <datalist id="mhUsersList">

@@ -1,7 +1,11 @@
+<?php $sec = isset($only_section) ? $only_section : 'both'; ?>
 <div class="main-content" style="color:var(--erp-text);">
-    <h2 style="margin:0 0 8px; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">😊 Customer Feedback &amp; 🎓 Employee Training</h2>
-    <?php $this->load->view('iso/doc_bar', array('doc' => $doc_fb, 'print_type' => 'feedback')); ?>
+    <h2 style="margin:0 0 8px; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">
+        <?php echo ($sec === 'feedback') ? '😊 Customer Satisfaction & Feedback Register' : (($sec === 'training') ? '🎓 Employee Training & Induction Register' : '😊 Customer Feedback & 🎓 Employee Training'); ?>
+    </h2>
+    <?php $this->load->view('iso/doc_bar', array('doc' => ($sec === 'training' ? $doc_tr : $doc_fb), 'print_type' => ($sec === 'training' ? 'training' : 'feedback'))); ?>
 
+    <?php if ($sec === 'both' || $sec === 'feedback'): ?>
     <!-- Customer Feedback (MC-QMS-F-15) -->
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -45,6 +49,9 @@
         </div>
     </div>
 
+    <?php endif; ?>
+
+    <?php if ($sec === 'both' || $sec === 'training'): ?>
     <!-- Employee Training (MC-QMS-F-16) -->
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
@@ -83,10 +90,11 @@
             </table>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 <script>
-function isoSaveFb(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/feedback_save'); ?>', $('#isoFbForm').serialize(), function(){ loadPage('Iso/feedback_training'); }, 'json'); return false; }
-function isoDelFb(id){ if(!confirm('Delete feedback?')) return; $.post('<?php echo base_url('index.php/Iso/feedback_delete'); ?>', {id:id}, function(){ loadPage('Iso/feedback_training'); }, 'json'); }
-function isoSaveTr(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/training_save'); ?>', $('#isoTrForm').serialize(), function(){ loadPage('Iso/feedback_training'); }, 'json'); return false; }
-function isoDelTr(id){ if(!confirm('Delete training?')) return; $.post('<?php echo base_url('index.php/Iso/training_delete'); ?>', {id:id}, function(){ loadPage('Iso/feedback_training'); }, 'json'); }
+function isoSaveFb(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/feedback_save'); ?>', $('#isoFbForm').serialize(), function(){ loadPage('<?php echo $sec==='feedback'?'Iso/customer_feedback':'Iso/feedback_training'; ?>'); }, 'json'); return false; }
+function isoDelFb(id){ if(!confirm('Delete feedback?')) return; $.post('<?php echo base_url('index.php/Iso/feedback_delete'); ?>', {id:id}, function(){ loadPage('<?php echo $sec==='feedback'?'Iso/customer_feedback':'Iso/feedback_training'; ?>'); }, 'json'); }
+function isoSaveTr(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/training_save'); ?>', $('#isoTrForm').serialize(), function(){ loadPage('<?php echo $sec==='training'?'Iso/employee_training':'Iso/feedback_training'; ?>'); }, 'json'); return false; }
+function isoDelTr(id){ if(!confirm('Delete training?')) return; $.post('<?php echo base_url('index.php/Iso/training_delete'); ?>', {id:id}, function(){ loadPage('<?php echo $sec==='training'?'Iso/employee_training':'Iso/feedback_training'; ?>'); }, 'json'); }
 </script>

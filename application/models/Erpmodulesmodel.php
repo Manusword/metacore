@@ -787,6 +787,8 @@ class Erpmodulesmodel extends CI_Model
         };
 
         $m_dispatch = $find_menu(array('dispatch', 'despatch', 'sales'), 'Dispatch', 'i-Car-2', 11);
+        $m_customer = $find_menu(array('customer'), 'Customer', 'i-Business-Mens', 4);
+        $m_hr       = $find_menu(array('hr', 'employee'), 'HR', 'i-Administrator', 10);
         $m_prod     = $find_menu(array('production'), 'Production', 'i-Gear', 8);
         $m_po       = $find_menu(array('po', 'purchase'), 'PO', 'i-Shopping-Cart', 5);
         $m_store    = $find_menu(array('store', 'stock'), 'Store', 'i-Shop-2', 6);
@@ -846,6 +848,10 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => 'Audits & MRM',               'id_name' => 'Iso/audits',             'order' => 5),
             array('menu_id' => $m_iso,      'name' => 'Risks & Objectives',         'id_name' => 'Iso/risk_objectives',    'order' => 6),
             array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
+
+            // Customer Feedback (under Customer menu) & Employee Training (under HR/Employee menu)
+            array('menu_id' => $m_customer, 'name' => 'Customer Feedback (ISO)',    'id_name' => 'Iso/customer_feedback',  'order' => 81),
+            array('menu_id' => $m_hr,       'name' => 'Employee Training (ISO)',    'id_name' => 'Iso/employee_training',  'order' => 81),
         );
 
         foreach ($sub_items as $it) {

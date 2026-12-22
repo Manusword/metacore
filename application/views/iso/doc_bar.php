@@ -47,9 +47,20 @@ $dcl = $d['clause_ref'] ?? 'ISO 9001:2015';
         <span style="color:var(--erp-text-muted);">Clause: <strong style="color:#e37209;"><?php echo htmlspecialchars($dcl); ?></strong></span>
     </div>
     <div class="d-flex align-items-center flex-wrap" style="gap:6px;">
+        <button type="button" class="iso-btn" style="background:#0088cc !important; color:#ffffff !important; border-color:#006ba1 !important;" onclick="isoSendTelegramDigest()" title="Send ISO Calibration, Audit, Feedback &amp; Training reminders to Telegram">📲 TG Reminder</button>
         <a href="javascript:void(0)" onclick="if(window.loadPage){loadPage('Iso/dashboard');}else{location.href='<?php echo base_url('index.php/Welcome/home?Iso/dashboard'); ?>';}" class="iso-btn iso-btn-hub">🏛 ISO Hub</a>
         <?php if (!empty($print_type)): ?>
         <a href="<?php echo base_url('index.php/Iso/print_report/' . $print_type); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print Controlled Copy</a>
         <?php endif; ?>
     </div>
 </div>
+<script>
+if (typeof window.isoSendTelegramDigest !== 'function') {
+    window.isoSendTelegramDigest = function() {
+        $.post('<?php echo base_url('index.php/Iso/send_reminders_telegram'); ?>', {}, function(r) {
+            if (r && r.ok) alert('📲 ISO 9001 reminders sent to Telegram! (' + (r.sent || 1) + ' chat)');
+            else alert('⚠️ ' + ((r && r.error) || 'Could not send Telegram reminder'));
+        }, 'json').fail(function(){ alert('⚠️ Network error sending Telegram reminder.'); });
+    };
+}
+</script>

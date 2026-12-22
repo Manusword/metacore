@@ -833,6 +833,33 @@ class Dashboardmodel extends CI_Model
             $cur_ts = strtotime('+1 day', $cur_ts);
         }
 
+        // ISO 9001:2015 Risks, Opportunities & Quality Objectives Snapshot
+        $iso_summary = array(
+            'obj_on_track' => 0, 'obj_achieved' => 0, 'obj_at_risk' => 0,
+            'risk_high' => 0, 'risk_med' => 0, 'risk_low' => 0,
+            'top_risks' => array(),
+        );
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        if ($this->db->table_exists('iso_objectives')) {
+            $ores = $this->db->query("SELECT status, COUNT(*) AS c FROM iso_objectives WHERE company_id = ? GROUP BY status", array($cid))->result_array();
+            foreach ($ores as $or) {
+                $st = strtolower(trim((string)$or['status']));
+                if ($st === 'achieved') $iso_summary['obj_achieved'] += intval($or['c']);
+                elseif ($st === 'at risk') $iso_summary['obj_at_risk'] += intval($or['c']);
+                else $iso_summary['obj_on_track'] += intval($or['c']);
+            }
+        }
+        if ($this->db->table_exists('iso_risks')) {
+            $rres = $this->db->query("SELECT risk_no, process_area, impact_type, rpn_score FROM iso_risks WHERE company_id = ? AND status = 'Active' ORDER BY rpn_score DESC LIMIT 6", array($cid))->result_array();
+            foreach ($rres as $rr) {
+                $sc = intval($rr['rpn_score']);
+                if ($sc >= 15) $iso_summary['risk_high']++;
+                elseif ($sc >= 8) $iso_summary['risk_med']++;
+                else $iso_summary['risk_low']++;
+                $iso_summary['top_risks'][] = $rr;
+            }
+        }
+
         return array(
             'from_date'    => $from_date,
             'to_date'      => $to_date,
@@ -846,6 +873,7 @@ class Dashboardmodel extends CI_Model
             'returns_cnt'  => count($returns['action_queue'] ?? array()),
             'rgp_open_cnt' => intval($returns['rgp']['open_cnt'] ?? 0),
             'daily_pulse'  => $daily_pulse,
+            'iso'          => $iso_summary,
             'acc' => array(
                 'net_cash' => $net_cash,
                 'net_profit' => floatval($pl['net_profit']),
@@ -2738,6 +2766,66 @@ class Dashboardmodel extends CI_Model
                     'subtitle' => 'By: ' . ($r['uploaded_by'] ?: 'Gate'),
                     'meta' => 'Proof Attached', 'badge_text' => 'Photo Saved', 'badge_tone' => 'info',
                     'route' => ($r['module_type'] === 'gatepass' ? 'Gatepass/list_all' : 'Dispatch/dispatch_list'),
+                ));
+            }
+        }
+
+        // ISO 9001:2015 Live Events on Timeline (Calibration, Audits/MRM, Customer Feedback, Training, Risks)
+        if ($this->db->table_exists('iso_calibration')) {
+            $rows = $this->db->query("SELECT * FROM iso_calibration WHERE company_id = ? AND (calib_date BETWEEN ? AND ? OR next_due_date BETWEEN ? AND ?) ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $dt = ($r['calib_date'] >= $from_date && $r['calib_date'] <= $to_date) ? $r['calib_date'] : $r['next_due_date'];
+                $is_due = ($r['next_due_date'] && $r['next_due_date'] <= date('Y-m-d', strtotime('+30 days')));
+                $push(array(
+                    'id' => 'isocal_' . $r['id'], 'date' => $dt, 'time' => '09:00 AM', 'sort_ts' => $dt . ' 09:00:00',
+                    'dept' => 'QC', 'dept_label' => 'ISO Calibration', 'color' => '#0284c7', 'icon' => '📏',
+                    'category' => 'ISO Calibration', 'ref_no' => $r['equip_code'] . ' (MC-QMS-F-09)',
+                    'title' => $r['equip_name'] . ' — Due: ' . ($r['next_due_date'] ? date('d M Y', strtotime($r['next_due_date'])) : '-'),
+                    'subtitle' => 'Location: ' . ($r['location'] ?: 'QC Lab') . ' • Cert: ' . ($r['cert_no'] ?: '-'),
+                    'meta' => 'Result: ' . $r['result_status'], 'badge_text' => $is_due ? 'DUE SOON' : 'VALID', 'badge_tone' => $is_due ? 'warn' : 'ok',
+                    'route' => 'Iso/calibration',
+                ));
+            }
+        }
+        if ($this->db->table_exists('iso_audits')) {
+            $rows = $this->db->query("SELECT * FROM iso_audits WHERE company_id = ? AND audit_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $push(array(
+                    'id' => 'isoaud_' . $r['id'], 'date' => $r['audit_date'], 'time' => '10:30 AM', 'sort_ts' => $r['audit_date'] . ' 10:30:00',
+                    'dept' => 'QC', 'dept_label' => 'ISO Audit / MRM', 'color' => '#7c3aed', 'icon' => '🕵',
+                    'category' => $r['record_type'], 'ref_no' => $r['audit_no'] . ' (MC-QMS-F-11)',
+                    'title' => $r['finding_type'] . ': ' . mb_strimwidth((string)$r['finding_text'], 0, 90, '...'),
+                    'subtitle' => 'Dept: ' . ($r['department'] ?: '-') . ' • Auditor: ' . ($r['auditor'] ?: '-'),
+                    'meta' => 'Clause ' . ($r['clause_ref'] ?: '-'), 'badge_text' => $r['status'], 'badge_tone' => ($r['status'] === 'Closed' ? 'ok' : 'warn'),
+                    'route' => 'Iso/audits',
+                ));
+            }
+        }
+        if ($this->db->table_exists('iso_feedback')) {
+            $rows = $this->db->query("SELECT * FROM iso_feedback WHERE company_id = ? AND feedback_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $push(array(
+                    'id' => 'isofb_' . $r['id'], 'date' => $r['feedback_date'], 'time' => '12:00 PM', 'sort_ts' => $r['feedback_date'] . ' 12:00:00',
+                    'dept' => 'DISPATCH', 'dept_label' => 'Customer Feedback', 'color' => '#0ea5e9', 'icon' => '😊',
+                    'category' => 'ISO Feedback', 'ref_no' => 'MC-QMS-F-15',
+                    'title' => $r['customer_name'] . ' — Rating: ' . $r['overall_pct'] . '%',
+                    'subtitle' => 'Q:' . $r['quality_score'] . ' D:' . $r['delivery_score'] . ' P:' . $r['packing_score'] . ' S:' . $r['service_score'] . ($r['comments'] ? ' • ' . $r['comments'] : ''),
+                    'meta' => 'Clause 9.1.2', 'badge_text' => $r['overall_pct'] >= 80 ? 'Happy' : ($r['overall_pct'] >= 60 ? 'Average' : 'Low CSAT'), 'badge_tone' => ($r['overall_pct'] >= 80 ? 'ok' : 'warn'),
+                    'route' => 'Iso/customer_feedback',
+                ));
+            }
+        }
+        if ($this->db->table_exists('iso_training')) {
+            $rows = $this->db->query("SELECT * FROM iso_training WHERE company_id = ? AND training_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 20", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $push(array(
+                    'id' => 'isotr_' . $r['id'], 'date' => $r['training_date'], 'time' => '03:00 PM', 'sort_ts' => $r['training_date'] . ' 15:00:00',
+                    'dept' => 'HR', 'dept_label' => 'Employee Training', 'color' => '#16a34a', 'icon' => '🎓',
+                    'category' => 'ISO Training', 'ref_no' => 'MC-QMS-F-16',
+                    'title' => $r['topic'] . ' (' . intval($r['attendee_count']) . ' Staff)',
+                    'subtitle' => $r['training_type'] . ' • Trainer: ' . ($r['trainer_name'] ?: '-'),
+                    'meta' => 'Clause 7.2', 'badge_text' => $r['effectiveness'], 'badge_tone' => 'ok',
+                    'route' => 'Iso/employee_training',
                 ));
             }
         }

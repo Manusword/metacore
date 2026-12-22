@@ -359,6 +359,26 @@ $monthStart = date('Y-m-01');
                     </table>
                 </div>
             </div>
+    <!-- ISO 9001:2015 Risks, Opportunities & Quality Objectives Charts -->
+    <?php $iso_d = isset($iso) && is_array($iso) ? $iso : array('obj_on_track'=>0,'obj_achieved'=>0,'obj_at_risk'=>0,'risk_high'=>0,'risk_med'=>0,'risk_low'=>0,'top_risks'=>array()); ?>
+    <div class="row">
+        <div class="col-lg-5 mb-3">
+            <div class="fmd-card h-100 mb-0">
+                <div class="fmd-sec">
+                    <span>ISO Quality Objectives Status (MC-QMS-F-14)</span>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Iso/risk_objectives'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Open Objectives &rarr;</a>
+                </div>
+                <div id="fmIsoObjDonut" style="min-height:220px;"></div>
+            </div>
+        </div>
+        <div class="col-lg-7 mb-3">
+            <div class="fmd-card h-100 mb-0">
+                <div class="fmd-sec">
+                    <span>ISO Risks &amp; Opportunities (RPN Score • MC-QMS-F-13)</span>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Iso/risk_objectives'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Manage Risks &rarr;</a>
+                </div>
+                <div id="fmIsoRiskBar" style="min-height:220px;"></div>
+            </div>
         </div>
     </div>
 </div>
@@ -482,6 +502,47 @@ function reloadFmDash() {
             tooltip: { y: { formatter: function(v){ return '₹' + Math.round(v).toLocaleString('en-IN'); } } },
             grid: { borderColor: gridClr }
         }).render();
+    }
+
+    // 5. ISO 9001 Quality Objectives Donut
+    var elIsoObj = document.querySelector('#fmIsoObjDonut');
+    if (elIsoObj) {
+        var oOn = <?php echo intval($iso_d['obj_on_track'] ?? 0); ?>;
+        var oAch = <?php echo intval($iso_d['obj_achieved'] ?? 0); ?>;
+        var oRisk = <?php echo intval($iso_d['obj_at_risk'] ?? 0); ?>;
+        if (oOn + oAch + oRisk > 0) {
+            new ApexCharts(elIsoObj, {
+                chart: { type: 'donut', height: 220, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: [oOn, oAch, oRisk],
+                labels: ['On Track', 'Achieved', 'At Risk'],
+                colors: ['#0ea5e9', '#10b981', '#ef4444'],
+                legend: { position: 'bottom' }
+            }).render();
+        } else {
+            elIsoObj.innerHTML = '<div style="text-align:center; padding:55px 10px; color:var(--erp-text-muted); font-size:12px;">No ISO objectives logged yet.</div>';
+        }
+    }
+
+    // 6. ISO 9001 Risks & Opportunities RPN Bar
+    var elIsoRisk = document.querySelector('#fmIsoRiskBar');
+    if (elIsoRisk) {
+        var topRisks = <?php echo json_encode($iso_d['top_risks'] ?? array()); ?>;
+        if (topRisks.length > 0) {
+            new ApexCharts(elIsoRisk, {
+                chart: { type: 'bar', height: 220, toolbar: { show: false }, background: 'transparent' },
+                theme: { mode: isLight ? 'light' : 'dark' },
+                series: [{ name: 'RPN Score (S×L)', data: topRisks.map(function(x){ return parseInt(x.rpn_score || 0, 10); }) }],
+                colors: topRisks.map(function(x){ var sc = parseInt(x.rpn_score||0,10); return sc>=15?'#ef4444':(sc>=8?'#f59e0b':'#10b981'); }),
+                plotOptions: { bar: { distributed: true, borderRadius: 5, columnWidth: '48%' } },
+                legend: { show: false },
+                xaxis: { categories: topRisks.map(function(x){ return (x.risk_no || '') + ' ' + (x.process_area || ''); }) },
+                yaxis: { max: 25 },
+                grid: { borderColor: gridClr }
+            }).render();
+        } else {
+            elIsoRisk.innerHTML = '<div style="text-align:center; padding:55px 10px; color:var(--erp-text-muted); font-size:12px;">No active ISO risks added yet. Click <b>Manage Risks</b> to add.</div>';
+        }
     }
 })();
 </script>
