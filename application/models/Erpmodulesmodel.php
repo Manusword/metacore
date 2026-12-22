@@ -865,7 +865,7 @@ class Erpmodulesmodel extends CI_Model
             if ($sid > 0 && $this->db->table_exists('erp_role_permission')) {
                 foreach ($roles_to_grant as $rid) {
                     $rp = $this->db->query(
-                        "SELECT id FROM erp_role_permission WHERE role_id = ? AND menu_id = ? AND (sub_menu_id IS NULL OR sub_menu_id = ?) LIMIT 1",
+                        "SELECT id FROM erp_role_permission WHERE role_id = ? AND menu_id = ? AND sub_menu_id = ? LIMIT 1",
                         array($rid, $it['menu_id'], $sid)
                     )->row_array();
                     if (empty($rp)) {
