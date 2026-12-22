@@ -741,11 +741,17 @@ class Erpmodulesmodel extends CI_Model
             return $out;
         };
 
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
         $cur_role = intval($this->session->userdata('login_role_in_department'));
         $roles_to_grant = array_values(array_unique(array_filter(array(1, 35, $cur_role))));
 
+        // Repair any legacy permission rows inserted with company_id = 0
+        if ($this->db->table_exists('erp_role_permission')) {
+            $this->db->where('company_id', 0)->update('erp_role_permission', array('company_id' => $cid));
+        }
+
         // Helper to locate parent menu by fuzzy name/id_name
-        $find_menu = function($keywords, $fallback_name, $fallback_icon, $fallback_order) use ($menu_fields, $filter_cols, $roles_to_grant) {
+        $find_menu = function($keywords, $fallback_name, $fallback_icon, $fallback_order) use ($menu_fields, $filter_cols, $roles_to_grant, $cid) {
             $rows = $this->db->query("SELECT id, name, id_name FROM erp_menu WHERE status = 'Active' ORDER BY menu_order ASC")->result_array();
             foreach ($rows as $r) {
                 $hay = strtolower(trim($r['name'] . ' ' . $r['id_name']));
@@ -771,9 +777,9 @@ class Erpmodulesmodel extends CI_Model
             $mid = intval($this->db->insert_id());
             if ($mid > 0 && $this->db->table_exists('erp_role_permission')) {
                 foreach ($roles_to_grant as $rid) {
-                    $ex = $this->db->query("SELECT id FROM erp_role_permission WHERE role_id = ? AND menu_id = ? LIMIT 1", array($rid, $mid))->row_array();
+                    $ex = $this->db->query("SELECT id FROM erp_role_permission WHERE company_id = ? AND role_id = ? AND menu_id = ? AND sub_menu_id IS NULL LIMIT 1", array($cid, $rid, $mid))->row_array();
                     if (empty($ex)) {
-                        @$this->db->insert('erp_role_permission', array('role_id' => $rid, 'menu_id' => $mid, 'sub_menu_id' => null));
+                        @$this->db->insert('erp_role_permission', array('company_id' => $cid, 'role_id' => $rid, 'menu_id' => $mid, 'sub_menu_id' => null));
                     }
                 }
             }
@@ -871,11 +877,12 @@ class Erpmodulesmodel extends CI_Model
             if ($sid > 0 && $this->db->table_exists('erp_role_permission')) {
                 foreach ($roles_to_grant as $rid) {
                     $rp = $this->db->query(
-                        "SELECT id FROM erp_role_permission WHERE role_id = ? AND menu_id = ? AND sub_menu_id = ? LIMIT 1",
-                        array($rid, $it['menu_id'], $sid)
+                        "SELECT id FROM erp_role_permission WHERE company_id = ? AND role_id = ? AND menu_id = ? AND sub_menu_id = ? LIMIT 1",
+                        array($cid, $rid, $it['menu_id'], $sid)
                     )->row_array();
                     if (empty($rp)) {
                         @$this->db->insert('erp_role_permission', array(
+                            'company_id'  => $cid,
                             'role_id'     => $rid,
                             'menu_id'     => $it['menu_id'],
                             'sub_menu_id' => $sid,
