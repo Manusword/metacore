@@ -181,6 +181,60 @@ class Isomodel extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
 
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_5s_audits (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                audit_date DATE NULL,
+                area_name VARCHAR(100) NOT NULL DEFAULT 'Production Floor',
+                auditor_name VARCHAR(100) DEFAULT '',
+                s1_sort TINYINT NOT NULL DEFAULT 4,
+                s2_set TINYINT NOT NULL DEFAULT 4,
+                s3_shine TINYINT NOT NULL DEFAULT 4,
+                s4_standardize TINYINT NOT NULL DEFAULT 4,
+                s5_sustain TINYINT NOT NULL DEFAULT 4,
+                total_score INT NOT NULL DEFAULT 20,
+                score_pct DECIMAL(5,1) NOT NULL DEFAULT 80.0,
+                remarks TEXT NULL,
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_safety_logs (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                event_date DATE NULL,
+                event_type VARCHAR(40) NOT NULL DEFAULT 'Near Miss',
+                area_name VARCHAR(100) DEFAULT 'Production',
+                person_name VARCHAR(100) DEFAULT '',
+                severity VARCHAR(20) NOT NULL DEFAULT 'Low',
+                description TEXT NOT NULL,
+                action_taken TEXT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'Open',
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_kaizen (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                kaizen_date DATE NULL,
+                idea_title VARCHAR(180) NOT NULL,
+                department VARCHAR(80) DEFAULT 'Production',
+                submitted_by VARCHAR(100) DEFAULT '',
+                benefit_type VARCHAR(40) DEFAULT 'Scrap Reduction',
+                est_saving_rs DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                details TEXT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'Submitted',
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
         $this->_seed_defaults();
         return true;
     }
@@ -527,5 +581,78 @@ class Isomodel extends CI_Model
             'save_date'      => $today,
         );
         return intval($this->Meetingmodel->save_hub_entry(0, $hdr, array()));
+    }
+
+    /* ---------- FIFO STOCK AGE ALERT (Auto-Calculated from product_stock) ---------- */
+    public function get_fifo_stock_alerts()
+    {
+        if (!$this->db->table_exists('product_stock')) return array();
+        $rows = $this->db->query("
+            SELECT PS.product_stock_id, PS.lotno, PS.recive_stock_level AS qty, PS.save_date,
+                   COALESCE(P.name, CONCAT('Product #', PS.product_id)) AS product_name,
+                   COALESCE(P.product_type, 'RM') AS product_type,
+                   COALESCE(G.name, '') AS grade_name,
+                   DATEDIFF(CURDATE(), DATE(PS.save_date)) AS age_days
+            FROM product_stock PS
+            LEFT JOIN product P ON P.product_id = PS.product_id
+            LEFT JOIN product_grade G ON G.id = PS.product_grade_id
+            WHERE CAST(PS.recive_stock_level AS DECIMAL(12,2)) > 0
+              AND PS.save_date IS NOT NULL AND PS.save_date != '0000-00-00 00:00:00'
+            ORDER BY PS.save_date ASC
+            LIMIT 100
+        ")->result_array();
+        return $rows;
+    }
+
+    /* ---------- MACHINE MTBF & MTTR (Auto-Calculated from maint_problem) ---------- */
+    public function get_machine_reliability($days = 90)
+    {
+        if (!$this->db->table_exists('maint_problem')) return array();
+        $days = max(30, intval($days));
+        $from = date('Y-m-d', strtotime("-{$days} days"));
+        $avail_hrs = $days * 16.0; // standard 2-shift plant baseline (16 hrs/day)
+        $rows = $this->db->query("
+            SELECT M.mc_no,
+                   COUNT(*) AS bd_count,
+                   SUM(COALESCE(M.breakdown_total_time_in_min, 0)) AS total_down_min,
+                   SUM(COALESCE(M.production_loss_kg, 0)) AS total_loss_kg,
+                   SUM(COALESCE(M.total_cost, 0)) AS total_cost,
+                   MAX(M.entry_date) AS last_bd_date
+            FROM maint_problem M
+            WHERE M.entry_date >= ? AND COALESCE(M.mc_no, '') != ''
+            GROUP BY M.mc_no
+            ORDER BY bd_count DESC, total_down_min DESC
+        ", array($from))->result_array();
+
+        foreach ($rows as &$r) {
+            $cnt = max(1, intval($r['bd_count']));
+            $down_min = floatval($r['total_down_min']);
+            $r['mttr_min'] = round($down_min / $cnt, 1);
+            $uptime_hrs = max(0.0, $avail_hrs - ($down_min / 60.0));
+            $r['mtbf_hrs'] = round($uptime_hrs / $cnt, 1);
+        }
+        unset($r);
+        return $rows;
+    }
+
+    /* ---------- SAFE DAYS COUNTER (Days Since Last Injury/Accident) ---------- */
+    public function get_safe_days()
+    {
+        $cid = $this->cid();
+        if (!$this->db->table_exists('iso_safety_logs')) return 0;
+        $r = $this->db->query("
+            SELECT MAX(event_date) AS last_acc
+            FROM iso_safety_logs
+            WHERE company_id = ? AND event_type IN ('Injury','Accident','Lost Time Injury')
+        ", array($cid))->row_array();
+        if (!empty($r['last_acc'])) {
+            return max(0, intval((strtotime(date('Y-m-d')) - strtotime($r['last_acc'])) / 86400));
+        }
+        // If zero injuries logged, count from earliest safety log or 365 baseline
+        $first = $this->db->query("SELECT MIN(event_date) AS first_dt FROM iso_safety_logs WHERE company_id = ?", array($cid))->row_array();
+        if (!empty($first['first_dt'])) {
+            return max(1, intval((strtotime(date('Y-m-d')) - strtotime($first['first_dt'])) / 86400) + 1);
+        }
+        return 0;
     }
 }

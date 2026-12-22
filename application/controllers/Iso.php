@@ -521,4 +521,129 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_report', $data);
     }
+
+    /* ================= 9. 5S AUDIT, SAFETY/NEAR-MISS & KAIZEN (MC-QMS-F-17) ================= */
+    public function shopfloor_5s()
+    {
+        $this->ensure_spa('Iso/shopfloor_5s');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MC-QMS-F-17'),
+            'safe_days' => $this->Isomodel->get_safe_days(),
+            'audits_5s' => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->order_by('id', 'DESC')->get('iso_5s_audits')->result_array(),
+            'safety'    => $this->db->where('company_id', $cid)->order_by('event_date', 'DESC')->order_by('id', 'DESC')->get('iso_safety_logs')->result_array(),
+            'kaizens'   => $this->db->where('company_id', $cid)->order_by('kaizen_date', 'DESC')->order_by('id', 'DESC')->get('iso_kaizen')->result_array(),
+        );
+        $this->load->view('iso/shopfloor_5s', $data);
+    }
+
+    public function save_5s()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $s1 = max(1, min(5, intval($this->input->post('s1_sort') ?: 4)));
+        $s2 = max(1, min(5, intval($this->input->post('s2_set') ?: 4)));
+        $s3 = max(1, min(5, intval($this->input->post('s3_shine') ?: 4)));
+        $s4 = max(1, min(5, intval($this->input->post('s4_standardize') ?: 4)));
+        $s5 = max(1, min(5, intval($this->input->post('s5_sustain') ?: 4)));
+        $tot = $s1 + $s2 + $s3 + $s4 + $s5;
+        $pct = round(($tot / 25.0) * 100, 1);
+        $area = trim((string)$this->input->post('area_name')) ?: 'Production Floor';
+        $this->db->insert('iso_5s_audits', array(
+            'company_id'     => $cid,
+            'audit_date'     => trim((string)$this->input->post('audit_date')) ?: date('Y-m-d'),
+            'area_name'      => $area,
+            'auditor_name'   => trim((string)$this->input->post('auditor_name')) ?: $this->actor(),
+            's1_sort' => $s1, 's2_set' => $s2, 's3_shine' => $s3, 's4_standardize' => $s4, 's5_sustain' => $s5,
+            'total_score'    => $tot, 'score_pct' => $pct,
+            'remarks'        => trim((string)$this->input->post('remarks')),
+            'created_by'     => $this->actor(),
+        ));
+        $icon = $pct >= 80 ? '🟢' : ($pct >= 60 ? '🟡' : '🔴');
+        $this->Isomodel->send_iso_telegram("{$icon} <b>5S Audit Completed (MC-QMS-F-17)</b>\nArea: <b>" . htmlspecialchars($area) . "</b>\nScore: <b>{$tot}/25 ({$pct}%)</b>");
+        echo json_encode(array('status' => 'success', 'score_pct' => $pct));
+    }
+
+    public function delete_5s()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_5s_audits');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function save_safety()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $desc = trim((string)$this->input->post('description'));
+        if ($desc === '') { echo json_encode(array('status' => 'error', 'message' => 'Description is required.')); return; }
+        $etype = trim((string)$this->input->post('event_type')) ?: 'Near Miss';
+        $this->db->insert('iso_safety_logs', array(
+            'company_id'   => $cid,
+            'event_date'   => trim((string)$this->input->post('event_date')) ?: date('Y-m-d'),
+            'event_type'   => $etype,
+            'area_name'    => trim((string)$this->input->post('area_name')) ?: 'Production',
+            'person_name'  => trim((string)$this->input->post('person_name')),
+            'severity'     => trim((string)$this->input->post('severity')) ?: 'Low',
+            'description'  => $desc,
+            'action_taken' => trim((string)$this->input->post('action_taken')),
+            'status'       => 'Open',
+            'created_by'   => $this->actor(),
+        ));
+        $this->Isomodel->send_iso_telegram("🦺 <b>Safety / {$etype} Logged</b>\nArea: " . htmlspecialchars($this->input->post('area_name') ?: 'Production') . "\nDetails: " . htmlspecialchars($desc));
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function delete_safety()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_safety_logs');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function save_kaizen()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $title = trim((string)$this->input->post('idea_title'));
+        if ($title === '') { echo json_encode(array('status' => 'error', 'message' => 'Idea title is required.')); return; }
+        $sav = floatval($this->input->post('est_saving_rs'));
+        $this->db->insert('iso_kaizen', array(
+            'company_id'    => $cid,
+            'kaizen_date'   => trim((string)$this->input->post('kaizen_date')) ?: date('Y-m-d'),
+            'idea_title'    => $title,
+            'department'    => trim((string)$this->input->post('department')) ?: 'Production',
+            'submitted_by'  => trim((string)$this->input->post('submitted_by')) ?: $this->actor(),
+            'benefit_type'  => trim((string)$this->input->post('benefit_type')) ?: 'Scrap Reduction',
+            'est_saving_rs' => $sav,
+            'details'       => trim((string)$this->input->post('details')),
+            'status'        => trim((string)$this->input->post('status')) ?: 'Submitted',
+            'created_by'    => $this->actor(),
+        ));
+        $this->Isomodel->send_iso_telegram("💡 <b>New Kaizen Idea</b>\n<b>" . htmlspecialchars($title) . "</b>\nEst. Saving: ₹" . number_format($sav, 0));
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function delete_kaizen()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_kaizen');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    /* ================= 10. AUTO FIFO STOCK AGE & MTBF/MTTR RELIABILITY (MC-QMS-F-18) ================= */
+    public function reliability_fifo()
+    {
+        $this->ensure_spa('Iso/reliability_fifo');
+        $days = max(30, intval($this->input->get('days') ?: 90));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'days'    => $days,
+            'fifo'    => $this->Isomodel->get_fifo_stock_alerts(),
+            'mtbf'    => $this->Isomodel->get_machine_reliability($days),
+        );
+        $this->load->view('iso/reliability_fifo', $data);
+    }
 }

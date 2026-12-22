@@ -2829,6 +2829,34 @@ class Dashboardmodel extends CI_Model
                 ));
             }
         }
+        if ($this->db->table_exists('iso_5s_audits')) {
+            $rows = $this->db->query("SELECT * FROM iso_5s_audits WHERE company_id = ? AND audit_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 15", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $push(array(
+                    'id' => 'iso5s_' . $r['id'], 'date' => $r['audit_date'], 'time' => '11:00 AM', 'sort_ts' => $r['audit_date'] . ' 11:00:00',
+                    'dept' => 'QC', 'dept_label' => '5S Audit', 'color' => '#0f766e', 'icon' => '🧹',
+                    'category' => '5S Weekly Audit', 'ref_no' => 'MC-QMS-F-17',
+                    'title' => $r['area_name'] . ' — Score: ' . $r['total_score'] . '/25 (' . $r['score_pct'] . '%)',
+                    'subtitle' => 'Auditor: ' . ($r['auditor_name'] ?: '-') . ($r['remarks'] ? ' • ' . $r['remarks'] : ''),
+                    'meta' => 'Shop-Floor 5S', 'badge_text' => $r['score_pct'] . '%', 'badge_tone' => ($r['score_pct'] >= 80 ? 'ok' : 'warn'),
+                    'route' => 'Iso/shopfloor_5s',
+                ));
+            }
+        }
+        if ($this->db->table_exists('iso_kaizen')) {
+            $rows = $this->db->query("SELECT * FROM iso_kaizen WHERE company_id = ? AND kaizen_date BETWEEN ? AND ? ORDER BY id DESC LIMIT 15", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $push(array(
+                    'id' => 'isokz_' . $r['id'], 'date' => $r['kaizen_date'], 'time' => '04:00 PM', 'sort_ts' => $r['kaizen_date'] . ' 16:00:00',
+                    'dept' => 'PRODUCTION', 'dept_label' => 'Kaizen Idea', 'color' => '#eab308', 'icon' => '💡',
+                    'category' => 'Kaizen', 'ref_no' => $r['benefit_type'],
+                    'title' => $r['idea_title'],
+                    'subtitle' => 'By: ' . ($r['submitted_by'] ?: '-') . ' • Est. Saving: ₹' . number_format(floatval($r['est_saving_rs']), 0),
+                    'meta' => $r['status'], 'badge_text' => 'Kaizen', 'badge_tone' => 'info',
+                    'route' => 'Iso/shopfloor_5s',
+                ));
+            }
+        }
 
         // Sort newest first by date + timestamp
         usort($events, function($a, $b) {
