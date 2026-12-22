@@ -22,8 +22,8 @@
                 <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Owner</label><input name="owner_name" id="idoc_owner" class="form-control form-control-sm" value="QMR / Admin"></div>
                 <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">ERP Link (optional)</label><input name="erp_route" id="idoc_route" class="form-control form-control-sm" placeholder="e.g. Qc/list_test1"></div>
                 <div class="col-md-3 mb-2 d-flex align-items-end" style="gap:6px;">
-                    <button type="submit" class="btn btn-sm btn-primary font-weight-bold">💾 Save Document</button>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="$('#isoDocForm')[0].reset();$('#idoc_id').val(0);">Reset</button>
+                    <button type="submit" class="iso-btn iso-btn-primary">💾 Save Document</button>
+                    <button type="button" class="iso-btn iso-btn-sec" onclick="$('#isoDocForm')[0].reset();$('#idoc_id').val(0);">Reset</button>
                 </div>
             </div>
         </form>
@@ -46,10 +46,10 @@
                         <td class="text-center"><strong><?php echo htmlspecialchars($r['rev_no']); ?></strong></td>
                         <td><?php echo !empty($r['effective_date']) ? date('d-m-Y', strtotime($r['effective_date'])) : '-'; ?></td>
                         <td><?php echo htmlspecialchars($r['owner_name']); ?></td>
-                        <td><span class="badge badge-success"><?php echo htmlspecialchars($r['status']); ?></span></td>
+                        <td><span class="iso-pill iso-pill-ok"><?php echo htmlspecialchars($r['status']); ?></span></td>
                         <td style="white-space:nowrap;">
-                            <button class="btn btn-xs btn-warning" style="font-size:10px;padding:2px 6px;" onclick='isoEditDoc(<?php echo json_encode($r); ?>)'>✏</button>
-                            <button class="btn btn-xs btn-danger" style="font-size:10px;padding:2px 6px;" onclick="isoDelDoc(<?php echo intval($r['id']); ?>)">🗑</button>
+                            <button type="button" class="iso-btn iso-btn-sm iso-btn-edit" onclick='isoEditDoc(<?php echo json_encode($r); ?>)'>✏</button>
+                            <button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="isoDelDoc(<?php echo intval($r['id']); ?>)">🗑</button>
                         </td>
                     </tr>
                 <?php endforeach; ?>

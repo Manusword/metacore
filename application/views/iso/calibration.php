@@ -19,8 +19,8 @@
                 <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">NABL Lab / Agency</label><input name="agency" id="ical_ag" class="form-control form-control-sm" placeholder="NABL Accredited Lab"></div>
                 <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Certificate No.</label><input name="cert_no" id="ical_cert" class="form-control form-control-sm"></div>
                 <div class="col-md-2 mb-2 d-flex align-items-end" style="gap:5px;">
-                    <button type="submit" class="btn btn-sm btn-primary font-weight-bold">💾 Save</button>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="$('#isoCalForm')[0].reset();$('#ical_id').val(0);">Reset</button>
+                    <button type="submit" class="iso-btn iso-btn-primary">💾 Save</button>
+                    <button type="button" class="iso-btn iso-btn-sec" onclick="$('#isoCalForm')[0].reset();$('#ical_id').val(0);">Reset</button>
                 </div>
             </div>
         </form>
@@ -35,9 +35,9 @@
                 <tbody>
                 <?php foreach ($rows as $r):
                     $nd = $r['next_due_date'] ?? '';
-                    $badge = 'badge-success'; $st = 'VALID';
-                    if ($nd && $nd < $today) { $badge = 'badge-danger'; $st = 'OVERDUE'; }
-                    elseif ($nd && $nd <= $soon) { $badge = 'badge-warning'; $st = 'DUE SOON'; }
+                    $badge = 'iso-pill-ok'; $st = 'VALID';
+                    if ($nd && $nd < $today) { $badge = 'iso-pill-danger'; $st = 'OVERDUE'; }
+                    elseif ($nd && $nd <= $soon) { $badge = 'iso-pill-warn'; $st = 'DUE SOON'; }
                 ?>
                     <tr>
                         <td><strong><?php echo htmlspecialchars($r['equip_code']); ?></strong></td>
@@ -47,10 +47,10 @@
                         <td><?php echo $r['calib_date'] ? date('d-m-Y', strtotime($r['calib_date'])) : '-'; ?></td>
                         <td style="font-weight:700;"><?php echo $nd ? date('d-m-Y', strtotime($nd)) : '-'; ?></td>
                         <td><?php echo htmlspecialchars($r['agency']); ?><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['cert_no']); ?></small></td>
-                        <td><span class="badge <?php echo $badge; ?>"><?php echo $st; ?></span></td>
+                        <td><span class="iso-pill <?php echo $badge; ?>"><?php echo $st; ?></span></td>
                         <td style="white-space:nowrap;">
-                            <button class="btn btn-xs btn-warning" style="font-size:10px;padding:2px 6px;" onclick='isoEditCal(<?php echo json_encode($r); ?>)'>✏</button>
-                            <button class="btn btn-xs btn-danger" style="font-size:10px;padding:2px 6px;" onclick="isoDelCal(<?php echo intval($r['id']); ?>)">🗑</button>
+                            <button type="button" class="iso-btn iso-btn-sm iso-btn-edit" onclick='isoEditCal(<?php echo json_encode($r); ?>)'>✏</button>
+                            <button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="isoDelCal(<?php echo intval($r['id']); ?>)">🗑</button>
                         </td>
                     </tr>
                 <?php endforeach; ?>

@@ -6,7 +6,7 @@
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">🎯 Quality Objectives &amp; KPIs (<code>MC-QMS-F-14</code> • Clause 6.2)</h5>
-            <a href="<?php echo base_url('index.php/Iso/print_report/objectives'); ?>" target="_blank" class="btn btn-xs" style="background:#e37209;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;">🖨 Print</a>
+            <a href="<?php echo base_url('index.php/Iso/print_report/objectives'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print</a>
         </div>
         <form id="isoObjForm" onsubmit="return isoSaveObj(event);" class="mb-2">
             <div class="form-row">
@@ -16,7 +16,7 @@
                 <div class="col-md-1 mb-1"><input name="target_val" class="form-control form-control-sm" placeholder="Target"></div>
                 <div class="col-md-1 mb-1"><input name="actual_val" class="form-control form-control-sm" placeholder="Actual"></div>
                 <div class="col-md-2 mb-1"><select name="status" class="form-control form-control-sm"><option>On Track</option><option>At Risk</option><option>Achieved</option></select></div>
-                <div class="col-md-1 mb-1"><button type="submit" class="btn btn-sm btn-primary btn-block">+ Add</button></div>
+                <div class="col-md-1 mb-1"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
             </div>
         </form>
         <div class="table-responsive">
@@ -32,8 +32,8 @@
                         <td><?php echo htmlspecialchars($o['actual_val'] !== '' ? ($o['actual_val'] . ' ' . $o['unit']) : '-'); ?></td>
                         <td><?php echo htmlspecialchars($o['frequency']); ?></td>
                         <td><?php echo htmlspecialchars($o['owner_name']); ?></td>
-                        <td><span class="badge <?php echo $o['status']==='At Risk' ? 'badge-danger' : 'badge-success'; ?>"><?php echo htmlspecialchars($o['status']); ?></span></td>
-                        <td><button class="btn btn-xs btn-danger" style="font-size:10px;padding:1px 6px;" onclick="isoDelObj(<?php echo intval($o['id']); ?>)">🗑</button></td>
+                        <td><span class="iso-pill <?php echo $o['status']==='At Risk' ? 'iso-pill-danger' : 'iso-pill-ok'; ?>"><?php echo htmlspecialchars($o['status']); ?></span></td>
+                        <td><button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="isoDelObj(<?php echo intval($o['id']); ?>)">🗑</button></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -45,7 +45,7 @@
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">⚠ Risk &amp; Opportunity Register (<code>MC-QMS-F-13</code> • Clause 6.1)</h5>
-            <a href="<?php echo base_url('index.php/Iso/print_report/risks'); ?>" target="_blank" class="btn btn-xs" style="background:#e37209;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;">🖨 Print</a>
+            <a href="<?php echo base_url('index.php/Iso/print_report/risks'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print</a>
         </div>
         <form id="isoRiskForm" onsubmit="return isoSaveRisk(event);" class="mb-2">
             <div class="form-row">
@@ -55,7 +55,7 @@
                 <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="severity" class="form-control form-control-sm" value="3" title="Severity 1-5"></div>
                 <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="likelihood" class="form-control form-control-sm" value="3" title="Likelihood 1-5"></div>
                 <div class="col-md-3 mb-1"><input name="mitigation_plan" class="form-control form-control-sm" placeholder="Mitigation / Action Plan"></div>
-                <div class="col-md-1 mb-1"><button type="submit" class="btn btn-sm btn-primary btn-block">+ Add</button></div>
+                <div class="col-md-1 mb-1"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
             </div>
         </form>
         <div class="table-responsive">
@@ -65,16 +65,16 @@
                 <?php if (empty($risks)): ?>
                     <tr><td colspan="7" class="text-center text-muted py-2">No risks/opportunities added yet.</td></tr>
                 <?php else: foreach ($risks as $r):
-                    $rcls = ($r['rpn_score'] >= 15) ? 'badge-danger' : (($r['rpn_score'] >= 8) ? 'badge-warning' : 'badge-success');
+                    $rcls = ($r['rpn_score'] >= 15) ? 'iso-pill-danger' : (($r['rpn_score'] >= 8) ? 'iso-pill-warn' : 'iso-pill-ok');
                 ?>
                     <tr>
                         <td><strong><?php echo htmlspecialchars($r['risk_no']); ?></strong></td>
                         <td><?php echo htmlspecialchars($r['process_area']); ?></td>
                         <td><?php echo htmlspecialchars($r['impact_type']); ?></td>
                         <td style="font-weight:600;color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['risk_desc']); ?></td>
-                        <td class="text-center"><span class="badge <?php echo $rcls; ?>"><?php echo $r['severity'] . '×' . $r['likelihood'] . ' = ' . $r['rpn_score']; ?></span></td>
+                        <td class="text-center"><span class="iso-pill <?php echo $rcls; ?>"><?php echo $r['severity'] . '×' . $r['likelihood'] . ' = ' . $r['rpn_score']; ?></span></td>
                         <td><?php echo htmlspecialchars($r['mitigation_plan']); ?></td>
-                        <td><button class="btn btn-xs btn-danger" style="font-size:10px;padding:1px 6px;" onclick="isoDelRisk(<?php echo intval($r['id']); ?>)">🗑</button></td>
+                        <td><button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="isoDelRisk(<?php echo intval($r['id']); ?>)">🗑</button></td>
                     </tr>
                 <?php endforeach; endif; ?>
                 </tbody>

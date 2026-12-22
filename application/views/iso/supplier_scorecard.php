@@ -3,7 +3,7 @@
     <?php $this->load->view('iso/doc_bar', array('doc' => $doc, 'print_type' => 'suppliers')); ?>
     <div style="font-size:11.5px; color:var(--erp-text-muted); margin-bottom:10px;">
         Auto-calculated from live PO, Purchase Invoice &amp; RM QC Coils: <strong>Quality Acceptance (60%) + PO Fulfillment (40%)</strong>.
-        Grades: <span class="badge badge-success">A ≥ 90% Approved</span> <span class="badge badge-warning">B 75–89% Conditional</span> <span class="badge badge-danger">C &lt; 75% Needs Action</span>
+        Grades: <span class="iso-pill iso-pill-ok">A ≥ 90% Approved</span> <span class="iso-pill iso-pill-warn">B 75–89% Conditional</span> <span class="iso-pill iso-pill-danger">C &lt; 75% Needs Action</span>
     </div>
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <div class="table-responsive">
@@ -15,7 +15,7 @@
                 <?php if (empty($rows)): ?>
                     <tr><td colspan="12" class="text-center text-muted py-3">No active suppliers found.</td></tr>
                 <?php else: foreach ($rows as $i => $r):
-                    $gcls = (strpos($r['grade'], 'A') === 0) ? 'badge-success' : ((strpos($r['grade'], 'B') === 0) ? 'badge-warning' : ((strpos($r['grade'], 'C') === 0) ? 'badge-danger' : 'badge-secondary'));
+                    $gcls = (strpos($r['grade'], 'A') === 0) ? 'iso-pill-ok' : ((strpos($r['grade'], 'B') === 0) ? 'iso-pill-warn' : ((strpos($r['grade'], 'C') === 0) ? 'iso-pill-danger' : 'iso-pill-muted'));
                 ?>
                     <tr>
                         <td><?php echo $i + 1; ?></td>
@@ -29,7 +29,7 @@
                         <td class="text-right"><?php echo $r['quality_pct']; ?>%</td>
                         <td class="text-right"><?php echo $r['otd_pct']; ?>%</td>
                         <td class="text-right"><strong><?php echo $r['total_score']; ?></strong></td>
-                        <td><span class="badge <?php echo $gcls; ?>"><?php echo htmlspecialchars($r['grade']); ?></span></td>
+                        <td><span class="iso-pill <?php echo $gcls; ?>"><?php echo htmlspecialchars($r['grade']); ?></span></td>
                     </tr>
                 <?php endforeach; endif; ?>
                 </tbody>

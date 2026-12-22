@@ -6,7 +6,7 @@
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">😊 Customer Satisfaction &amp; Feedback (<code>MC-QMS-F-15</code> • Clause 9.1.2)</h5>
-            <a href="<?php echo base_url('index.php/Iso/print_report/feedback'); ?>" target="_blank" class="btn btn-xs" style="background:#e37209;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;">🖨 Print</a>
+            <a href="<?php echo base_url('index.php/Iso/print_report/feedback'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print</a>
         </div>
         <form id="isoFbForm" onsubmit="return isoSaveFb(event);" class="mb-2">
             <div class="form-row">
@@ -17,7 +17,7 @@
                 <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="packing_score" class="form-control form-control-sm" value="5" title="Packing 1-5"></div>
                 <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="service_score" class="form-control form-control-sm" value="5" title="Service 1-5"></div>
                 <div class="col-md-2 mb-1"><input name="comments" class="form-control form-control-sm" placeholder="Comments / Remarks"></div>
-                <div class="col-md-1 mb-1"><button type="submit" class="btn btn-sm btn-primary btn-block">+ Add</button></div>
+                <div class="col-md-1 mb-1"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
             </div>
         </form>
         <datalist id="isoCustList"><?php foreach ($customers as $c): ?><option value="<?php echo htmlspecialchars($c['name']); ?>"><?php endforeach; ?></datalist>
@@ -35,9 +35,9 @@
                         <td class="text-center"><?php echo $f['delivery_score']; ?></td>
                         <td class="text-center"><?php echo $f['packing_score']; ?></td>
                         <td class="text-center"><?php echo $f['service_score']; ?></td>
-                        <td class="text-center"><span class="badge <?php echo $f['overall_pct']>=80?'badge-success':($f['overall_pct']>=60?'badge-warning':'badge-danger'); ?>"><?php echo $f['overall_pct']; ?>%</span></td>
+                        <td class="text-center"><span class="iso-pill <?php echo $f['overall_pct']>=80?'iso-pill-ok':($f['overall_pct']>=60?'iso-pill-warn':'iso-pill-danger'); ?>"><?php echo $f['overall_pct']; ?>%</span></td>
                         <td><?php echo htmlspecialchars($f['comments']); ?></td>
-                        <td><button class="btn btn-xs btn-danger" style="font-size:10px;padding:1px 6px;" onclick="isoDelFb(<?php echo intval($f['id']); ?>)">🗑</button></td>
+                        <td><button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="isoDelFb(<?php echo intval($f['id']); ?>)">🗑</button></td>
                     </tr>
                 <?php endforeach; endif; ?>
                 </tbody>
@@ -49,7 +49,7 @@
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">🎓 Employee Training &amp; Induction Record (<code>MC-QMS-F-16</code> • Clause 7.2)</h5>
-            <a href="<?php echo base_url('index.php/Iso/print_report/training'); ?>" target="_blank" class="btn btn-xs" style="background:#e37209;color:#fff;font-size:11px;font-weight:700;padding:3px 9px;">🖨 Print</a>
+            <a href="<?php echo base_url('index.php/Iso/print_report/training'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print</a>
         </div>
         <form id="isoTrForm" onsubmit="return isoSaveTr(event);" class="mb-2">
             <div class="form-row">
@@ -58,7 +58,7 @@
                 <div class="col-md-2 mb-1"><select name="training_type" class="form-control form-control-sm"><option>Induction</option><option>On-the-Job</option><option selected>Quality / QC</option><option>Safety</option><option>ISO Awareness</option></select></div>
                 <div class="col-md-2 mb-1"><input name="trainer_name" class="form-control form-control-sm" placeholder="Trainer Name"></div>
                 <div class="col-md-2 mb-1"><input name="attendees" class="form-control form-control-sm" placeholder="Names (comma sep)"></div>
-                <div class="col-md-1 mb-1"><button type="submit" class="btn btn-sm btn-primary btn-block">+ Add</button></div>
+                <div class="col-md-1 mb-1"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
             </div>
         </form>
         <div class="table-responsive">
@@ -75,8 +75,8 @@
                         <td><?php echo htmlspecialchars($t['trainer_name']); ?></td>
                         <td><?php echo htmlspecialchars($t['attendees']); ?></td>
                         <td class="text-center"><?php echo intval($t['attendee_count']); ?></td>
-                        <td><span class="badge badge-success"><?php echo htmlspecialchars($t['effectiveness']); ?></span></td>
-                        <td><button class="btn btn-xs btn-danger" style="font-size:10px;padding:1px 6px;" onclick="isoDelTr(<?php echo intval($t['id']); ?>)">🗑</button></td>
+                        <td><span class="iso-pill iso-pill-ok"><?php echo htmlspecialchars($t['effectiveness']); ?></span></td>
+                        <td><button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="isoDelTr(<?php echo intval($t['id']); ?>)">🗑</button></td>
                     </tr>
                 <?php endforeach; endif; ?>
                 </tbody>

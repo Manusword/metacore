@@ -82,8 +82,8 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
             <h5 style="margin:0; font-size:14px; font-weight:800; color:var(--erp-text-strong);">📚 Master Document Control Index (ISO 9001:2015)</h5>
             <div class="d-flex" style="gap:6px;">
-                <a href="<?php echo base_url('index.php/Iso/print_report/documents'); ?>" target="_blank" class="btn btn-sm" style="background:#e37209; color:#fff; font-weight:700;">🖨 Print Master List</a>
-                <button type="button" class="btn btn-sm btn-primary" onclick="loadPage('Iso/documents')">✏ Manage Docs / Rev</button>
+                <a href="<?php echo base_url('index.php/Iso/print_report/documents'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print Master List</a>
+                <button type="button" class="iso-btn iso-btn-primary" onclick="loadPage('Iso/documents')">✏ Manage Docs / Rev</button>
             </div>
         </div>
         <div class="table-responsive">
@@ -105,7 +105,7 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                     <tr>
                         <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
                         <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($d['doc_title']); ?></td>
-                        <td><span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:rgba(227,114,9,0.14); color:#b45309; border:1px solid rgba(227,114,9,0.38); white-space:nowrap;"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
+                        <td><span class="iso-pill iso-pill-info"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
                         <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
                         <td><?php echo htmlspecialchars($d['department']); ?></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
