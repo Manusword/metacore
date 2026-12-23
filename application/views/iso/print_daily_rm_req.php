@@ -133,7 +133,7 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
         <button type="submit">Apply Filter</button>
         <div class="zoom-wrap" title="Zoom In / Out (click % to reset)">
             <button type="button" onclick="rmrZoom(-10)" title="Zoom Out">−</button>
-            <span class="zoom-val" id="rmrZoomVal" onclick="rmrZoomSet(100)" title="Reset to 100%">100%</span>
+            <span class="zoom-val" id="rmrZoomVal" onclick="rmrZoomSet(140)" title="Reset to 140%">140%</span>
             <button type="button" onclick="rmrZoom(10)" title="Zoom In">+</button>
         </div>
         <button type="button" onclick="window.print()">&#128424; Print A4 Landscape</button>
@@ -455,9 +455,9 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
 </div>
 <script>
 (function(){
-    var KEY = 'rmr_report_zoom';
-    var z = parseInt(localStorage.getItem(KEY) || '100', 10);
-    if (isNaN(z) || z < 50 || z > 200) z = 100;
+    var KEY = 'rmr_report_zoom_v2';
+    var z = parseInt(localStorage.getItem(KEY) || '140', 10);
+    if (isNaN(z) || z < 50 || z > 200) z = 140;
     function applyZoom(val) {
         z = Math.max(50, Math.min(200, val));
         var el = document.getElementById('rmrPage');
