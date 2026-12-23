@@ -1520,6 +1520,23 @@ class Qc extends CI_Controller
 			$id = $this->uri->segment(3);
 			$result['res2'] = $this->Qcmodel->get_tc_data_with_id($id);
 			$result['res3'] = $this->Qcmodel->get_tc_spec_data_with_tc_id($id);
+			$this->load->model('Isomodel');
+			$result['company'] = $this->Isomodel->get_company_info();
+
+			// Attach Chemical Property Standard from RM QC Standards (qc_spec1) for SS vs GI comparison
+			$pname = strtoupper(trim((string)($result['res2'][0]['product_name'] ?? '')));
+			$mat_type = (strpos($pname, 'SS') !== false || strpos($pname, '304') !== false || strpos($pname, 'STAINLESS') !== false) ? 'SS' : 'GI';
+			$chem = $this->db->query("
+				SELECT material_type, ref_standard,
+				       c_min, c_max, si_min, si_max, mn_min, mn_max,
+				       p_min, p_max, s_min, s_max, ni_min, ni_max, cr_min, cr_max
+				FROM qc_spec1
+				WHERE product_type IN ('RM','Raw Material') AND material_type = ? AND status = 'Active'
+				ORDER BY id ASC LIMIT 1
+			", array($mat_type))->row_array();
+			$result['chem_std'] = $chem ?: array();
+			$result['mat_type'] = $mat_type;
+
 			$this->load->view('qc/tc/tc_print', $result);
 		} //strlen
 	} //function close

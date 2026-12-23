@@ -1,295 +1,226 @@
-<link href="<?php echo base_url();?>dist-assets/css/plugins/bootstrap/bootstrap.css" rel="stylesheet" />
-<?php 
-   if(isset($res2[0]['entry_date'])){$entry_date=$this->Base->change_date_dmy($res2[0]['entry_date']);}else{$entry_date='';}
-   if(isset($res2[0]['invoice_date'])){$invoice_date=$this->Base->change_date_dmy($res2[0]['invoice_date']);}else{$invoice_date='';}
-   
-?>  
-<div class="col-md-12" style="height:300px; width:100%"> </div>
+<?php
+$r2 = (!empty($res2[0]) && is_array($res2[0])) ? $res2[0] : array();
+$r3 = (!empty($res3) && is_array($res3)) ? $res3 : array();
+$comp = (isset($company) && is_array($company)) ? $company : array();
+$comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
+$comp_addr = trim((string)($comp['full_address'] ?? ''));
 
-   
-<div class="col-md-12" style="margin-left:10%">       
-       
-                    
-            <table cellspacing="0" border="0">
-                <colgroup width="88"></colgroup>
-                <colgroup span="7" width="77"></colgroup>
-                <colgroup width="92"></colgroup>
-                <colgroup width="77"></colgroup>
-                <tr>
-                    <td style="border-top: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=10 height="76" align="center" valign=middle><b><font face="Times New Roman" size=4 color="#000000">MATERIAL TEST CERTIFICATE</font></b></td>
-                    </tr>
-                <tr>
-                    <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" colspan=10 height="21" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Governing Specification - As per JIS G-3506/  IS 4454 (Part -1):2001</font></b></td>
-                    </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=10 height="18" align="center" valign=middle><b><font face="Times New Roman" size=4 color="#000000"><br></font></b></td>
-                </tr>
-                <tr>
-                <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Party Name</font></b></td>
-                    <td align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td colspan='3' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['cname']))echo $res2[0]['cname'];?></font></b></td>
-                    <td colspan='2' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Date- </font></b></td>
-                    <td colspan='2' align="left" valign=middle sdnum="1033;1033;M/D/YYYY"><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($entry_date))echo $entry_date;?></font></b></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
+$entry_date   = !empty($r2['entry_date'])   ? $this->Base->change_date_dmy($r2['entry_date'])   : '';
+$invoice_date = !empty($r2['invoice_date']) ? $this->Base->change_date_dmy($r2['invoice_date']) : '';
 
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Invoice no.</font></b></td>
-                    <td align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td colspan='3' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['invoice_no']))echo $res2[0]['invoice_no'];?></font></b></td>
-                    <td colspan='2' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Certificate No.- </font></b></td>
-                    <td colspan='2' align="left" valign=middle sdnum="1033;1033;M/D/YYYY"><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['certificate_no']))echo $res2[0]['certificate_no'];?></font></b></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
+$cs = (isset($chem_std) && is_array($chem_std)) ? $chem_std : array();
+$mtype = !empty($mat_type) ? strtoupper($mat_type) : 'GI';
+$std_label = ($mtype === 'SS') ? 'Grade 304 (IS-4454-IV)' : 'Grade GI (IS-1835)';
+$gov_spec  = ($mtype === 'SS') ? 'IS-4454-IV / IS-4454-I (Chemical & Physical)' : 'IS-1835 / IS-4826 / IS-4454-I';
 
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">No. of Coils/spools-</font></b></td>
-                    <td align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td colspan='3' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['no_coil']))echo $res2[0]['no_coil'];?></font></b></td>
-                    <td colspan='2' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Product- </font></b></td>
-                    <td colspan='2' align="left" valign=middle sdnum="1033;1033;M/D/YYYY"><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['product_name']))echo $res2[0]['product_name'];?></font></b></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
+// Helper to display chemical standard min/max with fallback to $r2 values
+$c_min  = isset($r2['c_min'])  && floatval($r2['c_min'])  > 0 ? $r2['c_min']  : ($cs['c_min']  ?? '');
+$c_max  = isset($r2['c_max'])  && floatval($r2['c_max'])  > 0 ? $r2['c_max']  : ($cs['c_max']  ?? '');
+$si_min = isset($r2['si_min']) && floatval($r2['si_min']) > 0 ? $r2['si_min'] : ($cs['si_min'] ?? '');
+$si_max = isset($r2['si_max']) && floatval($r2['si_max']) > 0 ? $r2['si_max'] : ($cs['si_max'] ?? '');
+$mn_min = isset($r2['mn_min']) && floatval($r2['mn_min']) > 0 ? $r2['mn_min'] : ($cs['mn_min'] ?? '');
+$mn_max = isset($r2['mn_max']) && floatval($r2['mn_max']) > 0 ? $r2['mn_max'] : ($cs['mn_max'] ?? '');
+$p_min  = isset($r2['p_min'])  && floatval($r2['p_min'])  > 0 ? $r2['p_min']  : ($cs['p_min']  ?? '');
+$p_max  = isset($r2['p_max'])  && floatval($r2['p_max'])  > 0 ? $r2['p_max']  : ($cs['p_max']  ?? '');
+$s_min  = isset($r2['s_min'])  && floatval($r2['s_min'])  > 0 ? $r2['s_min']  : ($cs['s_min']  ?? '');
+$s_max  = isset($r2['s_max'])  && floatval($r2['s_max'])  > 0 ? $r2['s_max']  : ($cs['s_max']  ?? '');
+$ni_min = isset($r2['ni_min']) && floatval($r2['ni_min']) > 0 ? $r2['ni_min'] : ($cs['ni_min'] ?? '');
+$ni_max = isset($r2['ni_max']) && floatval($r2['ni_max']) > 0 ? $r2['ni_max'] : ($cs['ni_max'] ?? '');
+$cr_min = isset($r2['cr_min']) && floatval($r2['cr_min']) > 0 ? $r2['cr_min'] : ($cs['cr_min'] ?? '');
+$cr_max = isset($r2['cr_max']) && floatval($r2['cr_max']) > 0 ? $r2['cr_max'] : ($cs['cr_max'] ?? '');
 
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Invoice Dt-</font></b></td>
-                    <td align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td colspan='3' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($invoice_date))echo $invoice_date;?></font></b></td>
-                    <td colspan='2' align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Size(mm)- </font></b></td>
-                    <td colspan='2' align="left" valign=middle sdnum="1033;1033;M/D/YYYY"><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['size']))echo $res2[0]['size'];?></font></b></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-
-
-
-              
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Weight(kg) - </font></b></td>
-                    <td align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td align="left" valign=middle sdval="5006" sdnum="1033;"><b><font face="Times New Roman" size=3 color="#000000"><?php if(isset($res2[0]['weight']))echo $res2[0]['weight'];?></font></b></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=10 height="21" align="center" valign=middle><b><u><font face="Times New Roman" size=3 color="#000000">CHEMICAL COMPOSITION</font></u></b></td>
-                    </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="22" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                </tr>
-                <tr height="40">
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=2 height="22" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Elements</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><br></font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">C%</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle sdnum="1033;0;0%"><b><font face="Times New Roman" size=3 color="#000000">Mn%</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle sdnum="1033;0;0%"><b><font face="Times New Roman" size=3 color="#000000">Si%</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle sdnum="1033;0;0%"><b><font face="Times New Roman" size=3 color="#000000">P%</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle sdnum="1033;0;0%"><b><font face="Times New Roman" size=3 color="#000000">S%</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 2px solid #000000" align="center" valign=middle sdnum="1033;0;0%"><font face="Times New Roman" size=3 color="#000000">Heat. No.</font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-
-
-                                                                                                                                                                         
-
-                <tr height="40">
-                    <td style="border-top: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=2 height="20" align="center" valign=middle><b><font face="Times New Roman" color="#000000">Grade-</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" align="center" valign=middle><font face="Times New Roman" color="#000000">Min</font></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.45" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['c_min']) and $res2[0]['c_min'] != 0.000 )echo $res2[0]['c_min'];?></font></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.3" sdnum="1033;0;0.00"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['mn_min']) and $res2[0]['mn_min'] != 0.000)echo $res2[0]['mn_min'];?></font></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.15" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['si_min']) and $res2[0]['c_min'] != 0.000)echo $res2[0]['si_min'];?></font></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['p_min']) and $res2[0]['p_min'] != 0.000)echo $res2[0]['p_min'];?></font></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['s_min']) and $res2[0]['s_min'] != 0.000)echo $res2[0]['s_min'];?></font></td>
-                    <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 2px solid #000000" align="center" valign=bottom sdnum="1033;0;0.00"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['heatno_1']))echo $res2[0]['heatno_1'];?></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-                <tr height="40">
-                    <td style="border-bottom: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=2 height="21" align="center" valign=middle><b><font face="Times New Roman" color="#000000"><br></font></b></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" align="center" valign=middle><font face="Times New Roman" color="#000000">Max</font></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="1" sdnum="1033;0;0.00"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['c_max']) and $res2[0]['c_max'] != 0.000)echo $res2[0]['c_max'];?></font></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="1.5" sdnum="1033;0;0.00"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['mn_max']) and $res2[0]['mn_max'] != 0.000)echo $res2[0]['mn_max'];?></font></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.35" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['si_max']) and $res2[0]['si_max'] != 0.000)echo $res2[0]['si_max'];?></font></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.03" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['p_max']) and $res2[0]['p_max'] != 0.000)echo $res2[0]['p_max'];?></font></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.03" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['s_max']) and $res2[0]['s_max'] != 0.000)echo $res2[0]['s_max'];?></font></td>
-                    <td style="border-top: 1px solid #000000; border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 2px solid #000000" align="center" valign=bottom sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['heatno_2']))echo $res2[0]['heatno_2'];?></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-                <tr height="40">
-                    <td style="border-bottom: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=2 height="21" align="center" valign=middle><b><font face="Times New Roman" color="#000000">Observed value &gt;&gt;&gt;</font></b></td>
-                    <td style="border-bottom: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #000000" align="center" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.72" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['c_obs']))echo $res2[0]['c_obs'];?></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.65" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['mn_obs']))echo $res2[0]['mn_obs'];?></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.2" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['si_obs']))echo $res2[0]['si_obs'];?></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.014" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['p_obs']))echo $res2[0]['p_obs'];?></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="0.01" sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['s_obs']))echo $res2[0]['s_obs'];?></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-left: 1px solid #000000; border-right: 2px solid #000000" align="center" valign=bottom sdnum="1033;0;0.000"><font face="Times New Roman" color="#000000"><?php if(isset($res2[0]['heatno_3']))echo $res2[0]['heatno_3'];?></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="19" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000; border-right: 2px solid #000000" colspan=10 height="25" align="center" valign=middle><b><u><font face="Times New Roman" size=4 color="#000000">PHYSICAL &amp; MECHANICAL PROPERTIES</font></u></b></td>
-                    </tr>
-                <tr>
-                    <td style="border-bottom: 2px solid #000000; border-left: 2px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="center" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-bottom: 2px solid #000000; border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-                <tr>
-                    <td style="border-top: 2px solid #000000; border-left: 2px solid #000000; border-right: 1px solid #000000" height="68" align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Specs.</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Coil No.</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Diameter     (mm)</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">U.T.S (KG/mm2)</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Torsion (Turns)</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">%R.A.</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000"> Zinc Coating  (gm/m2 )  </font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Bend Test</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Surface</font></b></td>
-                    <td style="border-top: 2px solid #000000; border-left: 1px solid #000000; border-right: 2px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Remarks</font></b></td>
-                </tr>
-
-                <?php
-                    if(!empty($res3))
-                    {
-                        $j=1;
-                        foreach($res3 as $s)
-                        {
-                        ?>
-                            <tr height="30"> 
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 2px solid #000000; border-right: 1px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><?php if($j == 3){echo "Result";}?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><b><font face="Times New Roman" size=3 color="#000000"><?php echo $s['coilno'];?></font></b></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle sdval="4.73" sdnum="1033;0;0.000"><font face="Times New Roman" size=3 color="#000000"><?php echo $s['diameter'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle sdval="148" sdnum="1033;0;0.00"><font face="Times New Roman" size=3 color="#000000"><?php echo $s['uts'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdnum="1033;0;0.0"><font face="Times New Roman" size=3 color="#000000"><?php echo $s['torsiontest'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdval="35" sdnum="1033;0;0.0"><font face="Times New Roman" size=3 color="#000000"><?php echo $s['raper'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdnum="1033;0;0.0"><font face="Times New Roman" size=3 color="#000000"><?php echo $s['zinc'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=bottom sdnum="1033;0;0.0"><font face="Times New Roman" size=3 color="#000000"><?php echo $s['bend'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" align="center" valign=middle><font face="Times New Roman" size=3 color="#000000"><?php echo $s['surface'];?></font></td>
-                                <td style="border-top: 2px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 2px solid #000000" align="center" valign=middle><font face="Times New Roman" size=3 color="#000000"><?php echo $s['remarks'];?></font></td>
-                            </tr>
-                            
-                            <?php
-                            $j++;
-                        }//foreach
-                    }//if
-                ?>
-                
-                
-
-
-                
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                </tr>
-                
-
-
-
-
-
-
-                <tr>
-                    <td colspan='7' style="border-left: 2px solid #000000" height="21" align="left" valign=middle><b><font face="Times New Roman" size=3 color="#000000">Certified that the material conforms to order</font></b></td>
-                   <td style="border-right: 2px solid #000000" colspan=3 align="left" valign=middle><b><font face="Times New Roman" color="#000000">For RKS Steel Industries Pvt. Ltd.</font></b></td>
-                </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000"><br></font></td>
-                </tr>
-                <tr>
-                    <td style="border-left: 2px solid #000000" height="21" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="center" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                    <td colspan=2 align="center" valign=middle><font face="Times New Roman" size=3 color="#000000">Authorised Signatory</font></td>
-                    <td style="border-right: 2px solid #000000" align="left" valign=middle><font face="Times New Roman" color="#000000"><br></font></td>
-                </tr>
-                <tr>
-                    <td style="border-top: 1px solid #000000; border-bottom: 1px solid #000000; border-left: 1px solid #000000; border-right: 1px solid #000000" colspan=10 height="21" align="left" valign=middle><font face="Times New Roman" size=3 color="#000000">F12(BP/QA/02), REV. NO. / DATE : 00 / 01.01.2020</font></td>
-                    </tr>
-            </table>
-
-
-
-
-
+$fmt_c = function($v) {
+    if ($v === '' || $v === null) return '—';
+    return (floatval($v) == 0.0) ? '—' : number_format(floatval($v), 3);
+};
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Material Test Certificate — <?php echo htmlspecialchars((string)($r2['certificate_no'] ?? 'TC')); ?></title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: #cbd5e1; font-family: 'Segoe UI', Arial, sans-serif; color: #111; font-size: 11px; }
+    .toolbar { background: #0f172a; color: #fff; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; }
+    .toolbar button { background: #e37209; color: #fff; border: none; border-radius: 4px; padding: 6px 14px; font-weight: 700; cursor: pointer; font-size: 12px; }
+    .page { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 12mm 12mm 14mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
+    table.tc { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    table.tc td, table.tc th { border: 1px solid #1e293b; padding: 5px 6px; vertical-align: middle; font-size: 10.5px; }
+    table.tc th { background: #e2e8f0; font-weight: 700; text-align: center; }
+    .sec-bar { background: #0f172a; color: #fff; text-align: center; font-weight: 800; font-size: 11.5px; padding: 4px; letter-spacing: 0.4px; border: 1px solid #0f172a; }
+    .ctr { text-align: center; }
+    .lbl { background: #f8fafc; font-weight: 700; }
+    .obs-row td { background: #fefce8; font-weight: 700; }
+    @page { size: A4 portrait; margin: 0; }
+    @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 210mm; min-height: 297mm; } .sec-bar { background: #e2e8f0 !important; color: #000 !important; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <strong>MATERIAL TEST CERTIFICATE (MTC) — <?php echo htmlspecialchars($std_label); ?></strong>
+    <div style="display:flex;gap:8px;">
+        <button onclick="window.print()">🖨 Print A4</button>
+        <button style="background:#475569;" onclick="window.close()">Close</button>
+    </div>
 </div>
+
+<div class="page">
+    <table class="tc">
+        <tr>
+            <td style="width:32%;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:44px;max-width:76px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.25;">
+                        <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                        <?php if ($comp_addr !== ''): ?><div style="font-size:8.2px;color:#475569;margin-top:1px;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+                    </div>
+                </div>
+            </td>
+            <td style="width:42%;text-align:center;">
+                <div style="font-size:16px;font-weight:800;letter-spacing:0.4px;">MATERIAL TEST CERTIFICATE</div>
+                <div style="font-size:9.5px;color:#475569;margin-top:2px;">Governing Std: <?php echo htmlspecialchars($gov_spec); ?></div>
+            </td>
+            <td style="width:26%;font-size:9.5px;line-height:1.45;">
+                <strong>Format No.:</strong> MCI-QMS-TC-01<br>
+                <strong>Cert. No.:</strong> <?php echo htmlspecialchars((string)($r2['certificate_no'] ?? '')); ?><br>
+                <strong>Date:</strong> <?php echo htmlspecialchars($entry_date); ?>
+            </td>
+        </tr>
+    </table>
+
+    <table class="tc">
+        <tr>
+            <td class="lbl" style="width:18%;">Party Name</td>
+            <td style="width:32%;"><strong><?php echo htmlspecialchars((string)($r2['cname'] ?? '')); ?></strong></td>
+            <td class="lbl" style="width:18%;">Product</td>
+            <td style="width:32%;"><strong><?php echo htmlspecialchars((string)($r2['product_name'] ?? '')); ?></strong></td>
+        </tr>
+        <tr>
+            <td class="lbl">Invoice No.</td>
+            <td><?php echo htmlspecialchars((string)($r2['invoice_no'] ?? '')); ?></td>
+            <td class="lbl">Invoice Date</td>
+            <td><?php echo htmlspecialchars($invoice_date); ?></td>
+        </tr>
+        <tr>
+            <td class="lbl">Size (mm)</td>
+            <td><?php echo htmlspecialchars((string)($r2['size'] ?? '')); ?></td>
+            <td class="lbl">No. of Coils / Spools</td>
+            <td><?php echo htmlspecialchars((string)($r2['no_coil'] ?? '')); ?></td>
+        </tr>
+        <tr>
+            <td class="lbl">Weight (kg)</td>
+            <td><?php echo htmlspecialchars((string)($r2['weight'] ?? '')); ?></td>
+            <td class="lbl">RM Spec Standard</td>
+            <td><?php echo htmlspecialchars($std_label); ?></td>
+        </tr>
+    </table>
+
+    <!-- CHEMICAL COMPOSITION (RM Standard vs Observed Comparison) -->
+    <div class="sec-bar">CHEMICAL COMPOSITION (%) — RM STANDARD vs OBSERVED</div>
+    <table class="tc" style="margin-top:0;">
+        <thead>
+            <tr>
+                <th style="width:18%;"><?php echo htmlspecialchars($std_label); ?></th>
+                <th style="width:9%;">C %</th>
+                <th style="width:9%;">Si %</th>
+                <th style="width:9%;">Mn %</th>
+                <th style="width:9%;">P %</th>
+                <th style="width:9%;">S %</th>
+                <th style="width:10%;">Ni %</th>
+                <th style="width:10%;">Cr %</th>
+                <th style="width:17%;">Lot No.</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td class="lbl ctr">RM Spec — Min</td>
+                <td class="ctr"><?php echo $fmt_c($c_min); ?></td>
+                <td class="ctr"><?php echo $fmt_c($si_min); ?></td>
+                <td class="ctr"><?php echo $fmt_c($mn_min); ?></td>
+                <td class="ctr"><?php echo $fmt_c($p_min); ?></td>
+                <td class="ctr"><?php echo $fmt_c($s_min); ?></td>
+                <td class="ctr"><?php echo $fmt_c($ni_min); ?></td>
+                <td class="ctr"><?php echo $fmt_c($cr_min); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['heatno_1'] ?? '')); ?></td>
+            </tr>
+            <tr>
+                <td class="lbl ctr">RM Spec — Max</td>
+                <td class="ctr"><?php echo $fmt_c($c_max); ?></td>
+                <td class="ctr"><?php echo $fmt_c($si_max); ?></td>
+                <td class="ctr"><?php echo $fmt_c($mn_max); ?></td>
+                <td class="ctr"><?php echo $fmt_c($p_max); ?></td>
+                <td class="ctr"><?php echo $fmt_c($s_max); ?></td>
+                <td class="ctr"><?php echo $fmt_c($ni_max); ?></td>
+                <td class="ctr"><?php echo $fmt_c($cr_max); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['heatno_2'] ?? '')); ?></td>
+            </tr>
+            <tr class="obs-row">
+                <td class="ctr">Observed (RM Test)</td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['c_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['si_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['mn_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['p_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['s_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['ni_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['cr_obs'] ?? '—')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($r2['heatno_3'] ?? '')); ?></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- PHYSICAL & MECHANICAL PROPERTIES -->
+    <div class="sec-bar">PHYSICAL &amp; MECHANICAL PROPERTIES</div>
+    <table class="tc" style="margin-top:0;">
+        <thead>
+            <tr>
+                <th style="width:8%;">Sr.</th>
+                <th style="width:12%;">Coil No.</th>
+                <th style="width:10%;">Dia (mm)</th>
+                <th style="width:12%;">UTS (kg/mm²)</th>
+                <th style="width:10%;">Torsion</th>
+                <th style="width:8%;">% R.A.</th>
+                <th style="width:12%;">Zinc (g/m²)</th>
+                <th style="width:9%;">Bend</th>
+                <th style="width:9%;">Surface</th>
+                <th style="width:10%;">Remarks</th>
+            </tr>
+        </thead>
+        <tbody>
+        <?php if (empty($r3)): ?>
+            <tr><td colspan="10" class="ctr" style="padding:14px;color:#64748b;">No coil test readings recorded.</td></tr>
+        <?php else: $j = 1; foreach ($r3 as $s): ?>
+            <tr>
+                <td class="ctr"><?php echo $j++; ?></td>
+                <td class="ctr"><strong><?php echo htmlspecialchars((string)($s['coilno'] ?? '')); ?></strong></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['diameter'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['uts'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['torsiontest'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['raper'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['zinc'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['bend'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['surface'] ?? '')); ?></td>
+                <td class="ctr"><?php echo htmlspecialchars((string)($s['remarks'] ?? '')); ?></td>
+            </tr>
+        <?php endforeach; endif; ?>
+        </tbody>
+    </table>
+
+    <table class="tc" style="margin-top:20px;">
+        <tr>
+            <td style="width:65%;vertical-align:top;padding:8px 10px;">
+                <strong>Declaration:</strong> Certified that the material conforms to the ordered specification &amp; applicable RM Chemical / Physical standards (<?php echo htmlspecialchars($gov_spec); ?>).
+            </td>
+            <td style="width:35%;text-align:center;padding:8px 10px;">
+                <div style="font-weight:800;margin-bottom:36px;">For <?php echo htmlspecialchars($comp_name); ?></div>
+                <div style="border-top:1px solid #1e293b;padding-top:3px;font-weight:700;">Authorised Signatory (QA / QC)</div>
+            </td>
+        </tr>
+    </table>
+    <div style="font-size:9px;color:#64748b;text-align:center;margin-top:4px;">
+        <?php echo htmlspecialchars($comp_name); ?> • Format No.: MCI-QMS-TC-01 • Rev: 00 • System Generated Quality Test Certificate
+    </div>
+</div>
+</body>
+</html>
