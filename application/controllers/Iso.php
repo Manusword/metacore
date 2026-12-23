@@ -691,7 +691,7 @@ class Iso extends CI_Controller
         }
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-POL-002'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-POL-002'),
             'rows'    => $rows,
         );
         $this->load->view('iso/print_quality_objectives', $data);
@@ -701,7 +701,7 @@ class Iso extends CI_Controller
     {
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-POL-01'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-POL-01'),
         );
         $this->load->view('iso/print_quality_policy', $data);
     }

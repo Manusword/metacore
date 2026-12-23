@@ -356,10 +356,14 @@ class Isomodel extends CI_Model
             }
         }
 
+        // Auto-migrate legacy MC- prefix to MCI- for Policy docs
+        $this->db->where('company_id', $cid)->where('doc_no', 'MC-POL-002')->update('iso_documents', array('doc_no' => 'MCI-POL-002'));
+        $this->db->where('company_id', $cid)->where('doc_no', 'MC-QMS-POL-01')->update('iso_documents', array('doc_no' => 'MCI-QMS-POL-01'));
+
         // 3b. Auto-ensure Metalcore's own Policy docs exist in iso_documents
         $pol_docs = array(
-            array('MC-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)', 'Policy', '5.2', 'Management', '00', 'Iso/qms_quality_policy'),
-            array('MC-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',    'Policy', '6.2', 'Quality',    '00', 'Iso/qms_quality_objectives'),
+            array('MCI-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)', 'Policy', '5.2', 'Management', '00', 'Iso/qms_quality_policy'),
+            array('MCI-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',    'Policy', '6.2', 'Quality',    '00', 'Iso/qms_quality_objectives'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();

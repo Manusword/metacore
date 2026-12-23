@@ -1,7 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
-$doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MC-POL-002';
+$doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-POL-002';
 $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
 $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
 $list    = (isset($rows) && is_array($rows)) ? $rows : array();

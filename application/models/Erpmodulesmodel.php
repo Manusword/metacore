@@ -867,9 +867,9 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
             array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',       'order' => 8),
 
-            // QMS Reports (Exact-format printable ISO/QMS documents — Metalcore's own Doc Nos)
-            array('menu_id' => $m_qms_rep,  'name' => 'Quality Policy (MC-QMS-POL-01)',     'id_name' => 'Iso/qms_quality_policy',     'order' => 1),
-            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MC-POL-002)',    'id_name' => 'Iso/qms_quality_objectives', 'order' => 2),
+            // QMS Reports (Open cleanly in NEW TAB — Metalcore Industries MCI-* Doc Nos)
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Policy (MCI-QMS-POL-01)',  'id_name' => 'Iso/qms_quality_policy',     'order' => 1, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_policy'),
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MCI-POL-002)', 'id_name' => 'Iso/qms_quality_objectives', 'order' => 2, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_objectives'),
 
             // Customer Feedback (under Customer menu) & Employee Training (under HR/Employee menu)
             array('menu_id' => $m_customer, 'name' => 'Customer Feedback (ISO)',    'id_name' => 'Iso/customer_feedback',  'order' => 81),
@@ -884,13 +884,15 @@ class Erpmodulesmodel extends CI_Model
             )->row_array();
 
             $sid = 0;
+            $is_dir = !empty($it['direct']) ? 'Yes' : 'No';
+            $lnk    = !empty($it['link']) ? $it['link'] : '';
             if (empty($ex)) {
                 $sub_ins = $filter_cols(array(
                     'main_menu_id'     => $it['menu_id'],
                     'name'             => $it['name'],
                     'id_name'          => $it['id_name'],
-                    'link'             => '',
-                    'is_direct_link'   => 'No',
+                    'link'             => $lnk,
+                    'is_direct_link'   => $is_dir,
                     'menu_order'       => $it['order'],
                     'status'           => 'Active',
                     'show_in_list'     => 'Yes',
@@ -900,6 +902,13 @@ class Erpmodulesmodel extends CI_Model
                 $sid = intval($this->db->insert_id());
             } else {
                 $sid = intval($ex['id']);
+                if ($is_dir === 'Yes') {
+                    $this->db->where('id', $sid)->update('erp_sub_menu', $filter_cols(array(
+                        'name'           => $it['name'],
+                        'link'           => $lnk,
+                        'is_direct_link' => 'Yes',
+                    ), $sub_fields));
+                }
             }
 
             if ($sid > 0 && $this->db->table_exists('erp_role_permission')) {

@@ -952,7 +952,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                                 <?php else: ?>
                                                     <?php if ($n['is_direct_link'] === 'Yes'): ?>
                                                         <li class="nav-item menu-toggle">
-                                                            <a href="<?= base_url($n['link']); ?>">
+                                                            <a href="<?= base_url($n['link']); ?>" target="_blank" rel="noopener">
                                                                 <span class="item-name"><?= $n['name']; ?></span>
                                                             </a>
                                                         </li>
