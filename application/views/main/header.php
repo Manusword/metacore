@@ -1077,19 +1077,19 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
             <div class="modal-header py-2 px-3" style="border-bottom:1px dashed rgba(15,23,42,0.22); align-items:center;">
                 <h6 class="modal-title font-weight-bold mb-0" style="color:#0f172a;">📝 Quick Note</h6>
                 <div class="d-flex align-items-center" style="gap:5px;">
-                    <button type="button" onmousedown="event.preventDefault();document.execCommand('bold',false,null);" title="Bold" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:900;font-size:12px;cursor:pointer;">B</button>
-                    <button type="button" onmousedown="event.preventDefault();document.execCommand('strikeThrough',false,null);" title="Strikethrough (Mark Done / Cut text)" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:800;font-size:12px;text-decoration:line-through;cursor:pointer;">S</button>
-                    <button type="button" onmousedown="event.preventDefault();document.execCommand('insertUnorderedList',false,null);" title="Bullet List" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:800;font-size:13px;cursor:pointer;">•</button>
+                    <button type="button" onmousedown="event.preventDefault();document.execCommand('bold',false,null);hdrScheduleStickySave();" title="Bold" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:900;font-size:12px;cursor:pointer;">B</button>
+                    <button type="button" onmousedown="event.preventDefault();document.execCommand('strikeThrough',false,null);hdrScheduleStickySave();" title="Strikethrough (Mark Done / Cut text)" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:800;font-size:12px;text-decoration:line-through;cursor:pointer;">S</button>
+                    <button type="button" onmousedown="event.preventDefault();document.execCommand('insertUnorderedList',false,null);hdrScheduleStickySave();" title="Bullet List" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:800;font-size:13px;cursor:pointer;">•</button>
                     <button type="button" class="close ml-1" data-dismiss="modal" style="color:#0f172a; padding:0; margin:0;">&times;</button>
                 </div>
             </div>
             <form id="hdrStickyForm" onsubmit="return hdrSaveSticky(event);">
                 <div class="modal-body p-2">
-                    <div id="hdrStickyEditor" contenteditable="true"
+                    <div id="hdrStickyEditor" contenteditable="true" oninput="hdrScheduleStickySave()" onblur="hdrSaveStickyNow()"
                          style="min-height:190px; max-height:340px; overflow-y:auto; padding:10px 12px; border-radius:7px; background:rgba(255,255,255,0.68); color:#0f172a; border:1px solid #eab308; font-size:13px; line-height:1.5; outline:none;"
-                         data-placeholder="Write notes... Select text & click B (Bold) or S (Cut Done)"></div>
+                         data-placeholder="Write notes... Auto-saves as you type!"></div>
                     <div class="d-flex justify-content-between align-items-center mt-2">
-                        <select name="color" id="hdrStickyColor" onchange="hdrApplyStickyColor(this.value)" class="form-control form-control-sm" style="width:110px; background:rgba(255,255,255,0.75); color:#0f172a; border:1px solid rgba(15,23,42,0.25);">
+                        <select name="color" id="hdrStickyColor" onchange="hdrApplyStickyColor(this.value);hdrScheduleStickySave();" class="form-control form-control-sm" style="width:110px; background:rgba(255,255,255,0.75); color:#0f172a; border:1px solid rgba(15,23,42,0.25);">
                             <option value="yellow">Yellow</option><option value="green">Green</option><option value="blue">Blue</option><option value="orange">Orange</option><option value="pink">Pink</option>
                         </select>
                         <small id="hdrStickyStatus" style="font-size:10.5px; font-weight:700; color:rgba(15,23,42,0.65);"></small>
@@ -1201,23 +1201,33 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
             }
         });
     };
-    window.hdrSaveSticky = function(e) {
-        e.preventDefault();
+    var hdrStickyTimer = null;
+    window.hdrScheduleStickySave = function() {
+        var st = document.getElementById('hdrStickyStatus');
+        if (st) st.textContent = 'Typing...';
+        clearTimeout(hdrStickyTimer);
+        hdrStickyTimer = setTimeout(window.hdrSaveStickyNow, 500);
+    };
+    window.hdrSaveStickyNow = function() {
+        clearTimeout(hdrStickyTimer);
         var ed = document.getElementById('hdrStickyEditor');
         var sel = document.getElementById('hdrStickyColor');
         var st = document.getElementById('hdrStickyStatus');
-        var html = ed ? ed.innerHTML : '';
+        if (!ed) return;
+        var html = ed.innerHTML;
         var clr = sel ? sel.value : 'yellow';
         if (st) st.textContent = 'Saving...';
         jQuery.post('<?php echo base_url('index.php/Welcome/quick_sticky_save'); ?>', { content: html, color: clr }, function(r) {
             if (r && r.ok) {
                 if (st) st.textContent = 'Saved ✓';
-                if (typeof fun_message === 'function') fun_message('success', 'Quick Note Saved', 'Synced across reloads', 'toast-bottom-right');
             } else {
                 if (st) st.textContent = 'Error';
-                alert((r && r.error) || 'Could not save note');
             }
         }, 'json');
+    };
+    window.hdrSaveSticky = function(e) {
+        if (e) e.preventDefault();
+        window.hdrSaveStickyNow();
         return false;
     };
 })();

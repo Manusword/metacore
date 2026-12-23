@@ -340,11 +340,13 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
                     $sn_pin = !empty($sn['is_pinned']);
                 ?>
                 <div class="sn-note sn-<?php echo htmlspecialchars($sn_clr, ENT_QUOTES, 'UTF-8'); ?>" id="sn_card_<?php echo $sn_id; ?>" data-id="<?php echo $sn_id; ?>" data-color="<?php echo htmlspecialchars($sn_clr, ENT_QUOTES, 'UTF-8'); ?>" data-pinned="<?php echo $sn_pin ? '1' : '0'; ?>">
-                    <input type="text" class="sn-title-inp" placeholder="Title (optional)..." value="<?php echo htmlspecialchars((string)($sn['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)">
-                    <div class="sn-fmt-bar">
-                        <button type="button" class="sn-fmt-btn" title="Bold" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'bold');">B</button>
-                        <button type="button" class="sn-fmt-btn" title="Cut / Done (Strikethrough)" style="text-decoration:line-through;" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'strikeThrough');">S</button>
-                        <button type="button" class="sn-fmt-btn" title="Bullet List" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'insertUnorderedList');">•</button>
+                    <div class="d-flex align-items-center" style="gap:5px; border-bottom:1px dashed rgba(15,23,42,0.22); padding-bottom:4px; margin-bottom:4px;">
+                        <input type="text" class="sn-title-inp" style="border-bottom:none; padding:0; margin:0; flex:1; min-width:0;" placeholder="Title (optional)..." value="<?php echo htmlspecialchars((string)($sn['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)">
+                        <div class="sn-fmt-bar" style="margin:0; flex-shrink:0;">
+                            <button type="button" class="sn-fmt-btn" title="Bold" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'bold');">B</button>
+                            <button type="button" class="sn-fmt-btn" title="Cut / Done (Strikethrough)" style="text-decoration:line-through;" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'strikeThrough');">S</button>
+                            <button type="button" class="sn-fmt-btn" title="Bullet List" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'insertUnorderedList');">•</button>
+                        </div>
                     </div>
                     <div class="sn-body-txt" contenteditable="true" data-placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)"><?php echo (string)($sn['content'] ?? ''); ?></div>
                     <div class="sn-foot">
@@ -971,11 +973,13 @@ function snBuildCardHtml(note) {
     var clr = note.color || 'yellow';
     var pin = parseInt(note.is_pinned || 0, 10) ? 1 : 0;
     return '<div class="sn-note sn-' + mhEsc(clr) + '" id="sn_card_' + id + '" data-id="' + id + '" data-color="' + mhEsc(clr) + '" data-pinned="' + pin + '">'
-        + '<input type="text" class="sn-title-inp" placeholder="Title (optional)..." value="' + mhEsc(note.title || '') + '" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">'
-        + '<div class="sn-fmt-bar">'
-        + '  <button type="button" class="sn-fmt-btn" title="Bold" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'bold\');">B</button>'
-        + '  <button type="button" class="sn-fmt-btn" title="Cut / Done (Strikethrough)" style="text-decoration:line-through;" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'strikeThrough\');">S</button>'
-        + '  <button type="button" class="sn-fmt-btn" title="Bullet List" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'insertUnorderedList\');">•</button>'
+        + '<div class="d-flex align-items-center" style="gap:5px; border-bottom:1px dashed rgba(15,23,42,0.22); padding-bottom:4px; margin-bottom:4px;">'
+        + '  <input type="text" class="sn-title-inp" style="border-bottom:none; padding:0; margin:0; flex:1; min-width:0;" placeholder="Title (optional)..." value="' + mhEsc(note.title || '') + '" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">'
+        + '  <div class="sn-fmt-bar" style="margin:0; flex-shrink:0;">'
+        + '    <button type="button" class="sn-fmt-btn" title="Bold" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'bold\');">B</button>'
+        + '    <button type="button" class="sn-fmt-btn" title="Cut / Done (Strikethrough)" style="text-decoration:line-through;" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'strikeThrough\');">S</button>'
+        + '    <button type="button" class="sn-fmt-btn" title="Bullet List" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'insertUnorderedList\');">•</button>'
+        + '  </div>'
         + '</div>'
         + '<div class="sn-body-txt" contenteditable="true" data-placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">' + (note.content || '') + '</div>'
         + '<div class="sn-foot">'
