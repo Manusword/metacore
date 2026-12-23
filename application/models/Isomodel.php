@@ -412,6 +412,7 @@ class Isomodel extends CI_Model
             array('MCI-QMS-WI-23',  'Instruction: Rope Machine Operating & Safety',   'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_rope_machine'),
             array('MCI-QMS-WI-24',  'Instruction: Spooling M/C Operating & Safety',   'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_spooling_machine'),
             array('MCI-QMS-WI-26',  'Instruction: Rope Finish Tooling Setting',       'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_rope_finish'),
+            array('MCI-QMS-QCF-02', 'Finish Rope/Core/Strand Testing Sheet (FG QC)',  'Form',             '8.6',   'Quality',    '00', 'Iso/qms_fg_testing_sheet'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -979,6 +980,35 @@ class Isomodel extends CI_Model
             'doc_marks'  => $doc_marks,
             'total'      => $total,
         );
+    }
+
+    /* ---------- FINISH ROPE / CORE / STRAND TESTING SHEET (MCI-QMS-QCF-02) ---------- */
+    public function get_fg_testing_sheet($from = '', $to = '')
+    {
+        if (!$this->db->table_exists('qc_test1') || !$this->db->table_exists('qc_log_test')) return array();
+        $params = array();
+        $where = " WHERE 1=1 ";
+        if ($from !== '') { $where .= " AND L.entry_date >= ? "; $params[] = $from; }
+        if ($to !== '')   { $where .= " AND L.entry_date <= ? "; $params[] = $to; }
+        return $this->db->query("
+            SELECT L.entry_date, COALESCE(NULLIF(L.shift,''), 'A') AS shift,
+                   T.coil_no AS sample_no, L.qc_batch_no AS lot_no,
+                   COALESCE(NULLIF(T.finish_size,0), L.finish_size, 0) AS size_mm,
+                   COALESCE(NULLIF(L.construction,''), S.construction, '') AS cons,
+                   COALESCE(T.lay_length, 0) AS lay_len,
+                   COALESCE(T.breaking_load, 0) AS bl_kg,
+                   COALESCE(S.wire_count, '') AS no_wires,
+                   COALESCE(T.surface_check, '') AS surface_chk,
+                   COALESCE(S.item_category, 'Finish') AS use_for,
+                   COALESCE(L.inspector_name, '') AS qa_sig,
+                   COALESCE(T.qc_decision, '') AS qc_decision
+            FROM qc_test1 T
+            INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+            LEFT JOIN qc_spec1 S ON S.id = L.spec_id
+            {$where}
+            ORDER BY L.entry_date DESC, T.id DESC
+            LIMIT 150
+        ", $params)->result_array();
     }
 
     /* ---------- 5 RM / QC / STORE ISO REPORTS (MCI-QMS-RMS-01/02, NCR-01, QCF-01, STR-03) ---------- */

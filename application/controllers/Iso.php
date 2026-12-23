@@ -935,4 +935,18 @@ class Iso extends CI_Controller
         $data = array('company' => $this->Isomodel->get_company_info(), 'doc' => $this->Isomodel->get_doc_meta('MCI-QMS-WI-26'), 'wi_key' => 'rope_finish');
         $this->load->view('iso/print_machine_wi', $data);
     }
+
+    public function qms_fg_testing_sheet()
+    {
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-QCF-02'),
+            'from'    => $from,
+            'to'      => $to,
+            'rows'    => $this->Isomodel->get_fg_testing_sheet($from, $to),
+        );
+        $this->load->view('iso/print_fg_testing_sheet', $data);
+    }
 }

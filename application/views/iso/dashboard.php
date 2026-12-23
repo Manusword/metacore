@@ -119,7 +119,7 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                 </thead>
                 <tbody>
                 <?php
-                $new_review_docs = array('MCI-PROD-WR-02','MCI-QMS-WI-23','MCI-QMS-WI-24','MCI-QMS-WI-26');
+                $new_review_docs = array('MCI-QMS-QCF-02');
                 foreach (($s['docs'] ?? array()) as $d):
                     $d_route = ltrim((string)($d['erp_route'] ?? ''), '/');
                     $is_qms_print = (stripos($d_route, 'Iso/qms_') === 0 || stripos($d_route, 'Iso/wi_') === 0 || stripos($d_route, 'Iso/print_') === 0);

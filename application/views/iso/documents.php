@@ -37,7 +37,7 @@
                 </thead>
                 <tbody>
                 <?php
-                $new_review_docs = array('MCI-PROD-WR-02','MCI-QMS-WI-23','MCI-QMS-WI-24','MCI-QMS-WI-26');
+                $new_review_docs = array('MCI-QMS-QCF-02');
                 foreach ($rows as $r):
                     $r_route = ltrim((string)($r['erp_route'] ?? ''), '/');
                     $is_qms_print = (stripos($r_route, 'Iso/qms_') === 0 || stripos($r_route, 'Iso/wi_') === 0 || stripos($r_route, 'Iso/print_') === 0);
