@@ -995,14 +995,15 @@ class Isomodel extends CI_Model
     {
         if (!$this->db->table_exists('qc_rm_inspection_coils') || !$this->db->table_exists('qc_rm_inspection')) return array();
         return $this->db->query("
-            SELECT Q.entry_date, Q.invoice_no, Q.invoice_date,
+            SELECT Q.inspection_date AS entry_date, Q.invoice_no, Q.invoice_date,
                    COALESCE(S.name, 'Supplier') AS supplier_name,
-                   C.coil_no, C.obs_uts, C.obs_zinc, C.qc_decision, C.remarks
+                   C.coil_no, C.uts_kgf_mm2 AS obs_uts, C.zinc_coating AS obs_zinc,
+                   C.qc_decision, COALESCE(NULLIF(C.reject_reason,''), C.remarks, '') AS remarks
             FROM qc_rm_inspection_coils C
             INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
             LEFT JOIN supplier S ON S.id = Q.supplier_id
             WHERE UPPER(COALESCE(C.qc_decision,'')) IN ('REJECT','REJECTED','FAIL','HOLD')
-            ORDER BY Q.entry_date DESC, C.id DESC
+            ORDER BY Q.inspection_date DESC, C.id DESC
             LIMIT 100
         ")->result_array();
     }
@@ -1011,7 +1012,8 @@ class Isomodel extends CI_Model
     {
         if (!$this->db->table_exists('qc_rm_inspection')) return array('list' => array(), 'hdr' => array(), 'coils' => array());
         $list = $this->db->query("
-            SELECT Q.id, Q.qc_batch_no, Q.entry_date, Q.invoice_no, COALESCE(S.name,'Supplier') AS supplier_name
+            SELECT Q.id, Q.rm_qc_no AS qc_batch_no, Q.inspection_date AS entry_date, Q.invoice_no,
+                   COALESCE(S.name,'Supplier') AS supplier_name
             FROM qc_rm_inspection Q
             LEFT JOIN supplier S ON S.id = Q.supplier_id
             ORDER BY Q.id DESC LIMIT 60
@@ -1020,13 +1022,23 @@ class Isomodel extends CI_Model
         $tid = intval($qc_id);
         if ($tid > 0) {
             $hdr = $this->db->query("
-                SELECT Q.*, COALESCE(S.name,'Supplier') AS supplier_name
+                SELECT Q.*, Q.rm_qc_no AS qc_batch_no, Q.inspection_date AS entry_date,
+                       Q.invoiced_qty AS total_wt,
+                       COALESCE(S.name,'Supplier') AS supplier_name,
+                       COALESCE(G.name, Q.material_type, '') AS grade_name
                 FROM qc_rm_inspection Q
                 LEFT JOIN supplier S ON S.id = Q.supplier_id
+                LEFT JOIN product_grade G ON G.id = Q.grade_id
                 WHERE Q.id = ? LIMIT 1
             ", array($tid))->row_array() ?: array();
             if ($this->db->table_exists('qc_rm_inspection_coils')) {
-                $coils = $this->db->where('rm_qc_id', $tid)->order_by('id', 'ASC')->get('qc_rm_inspection_coils')->result_array();
+                $coils = $this->db->query("
+                    SELECT coil_no, obs_dia, breaking_load_kgf AS obs_bl,
+                           uts_kgf_mm2 AS obs_uts, zinc_coating AS obs_zinc
+                    FROM qc_rm_inspection_coils
+                    WHERE rm_qc_id = ?
+                    ORDER BY id ASC
+                ", array($tid))->result_array();
             }
         }
         return array('list' => $list, 'hdr' => $hdr, 'coils' => $coils);
@@ -1040,14 +1052,14 @@ class Isomodel extends CI_Model
         if ($from !== '') { $where .= " AND D.invoice_date >= ? "; $params[] = $from; }
         if ($to !== '')   { $where .= " AND D.invoice_date <= ? "; $params[] = $to; }
         return $this->db->query("
-            SELECT D.invoice_date, D.invoice_no, D.lot_no,
+            SELECT D.invoice_date, D.invoice_no, D.lotno AS lot_no,
                    COALESCE(S.name, 'Supplier') AS supplier_name,
                    COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, 'RM Wire') AS size_mm,
                    COALESCE(G.name, '') AS grade_name,
                    COALESCE(D.package, 0) AS coils,
-                   COALESCE(D.gross, D.net, 0) AS gross_wt,
+                   COALESCE(D.net, 0) AS gross_wt,
                    COALESCE(D.net, 0) AS net_wt,
-                   COALESCE(D.remarks, '') AS remarks
+                   '' AS remarks
             FROM product_invoice_entry_details D
             LEFT JOIN supplier S ON S.id = D.supplier_id
             LEFT JOIN product P ON P.product_id = D.product_id
