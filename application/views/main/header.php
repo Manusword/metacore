@@ -1028,8 +1028,8 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
             <div class="modal-body p-3">
                 <div class="text-center mb-3">
                     <?php if (!empty($h_c['logo'])): ?>
-                        <div style="display:inline-flex; padding:10px 18px; border-radius:10px; background:#ffffff; box-shadow:0 3px 12px rgba(0,0,0,0.12); margin-bottom:10px;">
-                            <img src="<?php echo base_url($h_c['logo']); ?>" alt="<?php echo htmlspecialchars($h_cname); ?>" style="max-height:64px; max-width:200px; object-fit:contain;">
+                        <div style="display:inline-flex; padding:12px 22px; border-radius:12px; background:#ffffff; box-shadow:0 4px 16px rgba(0,0,0,0.14); margin-bottom:12px;">
+                            <img src="<?php echo base_url($h_c['logo']); ?>" alt="<?php echo htmlspecialchars($h_cname); ?>" style="max-height:115px; max-width:300px; width:auto; height:auto; object-fit:contain;">
                         </div>
                     <?php endif; ?>
                     <h4 style="margin:0; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($h_cname); ?></h4>
