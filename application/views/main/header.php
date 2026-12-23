@@ -572,12 +572,56 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     <h3 style="color:white"><?php if(isset($company[0]['full_name'])){echo $company[0]['full_name'];}?></h3>
                 </div>
             </div>
-            <div style="margin: auto"> 
-                <!-- <div class="search-bar">
-                    <input type="text" placeholder="Search" /><i class="search-icon text-muted i-Magnifi-Glass1"></i>
-                </div> -->
+            <div style="margin: auto; display:flex; align-items:center; gap:8px; flex-wrap:nowrap;">
+                <!-- 1. Global Quick Search Trigger (Ctrl+K) -->
+                <button type="button" onclick="hdrOpenSearch()" title="Global Search (Ctrl + K)"
+                    style="display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.10); color:#fff; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;">
+                    <span>🔍</span>
+                    <span class="d-none d-lg-inline" style="opacity:0.85;">Search pages, customer, PO, emp...</span>
+                    <kbd style="font-size:9.5px; padding:1px 5px; border-radius:4px; background:rgba(0,0,0,0.28); color:#fff; border:1px solid rgba(255,255,255,0.2);">Ctrl K</kbd>
+                </button>
+
+                <!-- 2. Live Date, Clock & Shift Pill -->
+                <span id="hdrLiveClock" class="d-none d-xl-inline-flex"
+                    style="align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); color:#f8fafc; white-space:nowrap;">
+                    📅 -- • --:--
+                </span>
+
+                <!-- 3. Pending Tasks & Approvals Counter Pills -->
+                <a href="<?php echo base_url('index.php/Welcome/home?Meeting/list_mom'); ?>" class="d-none d-md-inline-flex" title="Open Pending Tasks & Reminders"
+                    style="align-items:center; gap:4px; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(245,158,11,0.22); border:1px solid rgba(245,158,11,0.5); color:#fde68a; text-decoration:none; white-space:nowrap;">
+                    📌 Tasks: <span id="hdrTasksCnt">0</span>
+                </a>
+                <a href="<?php echo base_url('index.php/Welcome/home?Insights/approvals'); ?>" class="d-none d-md-inline-flex" title="Open Pending Approvals"
+                    style="align-items:center; gap:4px; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(239,68,68,0.22); border:1px solid rgba(239,68,68,0.5); color:#fecaca; text-decoration:none; white-space:nowrap;">
+                    ✅ Approvals: <span id="hdrApprCnt">0</span>
+                </a>
             </div>
-            <div class="header-part-right">
+            <div class="header-part-right" style="gap:6px;">
+                <!-- 4. Quick + Create Dropdown -->
+                <div class="dropdown d-none d-sm-inline-block">
+                    <button type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Quick Create"
+                        style="display:inline-flex; align-items:center; gap:4px; padding:5px 10px; border-radius:7px; border:none; background:#e37209; color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                        ➕ <span class="d-none d-md-inline">New</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right" style="min-width:205px; font-size:12.5px;">
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Po/add')">🛒 New Purchase Order</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Production/add_entry')">⚙️ New Production Entry</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Qc/rm_qc_add')">🔬 New RM QC Check</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Dispatch/add_dispatch')">🧾 New Sale Invoice</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Gatepass/add')">🚪 New Gate Pass</a>
+                        <div class="dropdown-divider"></div>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Meeting/list_mom')">📋 New Task / Reminder</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Iso/shopfloor_5s')">🧹 New 5S / Kaizen</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Iso/calibration')">📏 Calibration Entry</a>
+                    </div>
+                </div>
+
+                <!-- 5. Mini Sticky Note Popup Button -->
+                <button type="button" onclick="$('#hdrStickyModal').modal('show');" title="Quick Sticky Note (syncs with Tasks & Notes)"
+                    style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:7px; border:1px solid rgba(250,204,21,0.5); background:rgba(250,204,21,0.22); color:#fef08a; font-size:14px; cursor:pointer;">
+                    📝
+                </button>
                 <?php $hdr_cur_theme = (isset($user_theme) && $user_theme === 'light') ? 'light' : 'dark'; ?>
                 <!-- Permanent Per-User Dark / Light Theme Toggle -->
                 <button type="button" id="hdr_theme_toggle_btn" class="hdr-theme-btn" onclick="toggleUserThemeMode();" title="Switch Dark / Light Theme (Saved to your account)">
@@ -879,3 +923,142 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 </div>
             </div>
         </div>
+
+<!-- ================= GLOBAL QUICK SEARCH (CTRL+K) MODAL ================= -->
+<div class="modal fade" id="hdrSearchModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document" style="margin-top:8vh;">
+        <div class="modal-content" style="background:var(--erp-surface-raised); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-top:4px solid #e37209; border-radius:12px;">
+            <div class="modal-body p-3">
+                <div class="d-flex align-items-center" style="gap:8px; border-bottom:1px solid var(--erp-border); padding-bottom:10px;">
+                    <span style="font-size:18px;">🔍</span>
+                    <input type="text" id="hdrSearchInp" class="form-control form-control-sm" placeholder="Type page, customer, supplier, PO#, invoice#, or emp code..." autocomplete="off" style="font-size:14px; border:none; box-shadow:none; background:transparent; color:var(--erp-text-strong);">
+                    <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong);">&times;</button>
+                </div>
+                <div id="hdrSearchRes" style="max-height:360px; overflow-y:auto; margin-top:10px; font-size:12.5px;">
+                    <div style="color:var(--erp-text-muted); padding:10px;">Try typing: <b>EMP1003</b>, <b>ISO</b>, <b>PO</b>, <b>Balance</b>, or any Customer / Supplier name...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ================= GLOBAL MINI STICKY NOTE MODAL ================= -->
+<div class="modal fade" id="hdrStickyModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-sm" role="document" style="margin-top:12vh;">
+        <div class="modal-content" style="background:#fef08a; color:#1e293b; border:2px solid #eab308; border-radius:10px;">
+            <div class="modal-header py-2" style="border-bottom:1px dashed rgba(15,23,42,0.2);">
+                <h6 class="modal-title font-weight-bold" style="color:#0f172a;">📝 Quick Sticky Note</h6>
+                <button type="button" class="close" data-dismiss="modal" style="color:#0f172a;">&times;</button>
+            </div>
+            <form id="hdrStickyForm" onsubmit="return hdrSaveSticky(event);">
+                <div class="modal-body p-2">
+                    <input type="text" name="title" class="form-control form-control-sm mb-2" placeholder="Title (optional)" style="background:rgba(255,255,255,0.65); color:#0f172a; border:1px solid #eab308; font-weight:700;">
+                    <textarea name="content" rows="4" class="form-control form-control-sm mb-2" placeholder="Write a quick note... (syncs to Tasks & Notes)" required style="background:rgba(255,255,255,0.65); color:#0f172a; border:1px solid #eab308;"></textarea>
+                    <select name="color" class="form-control form-control-sm" style="background:rgba(255,255,255,0.65); color:#0f172a; border:1px solid #eab308;">
+                        <option value="yellow">Yellow</option><option value="green">Green</option><option value="blue">Blue</option><option value="orange">Orange</option><option value="pink">Pink</option>
+                    </select>
+                </div>
+                <div class="modal-footer py-2" style="border-top:1px dashed rgba(15,23,42,0.2);">
+                    <button type="submit" class="btn btn-sm font-weight-bold" style="background:#0f172a; color:#fef08a;">💾 Save Note</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+(function(){
+    // 1. Live Date, Clock & Shift Pill
+    function updClock() {
+        var el = document.getElementById('hdrLiveClock');
+        if (!el) return;
+        var d = new Date();
+        var hr = d.getHours();
+        var shift = (hr >= 8 && hr < 20) ? 'Shift A' : 'Shift B';
+        var dt = d.toLocaleDateString('en-IN', { weekday:'short', day:'2-digit', month:'short' });
+        var tm = d.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hour12:true });
+        el.textContent = '📅 ' + dt + ' • ' + tm + ' • ' + shift;
+    }
+    updClock();
+    setInterval(updClock, 30000);
+
+    // 2. Live Tasks & Approvals Counter Pulse
+    if (typeof jQuery !== 'undefined') {
+        jQuery.getJSON('<?php echo base_url('index.php/Welcome/header_pulse'); ?>', function(r) {
+            if (r && r.ok) {
+                var t = document.getElementById('hdrTasksCnt');
+                var a = document.getElementById('hdrApprCnt');
+                if (t) t.textContent = r.tasks || 0;
+                if (a) a.textContent = r.approvals || 0;
+            }
+        });
+    }
+
+    // 3. Ctrl+K Global Search Shortcut & Handler
+    window.hdrOpenSearch = function() {
+        if (typeof jQuery !== 'undefined') {
+            jQuery('#hdrSearchModal').modal('show');
+            setTimeout(function(){ var i = document.getElementById('hdrSearchInp'); if(i) i.focus(); }, 250);
+        }
+    };
+    document.addEventListener('keydown', function(e) {
+        if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+            e.preventDefault();
+            window.hdrOpenSearch();
+        }
+    });
+
+    var hsTimer = null;
+    var hsInp = document.getElementById('hdrSearchInp');
+    if (hsInp) {
+        hsInp.addEventListener('input', function() {
+            var q = hsInp.value.trim();
+            clearTimeout(hsTimer);
+            var box = document.getElementById('hdrSearchRes');
+            if (q.length < 2) {
+                box.innerHTML = '<div style="color:var(--erp-text-muted); padding:10px;">Type at least 2 characters...</div>';
+                return;
+            }
+            hsTimer = setTimeout(function() {
+                var html = '';
+                // Also match visible top-nav menu links instantly!
+                var ql = q.toLowerCase();
+                var mHits = 0;
+                document.querySelectorAll('.topnav a[id]').forEach(function(a) {
+                    if (mHits >= 6) return;
+                    var nm = (a.textContent || '').trim();
+                    var rt = a.getAttribute('id') || '';
+                    if (nm && rt && (nm.toLowerCase().indexOf(ql) !== -1 || rt.toLowerCase().indexOf(ql) !== -1)) {
+                        mHits++;
+                        html += '<a href="javascript:void(0)" onclick="$(\'#hdrSearchModal\').modal(\'hide\');showPage(\'' + rt + '\');" style="display:flex;justify-content:space-between;padding:7px 10px;border-radius:6px;text-decoration:none;color:var(--erp-text-strong);border-bottom:1px solid var(--erp-border);"><span>🧭 <b>' + nm + '</b></span><small style="color:var(--erp-text-muted);">Menu</small></a>';
+                    }
+                });
+                jQuery.getJSON('<?php echo base_url('index.php/Welcome/quick_search'); ?>', { q: q }, function(r) {
+                    if (r && r.ok && r.results && r.results.length) {
+                        r.results.forEach(function(it) {
+                            html += '<a href="<?php echo base_url('index.php/Welcome/home?'); ?>' + it.route + '" style="display:flex;justify-content:space-between;padding:7px 10px;border-radius:6px;text-decoration:none;color:var(--erp-text-strong);border-bottom:1px solid var(--erp-border);"><span>' + it.icon + ' <b>' + it.label + '</b> <small style="color:var(--erp-text-muted);">(' + it.sub + ')</small></span><small style="color:#e37209;font-weight:700;">' + it.type + '</small></a>';
+                        });
+                    }
+                    box.innerHTML = html || '<div style="color:var(--erp-text-muted); padding:12px; text-align:center;">No matching records or pages found.</div>';
+                });
+            }, 180);
+        });
+    }
+
+    // 4. Mini Sticky Note Save
+    window.hdrSaveSticky = function(e) {
+        e.preventDefault();
+        jQuery.post('<?php echo base_url('index.php/Welcome/quick_sticky_save'); ?>', jQuery('#hdrStickyForm').serialize(), function(r) {
+            if (r && r.ok) {
+                jQuery('#hdrStickyModal').modal('hide');
+                jQuery('#hdrStickyForm')[0].reset();
+                if (typeof fun_message === 'function') fun_message('success', 'Sticky Saved', 'Added to Tasks & Notes', 'toast-bottom-right');
+                else alert('📝 Sticky Note saved to Tasks & Notes!');
+            } else {
+                alert((r && r.error) || 'Could not save note');
+            }
+        }, 'json');
+        return false;
+    };
+})();
+</script>

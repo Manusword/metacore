@@ -2937,6 +2937,101 @@ public function fix_extra_time()
 	*/
 }
 
+/**
+ * Global Header Pulse: live Tasks & Approvals counters
+ */
+public function header_pulse()
+{
+	header('Content-Type: application/json; charset=utf-8');
+	$today = date('Y-m-d');
+	$tasks_cnt = 0;
+	$approvals_cnt = 0;
+	if ($this->db->table_exists('mom')) {
+		$r = $this->db->query("SELECT COUNT(*) AS c FROM mom WHERE status != 'Completed' AND (target_date <= ? OR target_date = '0000-00-00' OR target_date IS NULL)", array($today))->row_array();
+		$tasks_cnt = intval($r['c'] ?? 0);
+	}
+	if ($this->db->table_exists('po_entry')) {
+		$r2 = $this->db->query("SELECT COUNT(*) AS c FROM po_entry WHERE stage IN ('1','2')")->row_array();
+		$approvals_cnt = intval($r2['c'] ?? 0);
+	}
+	echo json_encode(array('ok' => true, 'tasks' => $tasks_cnt, 'approvals' => $approvals_cnt));
+}
+
+/**
+ * Global Quick Search (Ctrl+K): Customers, Suppliers, Employees, POs, Invoices
+ */
+public function quick_search()
+{
+	header('Content-Type: application/json; charset=utf-8');
+	$q = trim((string)$this->input->get_post('q'));
+	if (strlen($q) < 2) {
+		echo json_encode(array('ok' => true, 'results' => array()));
+		return;
+	}
+	$like = '%' . $this->db->escape_like_str($q) . '%';
+	$out = array();
+
+	if ($this->db->table_exists('customer')) {
+		$rows = $this->db->query("SELECT id, name, city FROM customer WHERE status='Active' AND name LIKE ? ORDER BY name ASC LIMIT 5", array($like))->result_array();
+		foreach ($rows as $r) {
+			$out[] = array('type' => 'Customer', 'icon' => '🏢', 'label' => $r['name'], 'sub' => $r['city'] ?: 'Customer', 'route' => 'Customer/list_all');
+		}
+	}
+	if ($this->db->table_exists('supplier')) {
+		$rows = $this->db->query("SELECT id, name, city FROM supplier WHERE status='Active' AND name LIKE ? ORDER BY name ASC LIMIT 5", array($like))->result_array();
+		foreach ($rows as $r) {
+			$out[] = array('type' => 'Supplier', 'icon' => '🚚', 'label' => $r['name'], 'sub' => $r['city'] ?: 'Supplier', 'route' => 'Supplier/list_all');
+		}
+	}
+	if ($this->db->table_exists('employee')) {
+		$rows = $this->db->query("SELECT emp_code, first_name, last_name, join_desig FROM employee WHERE status='Active' AND (emp_code LIKE ? OR first_name LIKE ? OR last_name LIKE ? OR mob LIKE ?) LIMIT 5", array($like, $like, $like, $like))->result_array();
+		foreach ($rows as $r) {
+			$nm = trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? '')) ?: $r['emp_code'];
+			$out[] = array('type' => 'Employee', 'icon' => '👤', 'label' => $nm . ' (' . $r['emp_code'] . ')', 'sub' => $r['join_desig'] ?: '360° Profile', 'route' => 'Hr/profile/' . $r['emp_code']);
+		}
+	}
+	if ($this->db->table_exists('po_entry')) {
+		$rows = $this->db->query("SELECT po_id, po_no, s_name, grandtotal FROM po_entry WHERE po_no LIKE ? OR s_name LIKE ? ORDER BY po_id DESC LIMIT 4", array($like, $like))->result_array();
+		foreach ($rows as $r) {
+			$out[] = array('type' => 'PO', 'icon' => '🛒', 'label' => 'PO #' . $r['po_no'] . ' — ' . ($r['s_name'] ?: ''), 'sub' => '₹' . number_format(floatval($r['grandtotal']), 0), 'route' => 'Po/po_action/' . intval($r['po_id']));
+		}
+	}
+	if ($this->db->table_exists('dispatch')) {
+		$rows = $this->db->query("SELECT D.dispatch_id, D.dispatch_no, D.grandtotal, COALESCE(C.name,'') AS cname FROM dispatch D LEFT JOIN customer C ON C.id = D.customer_id WHERE D.dispatch_no LIKE ? OR C.name LIKE ? ORDER BY D.dispatch_id DESC LIMIT 4", array($like, $like))->result_array();
+		foreach ($rows as $r) {
+			$out[] = array('type' => 'Invoice', 'icon' => '🧾', 'label' => 'Inv #' . $r['dispatch_no'] . ' — ' . $r['cname'], 'sub' => '₹' . number_format(floatval($r['grandtotal']), 0), 'route' => 'Dispatch/dispatch_list');
+		}
+	}
+	echo json_encode(array('ok' => true, 'results' => $out));
+}
+
+/**
+ * Global Mini Sticky Note Quick Save -> synced with Tasks & Notes (`mom_sticky_notes`)
+ */
+public function quick_sticky_save()
+{
+	header('Content-Type: application/json; charset=utf-8');
+	$title = trim((string)$this->input->post('title'));
+	$body  = trim((string)$this->input->post('content'));
+	$color = trim((string)$this->input->post('color')) ?: 'yellow';
+	if ($title === '' && $body === '') {
+		echo json_encode(array('ok' => false, 'error' => 'Please enter a note.'));
+		return;
+	}
+	$this->load->model('Meetingmodel');
+	$this->Meetingmodel->ensure_schema();
+	$uname = (string)($this->session->userdata('login_username') ?: 'Admin');
+	$this->db->insert('mom_sticky_notes', array(
+		'title'      => $title !== '' ? $title : mb_strimwidth($body, 0, 50, '...'),
+		'body'       => $body,
+		'color'      => in_array($color, array('yellow','green','blue','orange','pink'), true) ? $color : 'yellow',
+		'is_pinned'  => 1,
+		'created_by' => $uname,
+		'updated_by' => $uname,
+	));
+	echo json_encode(array('ok' => true, 'id' => intval($this->db->insert_id())));
+}
+
 
 
 }//class close
