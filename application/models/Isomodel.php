@@ -739,6 +739,7 @@ class Isomodel extends CI_Model
             LEFT JOIN product P ON P.product_id = D.product_id
             LEFT JOIN product_grade G ON G.id = D.grade
             WHERE R.entry_date BETWEEN ? AND ?
+              AND UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM'
             ORDER BY R.entry_date ASC, D.details_id ASC
             LIMIT 250
         ", array($from, $to))->result_array();
@@ -771,6 +772,7 @@ class Isomodel extends CI_Model
                 LEFT JOIN product P ON P.product_id = D.product_id
                 LEFT JOIN product_grade G ON G.id = D.product_grade_id
                 WHERE D.invoice_date BETWEEN ? AND ?
+                  AND UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM'
                 ORDER BY D.invoice_date ASC
             ", array($from, $to))->result_array();
 
@@ -811,6 +813,7 @@ class Isomodel extends CI_Model
                 LEFT JOIN product P ON P.product_id = D.product_id
                 LEFT JOIN product_grade G ON G.id = D.grade
                 WHERE R.entry_date BETWEEN ? AND ?
+                  AND UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM'
                 ORDER BY R.entry_date ASC
             ", array($from, $to))->result_array();
 
