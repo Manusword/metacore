@@ -202,6 +202,11 @@ foreach ($rows as $r) {
                             </td>
                             <td class="text-center" style="white-space:nowrap;">
                                 <div class="d-flex justify-content-center flex-wrap" style="gap:4px;">
+                                    <?php if (!empty($r['gear_chart_code'])): ?>
+                                    <a class="mct-edit-btn" style="background:rgba(124,58,237,0.16); border-color:rgba(124,58,237,0.45); color:#7c3aed !important;" href="<?php echo base_url('index.php/Machine/gear_chart/' . $mid); ?>" target="_blank" rel="noopener" title="Open Gear Ratio &amp; Pitch Chart (<?php echo htmlspecialchars($r['gear_chart_code']); ?>)">
+                                        &#9881; Gear
+                                    </a>
+                                    <?php endif; ?>
                                     <a class="mct-edit-btn" style="background:var(--erp-cyan-soft); border-color:rgba(2,132,199,0.45); color:var(--erp-cyan) !important;" href="<?php echo base_url() . 'index.php/Welcome/home?Machine/history/' . $mid; ?>" title="Open Full Machine Breakdown, Parts, Production &amp; QC Timeline">
                                         History
                                     </a>

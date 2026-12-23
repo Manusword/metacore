@@ -111,6 +111,23 @@ class Machine extends CI_Controller {
 		}//search
 	}//function close
 
+	public function gear_chart($mc_id = 0)
+	{
+		$mc_id = intval($mc_id ?: $this->uri->segment(3));
+		$mc = $this->db->get_where('machine_list', array('mc_id' => $mc_id))->row_array();
+		$code = !empty($mc['gear_chart_code']) ? $mc['gear_chart_code'] : 'GEAR-165';
+		$chart = $this->db->table_exists('machine_gear_charts')
+			? $this->db->get_where('machine_gear_charts', array('chart_code' => $code))->row_array()
+			: array();
+		$this->load->model('Isomodel');
+		$data = array(
+			'company' => $this->Isomodel->get_company_info(),
+			'machine' => $mc ?: array(),
+			'chart'   => $chart ?: array(),
+		);
+		$this->load->view('machine/gear_chart', $data);
+	}
+
 	// Full Dedicated Page: Machine Lifecycle Timeline (Breakdowns + Parts + Production + QC)
 	public function history($mc_id = 0)
 	{

@@ -865,7 +865,11 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => 'Audits & MRM',               'id_name' => 'Iso/audits',             'order' => 5),
             array('menu_id' => $m_iso,      'name' => 'Risks & Objectives',         'id_name' => 'Iso/risk_objectives',    'order' => 6),
             array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
-            array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',       'order' => 8),
+            array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',           'order' => 8),
+            array('menu_id' => $m_iso,      'name' => 'Rewinding Check Sheet',      'id_name' => 'Iso/rewinding_checksheet',   'order' => 9),
+            array('menu_id' => $m_iso,      'name' => 'Instruction: Rope M/C',      'id_name' => 'Iso/wi_rope_machine',        'order' => 10, 'direct' => 'Yes', 'link' => 'index.php/Iso/wi_rope_machine'),
+            array('menu_id' => $m_iso,      'name' => 'Instruction: Spooling M/C',  'id_name' => 'Iso/wi_spooling_machine',    'order' => 11, 'direct' => 'Yes', 'link' => 'index.php/Iso/wi_spooling_machine'),
+            array('menu_id' => $m_iso,      'name' => 'Instruction: Rope Finish',   'id_name' => 'Iso/wi_rope_finish',         'order' => 12, 'direct' => 'Yes', 'link' => 'index.php/Iso/wi_rope_finish'),
 
             // QMS Reports (Open cleanly in NEW TAB — Metalcore Industries MCI-* Doc Nos)
             array('menu_id' => $m_qms_rep,  'name' => 'Quality Policy (MCI-QMS-POL-01)',     'id_name' => 'Iso/qms_quality_policy',      'order' => 1,  'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_policy'),

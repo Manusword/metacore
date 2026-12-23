@@ -162,6 +162,23 @@ class Isomodel extends CI_Model
         }
 
         $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_rewinding_checksheet (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                check_date DATE NOT NULL,
+                check_time VARCHAR(12) DEFAULT '',
+                traverse_ok VARCHAR(20) DEFAULT 'OK',
+                killing_plate VARCHAR(20) DEFAULT 'OK',
+                mc_cleaning VARCHAR(20) DEFAULT 'OK',
+                roll_greasing VARCHAR(20) DEFAULT 'OK',
+                checked_by VARCHAR(100) DEFAULT '',
+                remarks VARCHAR(255) DEFAULT '',
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $this->db->query("
             CREATE TABLE IF NOT EXISTS iso_feedback (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 company_id INT NOT NULL DEFAULT 1,
@@ -391,6 +408,10 @@ class Isomodel extends CI_Model
             array('MCI-QMS-NCR-01', 'RM Physical Properties Non-Conformance Record',  'Record',           '8.7',   'Quality',    '00', 'Iso/qms_rm_nc_record'),
             array('MCI-QMS-QCF-01', 'Raw Material Test Record (UTM / Zinc)',          'Record',           '8.6',   'Quality',    '00', 'Iso/qms_rm_test_record'),
             array('MCI-QMS-STR-03', 'Wire Receipt Record (Store / Weighment)',        'Record',           '7.5',   'Store',      '00', 'Iso/qms_wire_receipt'),
+            array('MCI-PROD-WR-02', 'Rewinding Machine Daily Check Sheet',            'Form',             '8.5.1', 'Production', '00', 'Iso/rewinding_checksheet'),
+            array('MCI-QMS-WI-23',  'Instruction: Rope Machine Operating & Safety',   'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_rope_machine'),
+            array('MCI-QMS-WI-24',  'Instruction: Spooling M/C Operating & Safety',   'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_spooling_machine'),
+            array('MCI-QMS-WI-26',  'Instruction: Rope Finish Tooling Setting',       'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_rope_finish'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();

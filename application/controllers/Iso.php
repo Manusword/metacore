@@ -861,4 +861,78 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_wire_receipt', $data);
     }
+
+    /* ================= 12. REWINDING M/C DAILY CHECK SHEET (MCI-PROD-WR-02) ================= */
+    public function rewinding_checksheet()
+    {
+        $this->ensure_spa('Iso/rewinding_checksheet');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-WR-02'),
+            'rows'    => $this->db->table_exists('iso_rewinding_checksheet')
+                ? $this->db->where('company_id', $cid)->order_by('check_date', 'DESC')->order_by('id', 'DESC')->limit(100)->get('iso_rewinding_checksheet')->result_array()
+                : array(),
+        );
+        $this->load->view('iso/rewinding_checksheet', $data);
+    }
+
+    public function save_rewinding_check()
+    {
+        header('Content-Type: application/json');
+        $this->Isomodel->ensure_tables();
+        $cid = $this->Isomodel->cid();
+        $this->db->insert('iso_rewinding_checksheet', array(
+            'company_id'     => $cid,
+            'check_date'     => trim((string)$this->input->post('check_date')) ?: date('Y-m-d'),
+            'check_time'     => trim((string)$this->input->post('check_time')) ?: date('H:i'),
+            'traverse_ok'    => trim((string)$this->input->post('traverse_ok')) ?: 'OK',
+            'killing_plate'  => trim((string)$this->input->post('killing_plate')) ?: 'OK',
+            'mc_cleaning'    => trim((string)$this->input->post('mc_cleaning')) ?: 'OK',
+            'roll_greasing'  => trim((string)$this->input->post('roll_greasing')) ?: 'OK',
+            'checked_by'     => trim((string)$this->input->post('checked_by')) ?: $this->actor(),
+            'remarks'        => trim((string)$this->input->post('remarks')),
+            'created_by'     => $this->actor(),
+        ));
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function delete_rewinding_check()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_rewinding_checksheet');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function print_rewinding_check()
+    {
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-WR-02'),
+            'rows'    => $this->db->table_exists('iso_rewinding_checksheet')
+                ? $this->db->where('company_id', $cid)->order_by('check_date', 'DESC')->order_by('id', 'DESC')->limit(30)->get('iso_rewinding_checksheet')->result_array()
+                : array(),
+        );
+        $this->load->view('iso/print_rewinding_check', $data);
+    }
+
+    /* ================= 13. MACHINE WORK & SAFETY INSTRUCTIONS (CLEAN UNICODE HINDI + ENGLISH) ================= */
+    public function wi_rope_machine()
+    {
+        $data = array('company' => $this->Isomodel->get_company_info(), 'doc' => $this->Isomodel->get_doc_meta('MCI-QMS-WI-23'), 'wi_key' => 'rope_mc');
+        $this->load->view('iso/print_machine_wi', $data);
+    }
+
+    public function wi_spooling_machine()
+    {
+        $data = array('company' => $this->Isomodel->get_company_info(), 'doc' => $this->Isomodel->get_doc_meta('MCI-QMS-WI-24'), 'wi_key' => 'spooling_mc');
+        $this->load->view('iso/print_machine_wi', $data);
+    }
+
+    public function wi_rope_finish()
+    {
+        $data = array('company' => $this->Isomodel->get_company_info(), 'doc' => $this->Isomodel->get_doc_meta('MCI-QMS-WI-26'), 'wi_key' => 'rope_finish');
+        $this->load->view('iso/print_machine_wi', $data);
+    }
 }
