@@ -934,8 +934,8 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                                             <ul>
                                                                 <?php foreach ($child_menu_list as $c): ?>
                                                                     <?php if ($c['is_direct_link'] === 'Yes'): ?>
-                                                                        <li class="nav-item menu-toggle">
-                                                                            <a href="<?= base_url($c['link']); ?>">
+                                                                        <li class="nav-item">
+                                                                            <a href="<?= base_url($c['link']); ?>" target="_blank" rel="noopener">
                                                                                 <span class="item-name"><?= $c['name']; ?></span>
                                                                             </a>
                                                                         </li>
@@ -951,7 +951,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                                         </li>
                                                 <?php else: ?>
                                                     <?php if ($n['is_direct_link'] === 'Yes'): ?>
-                                                        <li class="nav-item menu-toggle">
+                                                        <li class="nav-item">
                                                             <a href="<?= base_url($n['link']); ?>" target="_blank" rel="noopener">
                                                                 <span class="item-name"><?= $n['name']; ?></span>
                                                             </a>
