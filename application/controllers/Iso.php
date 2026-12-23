@@ -1145,4 +1145,23 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_pfc_matrix', $data);
     }
+
+    public function qms_daily_rm_req()
+    {
+        $this->Isomodel->ensure_tables();
+        $month  = trim((string)$this->input->get('month'));
+        if ($month === '') $month = 'all';
+        $status = trim((string)$this->input->get('status'));
+        if ($status === '') $status = 'active';
+        $plan_id = intval($this->input->get('plan_id'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-RMR-01'),
+            'month'   => $month,
+            'status'  => $status,
+            'plan_id' => $plan_id,
+            'report'  => $this->Isomodel->get_daily_rm_requirement($month, $status, $plan_id),
+        );
+        $this->load->view('iso/print_daily_rm_req', $data);
+    }
 }

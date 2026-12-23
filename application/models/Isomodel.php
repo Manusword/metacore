@@ -470,6 +470,7 @@ class Isomodel extends CI_Model
             array('MCI-PROD-CHK-01','Finish Material Check Points (OK vs Not OK)',    'Specification',    '8.6',   'Quality',    '00', 'Iso/qms_finish_checkpoints'),
             array('MCI-QMS-NCR-02', 'Rope Finish Material N.C. Sheet',                'Record',           '8.7',   'Quality',    '00', 'Iso/qms_rope_finish_nc'),
             array('MCI-QMS-PFC-02', 'Process Flow Chart — Detailed Matrix (Op 10-90)','Chart',            '4.4',   'Production', '00', 'Iso/qms_pfc_matrix'),
+            array('MCI-PROD-RMR-01','Month Wise & Daily Wise RM Requirement Plan',    'Report',           '8.1',   'Planning',   '00', 'Iso/qms_daily_rm_req'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -1257,5 +1258,500 @@ class Isomodel extends CI_Model
             ORDER BY D.invoice_date DESC, D.details_id DESC
             LIMIT 200
         ", $params)->result_array();
+    }
+
+    /**
+     * Month Wise & Daily Wise RM Requirement Plan (MCI-PROD-RMR-01)
+     * Combines live BOM (product_design + product_design_items), Production Plan (production_plan),
+     * Actual Production (production_entry), Store/RM Stock (product_stock + stock), and Machines (machine_list).
+     */
+    public function get_daily_rm_requirement($month = '', $status_mode = 'active', $plan_id = 0)
+    {
+        $res = array(
+            'plans'          => array(),
+            'plan_options'   => array(),
+            'size_summary'   => array(),
+            'recent_prod'    => array(),
+            'machines'       => array(),
+            'totals'         => array(
+                'plan_count'     => 0,
+                'order_mtr'      => 0,
+                'produced_mtr'   => 0,
+                'pending_mtr'    => 0,
+                'total_req_kg'   => 0,
+                'rem_req_kg'     => 0,
+                'per_day_kg'     => 0,
+                'week_req_kg'    => 0,
+                'stock_kg'       => 0,
+                'balance_kg'     => 0,
+                'total_spools'   => 0,
+                'bobbins_order'  => 0,
+                'bobbins_pend'   => 0,
+            ),
+        );
+
+        if (!$this->db->table_exists('production_plan')) {
+            return $res;
+        }
+
+        // 1. Load Machine Map
+        $mc_map = array();
+        if ($this->db->table_exists('machine_list')) {
+            $mcs = $this->db->order_by('order_list', 'ASC')->order_by('mc_id', 'ASC')->get('machine_list')->result_array();
+            $res['machines'] = $mcs;
+            foreach ($mcs as $m) {
+                $mc_map[intval($m['mc_id'])] = $m;
+            }
+        }
+
+        // 2. Load All Active BOM Designs + Layers
+        $boms = array();
+        $bom_items_by_design = array();
+        if ($this->db->table_exists('product_design')) {
+            $d_rows = $this->db->order_by('id', 'ASC')->get('product_design')->result_array();
+            foreach ($d_rows as $dr) {
+                $boms[intval($dr['id'])] = $dr;
+            }
+            if ($this->db->table_exists('product_design_items')) {
+                $i_rows = $this->db->order_by('design_id', 'ASC')->order_by('layer_order', 'ASC')->get('product_design_items')->result_array();
+                foreach ($i_rows as $ir) {
+                    $did = intval($ir['design_id']);
+                    if (!isset($bom_items_by_design[$did])) $bom_items_by_design[$did] = array();
+                    $bom_items_by_design[$did][] = $ir;
+                }
+            }
+        }
+
+        // 3. Load Live RM Store Stock (product_stock + product) & RM WIP (stock)
+        $rm_stock_map = array(); // key: "GI|0.30"
+        $rm_wip_map   = array();
+        $norm_dia = function($val) {
+            $v = trim((string)$val);
+            if ($v === '') return '';
+            if (preg_match('/(\d+(?:\.\d+)?)/', $v, $m)) {
+                return number_format(floatval($m[1]), 2, '.', '');
+            }
+            return '';
+        };
+        $norm_mat = function($val) {
+            $u = strtoupper(trim((string)$val));
+            if (strpos($u, 'SS') !== false || strpos($u, '304') !== false || strpos($u, '316') !== false) return 'SS';
+            if (strpos($u, 'BLK') !== false || strpos($u, 'BLACK') !== false) return 'BLK';
+            return 'GI';
+        };
+
+        if ($this->db->table_exists('product_stock') && $this->db->table_exists('product')) {
+            $s_rows = $this->db->query("
+                SELECT ps.product_id, ps.recive_stock_level AS qty_kg, ps.pkg, ps.lotno,
+                       p.name AS prod_name, p.size AS prod_size, p.product_type
+                FROM product_stock ps
+                INNER JOIN product p ON p.product_id = ps.product_id
+                WHERE UPPER(TRIM(COALESCE(p.product_type, ''))) IN ('RM', 'RAW MATERIAL')
+            ")->result_array();
+            foreach ($s_rows as $sr) {
+                $d_key = $norm_dia($sr['prod_size'] !== '' ? $sr['prod_size'] : $sr['prod_name']);
+                $m_key = $norm_mat($sr['prod_name']);
+                if ($d_key === '') continue;
+                $k = $m_key . '|' . $d_key;
+                if (!isset($rm_stock_map[$k])) {
+                    $rm_stock_map[$k] = array('mat' => $m_key, 'dia' => $d_key, 'store_kg' => 0.0, 'wip_kg' => 0.0, 'label' => $sr['prod_name']);
+                }
+                $rm_stock_map[$k]['store_kg'] += floatval($sr['qty_kg']);
+            }
+        }
+
+        if ($this->db->table_exists('stock')) {
+            $w_rows = $this->db->query("
+                SELECT s.stock_dept, s.spec_label, s.size, s.dia, s.weight,
+                       COALESCE(p.product_type, '') AS product_type, COALESCE(p.name, '') AS prod_name
+                FROM stock s
+                LEFT JOIN product p ON p.product_id = s.product_id
+                WHERE UPPER(TRIM(COALESCE(s.stock_dept, ''))) = 'WIP'
+                  AND (UPPER(TRIM(COALESCE(p.product_type, ''))) IN ('RM', 'RAW MATERIAL') OR s.spec_label LIKE '%Wire%' OR s.spec_label LIKE 'GI %' OR s.spec_label LIKE 'SS %')
+            ")->result_array();
+            foreach ($w_rows as $wr) {
+                $wt = floatval($wr['weight']);
+                if ($wt <= 0) continue;
+                $d_key = $norm_dia($wr['size'] !== '' ? $wr['size'] : ($wr['dia'] !== '' ? $wr['dia'] : $wr['spec_label']));
+                $m_key = $norm_mat($wr['spec_label'] . ' ' . $wr['prod_name']);
+                if ($d_key === '') continue;
+                $k = $m_key . '|' . $d_key;
+                if (!isset($rm_stock_map[$k])) {
+                    $rm_stock_map[$k] = array('mat' => $m_key, 'dia' => $d_key, 'store_kg' => 0.0, 'wip_kg' => 0.0, 'label' => $wr['spec_label'] ?: ($m_key . ' ' . $d_key));
+                }
+                $rm_stock_map[$k]['wip_kg'] += $wt;
+            }
+        }
+
+        // 4. Load Actual Production grouped by plan_id & recent 12 entries
+        $prod_by_plan = array();
+        if ($this->db->table_exists('production_entry')) {
+            $pp = $this->db->query("
+                SELECT plan_id, SUM(COALESCE(total_qty,0)) AS prod_kg,
+                       SUM(COALESCE(qty_in_meter,0)) AS prod_mtr,
+                       SUM(COALESCE(scrap_qty,0)) AS scrap_kg
+                FROM production_entry
+                WHERE plan_id > 0
+                GROUP BY plan_id
+            ")->result_array();
+            foreach ($pp as $p) {
+                $prod_by_plan[intval($p['plan_id'])] = $p;
+            }
+
+            $res['recent_prod'] = $this->db->query("
+                SELECT pe.entry_id, pe.plan_id, pe.entry_date, pe.shift, pe.mc_id,
+                       COALESCE(ml.name, CONCAT('M/C #', pe.mc_id)) AS mc_name,
+                       pe.size, pe.construction, pe.material_grade, pe.spec_label,
+                       pe.total_qty, pe.qty_in_meter, pe.scrap_qty, pe.input_wire_dia
+                FROM production_entry pe
+                LEFT JOIN machine_list ml ON ml.mc_id = pe.mc_id
+                ORDER BY pe.entry_date DESC, pe.entry_id DESC
+                LIMIT 15
+            ")->result_array();
+        }
+
+        // 5. Fetch Plan Options (for filter dropdown)
+        $all_plans = $this->db->order_by('plan_id', 'DESC')->get('production_plan')->result_array();
+        $res['plan_options'] = $all_plans;
+
+        // Filter Plans
+        $filtered_plans = array();
+        foreach ($all_plans as $pl) {
+            $pid = intval($pl['plan_id']);
+            if ($plan_id > 0 && $pid !== $plan_id) continue;
+            $st_low = strtolower(trim((string)($pl['status'] ?? '')));
+            if ($status_mode === 'active' && in_array($st_low, array('completed', 'closed', 'cancelled', 'cancel'), true)) {
+                continue;
+            }
+            if ($month !== '' && strtolower($month) !== 'all') {
+                $dt_ref = (string)(!empty($pl['start_date_time']) ? $pl['start_date_time'] : ($pl['due_date'] ?? ''));
+                if ($dt_ref !== '' && substr($dt_ref, 0, 7) !== $month) {
+                    continue;
+                }
+            }
+            $filtered_plans[] = $pl;
+        }
+
+        // Helper: find matching BOM for a plan
+        $find_bom = function($pl) use ($boms, $bom_items_by_design, $norm_dia, $norm_mat) {
+            $did = intval($pl['design_id'] ?? 0);
+            if ($did > 0 && isset($boms[$did]) && !empty($bom_items_by_design[$did])) {
+                return array('design' => $boms[$did], 'items' => $bom_items_by_design[$did], 'matched_by' => 'design_id');
+            }
+            $p_dia = $norm_dia($pl['size'] ?? '');
+            $p_con = strtolower(preg_replace('/\s+/', '', (string)($pl['construction'] ?? '')));
+            $p_mat = $norm_mat($pl['material_grade'] ?? '');
+            foreach ($boms as $id => $dr) {
+                if (empty($bom_items_by_design[$id])) continue;
+                $b_dia = $norm_dia($dr['nominal_dia_mm'] ?? '');
+                $b_con = strtolower(preg_replace('/\s+/', '', (string)($dr['construction'] ?? '')));
+                $b_mat = $norm_mat($dr['material_type'] ?? '');
+                if ($p_dia !== '' && $b_dia === $p_dia && $b_con === $p_con && $b_mat === $p_mat) {
+                    return array('design' => $dr, 'items' => $bom_items_by_design[$id], 'matched_by' => 'spec');
+                }
+            }
+            return array('design' => null, 'items' => array(), 'matched_by' => 'fallback');
+        };
+
+        // 6. Build Plan-Wise & Layer-Wise RM Calculation Matrix
+        $size_agg = array();
+        foreach ($filtered_plans as $pl) {
+            $pid = intval($pl['plan_id']);
+            $actual = $prod_by_plan[$pid] ?? array('prod_kg' => 0, 'prod_mtr' => 0, 'scrap_kg' => 0);
+            $prod_mtr = max(floatval($pl['produced_mtrs'] ?? 0), floatval($actual['prod_mtr'] ?? 0));
+            $prod_kg  = max(floatval($pl['produced_qty'] ?? 0), floatval($actual['prod_kg'] ?? 0));
+            $order_mtr = floatval($pl['target_mtrs'] ?? 0);
+            $wt_mt_gm  = floatval($pl['wt_mt'] ?? 0); // g/mtr in production_plan
+            if ($order_mtr <= 0 && floatval($pl['target_qty'] ?? 0) > 0 && $wt_mt_gm > 0) {
+                $order_mtr = (floatval($pl['target_qty']) * 1000.0) / $wt_mt_gm;
+            }
+            $pend_mtr = max(0, $order_mtr - $prod_mtr);
+
+            $bom_match = $find_bom($pl);
+            $design = $bom_match['design'];
+            $bom_items = $bom_match['items'];
+            $scrap_pct = ($design && floatval($design['scrap_allowance_pct']) > 0) ? floatval($design['scrap_allowance_pct']) : 3.0;
+            if ($wt_mt_gm <= 0 && $design && floatval($design['calc_wt_per_mtr_gm']) > 0) {
+                $wt_mt_gm = floatval($design['calc_wt_per_mtr_gm']);
+            }
+            $finish_wt_kg_mtr = $wt_mt_gm / 1000.0;
+
+            // Machine info (from mc_id or mc_start_times JSON)
+            $mc_names = array();
+            $mc_types = array();
+            $mc_ids_used = array();
+            $mc_id_int = intval($pl['mc_id'] ?? 0);
+            if ($mc_id_int > 0 && isset($mc_map[$mc_id_int])) {
+                $mc_ids_used[] = $mc_id_int;
+            } elseif (!empty($pl['mc_start_times'])) {
+                $mst = json_decode((string)$pl['mc_start_times'], true);
+                if (is_array($mst)) {
+                    foreach (array_keys($mst) as $mk) {
+                        if (isset($mc_map[intval($mk)])) $mc_ids_used[] = intval($mk);
+                    }
+                }
+            }
+            foreach ($mc_ids_used as $mid) {
+                $mc_names[] = $mc_map[$mid]['name'];
+                $mc_types[] = ($mc_map[$mid]['no_of_bobbins'] > 0 ? $mc_map[$mid]['no_of_bobbins'] . '-Spools ' : '') . $mc_map[$mid]['type'];
+            }
+            $mc_count = max(1, count($mc_ids_used));
+            $mc_label = !empty($mc_names) ? implode(', ', $mc_names) : ($design['recommended_machine_type'] ?? 'Tubular Strander');
+            $mc_type_label = !empty($mc_types) ? implode(' / ', array_unique($mc_types)) : ($design['recommended_machine_type'] ?? 'Strander');
+
+            // Production speed & 12hr/24hr estimate
+            $line_speed = floatval($pl['line_speed'] ?? 0);
+            if ($line_speed <= 0) $line_speed = floatval($pl['target_speed'] ?? 0);
+            $pitch = floatval($pl['pitch'] ?? 0);
+            $mc_rpm = floatval($pl['mc_speed'] ?? 0);
+            if ($line_speed <= 0 && $mc_rpm > 0 && $pitch > 0) {
+                $line_speed = ($mc_rpm * $pitch) / 1000.0;
+            }
+            if ($line_speed <= 0) $line_speed = 12.0; // standard safe fallback m/min
+
+            $shift_hrs = floatval($pl['shift_hours'] ?? 11.5);
+            if ($shift_hrs <= 0) $shift_hrs = 11.5;
+            $shifts_per_day = (strtolower(trim((string)($pl['plan_shift'] ?? 'Both'))) === 'both') ? 2 : 1;
+            $est_12hr = round($line_speed * 60 * $shift_hrs, 0);
+            $est_24hr = round($est_12hr * $shifts_per_day * $mc_count, 0);
+
+            // Days to complete based on due_date or capacity
+            $days_by_cap = ($est_24hr > 0 && $pend_mtr > 0) ? round($pend_mtr / $est_24hr, 1) : 0;
+            $days_by_due = 0;
+            if (!empty($pl['due_date']) && $pl['due_date'] !== '0000-00-00') {
+                $diff_sec = strtotime($pl['due_date']) - strtotime(date('Y-m-d'));
+                $days_by_due = max(1, (int)ceil($diff_sec / 86400));
+            }
+            $eff_days = ($days_by_cap > 0) ? $days_by_cap : ($days_by_due > 0 ? $days_by_due : 1);
+            $daily_mtr_plan = ($eff_days > 0 && $pend_mtr > 0) ? min($pend_mtr, $pend_mtr / $eff_days) : 0;
+            if ($est_24hr > 0 && $pend_mtr > 0) {
+                $daily_mtr_plan = min($pend_mtr, $est_24hr);
+            }
+
+            // Bobbin / Reel estimate (standard 1000m per reel, 2000m for <=1.5mm)
+            $mtr_per_reel = (floatval($pl['size'] ?? 0) <= 1.50 && floatval($pl['size'] ?? 0) > 0) ? 2000 : 1000;
+            $bob_order = ($order_mtr > 0) ? ceil($order_mtr / $mtr_per_reel) : 0;
+            $bob_pend  = ($pend_mtr > 0) ? ceil($pend_mtr / $mtr_per_reel) : 0;
+
+            $plan_mat = $norm_mat($pl['material_grade'] ?? ($design['material_type'] ?? 'GI'));
+            $layers = array();
+            $plan_total_req_kg = 0;
+            $plan_rem_req_kg   = 0;
+            $plan_daily_kg     = 0;
+            $plan_spools       = 0;
+
+            if (!empty($bom_items)) {
+                $factor = 1.0 + ($scrap_pct / 100.0);
+                foreach ($bom_items as $bi) {
+                    $w_dia = number_format(floatval($bi['wire_dia_mm']), 2, '.', '');
+                    $w_qty = intval($bi['wire_qty']);
+                    $line_wt_gm = floatval($bi['line_wt_per_mtr_gm']); // g/mtr
+                    $line_wt_kg_mtr = $line_wt_gm / 1000.0;
+                    $tot_kg = round($order_mtr * $line_wt_kg_mtr * $factor, 2);
+                    $con_kg = round($prod_mtr * $line_wt_kg_mtr * $factor, 2);
+                    $rem_kg = round($pend_mtr * $line_wt_kg_mtr * $factor, 2);
+                    $day_kg = round($daily_mtr_plan * $line_wt_kg_mtr * $factor, 2);
+                    $wk_kg  = round($day_kg * 7, 2);
+
+                    $layers[] = array(
+                        'role'        => $bi['layer_role'] ?: 'Layer',
+                        'wire_dia'    => $w_dia,
+                        'wire_qty'    => $w_qty,
+                        'lay_factor'  => floatval($bi['lay_factor'] ?: 1),
+                        'wt_gm_mtr'   => $line_wt_gm,
+                        'total_kg'    => $tot_kg,
+                        'consumed_kg' => $con_kg,
+                        'rem_kg'      => $rem_kg,
+                        'per_day_kg'  => $day_kg,
+                        'week_kg'     => $wk_kg,
+                        'mat'         => $plan_mat,
+                        'label'       => $bi['component_label'] ?: ($plan_mat . ' ' . $w_dia . ' mm'),
+                    );
+
+                    $plan_total_req_kg += $tot_kg;
+                    $plan_rem_req_kg   += $rem_kg;
+                    $plan_daily_kg     += $day_kg;
+                    $plan_spools       += $w_qty;
+
+                    $sk = $plan_mat . '|' . $w_dia;
+                    if (!isset($size_agg[$sk])) {
+                        $size_agg[$sk] = array(
+                            'mat'         => $plan_mat,
+                            'dia'         => $w_dia,
+                            'label'       => $plan_mat . ' ' . $w_dia . ' mm',
+                            'base_sizes'  => array(),
+                            'total_kg'    => 0,
+                            'consumed_kg' => 0,
+                            'rem_kg'      => 0,
+                            'per_day_kg'  => 0,
+                            'week_kg'     => 0,
+                            'spools'      => 0,
+                            'store_kg'    => isset($rm_stock_map[$sk]) ? $rm_stock_map[$sk]['store_kg'] : 0,
+                            'wip_kg'      => isset($rm_stock_map[$sk]) ? $rm_stock_map[$sk]['wip_kg'] : 0,
+                        );
+                    }
+                    $size_agg[$sk]['total_kg']    += $tot_kg;
+                    $size_agg[$sk]['consumed_kg'] += $con_kg;
+                    $size_agg[$sk]['rem_kg']      += $rem_kg;
+                    $size_agg[$sk]['per_day_kg']  += $day_kg;
+                    $size_agg[$sk]['week_kg']     += $wk_kg;
+                    $size_agg[$sk]['spools']      += $w_qty;
+                    $bs = trim((string)($pl['size'] ?? ''));
+                    if ($bs !== '' && !in_array($bs, $size_agg[$sk]['base_sizes'], true)) {
+                        $size_agg[$sk]['base_sizes'][] = $bs;
+                    }
+                }
+            } else {
+                // Fallback directly from production_plan input_wire_dia + wire_count + wt_mt
+                $w_dia = $norm_dia($pl['input_wire_dia'] ?? '') ?: '0.30';
+                $w_qty = max(1, intval($pl['wire_count'] ?? 1));
+                $factor = 1.0 + ($scrap_pct / 100.0);
+                $tot_kg = round($order_mtr * $finish_wt_kg_mtr * $factor, 2);
+                $con_kg = round($prod_mtr * $finish_wt_kg_mtr * $factor, 2);
+                $rem_kg = round($pend_mtr * $finish_wt_kg_mtr * $factor, 2);
+                $day_kg = round($daily_mtr_plan * $finish_wt_kg_mtr * $factor, 2);
+                $wk_kg  = round($day_kg * 7, 2);
+
+                $layers[] = array(
+                    'role'        => 'Single / Plan Spec',
+                    'wire_dia'    => $w_dia,
+                    'wire_qty'    => $w_qty,
+                    'lay_factor'  => 1.0,
+                    'wt_gm_mtr'   => $wt_mt_gm,
+                    'total_kg'    => $tot_kg,
+                    'consumed_kg' => $con_kg,
+                    'rem_kg'      => $rem_kg,
+                    'per_day_kg'  => $day_kg,
+                    'week_kg'     => $wk_kg,
+                    'mat'         => $plan_mat,
+                    'label'       => ($pl['input_wire_dia'] ?: ($plan_mat . ' ' . $w_dia . ' mm')) . ' (Plan Wt)',
+                );
+
+                $plan_total_req_kg = $tot_kg;
+                $plan_rem_req_kg   = $rem_kg;
+                $plan_daily_kg     = $day_kg;
+                $plan_spools       = $w_qty;
+
+                $sk = $plan_mat . '|' . $w_dia;
+                if (!isset($size_agg[$sk])) {
+                    $size_agg[$sk] = array(
+                        'mat'         => $plan_mat,
+                        'dia'         => $w_dia,
+                        'label'       => $plan_mat . ' ' . $w_dia . ' mm',
+                        'base_sizes'  => array(),
+                        'total_kg'    => 0,
+                        'consumed_kg' => 0,
+                        'rem_kg'      => 0,
+                        'per_day_kg'  => 0,
+                        'week_kg'     => 0,
+                        'spools'      => 0,
+                        'store_kg'    => isset($rm_stock_map[$sk]) ? $rm_stock_map[$sk]['store_kg'] : 0,
+                        'wip_kg'      => isset($rm_stock_map[$sk]) ? $rm_stock_map[$sk]['wip_kg'] : 0,
+                    );
+                }
+                $size_agg[$sk]['total_kg']    += $tot_kg;
+                $size_agg[$sk]['consumed_kg'] += $con_kg;
+                $size_agg[$sk]['rem_kg']      += $rem_kg;
+                $size_agg[$sk]['per_day_kg']  += $day_kg;
+                $size_agg[$sk]['week_kg']     += $wk_kg;
+                $size_agg[$sk]['spools']      += $w_qty;
+                $bs = trim((string)($pl['size'] ?? ''));
+                if ($bs !== '' && !in_array($bs, $size_agg[$sk]['base_sizes'], true)) {
+                    $size_agg[$sk]['base_sizes'][] = $bs;
+                }
+            }
+
+            $res['plans'][] = array(
+                'plan_id'        => $pid,
+                'plan_code'      => $pl['plan_code'] ?: ('RP-' . $pid),
+                'order_ref'      => $pl['order_ref'] ?: '-',
+                'spec_label'     => $pl['spec_label'] ?: ($pl['size'] . ' mm ' . $pl['construction'] . ' ' . $pl['material_grade']),
+                'size'           => $pl['size'],
+                'construction'   => $pl['construction'],
+                'material_grade' => $pl['material_grade'],
+                'mat'            => $plan_mat,
+                'status'         => $pl['status'],
+                'priority'       => $pl['priority'],
+                'due_date'       => $pl['due_date'],
+                'bom_source'     => $bom_match['matched_by'],
+                'bom_code'       => $design ? $design['design_code'] : '',
+                'scrap_pct'      => $scrap_pct,
+                'order_mtr'      => round($order_mtr, 0),
+                'produced_mtr'   => round($prod_mtr, 0),
+                'produced_kg'    => round($prod_kg, 2),
+                'pending_mtr'    => round($pend_mtr, 0),
+                'wt_gm_mtr'      => $wt_mt_gm,
+                'mc_label'       => $mc_label,
+                'mc_type'        => $mc_type_label,
+                'mc_count'       => $mc_count,
+                'pitch'          => $pitch,
+                'mc_rpm'         => $mc_rpm,
+                'line_speed'     => round($line_speed, 2),
+                'est_12hr'       => $est_12hr,
+                'est_24hr'       => $est_24hr,
+                'days_complete'  => $eff_days,
+                'total_req_kg'   => round($plan_total_req_kg, 2),
+                'rem_req_kg'     => round($plan_rem_req_kg, 2),
+                'per_day_kg'     => round($plan_daily_kg, 2),
+                'week_req_kg'    => round($plan_daily_kg * 7, 2),
+                'total_spools'   => $plan_spools,
+                'bob_order'      => $bob_order,
+                'bob_pend'       => $bob_pend,
+                'layers'         => $layers,
+            );
+
+            $res['totals']['plan_count']++;
+            $res['totals']['order_mtr']     += $order_mtr;
+            $res['totals']['produced_mtr']  += $prod_mtr;
+            $res['totals']['pending_mtr']   += $pend_mtr;
+            $res['totals']['total_req_kg']  += $plan_total_req_kg;
+            $res['totals']['rem_req_kg']    += $plan_rem_req_kg;
+            $res['totals']['per_day_kg']    += $plan_daily_kg;
+            $res['totals']['week_req_kg']   += ($plan_daily_kg * 7);
+            $res['totals']['total_spools']  += $plan_spools;
+            $res['totals']['bobbins_order'] += $bob_order;
+            $res['totals']['bobbins_pend']  += $bob_pend;
+        }
+
+        // Also include RM sizes that are in Store Stock even if not in any active plan
+        foreach ($rm_stock_map as $sk => $sm) {
+            if (!isset($size_agg[$sk])) {
+                $size_agg[$sk] = array(
+                    'mat'         => $sm['mat'],
+                    'dia'         => $sm['dia'],
+                    'label'       => $sm['label'] ?: ($sm['mat'] . ' ' . $sm['dia'] . ' mm'),
+                    'base_sizes'  => array('— (Stock Only)'),
+                    'total_kg'    => 0,
+                    'consumed_kg' => 0,
+                    'rem_kg'      => 0,
+                    'per_day_kg'  => 0,
+                    'week_kg'     => 0,
+                    'spools'      => 0,
+                    'store_kg'    => $sm['store_kg'],
+                    'wip_kg'      => $sm['wip_kg'],
+                );
+            }
+        }
+
+        ksort($size_agg);
+        $total_avail_stock = 0;
+        $total_balance = 0;
+        foreach ($size_agg as $row) {
+            $avail = floatval($row['store_kg']) + floatval($row['wip_kg']);
+            $bal   = $avail - floatval($row['rem_kg']);
+            $days_stock = ($row['per_day_kg'] > 0) ? round($avail / $row['per_day_kg'], 1) : ($avail > 0 ? 999 : 0);
+            $row['avail_kg']   = round($avail, 2);
+            $row['balance_kg'] = round($bal, 2);
+            $row['days_stock'] = $days_stock;
+            $row['base_size_str'] = implode(', ', $row['base_sizes']);
+            $res['size_summary'][] = $row;
+            $total_avail_stock += $avail;
+            $total_balance     += $bal;
+        }
+
+        $res['totals']['stock_kg']   = round($total_avail_stock, 2);
+        $res['totals']['balance_kg'] = round($total_balance, 2);
+
+        return $res;
     }
 }
