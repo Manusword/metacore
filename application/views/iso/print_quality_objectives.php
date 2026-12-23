@@ -86,18 +86,22 @@ $list    = (isset($rows) && is_array($rows)) ? $rows : array();
 </div>
 
 <div class="page">
-    <h1 class="doc-title">QUALITY OBJECTIVES</h1>
-    <hr class="title-rule">
-
-    <div class="comp-block" style="display:flex;align-items:center;justify-content:center;gap:16px;text-align:left;">
-        <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:64px;max-width:110px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
-        <div>
-            <div class="cname"><?php echo htmlspecialchars($comp_name); ?></div>
-            <div>Document No.: <?php echo htmlspecialchars($doc_no); ?></div>
-            <div>Revision No.: <?php echo htmlspecialchars($rev_no); ?></div>
-            <div>Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
+    <div class="comp-block" style="display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;gap:14px;">
+            <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:58px;max-width:100px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+            <div>
+                <div class="cname" style="font-size:15.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                <?php if (!empty($comp['full_address'])): ?><div style="font-size:10px;color:#475569;"><?php echo htmlspecialchars($comp['full_address']); ?></div><?php endif; ?>
+            </div>
+        </div>
+        <div style="text-align:right;font-size:11px;line-height:1.45;flex-shrink:0;">
+            <div><strong>Document No.:</strong> <?php echo htmlspecialchars($doc_no); ?></div>
+            <div><strong>Revision No.:</strong> <?php echo htmlspecialchars($rev_no); ?></div>
+            <div><strong>Effective Date:</strong> <?php echo htmlspecialchars($eff_dt); ?></div>
         </div>
     </div>
+    <hr class="title-rule">
+    <h1 class="doc-title" style="margin-bottom:22px;">QUALITY OBJECTIVES</h1>
 
     <div class="sec-head">Quality Objectives</div>
     <p class="intro-txt">

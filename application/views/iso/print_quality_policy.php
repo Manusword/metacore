@@ -86,16 +86,21 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
 
 <div class="page">
     <div>
-        <h1 class="doc-title" id="qpMainTitle">QUALITY POLICY &nbsp;|&nbsp; गुणवत्ता नीति</h1>
-        <hr class="title-rule">
-
-        <div class="comp-block" style="display:flex;align-items:center;justify-content:center;gap:16px;text-align:left;">
-            <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:60px;max-width:105px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
-            <div>
-                <div class="cname"><?php echo htmlspecialchars($comp_upper); ?></div>
-                <div>Document No.: <?php echo htmlspecialchars($doc_no); ?> &nbsp;|&nbsp; Revision No.: <?php echo htmlspecialchars($rev_no); ?> &nbsp;|&nbsp; Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
+        <div class="comp-block" style="display:flex;align-items:center;justify-content:space-between;gap:16px;text-align:left;margin-bottom:14px;">
+            <div style="display:flex;align-items:center;gap:14px;">
+                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:58px;max-width:100px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                <div>
+                    <div class="cname" style="font-size:17px;"><?php echo htmlspecialchars($comp_upper); ?></div>
+                    <?php if (!empty($comp['full_address'])): ?><div style="font-size:10.5px;color:#475569;"><?php echo htmlspecialchars($comp['full_address']); ?></div><?php endif; ?>
+                </div>
+            </div>
+            <div style="text-align:right;font-size:11.5px;line-height:1.5;flex-shrink:0;">
+                <div><strong>Document No.:</strong> <?php echo htmlspecialchars($doc_no); ?></div>
+                <div><strong>Revision No.:</strong> <?php echo htmlspecialchars($rev_no); ?> &nbsp;|&nbsp; <strong>Effective Date:</strong> <?php echo htmlspecialchars($eff_dt); ?></div>
             </div>
         </div>
+        <hr class="title-rule">
+        <h1 class="doc-title" id="qpMainTitle" style="margin-bottom:16px;">QUALITY POLICY &nbsp;|&nbsp; गुणवत्ता नीति</h1>
 
         <div class="lang-grid both" id="qpGrid">
             <!-- ENGLISH -->
