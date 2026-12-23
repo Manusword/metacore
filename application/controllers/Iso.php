@@ -731,4 +731,75 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_rm_register', $data);
     }
+
+    public function qms_rm_purchase()
+    {
+        $sid  = intval($this->input->get('supplier_id'));
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $data = array(
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-QMS-PUR-01'),
+            'suppliers'   => $this->Isomodel->get_active_suppliers(),
+            'supplier_id' => $sid,
+            'from'        => $from,
+            'to'          => $to,
+            'rows'        => $this->Isomodel->get_rm_purchase_details($sid, $from, $to),
+        );
+        $this->load->view('iso/print_rm_purchase', $data);
+    }
+
+    public function qms_approved_suppliers()
+    {
+        $data = array(
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-06'),
+            'suppliers' => $this->Isomodel->get_active_suppliers(),
+        );
+        $this->load->view('iso/print_approved_suppliers', $data);
+    }
+
+    public function qms_supplier_eval()
+    {
+        $sid = intval($this->input->get('supplier_id'));
+        $data = array(
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-07'),
+            'suppliers'   => $this->Isomodel->get_active_suppliers(),
+            'supplier_id' => $sid,
+            'eval'        => $this->Isomodel->get_supplier_eval_data($sid),
+        );
+        $this->load->view('iso/print_supplier_eval', $data);
+    }
+
+    public function qms_incoming_inspection()
+    {
+        $sid = intval($this->input->get('supplier_id'));
+        $sup = ($sid > 0 && $this->db->table_exists('supplier')) ? $this->db->get_where('supplier', array('id' => $sid))->row_array() : array();
+        $data = array(
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-08'),
+            'suppliers' => $this->Isomodel->get_active_suppliers(),
+            'sup'       => $sup ?: array(),
+        );
+        $this->load->view('iso/print_incoming_inspection', $data);
+    }
+
+    public function qms_wi_rm_receipt()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-WI-01'),
+        );
+        $this->load->view('iso/print_wi_rm_receipt', $data);
+    }
+
+    public function qms_process_flow()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-PFD-01'),
+        );
+        $this->load->view('iso/print_process_flow', $data);
+    }
 }

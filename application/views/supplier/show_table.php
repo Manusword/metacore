@@ -70,18 +70,18 @@
                 <td><?php if(isset($r['del_place']))echo $r['del_place'];?></td>
                 <td><?php if(isset($r['mod_of_dis']))echo $r['mod_of_dis'];?></td>
                 <td><?php if(isset($r['id']))echo $r['id'];?></td>
-								<td>
-                    <a href="<?php base_url()?>home?Supplier/add/<?php if(isset($r['id']))echo $r['id']?>" target="_blank"  class="btn btn-warning" style=" float:left;">
+								<td style="white-space:nowrap;">
+                    <a href="<?php base_url()?>home?Supplier/add/<?php if(isset($r['id']))echo $r['id']?>" target="_blank" class="btn btn-warning btn-sm" title="Edit Supplier">
                       <i class="nav-icon i-Pen-2"></i>
                     </a>
-                    <?php /*
-                    <a style=" margin-left:10px; float:left; margin-left:1px;" href="<?php echo base_url()?>index.php/Ajex/supplier_ledger/<?php echo $r['id']?>" target="_blank" title="Supplier Ledger" class="btn btn-primary "  >
-                        <span class="fa fa-book"></span>
+                    <?php if (!empty($r['id'])): $sid_q = intval($r['id']); ?>
+                    <a href="<?php echo base_url('index.php/Iso/qms_rm_purchase?supplier_id='.$sid_q); ?>" target="_blank" class="btn btn-info btn-sm" title="RM Purchase Details (MCI-QMS-PUR-01)" style="margin-left:3px;font-weight:600;">
+                      RM Purchase &#8599;
                     </a>
-                    <a style=" margin-left:10px; float:left; margin-left:1px;" href="<?php echo base_url()?>index.php/Supplier/supplier_rate_list/<?php echo $r['id']?>" target="_blank" title="Supplier Rate List" class="btn btn-success " >
-                        <span class="fa fa-book"></span>
+                    <a href="<?php echo base_url('index.php/Iso/qms_supplier_eval?supplier_id='.$sid_q); ?>" target="_blank" class="btn btn-success btn-sm" title="Supplier Evaluation Form (MCI-QMS-FRM-07)" style="margin-left:3px;font-weight:600;">
+                      Eval &#8599;
                     </a>
-                    */?>
+                    <?php endif; ?>
                 </td>
               </tr>
 						<?php

@@ -362,10 +362,16 @@ class Isomodel extends CI_Model
 
         // 3b. Auto-ensure Metalcore's own Policy docs exist in iso_documents
         $pol_docs = array(
-            array('MCI-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)', 'Policy',   '5.2',   'Management', '00', 'Iso/qms_quality_policy'),
-            array('MCI-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',    'Policy',   '6.2',   'Quality',    '00', 'Iso/qms_quality_objectives'),
-            array('MCI-QMS-STR-01', 'Material Issue Sheet (Date-Wise)',             'Form',     '8.5.4', 'Store',      '00', 'Iso/qms_material_issue'),
-            array('MCI-QMS-STR-02', 'RM Issue & Receive Register (Monthly 01-31)',  'Register', '8.5.4', 'Store',      '00', 'Iso/qms_rm_register'),
+            array('MCI-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)',   'Policy',           '5.2',   'Management', '00', 'Iso/qms_quality_policy'),
+            array('MCI-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',      'Policy',           '6.2',   'Quality',    '00', 'Iso/qms_quality_objectives'),
+            array('MCI-QMS-STR-01', 'Material Issue Sheet (Date-Wise)',               'Form',             '8.5.4', 'Store',      '00', 'Iso/qms_material_issue'),
+            array('MCI-QMS-STR-02', 'RM Issue & Receive Register (Monthly 01-31)',    'Register',         '8.5.4', 'Store',      '00', 'Iso/qms_rm_register'),
+            array('MCI-QMS-PUR-01', 'RM Purchase Details Register (Supplier-Wise)',   'Register',         '8.4',   'Purchase',   '00', 'Iso/qms_rm_purchase'),
+            array('MCI-QMS-FRM-06', 'Approved Supplier List (ASL)',                   'Form',             '8.4.1', 'Purchase',   '00', 'Iso/qms_approved_suppliers'),
+            array('MCI-QMS-FRM-07', 'Supplier Evaluation Form',                       'Form',             '8.4.1', 'Purchase',   '00', 'Iso/qms_supplier_eval'),
+            array('MCI-QMS-FRM-08', 'Incoming Material Inspection Report',            'Form',             '8.4.2', 'Quality',    '00', 'Iso/qms_incoming_inspection'),
+            array('MCI-QMS-WI-01',  'Work Instruction — Raw Material Receipt (FIFO)', 'Work Instruction', '8.5.4', 'Store',      '00', 'Iso/qms_wi_rm_receipt'),
+            array('MCI-QMS-PFD-01', 'Process Flow Chart (Wire Rope & Strand Mfg)',    'Chart',            '4.4',   'Production', '00', 'Iso/qms_process_flow'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -847,6 +853,91 @@ class Isomodel extends CI_Model
             'summary'  => array_values($sum_map),
             'received' => array_values($rec_map),
             'issued'   => array_values($iss_map),
+        );
+    }
+
+    /* ---------- RM PURCHASE DETAILS REGISTER (MCI-QMS-PUR-01) ---------- */
+    public function get_rm_purchase_details($supplier_id = 0, $from = '', $to = '')
+    {
+        if (!$this->db->table_exists('product_invoice_entry_details')) return array();
+        $params = array();
+        $where  = " WHERE UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM' ";
+        if (intval($supplier_id) > 0) {
+            $where .= " AND D.supplier_id = ? ";
+            $params[] = intval($supplier_id);
+        }
+        if ($from !== '') {
+            $where .= " AND D.invoice_date >= ? ";
+            $params[] = $from;
+        }
+        if ($to !== '') {
+            $where .= " AND D.invoice_date <= ? ";
+            $params[] = $to;
+        }
+        return $this->db->query("
+            SELECT D.invoice_date, D.invoice_no, D.supplier_id,
+                   COALESCE(S.name, 'Supplier') AS supplier_name,
+                   COALESCE(P.name, 'RM Wire') AS product_name,
+                   COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), '') AS size_mm,
+                   COALESCE(G.name, '') AS grade_name,
+                   COALESCE(D.package, 0) AS pkg_cnt,
+                   COALESCE(D.net, 0) AS qty_kg,
+                   COALESCE(D.price, 0) AS rate_kg,
+                   COALESCE(D.amount, 0) AS amount
+            FROM product_invoice_entry_details D
+            LEFT JOIN supplier S ON S.id = D.supplier_id
+            LEFT JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN product_grade G ON G.id = D.product_grade_id
+            {$where}
+            ORDER BY D.invoice_date DESC, D.details_id DESC
+            LIMIT 400
+        ", $params)->result_array();
+    }
+
+    public function get_active_suppliers()
+    {
+        if (!$this->db->table_exists('supplier')) return array();
+        return $this->db->query("SELECT id, name, product_type, approved_no, con_name1, con_mob1, telphone, email, city, status FROM supplier WHERE status = 'Active' ORDER BY name ASC")->result_array();
+    }
+
+    public function get_supplier_eval_data($supplier_id = 0)
+    {
+        $sid = intval($supplier_id);
+        if ($sid <= 0 || !$this->db->table_exists('supplier')) return array();
+        $sup = $this->db->get_where('supplier', array('id' => $sid))->row_array();
+        if (empty($sup)) return array();
+
+        $po_cnt  = $this->db->table_exists('po_entry') ? intval($this->db->query("SELECT COUNT(*) AS c FROM po_entry WHERE supplier_id = ?", array($sid))->row()->c) : 0;
+        $inv_cnt = $this->db->table_exists('product_invoice_entry') ? intval($this->db->query("SELECT COUNT(*) AS c FROM product_invoice_entry WHERE supplier_id = ?", array($sid))->row()->c) : 0;
+        $lot_tot = 0; $lot_fail = 0;
+        if ($this->db->table_exists('qc_rm_inspection_coils') && $this->db->table_exists('qc_rm_inspection')) {
+            $r = $this->db->query("
+                SELECT COUNT(*) AS tot,
+                       SUM(CASE WHEN UPPER(COALESCE(C.qc_decision,'')) IN ('REJECT','REJECTED','FAIL') THEN 1 ELSE 0 END) AS fail_c
+                FROM qc_rm_inspection_coils C
+                INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+                WHERE Q.supplier_id = ?
+            ", array($sid))->row_array();
+            $lot_tot  = intval($r['tot'] ?? 0);
+            $lot_fail = intval($r['fail_c'] ?? 0);
+        }
+        $q_marks = ($lot_tot > 0) ? round((($lot_tot - $lot_fail) / $lot_tot) * 40, 1) : 40;
+        $d_marks = ($po_cnt > 0) ? min(25, round(($inv_cnt / $po_cnt) * 25, 1)) : ($inv_cnt > 0 ? 25 : 22);
+        $p_marks = 13; $r_marks = 9; $doc_marks = 9;
+        $total   = round($q_marks + $d_marks + $p_marks + $r_marks + $doc_marks, 1);
+
+        return array(
+            'supplier'   => $sup,
+            'po_cnt'     => $po_cnt,
+            'inv_cnt'    => $inv_cnt,
+            'lot_tot'    => $lot_tot,
+            'lot_fail'   => $lot_fail,
+            'q_marks'    => $q_marks,
+            'd_marks'    => $d_marks,
+            'p_marks'    => $p_marks,
+            'r_marks'    => $r_marks,
+            'doc_marks'  => $doc_marks,
+            'total'      => $total,
         );
     }
 }
