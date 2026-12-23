@@ -1071,29 +1071,39 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
     </div>
 </div>
 
-<!-- ================= GLOBAL MINI STICKY NOTE MODAL ================= -->
+<!-- ================= GLOBAL MINI STICKY NOTE MODAL (Persistent Single Note + Rich Format) ================= -->
 <div class="modal fade" id="hdrStickyModal" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-sm" role="document" style="margin-top:12vh;">
-        <div class="modal-content" style="background:#fef08a; color:#1e293b; border:2px solid #eab308; border-radius:10px;">
-            <div class="modal-header py-2" style="border-bottom:1px dashed rgba(15,23,42,0.2);">
-                <h6 class="modal-title font-weight-bold" style="color:#0f172a;">📝 Quick Sticky Note</h6>
-                <button type="button" class="close" data-dismiss="modal" style="color:#0f172a;">&times;</button>
+    <div class="modal-dialog" role="document" style="margin-top:10vh; max-width:390px;">
+        <div class="modal-content" id="hdrStickyCard" style="background:#fef08a; color:#1e293b; border:2px solid #eab308; border-radius:10px; box-shadow:0 18px 42px rgba(0,0,0,0.35);">
+            <div class="modal-header py-2 px-3" style="border-bottom:1px dashed rgba(15,23,42,0.22); align-items:center;">
+                <h6 class="modal-title font-weight-bold mb-0" style="color:#0f172a;">📝 Quick Note</h6>
+                <div class="d-flex align-items-center" style="gap:5px;">
+                    <button type="button" onmousedown="event.preventDefault();document.execCommand('bold',false,null);" title="Bold" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:900;font-size:12px;cursor:pointer;">B</button>
+                    <button type="button" onmousedown="event.preventDefault();document.execCommand('strikeThrough',false,null);" title="Strikethrough (Mark Done / Cut text)" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:800;font-size:12px;text-decoration:line-through;cursor:pointer;">S</button>
+                    <button type="button" onmousedown="event.preventDefault();document.execCommand('insertUnorderedList',false,null);" title="Bullet List" style="width:26px;height:24px;border:1px solid rgba(15,23,42,0.3);border-radius:4px;background:rgba(255,255,255,0.7);color:#0f172a;font-weight:800;font-size:13px;cursor:pointer;">•</button>
+                    <button type="button" class="close ml-1" data-dismiss="modal" style="color:#0f172a; padding:0; margin:0;">&times;</button>
+                </div>
             </div>
             <form id="hdrStickyForm" onsubmit="return hdrSaveSticky(event);">
                 <div class="modal-body p-2">
-                    <input type="text" name="title" class="form-control form-control-sm mb-2" placeholder="Title (optional)" style="background:rgba(255,255,255,0.65); color:#0f172a; border:1px solid #eab308; font-weight:700;">
-                    <textarea name="content" rows="4" class="form-control form-control-sm mb-2" placeholder="Write a quick note... (syncs to Tasks & Notes)" required style="background:rgba(255,255,255,0.65); color:#0f172a; border:1px solid #eab308;"></textarea>
-                    <select name="color" class="form-control form-control-sm" style="background:rgba(255,255,255,0.65); color:#0f172a; border:1px solid #eab308;">
-                        <option value="yellow">Yellow</option><option value="green">Green</option><option value="blue">Blue</option><option value="orange">Orange</option><option value="pink">Pink</option>
-                    </select>
-                </div>
-                <div class="modal-footer py-2" style="border-top:1px dashed rgba(15,23,42,0.2);">
-                    <button type="submit" class="btn btn-sm font-weight-bold" style="background:#0f172a; color:#fef08a;">💾 Save Note</button>
+                    <div id="hdrStickyEditor" contenteditable="true"
+                         style="min-height:190px; max-height:340px; overflow-y:auto; padding:10px 12px; border-radius:7px; background:rgba(255,255,255,0.68); color:#0f172a; border:1px solid #eab308; font-size:13px; line-height:1.5; outline:none;"
+                         data-placeholder="Write notes... Select text & click B (Bold) or S (Cut Done)"></div>
+                    <div class="d-flex justify-content-between align-items-center mt-2">
+                        <select name="color" id="hdrStickyColor" onchange="hdrApplyStickyColor(this.value)" class="form-control form-control-sm" style="width:110px; background:rgba(255,255,255,0.75); color:#0f172a; border:1px solid rgba(15,23,42,0.25);">
+                            <option value="yellow">Yellow</option><option value="green">Green</option><option value="blue">Blue</option><option value="orange">Orange</option><option value="pink">Pink</option>
+                        </select>
+                        <small id="hdrStickyStatus" style="font-size:10.5px; font-weight:700; color:rgba(15,23,42,0.65);"></small>
+                        <button type="submit" class="btn btn-sm font-weight-bold" style="background:#0f172a; color:#fef08a; padding:4px 12px;">💾 Save</button>
+                    </div>
                 </div>
             </form>
         </div>
     </div>
 </div>
+<style>
+    #hdrStickyEditor:empty::before { content: attr(data-placeholder); color: rgba(15,23,42,0.45); pointer-events: none; }
+</style>
 
 <script>
 (function(){
@@ -1162,16 +1172,51 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
         });
     }
 
-    // 4. Mini Sticky Note Save
+    // 4. Persistent Single Quick Note (Load on open + Save + Rich Bold / Strikethrough)
+    var stickyColors = {
+        yellow: ['#fef08a', '#eab308'],
+        green:  ['#bbf7d0', '#22c55e'],
+        blue:   ['#bae6fd', '#0284c7'],
+        orange: ['#fed7aa', '#ea580c'],
+        pink:   ['#fbcfe8', '#db2777']
+    };
+    window.hdrApplyStickyColor = function(c) {
+        var pair = stickyColors[c] || stickyColors.yellow;
+        var card = document.getElementById('hdrStickyCard');
+        if (card) { card.style.background = pair[0]; card.style.borderColor = pair[1]; }
+    };
+    if (typeof jQuery !== 'undefined') {
+        jQuery('#hdrStickyModal').on('show.bs.modal', function() {
+            var ed = document.getElementById('hdrStickyEditor');
+            var st = document.getElementById('hdrStickyStatus');
+            if (st) st.textContent = 'Loading...';
+            jQuery.getJSON('<?php echo base_url('index.php/Welcome/quick_sticky_get'); ?>', function(r) {
+                if (r && r.ok && r.note) {
+                    if (ed) ed.innerHTML = r.note.content || '';
+                    var sel = document.getElementById('hdrStickyColor');
+                    if (sel && r.note.color) { sel.value = r.note.color; window.hdrApplyStickyColor(r.note.color); }
+                    if (st) st.textContent = 'Synced ✓';
+                } else {
+                    if (ed && !ed.innerHTML.trim()) ed.innerHTML = '';
+                    if (st) st.textContent = 'Ready';
+                }
+            });
+        });
+    }
     window.hdrSaveSticky = function(e) {
         e.preventDefault();
-        jQuery.post('<?php echo base_url('index.php/Welcome/quick_sticky_save'); ?>', jQuery('#hdrStickyForm').serialize(), function(r) {
+        var ed = document.getElementById('hdrStickyEditor');
+        var sel = document.getElementById('hdrStickyColor');
+        var st = document.getElementById('hdrStickyStatus');
+        var html = ed ? ed.innerHTML : '';
+        var clr = sel ? sel.value : 'yellow';
+        if (st) st.textContent = 'Saving...';
+        jQuery.post('<?php echo base_url('index.php/Welcome/quick_sticky_save'); ?>', { content: html, color: clr }, function(r) {
             if (r && r.ok) {
-                jQuery('#hdrStickyModal').modal('hide');
-                jQuery('#hdrStickyForm')[0].reset();
-                if (typeof fun_message === 'function') fun_message('success', 'Sticky Saved', 'Added to Tasks & Notes', 'toast-bottom-right');
-                else alert('📝 Sticky Note saved to Tasks & Notes!');
+                if (st) st.textContent = 'Saved ✓';
+                if (typeof fun_message === 'function') fun_message('success', 'Quick Note Saved', 'Synced across reloads', 'toast-bottom-right');
             } else {
+                if (st) st.textContent = 'Error';
                 alert((r && r.error) || 'Could not save note');
             }
         }, 'json');

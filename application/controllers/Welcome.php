@@ -3006,31 +3006,60 @@ public function quick_search()
 }
 
 /**
- * Global Mini Sticky Note Quick Save -> synced with Tasks & Notes (`mom_sticky_notes`)
+ * Fetch the user's single persistent Quick Sticky Note
  */
-public function quick_sticky_save()
+public function quick_sticky_get()
 {
 	header('Content-Type: application/json; charset=utf-8');
-	$title = trim((string)$this->input->post('title'));
-	$body  = trim((string)$this->input->post('content'));
-	$color = trim((string)$this->input->post('color')) ?: 'yellow';
-	if ($title === '' && $body === '') {
-		echo json_encode(array('ok' => false, 'error' => 'Please enter a note.'));
-		return;
-	}
 	$this->load->model('Meetingmodel');
 	$this->Meetingmodel->ensure_schema();
 	$cid   = intval($this->session->userdata('company_id')) ?: 1;
 	$uname = (string)($this->session->userdata('login_username') ?: 'Admin');
-	$this->db->insert('mom_sticky_notes', array(
-		'company_id' => $cid,
-		'title'      => $title !== '' ? $title : mb_strimwidth($body, 0, 50, '...'),
-		'content'    => $body,
-		'color'      => in_array($color, array('yellow','green','blue','orange','pink'), true) ? $color : 'yellow',
-		'is_pinned'  => 1,
-		'updated_by' => $uname,
-	));
-	echo json_encode(array('ok' => true, 'id' => intval($this->db->insert_id())));
+	$row = $this->db->query(
+		"SELECT id, title, content, color, updated_at FROM mom_sticky_notes WHERE company_id = ? AND updated_by = ? AND title = 'Quick Note' ORDER BY id DESC LIMIT 1",
+		array($cid, $uname)
+	)->row_array();
+	echo json_encode(array('ok' => true, 'note' => $row ?: null));
+}
+
+/**
+ * Global Mini Sticky Note Quick Save (Updates single persistent Quick Note!)
+ */
+public function quick_sticky_save()
+{
+	header('Content-Type: application/json; charset=utf-8');
+	$body  = trim((string)$this->input->post('content'));
+	$color = trim((string)$this->input->post('color')) ?: 'yellow';
+	$color = in_array($color, array('yellow','green','blue','orange','pink'), true) ? $color : 'yellow';
+	$this->load->model('Meetingmodel');
+	$this->Meetingmodel->ensure_schema();
+	$cid   = intval($this->session->userdata('company_id')) ?: 1;
+	$uname = (string)($this->session->userdata('login_username') ?: 'Admin');
+
+	$existing = $this->db->query(
+		"SELECT id FROM mom_sticky_notes WHERE company_id = ? AND updated_by = ? AND title = 'Quick Note' ORDER BY id DESC LIMIT 1",
+		array($cid, $uname)
+	)->row_array();
+
+	if (!empty($existing['id'])) {
+		$nid = intval($existing['id']);
+		$this->db->where('id', $nid)->update('mom_sticky_notes', array(
+			'content'    => $body,
+			'color'      => $color,
+			'updated_by' => $uname,
+		));
+	} else {
+		$this->db->insert('mom_sticky_notes', array(
+			'company_id' => $cid,
+			'title'      => 'Quick Note',
+			'content'    => $body,
+			'color'      => $color,
+			'is_pinned'  => 1,
+			'updated_by' => $uname,
+		));
+		$nid = intval($this->db->insert_id());
+	}
+	echo json_encode(array('ok' => true, 'id' => $nid));
 }
 
 
