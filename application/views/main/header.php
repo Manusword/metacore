@@ -719,7 +719,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 </div>
 
                 <!-- Mini Sticky Note Popup Button -->
-                <button type="button" class="hdr-ico-btn" onclick="$('#hdrStickyModal').modal('show');" title="Quick Sticky Note (syncs with Tasks & Notes)">📝</button>
+                <button type="button" class="hdr-ico-btn" onclick="hdrOpenSticky()" title="Quick Sticky Note (syncs with Tasks & Notes)">📝</button>
                 <?php $hdr_cur_theme = (isset($user_theme) && $user_theme === 'light') ? 'light' : 'dark'; ?>
                 <!-- Permanent Per-User Dark / Light Theme Toggle -->
                 <button type="button" id="hdr_theme_toggle_btn" class="hdr-theme-btn" onclick="toggleUserThemeMode();" title="Switch Dark / Light Theme (Saved to your account)">
@@ -1093,7 +1093,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                             <option value="yellow">Yellow</option><option value="green">Green</option><option value="blue">Blue</option><option value="orange">Orange</option><option value="pink">Pink</option>
                         </select>
                         <small id="hdrStickyStatus" style="font-size:10.5px; font-weight:700; color:rgba(15,23,42,0.65);"></small>
-                        <button type="submit" class="btn btn-sm font-weight-bold" style="background:#0f172a; color:#fef08a; padding:4px 12px;">💾 Save</button>
+                        <button type="submit" class="btn btn-sm font-weight-bold" style="background:#15803d !important; color:#ffffff !important; border:none !important; border-radius:6px; padding:5px 14px; box-shadow:0 2px 6px rgba(21,128,61,0.35);">💾 Save Note</button>
                     </div>
                 </div>
             </form>
@@ -1184,24 +1184,23 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
         var card = document.getElementById('hdrStickyCard');
         if (card) { card.style.background = pair[0]; card.style.borderColor = pair[1]; }
     };
-    if (typeof jQuery !== 'undefined') {
-        jQuery('#hdrStickyModal').on('show.bs.modal', function() {
-            var ed = document.getElementById('hdrStickyEditor');
-            var st = document.getElementById('hdrStickyStatus');
-            if (st) st.textContent = 'Loading...';
-            jQuery.getJSON('<?php echo base_url('index.php/Welcome/quick_sticky_get'); ?>', function(r) {
-                if (r && r.ok && r.note) {
-                    if (ed) ed.innerHTML = r.note.content || '';
-                    var sel = document.getElementById('hdrStickyColor');
-                    if (sel && r.note.color) { sel.value = r.note.color; window.hdrApplyStickyColor(r.note.color); }
-                    if (st) st.textContent = 'Synced ✓';
-                } else {
-                    if (ed && !ed.innerHTML.trim()) ed.innerHTML = '';
-                    if (st) st.textContent = 'Ready';
-                }
-            });
+    window.hdrOpenSticky = function() {
+        jQuery('#hdrStickyModal').modal('show');
+        var ed = document.getElementById('hdrStickyEditor');
+        var st = document.getElementById('hdrStickyStatus');
+        if (st) st.textContent = 'Loading...';
+        jQuery.getJSON('<?php echo base_url('index.php/Welcome/quick_sticky_get'); ?>?t=' + Date.now(), function(r) {
+            if (r && r.ok && r.note) {
+                if (ed) ed.innerHTML = r.note.content || '';
+                var sel = document.getElementById('hdrStickyColor');
+                if (sel && r.note.color) { sel.value = r.note.color; window.hdrApplyStickyColor(r.note.color); }
+                if (st) st.textContent = 'Synced ✓';
+            } else {
+                if (ed && !ed.innerHTML.trim()) ed.innerHTML = '';
+                if (st) st.textContent = 'Ready';
+            }
         });
-    }
+    };
     window.hdrSaveSticky = function(e) {
         e.preventDefault();
         var ed = document.getElementById('hdrStickyEditor');
