@@ -662,24 +662,33 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 }
             </style>
 
-            <!-- LEFT: Company Name + Address / GST / Mob / Email + 1-Click Copy -->
+            <!-- LEFT: Clean Logo + Clickable Company Name (Opens Full Company Details Popup) -->
             <div class="d-flex align-items-center hdr-left-brand">
-                <div class="d-none d-sm-flex flex-column" style="min-width:0; max-width:100%;">
-                    <div class="d-flex align-items-center" style="gap:7px; min-width:0;">
-                        <h3 style="margin:0; font-size:17px; font-weight:800; line-height:1.15; letter-spacing:0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><?php echo htmlspecialchars($h_cname); ?></h3>
-                    </div>
-                    <div class="hdr-comp-meta" title="<?php echo htmlspecialchars($h_copy_txt); ?>">
-                        <?php
-                        $parts = array();
-                        if ($h_caddr) $parts[] = '📍 ' . htmlspecialchars($h_caddr);
-                        if ($h_cgst)  $parts[] = '<b>GST:</b> ' . htmlspecialchars($h_cgst);
-                        if ($h_cmob)  $parts[] = '📞 ' . htmlspecialchars($h_cmob);
-                        if ($h_cmail) $parts[] = '✉ ' . htmlspecialchars($h_cmail);
-                        echo implode(' &nbsp;•&nbsp; ', $parts);
-                        ?>
-                    </div>
+                <div class="d-none d-sm-flex align-items-center" style="min-width:0; max-width:100%;">
+                    <h3 onclick="$('#hdrCompanyModal').modal('show');"
+                        title="Click to view full Company Logo, Address, GST, Mobile &amp; Email"
+                        style="margin:0; font-size:18px; font-weight:800; line-height:1.15; letter-spacing:0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                        <?php echo htmlspecialchars($h_cname); ?>
+                        <span style="font-size:11px; opacity:0.6; font-weight:600;">ⓘ</span>
+                    </h3>
                 </div>
             </div>
+            <textarea id="hdrCompanyCopyText" style="position:fixed;left:-9999px;opacity:0;"><?php echo htmlspecialchars($h_copy_txt); ?></textarea>
+            <script>
+                window.hdrCopyCompanyInfo = function() {
+                    var ta = document.getElementById('hdrCompanyCopyText');
+                    if (!ta) return;
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(ta.value).then(function(){
+                            if (typeof fun_message === 'function') fun_message('success', 'Copied!', 'Company details copied for WhatsApp / Email', 'toast-bottom-right');
+                            else alert('Copied company details!');
+                        });
+                    } else {
+                        ta.select(); document.execCommand('copy');
+                        alert('Copied company details!');
+                    }
+                };
+            </script>
             <!-- CENTER: Intentionally Clean & Empty -->
             <div class="hdr-spacer"></div>
 
@@ -1008,6 +1017,41 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 </div>
             </div>
         </div>
+
+<!-- ================= COMPANY DETAILS POPUP MODAL ================= -->
+<div class="modal fade" id="hdrCompanyModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-md" role="document" style="margin-top:10vh;">
+        <div class="modal-content" style="background:var(--erp-surface-raised); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-top:4px solid #e37209; border-radius:12px;">
+            <div class="modal-header py-2" style="border-bottom:1px solid var(--erp-border);">
+                <h6 class="modal-title font-weight-bold" style="color:var(--erp-text-strong);">🏢 Company Profile</h6>
+                <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong);">&times;</button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="text-center mb-3">
+                    <?php if (!empty($h_c['logo'])): ?>
+                        <div style="display:inline-flex; padding:10px 18px; border-radius:10px; background:#ffffff; box-shadow:0 3px 12px rgba(0,0,0,0.12); margin-bottom:10px;">
+                            <img src="<?php echo base_url($h_c['logo']); ?>" alt="<?php echo htmlspecialchars($h_cname); ?>" style="max-height:64px; max-width:200px; object-fit:contain;">
+                        </div>
+                    <?php endif; ?>
+                    <h4 style="margin:0; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($h_cname); ?></h4>
+                </div>
+                <table class="table table-sm table-bordered mb-0" style="font-size:12.5px;">
+                    <tbody>
+                        <?php if ($h_caddr): ?><tr><th style="width:110px;">Address</th><td><?php echo nl2br(htmlspecialchars((string)($h_c['full_address'] ?? ''))); ?></td></tr><?php endif; ?>
+                        <?php if ($h_cgst): ?><tr><th>GST No.</th><td><strong style="color:#e37209;"><?php echo htmlspecialchars($h_cgst); ?></strong></td></tr><?php endif; ?>
+                        <?php if (!empty($h_c['state'])): ?><tr><th>State</th><td><?php echo htmlspecialchars($h_c['state'] . (!empty($h_c['state_code']) ? (' (' . $h_c['state_code'] . ')') : '')); ?></td></tr><?php endif; ?>
+                        <?php if ($h_cmob): ?><tr><th>Mobile</th><td><a href="tel:<?php echo htmlspecialchars($h_cmob); ?>"><?php echo htmlspecialchars($h_cmob); ?></a></td></tr><?php endif; ?>
+                        <?php if ($h_cmail): ?><tr><th>Email</th><td><a href="mailto:<?php echo htmlspecialchars($h_cmail); ?>"><?php echo htmlspecialchars($h_cmail); ?></a></td></tr><?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer py-2" style="border-top:1px solid var(--erp-border);">
+                <button type="button" class="btn btn-sm font-weight-bold" style="background:#e37209; color:#fff;" onclick="hdrCopyCompanyInfo()">📋 Copy Details</button>
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- ================= GLOBAL QUICK SEARCH (CTRL+K) MODAL ================= -->
 <div class="modal fade" id="hdrSearchModal" tabindex="-1" role="dialog" aria-hidden="true">
