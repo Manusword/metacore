@@ -17,15 +17,28 @@ $comp_city = !empty($company[0]['city']) ? $company[0]['city'] : 'Khushkhera, Ra
         min-height: 100vh;
         display: flex;
         position: relative;
-        background:
-            linear-gradient(90deg, rgba(11, 13, 18, 0.72) 0%, rgba(11, 13, 18, 0.30) 52%, rgba(11, 13, 18, 0.58) 100%),
-            url('<?php echo base_url("pic/login_rope_spool_bg.jpg"); ?>') center center / cover no-repeat;
+        overflow: hidden;
+        background: #0b0d12;
+    }
+    /* Flip bg horizontally so the orange wire rope spool sits clearly on the LEFT/CENTER (NOT hidden behind the login form!) */
+    .mc-login-wrap::before {
+        content: "";
+        position: fixed; inset: 0; z-index: 0;
+        background: url('<?php echo base_url("pic/login_rope_spool_bg.jpg"); ?>') center center / cover no-repeat;
+        transform: scaleX(-1);
+        pointer-events: none;
+    }
+    .mc-login-wrap::after {
+        content: "";
+        position: fixed; inset: 0; z-index: 0;
+        background: linear-gradient(90deg, rgba(11, 13, 18, 0.58) 0%, rgba(11, 13, 18, 0.16) 46%, rgba(11, 13, 18, 0.72) 100%);
+        pointer-events: none;
     }
 
     /* ================= LEFT BRAND / HERO PANEL ================= */
     .mc-hero {
         flex: 1.25;
-        position: relative;
+        position: relative; z-index: 1;
         display: flex;
         flex-direction: column;
         justify-content: space-between;
@@ -121,31 +134,35 @@ $comp_city = !empty($company[0]['city']) ? $company[0]['city'] : 'Khushkhera, Ra
     /* ================= RIGHT AUTH PANEL ================= */
     .mc-auth-side {
         flex: 0.85;
+        position: relative; z-index: 1;
         display: flex; align-items: center; justify-content: center;
         padding: 36px 28px;
         background: transparent;
     }
 
     .mc-auth-card {
-        width: 100%; max-width: 410px;
-        background: rgba(17, 20, 27, 0.84);
+        width: 100%; max-width: 400px;
+        text-align: center;
+        background: rgba(17, 20, 27, 0.86);
         backdrop-filter: blur(14px);
         -webkit-backdrop-filter: blur(14px);
         border: 1px solid rgba(255, 255, 255, 0.14);
         border-top: 4px solid #e37209;
         border-radius: 14px;
-        padding: 36px 34px 30px;
+        padding: 32px 32px 26px;
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     }
 
+    .mc-auth-card form { text-align: left; }
+
     .mc-logo-wrap {
-        display: flex; align-items: center; justify-content: center;
-        margin-bottom: 18px; padding: 10px 14px;
+        display: inline-flex; align-items: center; justify-content: center;
+        margin: 0 auto 16px; padding: 8px 16px;
         border-radius: 10px;
         background: rgba(255, 255, 255, 0.96);
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
     }
-    .mc-logo-wrap img { max-height: 54px; max-width: 220px; object-fit: contain; }
+    .mc-logo-wrap img { max-height: 48px; max-width: 165px; width: auto; height: auto; object-fit: contain; display: block; }
 
     .mc-auth-title {
         text-align: center; font-size: 22px; font-weight: 800;
