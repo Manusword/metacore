@@ -826,28 +826,35 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 </script>
                 
                 <!-- User avatar dropdown-->
-                <div class="dropdown">
-                    <div class="user col align-self-end" >
-                       
-                        <?php 
-                               if(!empty($empData[0]['profile_pic']) && strlen((string)$empData[0]['profile_pic'])>0)
-                                {
-                                    ?>
-                                        <img  src="<?php echo base_url();?>pic/employee/dp/<?php echo $empData[0]['profile_pic'];?>" id="userDropdown" alt="" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" >
-                                    <?php
-                                }else{
-                                    ?>
-                                        <img  src="<?php echo base_url();?>dist-assets/images/faces/new.png" id="userDropdown" alt=""  data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                    <?php
-                                }
-                            ?>
-                       
-                        <div class="dropdown-menu dropdown-menu-right" aria-labelledby="userDropdown">
-                            <a class="dropdown-item"></a>
-                            <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/home?Welcome/password_update" >Password Change</a>
-                            <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/logout" >Sign out</a>
+                <?php
+                $u_name = !empty($empData[0]['first_name']) ? trim($empData[0]['first_name'] . ' ' . ($empData[0]['last_name'] ?? '')) : ($this->session->userdata('login_username') ?: 'User');
+                $u_init = strtoupper(substr(trim($u_name), 0, 1)) ?: 'U';
+                $u_cid  = intval($empData[0]['company_id'] ?? ($this->session->userdata('company_id') ?: 1));
+                $u_dp   = '';
+                if (!empty($empData[0]['profile_pic'])) {
+                    $u_fn = trim((string)$empData[0]['profile_pic']);
+                    if (file_exists(FCPATH . "pic/{$u_cid}/employee/dp/{$u_fn}")) $u_dp = base_url("pic/{$u_cid}/employee/dp/{$u_fn}");
+                    elseif (file_exists(FCPATH . "pic/employee/dp/{$u_fn}")) $u_dp = base_url("pic/employee/dp/{$u_fn}");
+                }
+                ?>
+                <div class="dropdown" style="position:relative;">
+                    <div id="userDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                         title="<?php echo htmlspecialchars($u_name); ?>"
+                         style="position:relative; width:36px; height:36px; border-radius:50%; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; border:2px solid #e37209; background:linear-gradient(135deg,#e37209,#f59e0b); color:#ffffff; font-weight:800; font-size:14.5px; box-shadow:0 3px 10px rgba(227,114,9,0.35); overflow:visible; transition:transform 0.15s ease;">
+                        <?php if ($u_dp !== ''): ?>
+                            <img src="<?php echo htmlspecialchars($u_dp); ?>" alt="<?php echo htmlspecialchars($u_init); ?>" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;" onerror="this.outerHTML='<span><?php echo htmlspecialchars($u_init); ?></span>'">
+                        <?php else: ?>
+                            <span style="line-height:1; letter-spacing:0.5px;"><?php echo htmlspecialchars($u_init); ?></span>
+                        <?php endif; ?>
+                        <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#22c55e; border:2px solid #1e293b;"></span>
+                    </div>
+                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="userDropdown" style="min-width:190px; border-radius:10px; padding:6px 0; box-shadow:0 12px 30px rgba(0,0,0,0.28);">
+                        <div style="padding:8px 14px; border-bottom:1px solid var(--erp-border); margin-bottom:4px;">
+                            <div style="font-size:13px; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($u_name); ?></div>
+                            <div style="font-size:10.5px; color:#22c55e; font-weight:700;">● Online</div>
                         </div>
-                        <?php if(!empty($empData)){echo $empData[0]['first_name'];}?>
+                        <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/home?Welcome/password_update" style="font-size:12.5px;">🔑 Password Change</a>
+                        <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/logout" style="font-size:12.5px; color:#ef4444; font-weight:700;">🚪 Sign out</a>
                     </div>
                 </div>
             </div>
