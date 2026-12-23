@@ -75,10 +75,14 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:27%;text-align:center;">
-                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:40px;max-width:125px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
-                <div style="font-weight:800;font-size:11.2px;"><?php echo htmlspecialchars($comp_name); ?></div>
-                <?php if ($comp_addr !== ''): ?><div style="font-size:8px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+            <td style="width:30%;">
+                <div style="display:flex;align-items:center;gap:8px;text-align:left;">
+                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:40px;max-width:70px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.25;">
+                        <div style="font-weight:800;font-size:10.8px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                        <?php if ($comp_addr !== ''): ?><div style="font-size:7.8px;color:#475569;margin-top:1px;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+                    </div>
+                </div>
             </td>
             <td style="width:46%;">
                 <div class="hdr-title">WORK INSTRUCTION — RAW MATERIAL RECEIPT</div>

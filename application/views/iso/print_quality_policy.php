@@ -89,10 +89,12 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
         <h1 class="doc-title" id="qpMainTitle">QUALITY POLICY &nbsp;|&nbsp; गुणवत्ता नीति</h1>
         <hr class="title-rule">
 
-        <div class="comp-block">
-            <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:56px;max-width:180px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none'"><br><?php endif; ?>
-            <div class="cname"><?php echo htmlspecialchars($comp_upper); ?></div>
-            <div>Document No.: <?php echo htmlspecialchars($doc_no); ?> &nbsp;|&nbsp; Revision No.: <?php echo htmlspecialchars($rev_no); ?> &nbsp;|&nbsp; Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
+        <div class="comp-block" style="display:flex;align-items:center;justify-content:center;gap:16px;text-align:left;">
+            <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:60px;max-width:105px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+            <div>
+                <div class="cname"><?php echo htmlspecialchars($comp_upper); ?></div>
+                <div>Document No.: <?php echo htmlspecialchars($doc_no); ?> &nbsp;|&nbsp; Revision No.: <?php echo htmlspecialchars($rev_no); ?> &nbsp;|&nbsp; Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
+            </div>
         </div>
 
         <div class="lang-grid both" id="qpGrid">

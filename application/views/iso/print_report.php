@@ -24,11 +24,15 @@
 <!-- Formal ISO 9001:2015 Controlled Document Header Box -->
 <table class="iso-hdr">
     <tr>
-        <td rowspan="3" style="width:26%; text-align:center;">
+        <td rowspan="3" style="width:29%;">
             <?php $rep_logo = !empty($company['logo_url']) ? $company['logo_url'] : (!empty($company['logo']) ? base_url(ltrim($company['logo'], '/')) : ''); ?>
-            <?php if ($rep_logo !== ''): ?><img src="<?php echo htmlspecialchars($rep_logo); ?>" alt="Logo" style="max-height:42px;max-width:130px;object-fit:contain;margin-bottom:3px;" onerror="this.style.display='none'"><br><?php endif; ?>
-            <div style="font-size:13.5px; font-weight:bold; letter-spacing:0.5px;"><?php echo htmlspecialchars(strtoupper($company['full_name'] ?? ($company['name'] ?? 'METALCORE INDUSTRIES'))); ?></div>
-            <div style="font-size:9px; color:#444; margin-top:3px;">ISO 9001:2015 QMS • CONTROLLED COPY</div>
+            <div style="display:flex;align-items:center;gap:8px;text-align:left;">
+                <?php if ($rep_logo !== ''): ?><img src="<?php echo htmlspecialchars($rep_logo); ?>" alt="Logo" style="max-height:42px;max-width:72px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                <div style="line-height:1.25;">
+                    <div style="font-size:12px; font-weight:bold; letter-spacing:0.4px;"><?php echo htmlspecialchars(strtoupper($company['full_name'] ?? ($company['name'] ?? 'METALCORE INDUSTRIES'))); ?></div>
+                    <div style="font-size:8.5px; color:#444; margin-top:2px;">ISO 9001:2015 QMS • CONTROLLED COPY</div>
+                </div>
+            </div>
         </td>
         <td rowspan="3" style="width:46%; text-align:center;">
             <div style="font-size:14px; font-weight:bold;"><?php echo htmlspecialchars($title); ?></div>

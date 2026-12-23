@@ -1,7 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
-$comp_logo = !empty($comp['logo']) ? base_url($comp['logo']) : '';
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $doc_no = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-STR-01';
 $rev_no = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
 $eff_dt = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
@@ -46,11 +46,16 @@ $blank_rows = max(0, 18 - count($list));
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:24%; text-align:center;">
-                <?php if ($comp_logo): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" style="max-height:38px; max-width:120px; object-fit:contain;" onerror="this.style.display='none'"><br><?php endif; ?>
-                <strong style="font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></strong>
+            <td style="width:28%;">
+                <div style="display:flex;align-items:center;gap:8px;text-align:left;">
+                    <?php if ($comp_logo): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:40px;max-width:72px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.25;">
+                        <strong style="font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></strong>
+                        <?php if (!empty($comp['full_address'])): ?><div style="font-size:8px;color:#475569;margin-top:1px;"><?php echo htmlspecialchars($comp['full_address']); ?></div><?php endif; ?>
+                    </div>
+                </div>
             </td>
-            <td style="width:52%; text-align:center; font-size:19px; font-weight:800; letter-spacing:0.6px;">
+            <td style="width:48%; text-align:center; font-size:19px; font-weight:800; letter-spacing:0.6px;">
                 MATERIAL ISSUE SHEET
             </td>
             <td style="width:24%; font-size:10px; line-height:1.55;">

@@ -128,12 +128,14 @@ foreach ($list as $r) {
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:24%;text-align:center;">
-                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:130px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
-                <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
-                <?php if ($comp_addr !== ''): ?>
-                    <div style="font-size:8.4px;color:#475569;margin-top:2px;"><?php echo htmlspecialchars($comp_addr); ?></div>
-                <?php endif; ?>
+            <td style="width:28%;">
+                <div style="display:flex;align-items:center;gap:8px;text-align:left;">
+                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:75px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.25;">
+                        <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                        <?php if ($comp_addr !== ''): ?><div style="font-size:8.2px;color:#475569;margin-top:2px;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+                    </div>
+                </div>
             </td>
             <td style="width:52%;">
                 <div class="hdr-title">RAW MATERIAL PURCHASE DETAILS REGISTER</div>

@@ -57,9 +57,17 @@ $lbl    = $reg['label'] ?? date('M-Y');
 </div>
 
 <div class="sheet">
-    <div class="title-bar" style="display:flex;align-items:center;justify-content:center;gap:12px;">
-        <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:34px;max-width:110px;object-fit:contain;" onerror="this.style.display='none'"><?php endif; ?>
-        <span><?php echo htmlspecialchars($comp_name); ?> &nbsp;—&nbsp; RAW MATERIAL ISSUE REGISTER &amp; STOCK RM &nbsp;—&nbsp; MONTH: <?php echo htmlspecialchars($lbl); ?></span>
+    <div class="title-bar" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 10px;">
+        <div style="display:flex;align-items:center;gap:8px;text-align:left;">
+            <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:36px;max-width:65px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+            <div>
+                <div style="font-size:12.5px;font-weight:800;line-height:1.2;"><?php echo htmlspecialchars($comp_name); ?></div>
+                <div style="font-size:9px;font-weight:600;color:#475569;">Doc: <?php echo htmlspecialchars($doc_no); ?> | Rev: <?php echo htmlspecialchars($rev_no); ?></div>
+            </div>
+        </div>
+        <div style="text-align:right;font-size:13px;font-weight:800;">
+            RAW MATERIAL ISSUE REGISTER &amp; STOCK RM &nbsp;—&nbsp; MONTH: <?php echo htmlspecialchars($lbl); ?>
+        </div>
     </div>
 
     <!-- TAB 1: SUMMARY (RM BLS QTY IN STORE) -->

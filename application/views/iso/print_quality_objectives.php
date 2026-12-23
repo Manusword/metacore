@@ -89,12 +89,14 @@ $list    = (isset($rows) && is_array($rows)) ? $rows : array();
     <h1 class="doc-title">QUALITY OBJECTIVES</h1>
     <hr class="title-rule">
 
-    <div class="comp-block">
-        <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:56px;max-width:180px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none'"><br><?php endif; ?>
-        <div class="cname"><?php echo htmlspecialchars($comp_name); ?></div>
-        <div>Document No.: <?php echo htmlspecialchars($doc_no); ?></div>
-        <div>Revision No.: <?php echo htmlspecialchars($rev_no); ?></div>
-        <div>Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
+    <div class="comp-block" style="display:flex;align-items:center;justify-content:center;gap:16px;text-align:left;">
+        <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:64px;max-width:110px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+        <div>
+            <div class="cname"><?php echo htmlspecialchars($comp_name); ?></div>
+            <div>Document No.: <?php echo htmlspecialchars($doc_no); ?></div>
+            <div>Revision No.: <?php echo htmlspecialchars($rev_no); ?></div>
+            <div>Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
+        </div>
     </div>
 
     <div class="sec-head">Quality Objectives</div>

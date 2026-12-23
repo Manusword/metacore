@@ -100,10 +100,14 @@ $checks = array(
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:28%;text-align:center;">
-                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:130px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
-                <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
-                <?php if ($comp_addr !== ''): ?><div style="font-size:8.2px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+            <td style="width:30%;">
+                <div style="display:flex;align-items:center;gap:8px;text-align:left;">
+                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:72px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.25;">
+                        <div style="font-weight:800;font-size:11px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                        <?php if ($comp_addr !== ''): ?><div style="font-size:8px;color:#475569;margin-top:1px;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+                    </div>
+                </div>
             </td>
             <td style="width:44%;">
                 <div class="hdr-title">INCOMING MATERIAL INSPECTION REPORT</div>
