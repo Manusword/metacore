@@ -17,6 +17,9 @@ $comp_city = !empty($company[0]['city']) ? $company[0]['city'] : 'Khushkhera, Ra
         min-height: 100vh;
         display: flex;
         position: relative;
+        background:
+            linear-gradient(90deg, rgba(11, 13, 18, 0.72) 0%, rgba(11, 13, 18, 0.30) 52%, rgba(11, 13, 18, 0.58) 100%),
+            url('<?php echo base_url("pic/login_rope_spool_bg.jpg"); ?>') center center / cover no-repeat;
     }
 
     /* ================= LEFT BRAND / HERO PANEL ================= */
@@ -28,14 +31,7 @@ $comp_city = !empty($company[0]['city']) ? $company[0]['city'] : 'Khushkhera, Ra
         justify-content: space-between;
         padding: 46px 56px;
         overflow: hidden;
-        background:
-            radial-gradient(circle at 18% 22%, rgba(227, 114, 9, 0.20), transparent 44%),
-            radial-gradient(circle at 86% 80%, rgba(14, 165, 233, 0.14), transparent 40%),
-            linear-gradient(135deg, rgba(11, 13, 18, 0.92), rgba(19, 23, 32, 0.94)),
-            url('<?php echo base_url("pic/a.jpeg"); ?>');
-        background-size: cover;
-        background-position: center;
-        border-right: 1px solid rgba(255, 255, 255, 0.08);
+        background: transparent;
     }
 
     .mc-hero::before {
@@ -127,19 +123,19 @@ $comp_city = !empty($company[0]['city']) ? $company[0]['city'] : 'Khushkhera, Ra
         flex: 0.85;
         display: flex; align-items: center; justify-content: center;
         padding: 36px 28px;
-        background:
-            radial-gradient(circle at 80% 15%, rgba(227, 114, 9, 0.08), transparent 42%),
-            #0e1117;
+        background: transparent;
     }
 
     .mc-auth-card {
         width: 100%; max-width: 410px;
-        background: #151922;
-        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(17, 20, 27, 0.84);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid rgba(255, 255, 255, 0.14);
         border-top: 4px solid #e37209;
         border-radius: 14px;
         padding: 36px 34px 30px;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
     }
 
     .mc-logo-wrap {
@@ -216,9 +212,9 @@ $comp_city = !empty($company[0]['city']) ? $company[0]['city'] : 'Khushkhera, Ra
         font-size: 11px; color: #94a3b8; font-weight: 600;
     }
 
-    /* Light-Theme Clean Support */
+    /* Light-Theme Clean Support (Keep spool bg visible!) */
     html[data-theme="light"] .mc-auth-side {
-        background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
+        background: transparent;
     }
     html[data-theme="light"] .mc-auth-card {
         background: #ffffff;
