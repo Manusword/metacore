@@ -664,7 +664,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 <div class="d-none d-sm-flex flex-column" style="min-width:0; max-width:100%;">
                     <div class="d-flex align-items-center" style="gap:7px; min-width:0;">
                         <h3 style="margin:0; font-size:17px; font-weight:800; line-height:1.15; letter-spacing:0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><?php echo htmlspecialchars($h_cname); ?></h3>
-                        <button type="button" class="hdr-copy-btn" onclick="hdrCopyCompanyInfo()" title="Copy Name, Address, GST, Mobile &amp; Email to send via WhatsApp / Email">📋<span class="hdr-copy-txt"> Copy</span></button>
                     </div>
                     <div class="hdr-comp-meta" title="<?php echo htmlspecialchars($h_copy_txt); ?>">
                         <?php
@@ -678,23 +677,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     </div>
                 </div>
             </div>
-            <textarea id="hdrCompanyCopyText" style="position:fixed;left:-9999px;opacity:0;"><?php echo htmlspecialchars($h_copy_txt); ?></textarea>
-            <script>
-                window.hdrCopyCompanyInfo = function() {
-                    var ta = document.getElementById('hdrCompanyCopyText');
-                    if (!ta) return;
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(ta.value).then(function(){
-                            if (typeof fun_message === 'function') fun_message('success', 'Copied!', 'Company details copied for WhatsApp / Email', 'toast-bottom-right');
-                            else alert('Copied company details!');
-                        });
-                    } else {
-                        ta.select(); document.execCommand('copy');
-                        alert('Copied company details!');
-                    }
-                };
-            </script>
-
             <!-- CENTER: Intentionally Clean & Empty -->
             <div class="hdr-spacer"></div>
 
