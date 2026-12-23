@@ -978,4 +978,123 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_tpm_sheet', $data);
     }
+
+    /* ================= 14. PLANNING, SETUP APPROVAL, DAILY PROD & REWINDING PROD ================= */
+    public function qms_order_wire_planning()
+    {
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PUR-PLN-01'),
+            'from'    => $from, 'to' => $to,
+            'rows'    => $this->Isomodel->get_planning_sheet_rows($from, $to),
+        );
+        $this->load->view('iso/print_order_wire_planning', $data);
+    }
+
+    public function qms_mc_planning()
+    {
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-PLN-01'),
+            'from'    => $from, 'to' => $to,
+            'rows'    => $this->Isomodel->get_planning_sheet_rows($from, $to),
+        );
+        $this->load->view('iso/print_mc_planning', $data);
+    }
+
+    public function qms_setup_approval()
+    {
+        $mc_no = trim((string)$this->input->get('mc_no'));
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->query("SELECT mc_id, name FROM machine_list WHERE hide_status = 0 ORDER BY order_list ASC, name ASC")->result_array()
+            : array();
+        $data = array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-SUA-03'),
+            'machines' => $machines, 'mc_no' => $mc_no,
+        );
+        $this->load->view('iso/print_setup_approval', $data);
+    }
+
+    public function qms_daily_prod_report()
+    {
+        $cid  = $this->Isomodel->cid();
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $rw_rows = array();
+        if ($this->db->table_exists('iso_rewinding_production')) {
+            $this->db->where('company_id', $cid);
+            if ($from !== '') $this->db->where('prod_date >=', $from);
+            if ($to !== '')   $this->db->where('prod_date <=', $to);
+            $rw_rows = $this->db->order_by('prod_date', 'DESC')->order_by('id', 'DESC')->limit(100)->get('iso_rewinding_production')->result_array();
+        }
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-DPR-01'),
+            'from'    => $from, 'to' => $to,
+            'rows'    => $this->Isomodel->get_daily_prod_rows($from, $to),
+            'rw_rows' => $rw_rows,
+        );
+        $this->load->view('iso/print_daily_prod_report', $data);
+    }
+
+    public function rewinding_production()
+    {
+        $this->ensure_spa('Iso/rewinding_production');
+        $cid = $this->Isomodel->cid();
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-RWP-01'),
+            'rows'    => $this->db->table_exists('iso_rewinding_production')
+                ? $this->db->where('company_id', $cid)->order_by('prod_date', 'DESC')->order_by('id', 'DESC')->limit(150)->get('iso_rewinding_production')->result_array()
+                : array(),
+        );
+        $this->load->view('iso/rewinding_production', $data);
+    }
+
+    public function save_rewinding_prod()
+    {
+        header('Content-Type: application/json');
+        $this->Isomodel->ensure_tables();
+        $cid = $this->Isomodel->cid();
+        $wt  = floatval($this->input->post('wt_per_mtr'));
+        $qty = floatval($this->input->post('qty_mtr'));
+        $tgt = floatval($this->input->post('target_12hr'));
+        $cons = round(($qty * $wt) / 1000.0, 2);
+        $min90 = $tgt * 0.9;
+        $eff = ($min90 > 0) ? round(($qty / $min90) * 100.0, 2) : 0;
+        $this->db->insert('iso_rewinding_production', array(
+            'company_id'    => $cid,
+            'mc_no'         => trim((string)$this->input->post('mc_no')) ?: 'R-01',
+            'prod_date'     => trim((string)$this->input->post('prod_date')) ?: date('Y-m-d'),
+            'shift'         => trim((string)$this->input->post('shift')) ?: 'A',
+            'operator_name' => trim((string)$this->input->post('operator_name')),
+            'size_mm'       => trim((string)$this->input->post('size_mm')),
+            'construction'  => trim((string)$this->input->post('construction')),
+            'grade'         => trim((string)$this->input->post('grade')) ?: 'GI',
+            'wt_per_mtr'    => $wt,
+            'target_12hr'   => $tgt,
+            'qty_mtr'       => $qty,
+            'consumed_kg'   => $cons,
+            'eff_pct'       => $eff,
+            'scrap_gi'      => floatval($this->input->post('scrap_gi')),
+            'scrap_ss'      => floatval($this->input->post('scrap_ss')),
+            'scrap_blk'     => floatval($this->input->post('scrap_blk')),
+            'bobbins'       => intval($this->input->post('bobbins')),
+            'remarks'       => trim((string)$this->input->post('remarks')),
+            'created_by'    => $this->actor(),
+        ));
+        echo json_encode(array('status' => 'success', 'consumed_kg' => $cons, 'eff_pct' => $eff));
+    }
+
+    public function delete_rewinding_prod()
+    {
+        header('Content-Type: application/json');
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_rewinding_production');
+        echo json_encode(array('status' => 'success'));
+    }
 }

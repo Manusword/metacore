@@ -179,6 +179,51 @@ class Isomodel extends CI_Model
         ");
 
         $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_rewinding_production (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                mc_no VARCHAR(30) DEFAULT 'R-01',
+                prod_date DATE NOT NULL,
+                shift VARCHAR(10) DEFAULT 'A',
+                operator_name VARCHAR(100) DEFAULT '',
+                size_mm VARCHAR(20) DEFAULT '',
+                construction VARCHAR(30) DEFAULT '',
+                grade VARCHAR(30) DEFAULT 'GI',
+                wt_per_mtr DECIMAL(10,3) DEFAULT 0.000,
+                target_12hr DECIMAL(12,2) DEFAULT 0.00,
+                qty_mtr DECIMAL(12,2) DEFAULT 0.00,
+                consumed_kg DECIMAL(12,2) DEFAULT 0.00,
+                eff_pct DECIMAL(8,2) DEFAULT 0.00,
+                scrap_gi DECIMAL(10,2) DEFAULT 0.00,
+                scrap_ss DECIMAL(10,2) DEFAULT 0.00,
+                scrap_blk DECIMAL(10,2) DEFAULT 0.00,
+                bobbins INT DEFAULT 0,
+                remarks VARCHAR(200) DEFAULT '',
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        // Safely add missing planning fields from Customer Order / M/C Planning sheets
+        if ($this->db->table_exists('production_plan')) {
+            $pp_cols = array(
+                'head_no'              => "VARCHAR(40) DEFAULT ''",
+                'killing_plate_no'     => "VARCHAR(40) DEFAULT ''",
+                'lot_no'               => "VARCHAR(50) DEFAULT ''",
+                'zinc_req'             => "DECIMAL(8,2) DEFAULT 0.00",
+                'rm_stock_kg'          => "DECIMAL(12,2) DEFAULT 0.00",
+                'sample_test_date'     => "DATE NULL",
+                'sample_test_status'   => "VARCHAR(20) DEFAULT ''",
+                'sample_not_ok_reason' => "VARCHAR(200) DEFAULT ''",
+            );
+            foreach ($pp_cols as $col => $def) {
+                if (!$this->db->field_exists($col, 'production_plan')) {
+                    @$this->db->query("ALTER TABLE production_plan ADD COLUMN `{$col}` {$def}");
+                }
+            }
+        }
+
+        $this->db->query("
             CREATE TABLE IF NOT EXISTS iso_feedback (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 company_id INT NOT NULL DEFAULT 1,
@@ -415,6 +460,11 @@ class Isomodel extends CI_Model
             array('MCI-QMS-QCF-02', 'Finish Rope/Core/Strand Testing Sheet (FG QC)',  'Form',             '8.6',   'Quality',    '00', 'Iso/qms_fg_testing_sheet'),
             array('MCI-MNT-BD-01',  'Machine Breakdown Complaint Sheet',              'Form',             '8.5',   'Maintenance','00', 'Iso/qms_breakdown_sheet'),
             array('MCI-MNT-TPM-02', 'Total Productive Maintenance (TPM) Sheet',       'Form',             '8.5',   'Maintenance','00', 'Iso/qms_tpm_sheet'),
+            array('MCI-PUR-PLN-01', 'Customer Order Wise Wire Planning',              'Form',             '8.1',   'Planning',   '00', 'Iso/qms_order_wire_planning'),
+            array('MCI-PROD-PLN-01','Rope M/C Wise Planning Sheet',                   'Form',             '8.5',   'Planning',   '00', 'Iso/qms_mc_planning'),
+            array('MCI-PROD-SUA-03','Set-Up Approval Form (First-Off)',               'Form',             '8.5',   'Production', '00', 'Iso/qms_setup_approval'),
+            array('MCI-PROD-DPR-01','Daily Rope Production Report (Tubular+Rewind)',  'Report',           '8.5',   'Production', '00', 'Iso/qms_daily_prod_report'),
+            array('MCI-PROD-RWP-01','Rewinding M/C Production Entry & Register',      'Form',             '8.5',   'Production', '00', 'Iso/rewinding_production'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -982,6 +1032,45 @@ class Isomodel extends CI_Model
             'doc_marks'  => $doc_marks,
             'total'      => $total,
         );
+    }
+
+    /* ---------- PLANNING & DAILY PRODUCTION REPORTS (MCI-PUR-PLN-01, PROD-PLN-01, DPR-01) ---------- */
+    public function get_planning_sheet_rows($from = '', $to = '')
+    {
+        if (!$this->db->table_exists('production_plan')) return array();
+        $params = array();
+        $where = " WHERE 1=1 ";
+        if ($from !== '') { $where .= " AND DATE(P.save_date) >= ? "; $params[] = $from; }
+        if ($to !== '')   { $where .= " AND DATE(P.save_date) <= ? "; $params[] = $to; }
+        return $this->db->query("
+            SELECT P.*, COALESCE(M.name, CONCAT('MC-', P.mc_id)) AS mc_name,
+                   COALESCE(C.name, P.customer_name, '') AS cust_name,
+                   COALESCE(C.city, '') AS cust_city
+            FROM production_plan P
+            LEFT JOIN machine_list M ON M.mc_id = P.mc_id
+            LEFT JOIN customer C ON C.id = P.customer_id
+            {$where}
+            ORDER BY P.plan_id DESC
+            LIMIT 120
+        ", $params)->result_array();
+    }
+
+    public function get_daily_prod_rows($from = '', $to = '')
+    {
+        if (!$this->db->table_exists('production_entry')) return array();
+        $params = array();
+        $where = " WHERE 1=1 ";
+        if ($from !== '') { $where .= " AND E.entry_date >= ? "; $params[] = $from; }
+        if ($to !== '')   { $where .= " AND E.entry_date <= ? "; $params[] = $to; }
+        return $this->db->query("
+            SELECT E.*, COALESCE(M.name, CONCAT('MC-', E.mc_id)) AS mc_name,
+                   COALESCE(M.process_stage, '') AS process_stage
+            FROM production_entry E
+            LEFT JOIN machine_list M ON M.mc_id = E.mc_id
+            {$where}
+            ORDER BY E.entry_date DESC, E.entry_id DESC
+            LIMIT 150
+        ", $params)->result_array();
     }
 
     /* ---------- MACHINE BREAKDOWN COMPLAINT SHEET (MCI-MNT-BD-01) ---------- */
