@@ -2,34 +2,148 @@
 $s = is_array($summary) ? $summary : array();
 $score = intval($s['readiness_score'] ?? 0);
 $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626');
+
+$type_colors = array(
+    'manual'           => 'background:#4f46e5;color:#fff;',
+    'sop'              => 'background:#0284c7;color:#fff;',
+    'policy'           => 'background:#7c3aed;color:#fff;',
+    'form'             => 'background:#d97706;color:#fff;',
+    'register'         => 'background:#0d9488;color:#fff;',
+    'record'           => 'background:#059669;color:#fff;',
+    'work instruction' => 'background:#e11d48;color:#fff;',
+    'specification'    => 'background:#0891b2;color:#fff;',
+    'report'           => 'background:#334155;color:#fff;',
+    'chart'            => 'background:#65a30d;color:#fff;',
+);
+
+// Ordered QMS Department / Category workflow groups
+$groups = array(
+    'qms' => array(
+        'title'  => '1. QMS Policy, Manual & System Control',
+        'sub'    => 'Clauses 4–7 & 9–10 • Policy, Objectives, PFC, Audits, MRM & Risks',
+        'icon'   => '🏛',
+        'color'  => '#7c3aed',
+        'docs'   => array(),
+    ),
+    'purchase' => array(
+        'title'  => '2. Purchase, Supplier & Incoming Raw Material',
+        'sub'    => 'Clause 8.4 • Suppliers, RM Purchase, Receipt, RM Specs & Test Records',
+        'icon'   => '📦',
+        'color'  => '#0d9488',
+        'docs'   => array(),
+    ),
+    'planning' => array(
+        'title'  => '3. Planning & Production',
+        'sub'    => 'Clauses 8.1 & 8.5 • Wire Planning, Daily RM Req, Machine Plan, DPR & Rewinding',
+        'icon'   => '⚙',
+        'color'  => '#e37209',
+        'docs'   => array(),
+    ),
+    'quality' => array(
+        'title'  => '4. Quality Control & Final Inspection (FG / Lab)',
+        'sub'    => 'Clauses 8.6 & 8.7 • FG Testing, Defects, NC Records, TC & PDIR',
+        'icon'   => '🔬',
+        'color'  => '#0284c7',
+        'docs'   => array(),
+    ),
+    'maintenance' => array(
+        'title'  => '5. Maintenance & Calibration',
+        'sub'    => 'Clauses 7.1.5 & 8.5 • Breakdowns, TPM & Measuring Equipment Calibration',
+        'icon'   => '🛠',
+        'color'  => '#d97706',
+        'docs'   => array(),
+    ),
+    'wi' => array(
+        'title'  => '6. Work Instructions & SOPs',
+        'sub'    => 'Clause 8.5.1 • Operating, Safety, Tool Setting & Manufacturing SOPs',
+        'icon'   => '📘',
+        'color'  => '#e11d48',
+        'docs'   => array(),
+    ),
+    'other' => array(
+        'title'  => '7. HR, Training & Other Records',
+        'sub'    => 'Clause 7.2 • Customer Feedback, Training & General Controlled Docs',
+        'icon'   => '🗂',
+        'color'  => '#475569',
+        'docs'   => array(),
+    ),
+);
+
+$all_docs = isset($s['docs']) && is_array($s['docs']) ? $s['docs'] : array();
+foreach ($all_docs as $d) {
+    $dn   = strtoupper(trim((string)($d['doc_no'] ?? '')));
+    $dt   = strtolower(trim((string)($d['doc_title'] ?? '')));
+    $dep  = strtolower(trim((string)($d['department'] ?? '')));
+    $typ  = strtolower(trim((string)($d['doc_type'] ?? '')));
+
+    if ($typ === 'work instruction' || strpos($dn, 'WI-') !== false) {
+        $groups['wi']['docs'][] = $d;
+    } elseif (strpos($dn, 'MNT-') !== false || strpos($dn, 'F-09') !== false || strpos($dep, 'maint') !== false || strpos($dt, 'calibrat') !== false || strpos($dt, 'breakdown') !== false || strpos($dt, 'tpm') !== false) {
+        $groups['maintenance']['docs'][] = $d;
+    } elseif (strpos($dn, 'PUR-') !== false || strpos($dn, 'STR-') !== false || strpos($dn, 'RMS-') !== false || strpos($dn, 'FRM-06') !== false || strpos($dn, 'FRM-07') !== false || strpos($dn, 'FRM-08') !== false || strpos($dn, 'NCR-01') !== false || strpos($dn, 'QCF-01') !== false || strpos($dep, 'store') !== false || strpos($dep, 'purch') !== false || strpos($dt, 'supplier') !== false || strpos($dt, 'wire receipt') !== false || strpos($dt, 'incoming') !== false || strpos($dt, 'rm ') === 0) {
+        $groups['purchase']['docs'][] = $d;
+    } elseif (strpos($dn, 'PROD-') !== false && strpos($dt, 'check point') === false) {
+        $groups['planning']['docs'][] = $d;
+    } elseif (strpos($dep, 'plan') !== false || strpos($dep, 'prod') !== false && strpos($dn, 'PFC') === false && strpos($dn, 'PFD') === false && strpos($dt, 'defect') === false && strpos($dt, 'nc') === false) {
+        $groups['planning']['docs'][] = $d;
+    } elseif (strpos($dn, 'QCF-02') !== false || strpos($dn, 'QA-') !== false || strpos($dn, 'NCR-02') !== false || strpos($dn, 'CHK-') !== false || strpos($dn, 'PDIR') !== false || strpos($dn, 'TC-') !== false || (strpos($dep, 'qual') !== false && strpos($dn, 'POL-') === false && strpos($dn, 'QM-') === false && strpos($dn, 'SOP-01') === false && strpos($dn, 'PFC') === false && strpos($dn, 'PFD') === false && strpos($dn, 'AUD') === false && strpos($dn, 'RSK') === false && strpos($dn, 'OBJ') === false && strpos($dn, 'CAPA') === false && strpos($dn, 'MRM') === false)) {
+        $groups['quality']['docs'][] = $d;
+    } elseif (strpos($dn, 'POL-') !== false || strpos($dn, 'QM-') !== false || strpos($dn, 'SOP-01') !== false || strpos($dn, 'PFC') !== false || strpos($dn, 'PFD') !== false || strpos($typ, 'policy') !== false || strpos($typ, 'manual') !== false || strpos($typ, 'chart') !== false || strpos($dt, 'audit') !== false || strpos($dt, 'risk') !== false || strpos($dt, 'objective') !== false || strpos($dt, 'mrm') !== false || strpos($dt, 'capa') !== false || strpos($dt, 'document') !== false) {
+        $groups['qms']['docs'][] = $d;
+    } else {
+        $groups['other']['docs'][] = $d;
+    }
+}
+
+// Logical priority sort inside each group
+$priority_map = array(
+    'MCI-QMS-POL-001' => 1, 'MCI-QMS-POL-002' => 2, 'MC-QMS-QM-01' => 3, 'MC-QMS-SOP-01' => 4,
+    'MCI-QMS-PFD-01'  => 5, 'MCI-QMS-PFC-02'  => 6,
+    'MCI-QMS-FRM-06'  => 1, 'MCI-QMS-FRM-07'  => 2, 'MCI-QMS-PUR-01' => 3, 'MCI-QMS-STR-03' => 4,
+    'MCI-QMS-FRM-08'  => 5, 'MCI-QMS-RMS-01'  => 6, 'MCI-QMS-RMS-02' => 7, 'MCI-QMS-QCF-01' => 8, 'MCI-QMS-NCR-01' => 9,
+    'MCI-PUR-PLN-01'  => 1, 'MCI-PROD-RMR-01' => 2, 'MCI-PROD-PLN-01' => 3, 'MCI-PROD-SUA-03' => 4,
+    'MCI-PROD-DPR-01' => 5, 'MCI-PROD-WR-02'  => 6, 'MCI-PROD-RWP-01' => 7,
+    'MCI-PROD-CHK-01' => 1, 'MCI-QMS-QCF-02'  => 2, 'MCI-QMS-QA-09'  => 3, 'MCI-QMS-NCR-02' => 4,
+);
+foreach ($groups as &$g) {
+    usort($g['docs'], function($a, $b) use ($priority_map) {
+        $da = strtoupper(trim((string)($a['doc_no'] ?? '')));
+        $db = strtoupper(trim((string)($b['doc_no'] ?? '')));
+        $pa = isset($priority_map[$da]) ? $priority_map[$da] : 50;
+        $pb = isset($priority_map[$db]) ? $priority_map[$db] : 50;
+        if ($pa !== $pb) return $pa - $pb;
+        return strcmp($da, $db);
+    });
+}
+unset($g);
 ?>
 <style>
     .iso-open-btn {
         display: inline-flex; align-items: center; gap: 4px;
         padding: 3px 9px; border-radius: 5px; font-size: 11px; font-weight: 700;
         cursor: pointer; border: 1px solid var(--erp-border-strong);
-        background: var(--erp-surface-2); color: var(--erp-text-strong);
-        transition: all 0.14s ease; white-space: nowrap;
+        background: var(--erp-surface-2); color: var(--erp-text-strong) !important;
+        transition: all 0.14s ease; white-space: nowrap; text-decoration: none !important;
     }
     .iso-open-btn:hover {
-        border-color: #e37209; color: #e37209; background: rgba(227,114,9,0.08);
+        border-color: #e37209; color: #e37209 !important; background: rgba(227,114,9,0.08);
     }
-    .iso-row-review {
-        background: rgba(227, 114, 9, 0.09) !important;
+    .iso-cat-card {
+        background: var(--erp-surface-raised);
+        border: 1px solid var(--erp-border-strong);
+        border-radius: 10px;
+        overflow: hidden;
+        margin-bottom: 14px;
     }
-    .iso-row-review td:first-child {
-        border-left: 4px solid #e37209 !important;
+    .iso-cat-hdr {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+        padding: 9px 14px;
+        background: var(--erp-surface-2);
+        border-bottom: 1px solid var(--erp-border-strong);
     }
-    .iso-open-btn-new {
-        background: #e37209 !important; color: #ffffff !important; border-color: #c25e04 !important;
-    }
-    .iso-open-btn-new:hover {
-        background: #c25e04 !important; color: #ffffff !important;
-    }
-    .iso-new-tag {
-        display: inline-block; background: #e37209; color: #fff;
-        font-size: 9px; font-weight: 800; padding: 1px 5px;
-        border-radius: 3px; margin-left: 5px; vertical-align: middle; letter-spacing: 0.3px;
+    .iso-cat-count {
+        display: inline-block; padding: 2px 8px; border-radius: 99px;
+        font-size: 10.5px; font-weight: 800; color: #fff;
     }
 </style>
 <div class="main-content" style="color:var(--erp-text);">
@@ -94,68 +208,64 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
         </div>
     </div>
 
-    <!-- Master List of Controlled ISO 9001:2015 Documents -->
-    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
-            <h5 style="margin:0; font-size:14px; font-weight:800; color:var(--erp-text-strong);">📚 Master Document Control Index (ISO 9001:2015)</h5>
-            <div class="d-flex" style="gap:6px;">
-                <a href="<?php echo base_url('index.php/Iso/print_report/documents'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print Master List</a>
-                <button type="button" class="iso-btn iso-btn-primary" onclick="loadPage('Iso/documents')">✏ Manage Docs / Rev</button>
+    <!-- Toolbar: Search + Actions -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:10px 14px;">
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <h5 style="margin:0; font-size:14px; font-weight:800; color:var(--erp-text-strong);">📚 Category / Department-Wise QMS Reports</h5>
+            <input type="text" id="isoDocSearch" oninput="isoFilterDocs(this.value)" placeholder="Search doc no., title or clause..." class="form-control form-control-sm" style="width:230px;">
+        </div>
+        <div class="d-flex" style="gap:6px;">
+            <a href="<?php echo base_url('index.php/Iso/print_report/documents'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print Master List</a>
+            <button type="button" class="iso-btn iso-btn-primary" onclick="loadPage('Iso/documents')">✏ Manage Docs / Rev</button>
+        </div>
+    </div>
+
+    <!-- Category / Department Cards -->
+    <?php foreach ($groups as $gkey => $g): if (empty($g['docs'])) continue; ?>
+    <div class="iso-cat-card" style="border-top:4px solid <?php echo $g['color']; ?>;">
+        <div class="iso-cat-hdr">
+            <div>
+                <div style="font-size:13px; font-weight:800; color:var(--erp-text-strong);">
+                    <?php echo $g['icon'] . ' ' . htmlspecialchars($g['title']); ?>
+                </div>
+                <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($g['sub']); ?></div>
             </div>
+            <span class="iso-cat-count" style="background:<?php echo $g['color']; ?>;"><?php echo count($g['docs']); ?> Docs</span>
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
                 <thead style="background:var(--erp-surface-2); color:var(--erp-text-strong);">
                     <tr>
-                        <th style="width:130px;">Doc No.</th>
+                        <th style="width:140px;">Doc No.</th>
                         <th>Document / Report Title</th>
-                        <th style="width:85px;">Type</th>
-                        <th style="width:85px;">Clause</th>
-                        <th style="width:95px;">Dept</th>
+                        <th style="width:115px;">Type</th>
+                        <th style="width:80px;">Clause</th>
                         <th style="width:55px;" class="text-center">Rev</th>
                         <th style="width:95px;">Eff. Date</th>
-                        <th style="width:110px;">Action</th>
+                        <th style="width:95px;" class="text-center">Action</th>
                     </tr>
                 </thead>
                 <tbody>
-                <?php
-                $type_colors = array(
-                    'manual'           => 'background:#4f46e5;color:#fff;',
-                    'sop'              => 'background:#0284c7;color:#fff;',
-                    'policy'           => 'background:#7c3aed;color:#fff;',
-                    'form'             => 'background:#d97706;color:#fff;',
-                    'register'         => 'background:#0d9488;color:#fff;',
-                    'record'           => 'background:#059669;color:#fff;',
-                    'work instruction' => 'background:#e11d48;color:#fff;',
-                    'specification'    => 'background:#0891b2;color:#fff;',
-                    'report'           => 'background:#334155;color:#fff;',
-                    'chart'            => 'background:#65a30d;color:#fff;',
-                );
-                $new_review_docs = array('MCI-PROD-RMR-01');
-                foreach (($s['docs'] ?? array()) as $d):
+                <?php foreach ($g['docs'] as $d):
                     $d_route = ltrim((string)($d['erp_route'] ?? ''), '/');
                     $is_qms_print = (stripos($d_route, 'Iso/qms_') === 0 || stripos($d_route, 'Iso/wi_') === 0 || stripos($d_route, 'Iso/print_') === 0);
-                    $is_review_new = in_array((string)($d['doc_no'] ?? ''), $new_review_docs, true);
                     $open_href = $is_qms_print
                         ? base_url('index.php/' . $d_route)
                         : base_url('index.php/Welcome/home?' . $d_route);
                     $t_key = strtolower(trim((string)($d['doc_type'] ?? '')));
                     $t_style = $type_colors[$t_key] ?? 'background:#475569;color:#fff;';
+                    $search_blob = strtolower($d['doc_no'] . ' ' . $d['doc_title'] . ' ' . $d['clause_ref'] . ' ' . $d['doc_type'] . ' ' . $d['department']);
                 ?>
-                    <tr class="<?php echo $is_review_new ? 'iso-row-review' : ''; ?>">
-                        <td><code style="font-weight:800; color:<?php echo $is_review_new ? '#d97706' : '#0284c7'; ?>;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
-                        <td style="font-weight:600; color:var(--erp-text-strong);">
-                            <?php echo htmlspecialchars($d['doc_title']); ?>
-                            <?php if ($is_review_new): ?><span class="iso-new-tag">REVIEW</span><?php endif; ?>
-                        </td>
+                    <tr class="iso-doc-row" data-search="<?php echo htmlspecialchars($search_blob); ?>">
+                        <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
+                        <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($d['doc_title']); ?></td>
                         <td><span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:700;white-space:nowrap;<?php echo $t_style; ?>"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
                         <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
-                        <td><?php echo htmlspecialchars($d['department']); ?></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
                         <td><?php echo !empty($d['effective_date']) ? date('d-m-Y', strtotime($d['effective_date'])) : '-'; ?></td>
-                        <td>
+                        <td class="text-center">
                             <?php if ($d_route !== ''): ?>
-                                <a href="<?php echo $open_href; ?>" target="_blank" rel="noopener" class="iso-open-btn <?php echo $is_review_new ? 'iso-open-btn-new' : ''; ?>" style="text-decoration:none !important;"><?php echo $is_review_new ? 'Review ↗' : 'Open ↗'; ?></a>
+                                <a href="<?php echo $open_href; ?>" target="_blank" rel="noopener" class="iso-open-btn">Open ↗</a>
                             <?php else: ?>
                                 <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
                             <?php endif; ?>
@@ -166,4 +276,19 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
             </table>
         </div>
     </div>
+    <?php endforeach; ?>
 </div>
+<script>
+function isoFilterDocs(q) {
+    q = (q || '').toLowerCase().trim();
+    document.querySelectorAll('.iso-cat-card').forEach(function(card) {
+        var visible = 0;
+        card.querySelectorAll('.iso-doc-row').forEach(function(row) {
+            var ok = !q || (row.getAttribute('data-search') || '').indexOf(q) !== -1;
+            row.style.display = ok ? '' : 'none';
+            if (ok) visible++;
+        });
+        card.style.display = (visible > 0 || !q) ? '' : 'none';
+    });
+}
+</script>
