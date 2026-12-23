@@ -615,14 +615,56 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     background: #fff7ed !important; border-color: #fdba74 !important; color: #c2410c !important;
                 }
                 html[data-theme="light"] .hdr-copy-btn:hover { background: #e37209 !important; color: #fff !important; }
+
+                /* Responsive Header — Never wrap, overlap, or overflow on smaller screens */
+                .layout-horizontal-bar .main-header {
+                    display: flex !important;
+                    flex-wrap: nowrap !important;
+                    align-items: center !important;
+                    justify-content: space-between !important;
+                    gap: 8px !important;
+                    padding: 0 12px !important;
+                }
+                .layout-horizontal-bar .main-header .header-part-right {
+                    flex-shrink: 0 !important;
+                    display: flex !important;
+                    flex-wrap: nowrap !important;
+                    align-items: center !important;
+                    gap: 6px !important;
+                    margin: 0 !important;
+                }
+                .hdr-left-brand { flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden !important; }
+                .hdr-comp-meta { max-width: 100% !important; }
+                .hdr-spacer { flex: 0 1 auto !important; min-width: 4px !important; }
+
+                @media (max-width: 1320px) {
+                    #hdrLiveClock { display: none !important; }
+                    .hdr-comp-meta { font-size: 10px !important; }
+                }
+                @media (max-width: 992px) {
+                    .hdr-comp-meta { display: none !important; }
+                    .hdr-left-brand h3 { font-size: 15px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                }
+                @media (max-width: 768px) {
+                    .hdr-ico-btn { width: 30px !important; height: 30px !important; font-size: 13px !important; }
+                    #hdrNotifBtn { width: 30px !important; height: 30px !important; font-size: 14px !important; }
+                    #hdr_theme_label { display: none !important; }
+                    .hdr-theme-btn { padding: 0 7px !important; height: 30px !important; }
+                    .layout-horizontal-bar .main-header .header-part-right { gap: 4px !important; }
+                }
+                @media (max-width: 480px) {
+                    .hdr-copy-btn { padding: 2px 5px !important; font-size: 10px !important; }
+                    .hdr-copy-txt { display: none !important; }
+                    .hdr-left-brand h3 { font-size: 13.5px !important; }
+                }
             </style>
 
             <!-- LEFT: Company Name + Address / GST / Mob / Email + 1-Click Copy -->
-            <div class="d-flex align-items-center" style="min-width:0;">
-                <div class="d-none d-md-flex flex-column" style="min-width:0;">
-                    <div class="d-flex align-items-center" style="gap:8px;">
-                        <h3 style="margin:0; font-size:17px; font-weight:800; line-height:1.15; letter-spacing:0.2px;"><?php echo htmlspecialchars($h_cname); ?></h3>
-                        <button type="button" class="hdr-copy-btn" onclick="hdrCopyCompanyInfo()" title="Copy Name, Address, GST, Mobile &amp; Email to send via WhatsApp / Email">📋 Copy</button>
+            <div class="d-flex align-items-center hdr-left-brand">
+                <div class="d-none d-sm-flex flex-column" style="min-width:0; max-width:100%;">
+                    <div class="d-flex align-items-center" style="gap:7px; min-width:0;">
+                        <h3 style="margin:0; font-size:17px; font-weight:800; line-height:1.15; letter-spacing:0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><?php echo htmlspecialchars($h_cname); ?></h3>
+                        <button type="button" class="hdr-copy-btn" onclick="hdrCopyCompanyInfo()" title="Copy Name, Address, GST, Mobile &amp; Email to send via WhatsApp / Email">📋<span class="hdr-copy-txt"> Copy</span></button>
                     </div>
                     <div class="hdr-comp-meta" title="<?php echo htmlspecialchars($h_copy_txt); ?>">
                         <?php
@@ -654,7 +696,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
             </script>
 
             <!-- CENTER: Intentionally Clean & Empty -->
-            <div style="margin: auto;"></div>
+            <div class="hdr-spacer"></div>
 
             <!-- RIGHT: Compact Aligned Action Bar -->
             <div class="header-part-right" style="gap:7px; align-items:center;">
