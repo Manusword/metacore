@@ -386,6 +386,11 @@ class Isomodel extends CI_Model
             array('MCI-QMS-FRM-08', 'Incoming Material Inspection Report',            'Form',             '8.4.2', 'Quality',    '00', 'Iso/qms_incoming_inspection'),
             array('MCI-QMS-WI-01',  'Work Instruction — Raw Material Receipt (FIFO)', 'Work Instruction', '8.5.4', 'Store',      '00', 'Iso/qms_wi_rm_receipt'),
             array('MCI-QMS-PFD-01', 'Process Flow Chart (Wire Rope & Strand Mfg)',    'Chart',            '4.4',   'Production', '00', 'Iso/qms_process_flow'),
+            array('MCI-QMS-RMS-01', 'RM Wire Specification — Chemical Properties',    'Specification',    '8.6',   'Quality',    '00', 'Iso/qms_rm_chem_spec'),
+            array('MCI-QMS-RMS-02', 'RM Wire Specification — Physical Properties',    'Specification',    '8.6',   'Quality',    '00', 'Iso/qms_rm_phys_spec'),
+            array('MCI-QMS-NCR-01', 'RM Physical Properties Non-Conformance Record',  'Record',           '8.7',   'Quality',    '00', 'Iso/qms_rm_nc_record'),
+            array('MCI-QMS-QCF-01', 'Raw Material Test Record (UTM / Zinc)',          'Record',           '8.6',   'Quality',    '00', 'Iso/qms_rm_test_record'),
+            array('MCI-QMS-STR-03', 'Wire Receipt Record (Store / Weighment)',        'Record',           '7.5',   'Store',      '00', 'Iso/qms_wire_receipt'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -953,5 +958,103 @@ class Isomodel extends CI_Model
             'doc_marks'  => $doc_marks,
             'total'      => $total,
         );
+    }
+
+    /* ---------- 5 RM / QC / STORE ISO REPORTS (MCI-QMS-RMS-01/02, NCR-01, QCF-01, STR-03) ---------- */
+    public function get_rm_chem_specs()
+    {
+        if (!$this->db->table_exists('qc_spec1')) return array('SS' => array(), 'GI' => array());
+        $ss = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND material_type='SS' AND status='Active' ORDER BY id ASC LIMIT 1")->row_array();
+        $gi = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND material_type='GI' AND status='Active' ORDER BY id ASC LIMIT 1")->row_array();
+        return array('SS' => $ss ?: array(), 'GI' => $gi ?: array());
+    }
+
+    public function get_rm_phys_specs()
+    {
+        if (!$this->db->table_exists('qc_spec1')) return array();
+        $rows = $this->db->query("
+            SELECT size, material_type, min_tole, bl_min_kgf, bl_max_kgf, uts_min, uts_max, zinc_coating_min
+            FROM qc_spec1
+            WHERE product_type IN ('RM','Raw Material') AND status='Active'
+            ORDER BY size ASC, material_type ASC
+        ")->result_array();
+        $map = array();
+        foreach ($rows as $r) {
+            $k = number_format(floatval($r['size']), 3, '.', '');
+            if (!isset($map[$k])) {
+                $map[$k] = array('size' => $k, 'tol' => floatval($r['min_tole']), 'SS' => array(), 'GI' => array());
+            }
+            $mt = strtoupper(trim((string)$r['material_type']));
+            $map[$k][$mt] = $r;
+        }
+        ksort($map);
+        return array_values($map);
+    }
+
+    public function get_rm_nc_records()
+    {
+        if (!$this->db->table_exists('qc_rm_inspection_coils') || !$this->db->table_exists('qc_rm_inspection')) return array();
+        return $this->db->query("
+            SELECT Q.entry_date, Q.invoice_no, Q.invoice_date,
+                   COALESCE(S.name, 'Supplier') AS supplier_name,
+                   C.coil_no, C.obs_uts, C.obs_zinc, C.qc_decision, C.remarks
+            FROM qc_rm_inspection_coils C
+            INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
+            LEFT JOIN supplier S ON S.id = Q.supplier_id
+            WHERE UPPER(COALESCE(C.qc_decision,'')) IN ('REJECT','REJECTED','FAIL','HOLD')
+            ORDER BY Q.entry_date DESC, C.id DESC
+            LIMIT 100
+        ")->result_array();
+    }
+
+    public function get_rm_test_records($qc_id = 0)
+    {
+        if (!$this->db->table_exists('qc_rm_inspection')) return array('list' => array(), 'hdr' => array(), 'coils' => array());
+        $list = $this->db->query("
+            SELECT Q.id, Q.qc_batch_no, Q.entry_date, Q.invoice_no, COALESCE(S.name,'Supplier') AS supplier_name
+            FROM qc_rm_inspection Q
+            LEFT JOIN supplier S ON S.id = Q.supplier_id
+            ORDER BY Q.id DESC LIMIT 60
+        ")->result_array();
+        $hdr = array(); $coils = array();
+        $tid = intval($qc_id);
+        if ($tid > 0) {
+            $hdr = $this->db->query("
+                SELECT Q.*, COALESCE(S.name,'Supplier') AS supplier_name
+                FROM qc_rm_inspection Q
+                LEFT JOIN supplier S ON S.id = Q.supplier_id
+                WHERE Q.id = ? LIMIT 1
+            ", array($tid))->row_array() ?: array();
+            if ($this->db->table_exists('qc_rm_inspection_coils')) {
+                $coils = $this->db->where('rm_qc_id', $tid)->order_by('id', 'ASC')->get('qc_rm_inspection_coils')->result_array();
+            }
+        }
+        return array('list' => $list, 'hdr' => $hdr, 'coils' => $coils);
+    }
+
+    public function get_wire_receipt_records($from = '', $to = '')
+    {
+        if (!$this->db->table_exists('product_invoice_entry_details')) return array();
+        $params = array();
+        $where = " WHERE UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM' ";
+        if ($from !== '') { $where .= " AND D.invoice_date >= ? "; $params[] = $from; }
+        if ($to !== '')   { $where .= " AND D.invoice_date <= ? "; $params[] = $to; }
+        return $this->db->query("
+            SELECT D.invoice_date, D.invoice_no, D.lot_no,
+                   COALESCE(S.name, 'Supplier') AS supplier_name,
+                   COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, 'RM Wire') AS size_mm,
+                   COALESCE(G.name, '') AS grade_name,
+                   COALESCE(D.package, 0) AS coils,
+                   COALESCE(D.gross, D.net, 0) AS gross_wt,
+                   COALESCE(D.net, 0) AS net_wt,
+                   COALESCE(D.remarks, '') AS remarks
+            FROM product_invoice_entry_details D
+            LEFT JOIN supplier S ON S.id = D.supplier_id
+            LEFT JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN product_grade G ON G.id = D.product_grade_id
+            {$where}
+            ORDER BY D.invoice_date DESC, D.details_id DESC
+            LIMIT 200
+        ", $params)->result_array();
     }
 }

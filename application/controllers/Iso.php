@@ -802,4 +802,63 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_process_flow', $data);
     }
+
+    public function qms_rm_chem_spec()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-RMS-01'),
+            'chem'    => $this->Isomodel->get_rm_chem_specs(),
+        );
+        $this->load->view('iso/print_rm_chem_spec', $data);
+    }
+
+    public function qms_rm_phys_spec()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-RMS-02'),
+            'rows'    => $this->Isomodel->get_rm_phys_specs(),
+        );
+        $this->load->view('iso/print_rm_phys_spec', $data);
+    }
+
+    public function qms_rm_nc_record()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-NCR-01'),
+            'rows'    => $this->Isomodel->get_rm_nc_records(),
+        );
+        $this->load->view('iso/print_rm_nc_record', $data);
+    }
+
+    public function qms_rm_test_record()
+    {
+        $qc_id = intval($this->input->get('qc_id'));
+        $rec   = $this->Isomodel->get_rm_test_records($qc_id);
+        $data  = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-QCF-01'),
+            'qc_id'   => $qc_id,
+            'list'    => $rec['list'],
+            'hdr'     => $rec['hdr'],
+            'coils'   => $rec['coils'],
+        );
+        $this->load->view('iso/print_rm_test_record', $data);
+    }
+
+    public function qms_wire_receipt()
+    {
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-STR-03'),
+            'from'    => $from,
+            'to'      => $to,
+            'rows'    => $this->Isomodel->get_wire_receipt_records($from, $to),
+        );
+        $this->load->view('iso/print_wire_receipt', $data);
+    }
 }
