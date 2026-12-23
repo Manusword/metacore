@@ -116,30 +116,6 @@ $is250   = (($ch['chart_code'] ?? '') === 'GEAR-250');
                 </tr>
                 </tbody>
             </table>
-
-            <?php if (!empty($damaged)): ?>
-            <h3 class="sec" style="background:#b91c1c;">Damaged Gear Sets</h3>
-            <table class="tbl">
-                <thead><tr><th>#</th><th>Top</th><th>Bottom</th><th>Sum</th><th>Sets</th><th>Pitch</th></tr></thead>
-                <tbody>
-                <?php foreach ($damaged as $d): ?>
-                    <tr style="background:#fee2e2;"><td><?php echo $d[0]; ?></td><td><?php echo $d[1]; ?></td><td><?php echo $d[2]; ?></td><td><?php echo $d[3]; ?></td><td><strong><?php echo $d[4]; ?></strong></td><td><?php echo number_format(floatval($d[5]), 2); ?></td></tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            <?php endif; ?>
-
-            <?php if (!empty($reqd)): ?>
-            <h3 class="sec" style="background:#0284c7;">Gear Sets Required</h3>
-            <table class="tbl">
-                <thead><tr><th>#</th><th>Top</th><th>Bottom</th><th>Sum</th><th>Sets</th><th>Pitch</th></tr></thead>
-                <tbody>
-                <?php foreach ($reqd as $q): ?>
-                    <tr><td><?php echo $q[0]; ?></td><td><?php echo $q[1]; ?></td><td><?php echo $q[2]; ?></td><td><?php echo $q[3]; ?></td><td><strong><?php echo $q[4]; ?></strong></td><td><?php echo number_format(floatval($q[5]), 2); ?></td></tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-            <?php endif; ?>
         </div>
     </div>
 </div>
