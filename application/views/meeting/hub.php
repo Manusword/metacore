@@ -221,10 +221,17 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
     .sn-title-inp::placeholder { color: rgba(15,23,42,0.45); font-weight: 600; }
     .sn-body-txt {
         width: 100%; flex: 1; min-height: 86px; border: none; background: transparent !important;
-        outline: none; resize: vertical; font-size: 12.5px; line-height: 1.48;
-        color: #1e293b !important; font-family: inherit; padding: 0;
+        outline: none; overflow-y: auto; font-size: 12.5px; line-height: 1.48;
+        color: #1e293b !important; font-family: inherit; padding: 2px 0; word-break: break-word;
     }
-    .sn-body-txt::placeholder { color: rgba(15,23,42,0.48); }
+    .sn-body-txt:empty::before { content: attr(data-placeholder); color: rgba(15,23,42,0.48); pointer-events: none; }
+    .sn-fmt-bar { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
+    .sn-fmt-btn {
+        width: 22px; height: 20px; border: 1px solid rgba(15,23,42,0.26); border-radius: 3px;
+        background: rgba(255,255,255,0.55); color: #0f172a; font-size: 11px; font-weight: 800;
+        cursor: pointer; line-height: 1; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .sn-fmt-btn:hover { background: rgba(255,255,255,0.92); }
     .sn-foot {
         display: flex; justify-content: space-between; align-items: center; gap: 6px;
         margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(15,23,42,0.12);
@@ -334,7 +341,12 @@ $cur_user = (string)($this->session->userdata('login_username') ?: '');
                 ?>
                 <div class="sn-note sn-<?php echo htmlspecialchars($sn_clr, ENT_QUOTES, 'UTF-8'); ?>" id="sn_card_<?php echo $sn_id; ?>" data-id="<?php echo $sn_id; ?>" data-color="<?php echo htmlspecialchars($sn_clr, ENT_QUOTES, 'UTF-8'); ?>" data-pinned="<?php echo $sn_pin ? '1' : '0'; ?>">
                     <input type="text" class="sn-title-inp" placeholder="Title (optional)..." value="<?php echo htmlspecialchars((string)($sn['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)">
-                    <textarea class="sn-body-txt" placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)"><?php echo htmlspecialchars((string)($sn['content'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></textarea>
+                    <div class="sn-fmt-bar">
+                        <button type="button" class="sn-fmt-btn" title="Bold" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'bold');">B</button>
+                        <button type="button" class="sn-fmt-btn" title="Cut / Done (Strikethrough)" style="text-decoration:line-through;" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'strikeThrough');">S</button>
+                        <button type="button" class="sn-fmt-btn" title="Bullet List" onmousedown="event.preventDefault();snExecFmt(<?php echo $sn_id; ?>,'insertUnorderedList');">•</button>
+                    </div>
+                    <div class="sn-body-txt" contenteditable="true" data-placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(<?php echo $sn_id; ?>)" onblur="snSaveNow(<?php echo $sn_id; ?>)"><?php echo (string)($sn['content'] ?? ''); ?></div>
                     <div class="sn-foot">
                         <div class="sn-dots">
                             <span class="sn-dot sn-dot-yellow" onclick="snSetColor(<?php echo $sn_id; ?>, 'yellow')" title="Yellow"></span>
@@ -960,7 +972,12 @@ function snBuildCardHtml(note) {
     var pin = parseInt(note.is_pinned || 0, 10) ? 1 : 0;
     return '<div class="sn-note sn-' + mhEsc(clr) + '" id="sn_card_' + id + '" data-id="' + id + '" data-color="' + mhEsc(clr) + '" data-pinned="' + pin + '">'
         + '<input type="text" class="sn-title-inp" placeholder="Title (optional)..." value="' + mhEsc(note.title || '') + '" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">'
-        + '<textarea class="sn-body-txt" placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">' + mhEsc(note.content || '') + '</textarea>'
+        + '<div class="sn-fmt-bar">'
+        + '  <button type="button" class="sn-fmt-btn" title="Bold" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'bold\');">B</button>'
+        + '  <button type="button" class="sn-fmt-btn" title="Cut / Done (Strikethrough)" style="text-decoration:line-through;" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'strikeThrough\');">S</button>'
+        + '  <button type="button" class="sn-fmt-btn" title="Bullet List" onmousedown="event.preventDefault();snExecFmt(' + id + ',\'insertUnorderedList\');">•</button>'
+        + '</div>'
+        + '<div class="sn-body-txt" contenteditable="true" data-placeholder="Write your note here... (auto-saves)" oninput="snScheduleSave(' + id + ')" onblur="snSaveNow(' + id + ')">' + (note.content || '') + '</div>'
         + '<div class="sn-foot">'
         + '  <div class="sn-dots">'
         + '    <span class="sn-dot sn-dot-yellow" onclick="snSetColor(' + id + ', \'yellow\')" title="Yellow"></span>'
@@ -997,6 +1014,11 @@ function snScheduleSave(id) {
     snTimers[id] = setTimeout(function() { snSaveNow(id); }, 550);
 }
 
+function snExecFmt(id, cmd) {
+    document.execCommand(cmd, false, null);
+    snScheduleSave(id);
+}
+
 function snSaveNow(id) {
     clearTimeout(snTimers[id]);
     var $c = $('#sn_card_' + id);
@@ -1005,7 +1027,7 @@ function snSaveNow(id) {
     jQuery.post("<?php echo base_url('index.php/Meeting/sticky_save'); ?>", {
         id: id,
         title: $c.find('.sn-title-inp').val(),
-        content: $c.find('.sn-body-txt').val(),
+        content: $c.find('.sn-body-txt').html(),
         color: $c.attr('data-color') || 'yellow',
         is_pinned: $c.attr('data-pinned') || '0'
     }, function(resp) {
