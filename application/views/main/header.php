@@ -437,7 +437,7 @@
     align-items: center;
     gap: 6px;
     padding: 5px 12px;
-    margin-right: 12px;
+    margin-right: 0;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.22);
     background: rgba(255, 255, 255, 0.1);
@@ -756,7 +756,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     }
                 </script>
                 <!-- Live In-App Notification Bell (Old Gatepass/Leave grid dropdown removed) -->
-                <div class="dropdown" style="position:relative; margin:0 6px;">
+                <div class="dropdown" style="position:relative; margin:0;">
                     <button type="button" id="hdrNotifBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
                         title="Factory Alerts &amp; Notifications"
                         style="position:relative; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); color:#fff; width:36px; height:36px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px;">
