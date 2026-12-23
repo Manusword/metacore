@@ -1,6 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $comp_addr = trim((string)($comp['full_address'] ?? ''));
 $doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-FRM-06';
 $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
@@ -74,9 +75,10 @@ $next_rev_dt = date('d-m-Y', strtotime('+1 year'));
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:28%;">
-                <div style="font-weight:800;font-size:12px;"><?php echo htmlspecialchars($comp_name); ?></div>
-                <?php if ($comp_addr !== ''): ?><div style="font-size:8.5px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+            <td style="width:28%;text-align:center;">
+                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:130px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
+                <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                <?php if ($comp_addr !== ''): ?><div style="font-size:8.2px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
             </td>
             <td style="width:44%;">
                 <div class="hdr-title">APPROVED SUPPLIER LIST</div>
@@ -138,8 +140,9 @@ $next_rev_dt = date('d-m-Y', strtotime('+1 year'));
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:28%;">
-                <div style="font-weight:800;font-size:12px;"><?php echo htmlspecialchars($comp_name); ?></div>
+            <td style="width:28%;text-align:center;">
+                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:38px;max-width:120px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
+                <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
             </td>
             <td style="width:44%;">
                 <div class="hdr-title">APPROVED SUPPLIER LIST</div>

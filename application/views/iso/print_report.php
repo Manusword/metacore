@@ -25,7 +25,9 @@
 <table class="iso-hdr">
     <tr>
         <td rowspan="3" style="width:26%; text-align:center;">
-            <div style="font-size:15px; font-weight:bold; letter-spacing:0.5px;"><?php echo htmlspecialchars(strtoupper($company['full_name'] ?? ($company['name'] ?? 'METALCORE INDUSTRIES'))); ?></div>
+            <?php $rep_logo = !empty($company['logo_url']) ? $company['logo_url'] : (!empty($company['logo']) ? base_url(ltrim($company['logo'], '/')) : ''); ?>
+            <?php if ($rep_logo !== ''): ?><img src="<?php echo htmlspecialchars($rep_logo); ?>" alt="Logo" style="max-height:42px;max-width:130px;object-fit:contain;margin-bottom:3px;" onerror="this.style.display='none'"><br><?php endif; ?>
+            <div style="font-size:13.5px; font-weight:bold; letter-spacing:0.5px;"><?php echo htmlspecialchars(strtoupper($company['full_name'] ?? ($company['name'] ?? 'METALCORE INDUSTRIES'))); ?></div>
             <div style="font-size:9px; color:#444; margin-top:3px;">ISO 9001:2015 QMS • CONTROLLED COPY</div>
         </td>
         <td rowspan="3" style="width:46%; text-align:center;">

@@ -1,6 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $comp_addr = trim((string)($comp['full_address'] ?? ''));
 $doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-PUR-01';
 $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
@@ -127,10 +128,11 @@ foreach ($list as $r) {
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:24%;">
-                <div style="font-weight:800;font-size:12.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
+            <td style="width:24%;text-align:center;">
+                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:130px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
+                <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
                 <?php if ($comp_addr !== ''): ?>
-                    <div style="font-size:8.8px;color:#475569;margin-top:2px;"><?php echo htmlspecialchars($comp_addr); ?></div>
+                    <div style="font-size:8.4px;color:#475569;margin-top:2px;"><?php echo htmlspecialchars($comp_addr); ?></div>
                 <?php endif; ?>
             </td>
             <td style="width:52%;">

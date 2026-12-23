@@ -1,6 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $doc_no = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-STR-02';
 $rev_no = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
 $eff_dt = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
@@ -56,8 +57,9 @@ $lbl    = $reg['label'] ?? date('M-Y');
 </div>
 
 <div class="sheet">
-    <div class="title-bar">
-        <?php echo htmlspecialchars($comp_name); ?> &nbsp;—&nbsp; RAW MATERIAL ISSUE REGISTER &amp; STOCK RM &nbsp;—&nbsp; MONTH: <?php echo htmlspecialchars($lbl); ?>
+    <div class="title-bar" style="display:flex;align-items:center;justify-content:center;gap:12px;">
+        <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:34px;max-width:110px;object-fit:contain;" onerror="this.style.display='none'"><?php endif; ?>
+        <span><?php echo htmlspecialchars($comp_name); ?> &nbsp;—&nbsp; RAW MATERIAL ISSUE REGISTER &amp; STOCK RM &nbsp;—&nbsp; MONTH: <?php echo htmlspecialchars($lbl); ?></span>
     </div>
 
     <!-- TAB 1: SUMMARY (RM BLS QTY IN STORE) -->

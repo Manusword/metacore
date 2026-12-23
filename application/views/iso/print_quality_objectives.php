@@ -1,6 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-POL-002';
 $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
 $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
@@ -89,6 +90,7 @@ $list    = (isset($rows) && is_array($rows)) ? $rows : array();
     <hr class="title-rule">
 
     <div class="comp-block">
+        <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:56px;max-width:180px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none'"><br><?php endif; ?>
         <div class="cname"><?php echo htmlspecialchars($comp_name); ?></div>
         <div>Document No.: <?php echo htmlspecialchars($doc_no); ?></div>
         <div>Revision No.: <?php echo htmlspecialchars($rev_no); ?></div>

@@ -1,6 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'Metalcore Industries')));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $comp_upper = strtoupper($comp_name);
 $doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-POL-01';
 $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
@@ -89,6 +90,7 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
         <hr class="title-rule">
 
         <div class="comp-block">
+            <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:56px;max-width:180px;object-fit:contain;margin-bottom:6px;" onerror="this.style.display='none'"><br><?php endif; ?>
             <div class="cname"><?php echo htmlspecialchars($comp_upper); ?></div>
             <div>Document No.: <?php echo htmlspecialchars($doc_no); ?> &nbsp;|&nbsp; Revision No.: <?php echo htmlspecialchars($rev_no); ?> &nbsp;|&nbsp; Effective Date: <?php echo htmlspecialchars($eff_dt); ?></div>
         </div>

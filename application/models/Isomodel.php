@@ -24,13 +24,27 @@ class Isomodel extends CI_Model
     public function get_company_info()
     {
         $cid = $this->cid();
+        $row = array();
         if ($this->db->table_exists('company')) {
             $row = $this->db->get_where('company', array('company_id' => $cid))->row_array();
-            if (!empty($row)) return $row;
-            $row = $this->db->get('company')->row_array();
-            if (!empty($row)) return $row;
+            if (empty($row)) {
+                $row = $this->db->get('company')->row_array();
+            }
         }
-        return array('company_id' => $cid, 'name' => 'Metalcore Industries', 'address' => '', 'gst_no' => '');
+        if (empty($row)) {
+            $row = array('company_id' => $cid, 'name' => 'Metalcore Industries', 'full_name' => 'Metalcore Industries', 'address' => '', 'gst_no' => '');
+        }
+        $logo_url = '';
+        if (!empty($row['logo'])) {
+            $l = ltrim(trim((string)$row['logo']), '/');
+            $logo_url = (stripos($l, 'http') === 0) ? $l : base_url($l);
+        } elseif (file_exists(FCPATH . 'pic/company/logo.png')) {
+            $logo_url = base_url('pic/company/logo.png');
+        } elseif (file_exists(FCPATH . 'pic/company/mci_logo.png')) {
+            $logo_url = base_url('pic/company/mci_logo.png');
+        }
+        $row['logo_url'] = $logo_url;
+        return $row;
     }
 
     public function ensure_tables()

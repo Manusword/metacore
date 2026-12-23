@@ -1,6 +1,7 @@
 <?php
 $comp = (isset($company) && is_array($company)) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $comp_addr = trim((string)($comp['full_address'] ?? ''));
 $doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-WI-01';
 $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
@@ -74,9 +75,10 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:27%;">
-                <div style="font-weight:800;font-size:11.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
-                <?php if ($comp_addr !== ''): ?><div style="font-size:8.2px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
+            <td style="width:27%;text-align:center;">
+                <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:40px;max-width:125px;object-fit:contain;margin-bottom:2px;" onerror="this.style.display='none'"><br><?php endif; ?>
+                <div style="font-weight:800;font-size:11.2px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                <?php if ($comp_addr !== ''): ?><div style="font-size:8px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?>
             </td>
             <td style="width:46%;">
                 <div class="hdr-title">WORK INSTRUCTION — RAW MATERIAL RECEIPT</div>
