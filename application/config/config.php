@@ -413,12 +413,16 @@ if (is_dir($__sess_dir) && is_writable($__sess_dir)) {
 	$__chosen_sess_path = sys_get_temp_dir();
 }
 
+// Keep ERP sessions alive for 30 days (prevent PHP GC from deleting sessions after 24 min!)
+@ini_set('session.gc_maxlifetime', 2592000);
+@ini_set('session.cookie_lifetime', 2592000);
+
 $config['sess_driver'] = 'files';
 $config['sess_cookie_name'] = 'ci_session';
-$config['sess_expiration'] = 28800;
+$config['sess_expiration'] = 2592000; // 30 days
 $config['sess_save_path'] = $__chosen_sess_path;
 $config['sess_match_ip'] = FALSE;
-$config['sess_time_to_update'] = 300;
+$config['sess_time_to_update'] = 86400; // 24 hours (prevents parallel AJAX race logouts)
 $config['sess_regenerate_destroy'] = FALSE;
 
 /*
