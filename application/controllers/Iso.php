@@ -1097,4 +1097,22 @@ class Iso extends CI_Controller
         $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_rewinding_production');
         echo json_encode(array('status' => 'success'));
     }
+
+    public function qms_rope_defect_sheet()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-QA-09'),
+        );
+        $this->load->view('iso/print_rope_defect_sheet', $data);
+    }
+
+    public function wi_wire_rope_procedure()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-WI-06'),
+        );
+        $this->load->view('iso/print_wire_rope_procedure', $data);
+    }
 }

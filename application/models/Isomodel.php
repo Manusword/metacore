@@ -465,6 +465,8 @@ class Isomodel extends CI_Model
             array('MCI-PROD-SUA-03','Set-Up Approval Form (First-Off)',               'Form',             '8.5',   'Production', '00', 'Iso/qms_setup_approval'),
             array('MCI-PROD-DPR-01','Daily Rope Production Report (Tubular+Rewind)',  'Report',           '8.5',   'Production', '00', 'Iso/qms_daily_prod_report'),
             array('MCI-PROD-RWP-01','Rewinding M/C Production Entry & Register',      'Form',             '8.5',   'Production', '00', 'Iso/rewinding_production'),
+            array('MCI-QMS-QA-09',  'Rope Defect Sheet (Rewinding Inspection)',       'Form',             '8.7',   'Quality',    '00', 'Iso/qms_rope_defect_sheet'),
+            array('MCI-QMS-WI-06',  'SOP / WI: Wire Rope Manufacturing Procedure',    'SOP',              '8.5.1', 'Production', '00', 'Iso/wi_wire_rope_procedure'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();

@@ -37,7 +37,19 @@
                 </thead>
                 <tbody>
                 <?php
-                $new_review_docs = array('MCI-PUR-PLN-01','MCI-PROD-PLN-01','MCI-PROD-SUA-03','MCI-PROD-DPR-01','MCI-PROD-RWP-01');
+                $type_colors = array(
+                    'manual'           => 'background:#4f46e5;color:#fff;',
+                    'sop'              => 'background:#0284c7;color:#fff;',
+                    'policy'           => 'background:#7c3aed;color:#fff;',
+                    'form'             => 'background:#d97706;color:#fff;',
+                    'register'         => 'background:#0d9488;color:#fff;',
+                    'record'           => 'background:#059669;color:#fff;',
+                    'work instruction' => 'background:#e11d48;color:#fff;',
+                    'specification'    => 'background:#0891b2;color:#fff;',
+                    'report'           => 'background:#334155;color:#fff;',
+                    'chart'            => 'background:#65a30d;color:#fff;',
+                );
+                $new_review_docs = array('MCI-QMS-QA-09','MCI-QMS-WI-06');
                 foreach ($rows as $r):
                     $r_route = ltrim((string)($r['erp_route'] ?? ''), '/');
                     $is_qms_print = (stripos($r_route, 'Iso/qms_') === 0 || stripos($r_route, 'Iso/wi_') === 0 || stripos($r_route, 'Iso/print_') === 0);
@@ -45,6 +57,8 @@
                     $open_href = $is_qms_print
                         ? base_url('index.php/' . $r_route)
                         : base_url('index.php/Welcome/home?' . $r_route);
+                    $t_key = strtolower(trim((string)($r['doc_type'] ?? '')));
+                    $t_style = $type_colors[$t_key] ?? 'background:#475569;color:#fff;';
                 ?>
                     <tr <?php if ($is_review_new) echo 'style="background:rgba(227,114,9,0.09); border-left:4px solid #e37209;"'; ?>>
                         <td><code style="font-weight:800; color:<?php echo $is_review_new ? '#d97706' : '#0284c7'; ?>;"><?php echo htmlspecialchars($r['doc_no']); ?></code></td>
@@ -52,7 +66,7 @@
                             <?php echo htmlspecialchars($r['doc_title']); ?>
                             <?php if ($is_review_new): ?><span style="display:inline-block;background:#e37209;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;margin-left:5px;">REVIEW</span><?php endif; ?>
                         </td>
-                        <td><?php echo htmlspecialchars($r['doc_type']); ?></td>
+                        <td><span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:700;white-space:nowrap;<?php echo $t_style; ?>"><?php echo htmlspecialchars($r['doc_type']); ?></span></td>
                         <td><?php echo htmlspecialchars($r['clause_ref']); ?></td>
                         <td><?php echo htmlspecialchars($r['department']); ?></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($r['rev_no']); ?></strong></td>

@@ -119,7 +119,19 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                 </thead>
                 <tbody>
                 <?php
-                $new_review_docs = array('MCI-PUR-PLN-01','MCI-PROD-PLN-01','MCI-PROD-SUA-03','MCI-PROD-DPR-01','MCI-PROD-RWP-01');
+                $type_colors = array(
+                    'manual'           => 'background:#4f46e5;color:#fff;',
+                    'sop'              => 'background:#0284c7;color:#fff;',
+                    'policy'           => 'background:#7c3aed;color:#fff;',
+                    'form'             => 'background:#d97706;color:#fff;',
+                    'register'         => 'background:#0d9488;color:#fff;',
+                    'record'           => 'background:#059669;color:#fff;',
+                    'work instruction' => 'background:#e11d48;color:#fff;',
+                    'specification'    => 'background:#0891b2;color:#fff;',
+                    'report'           => 'background:#334155;color:#fff;',
+                    'chart'            => 'background:#65a30d;color:#fff;',
+                );
+                $new_review_docs = array('MCI-QMS-QA-09','MCI-QMS-WI-06');
                 foreach (($s['docs'] ?? array()) as $d):
                     $d_route = ltrim((string)($d['erp_route'] ?? ''), '/');
                     $is_qms_print = (stripos($d_route, 'Iso/qms_') === 0 || stripos($d_route, 'Iso/wi_') === 0 || stripos($d_route, 'Iso/print_') === 0);
@@ -127,6 +139,8 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                     $open_href = $is_qms_print
                         ? base_url('index.php/' . $d_route)
                         : base_url('index.php/Welcome/home?' . $d_route);
+                    $t_key = strtolower(trim((string)($d['doc_type'] ?? '')));
+                    $t_style = $type_colors[$t_key] ?? 'background:#475569;color:#fff;';
                 ?>
                     <tr class="<?php echo $is_review_new ? 'iso-row-review' : ''; ?>">
                         <td><code style="font-weight:800; color:<?php echo $is_review_new ? '#d97706' : '#0284c7'; ?>;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
@@ -134,7 +148,7 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                             <?php echo htmlspecialchars($d['doc_title']); ?>
                             <?php if ($is_review_new): ?><span class="iso-new-tag">REVIEW</span><?php endif; ?>
                         </td>
-                        <td><span class="iso-pill <?php echo $is_review_new ? 'iso-pill-warn' : 'iso-pill-info'; ?>"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
+                        <td><span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:700;white-space:nowrap;<?php echo $t_style; ?>"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
                         <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
                         <td><?php echo htmlspecialchars($d['department']); ?></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
