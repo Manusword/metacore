@@ -36,10 +36,22 @@
                     <tr><th>Doc No.</th><th>Title</th><th>Type</th><th>Clause</th><th>Dept</th><th>Rev</th><th>Effective</th><th>Owner</th><th>Report / Link</th><th>Status</th><th>Action</th></tr>
                 </thead>
                 <tbody>
-                <?php foreach ($rows as $r): ?>
-                    <tr>
-                        <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($r['doc_no']); ?></code></td>
-                        <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['doc_title']); ?></td>
+                <?php
+                $new_review_docs = array('MCI-QMS-PUR-01','MCI-QMS-FRM-06','MCI-QMS-FRM-07','MCI-QMS-FRM-08','MCI-QMS-WI-01','MCI-QMS-PFD-01');
+                foreach ($rows as $r):
+                    $r_route = ltrim((string)($r['erp_route'] ?? ''), '/');
+                    $is_qms_print = (stripos($r_route, 'Iso/qms_') === 0);
+                    $is_review_new = in_array((string)($r['doc_no'] ?? ''), $new_review_docs, true);
+                    $open_href = $is_qms_print
+                        ? base_url('index.php/' . $r_route)
+                        : base_url('index.php/Welcome/home?' . $r_route);
+                ?>
+                    <tr <?php if ($is_review_new) echo 'style="background:rgba(227,114,9,0.09); border-left:4px solid #e37209;"'; ?>>
+                        <td><code style="font-weight:800; color:<?php echo $is_review_new ? '#d97706' : '#0284c7'; ?>;"><?php echo htmlspecialchars($r['doc_no']); ?></code></td>
+                        <td style="font-weight:600; color:var(--erp-text-strong);">
+                            <?php echo htmlspecialchars($r['doc_title']); ?>
+                            <?php if ($is_review_new): ?><span style="display:inline-block;background:#e37209;color:#fff;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;margin-left:5px;">REVIEW</span><?php endif; ?>
+                        </td>
                         <td><?php echo htmlspecialchars($r['doc_type']); ?></td>
                         <td><?php echo htmlspecialchars($r['clause_ref']); ?></td>
                         <td><?php echo htmlspecialchars($r['department']); ?></td>
@@ -47,8 +59,8 @@
                         <td><?php echo !empty($r['effective_date']) ? date('d-m-Y', strtotime($r['effective_date'])) : '-'; ?></td>
                         <td><?php echo htmlspecialchars($r['owner_name']); ?></td>
                         <td style="white-space:nowrap;">
-                            <?php if (!empty($r['erp_route'])): ?>
-                                <a href="<?php echo base_url('index.php/Welcome/home?' . ltrim($r['erp_route'], '/')); ?>" target="_blank" class="iso-btn iso-btn-sm iso-btn-hub" title="Open linked report in new tab">Open ↗</a>
+                            <?php if ($r_route !== ''): ?>
+                                <a href="<?php echo $open_href; ?>" target="_blank" rel="noopener" class="iso-btn iso-btn-sm <?php echo $is_review_new ? 'iso-btn-primary' : 'iso-btn-hub'; ?>" title="Open linked report in new tab"><?php echo $is_review_new ? 'Review ↗' : 'Open ↗'; ?></a>
                             <?php else: ?>
                                 <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
                             <?php endif; ?>

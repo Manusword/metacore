@@ -14,6 +14,23 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
     .iso-open-btn:hover {
         border-color: #e37209; color: #e37209; background: rgba(227,114,9,0.08);
     }
+    .iso-row-review {
+        background: rgba(227, 114, 9, 0.09) !important;
+    }
+    .iso-row-review td:first-child {
+        border-left: 4px solid #e37209 !important;
+    }
+    .iso-open-btn-new {
+        background: #e37209 !important; color: #ffffff !important; border-color: #c25e04 !important;
+    }
+    .iso-open-btn-new:hover {
+        background: #c25e04 !important; color: #ffffff !important;
+    }
+    .iso-new-tag {
+        display: inline-block; background: #e37209; color: #fff;
+        font-size: 9px; font-weight: 800; padding: 1px 5px;
+        border-radius: 3px; margin-left: 5px; vertical-align: middle; letter-spacing: 0.3px;
+    }
 </style>
 <div class="main-content" style="color:var(--erp-text);">
     <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap:10px;">
@@ -101,18 +118,30 @@ $score_col = ($score >= 80) ? '#16a34a' : (($score >= 50) ? '#d97706' : '#dc2626
                     </tr>
                 </thead>
                 <tbody>
-                <?php foreach (($s['docs'] ?? array()) as $d): ?>
-                    <tr>
-                        <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
-                        <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($d['doc_title']); ?></td>
-                        <td><span class="iso-pill iso-pill-info"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
+                <?php
+                $new_review_docs = array('MCI-QMS-PUR-01','MCI-QMS-FRM-06','MCI-QMS-FRM-07','MCI-QMS-FRM-08','MCI-QMS-WI-01','MCI-QMS-PFD-01');
+                foreach (($s['docs'] ?? array()) as $d):
+                    $d_route = ltrim((string)($d['erp_route'] ?? ''), '/');
+                    $is_qms_print = (stripos($d_route, 'Iso/qms_') === 0);
+                    $is_review_new = in_array((string)($d['doc_no'] ?? ''), $new_review_docs, true);
+                    $open_href = $is_qms_print
+                        ? base_url('index.php/' . $d_route)
+                        : base_url('index.php/Welcome/home?' . $d_route);
+                ?>
+                    <tr class="<?php echo $is_review_new ? 'iso-row-review' : ''; ?>">
+                        <td><code style="font-weight:800; color:<?php echo $is_review_new ? '#d97706' : '#0284c7'; ?>;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
+                        <td style="font-weight:600; color:var(--erp-text-strong);">
+                            <?php echo htmlspecialchars($d['doc_title']); ?>
+                            <?php if ($is_review_new): ?><span class="iso-new-tag">REVIEW</span><?php endif; ?>
+                        </td>
+                        <td><span class="iso-pill <?php echo $is_review_new ? 'iso-pill-warn' : 'iso-pill-info'; ?>"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
                         <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
                         <td><?php echo htmlspecialchars($d['department']); ?></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
                         <td><?php echo !empty($d['effective_date']) ? date('d-m-Y', strtotime($d['effective_date'])) : '-'; ?></td>
                         <td>
-                            <?php if (!empty($d['erp_route'])): ?>
-                                <a href="<?php echo base_url('index.php/Welcome/home?' . ltrim($d['erp_route'], '/')); ?>" target="_blank" class="iso-open-btn" style="text-decoration:none !important;">Open ↗</a>
+                            <?php if ($d_route !== ''): ?>
+                                <a href="<?php echo $open_href; ?>" target="_blank" rel="noopener" class="iso-open-btn <?php echo $is_review_new ? 'iso-open-btn-new' : ''; ?>" style="text-decoration:none !important;"><?php echo $is_review_new ? 'Review ↗' : 'Open ↗'; ?></a>
                             <?php else: ?>
                                 <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
                             <?php endif; ?>

@@ -950,10 +950,13 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                                             </ul>
                                                         </li>
                                                 <?php else: ?>
-                                                    <?php if ($n['is_direct_link'] === 'Yes'): ?>
+                                                    <?php if ($n['is_direct_link'] === 'Yes'):
+                                                        $qms_review_ids = array('Iso/qms_rm_purchase','Iso/qms_approved_suppliers','Iso/qms_supplier_eval','Iso/qms_incoming_inspection','Iso/qms_wi_rm_receipt','Iso/qms_process_flow');
+                                                        $is_qms_new = in_array(trim((string)($n['id_name'] ?? '')), $qms_review_ids, true);
+                                                    ?>
                                                         <li class="nav-item">
-                                                            <a href="<?= base_url($n['link']); ?>" target="_blank" rel="noopener">
-                                                                <span class="item-name"><?= $n['name']; ?></span>
+                                                            <a href="<?= base_url($n['link']); ?>" target="_blank" rel="noopener" <?php if ($is_qms_new) echo 'style="background:rgba(227,114,9,0.14);border-left:3px solid #e37209;font-weight:700;color:#c25e04;"'; ?>>
+                                                                <span class="item-name"><?= $n['name']; ?><?php if ($is_qms_new): ?> <span style="background:#e37209;color:#fff;font-size:9px;font-weight:800;padding:1px 4px;border-radius:3px;margin-left:4px;">NEW</span><?php endif; ?></span>
                                                             </a>
                                                         </li>
                                                     <?php else: ?>
