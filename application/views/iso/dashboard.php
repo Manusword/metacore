@@ -97,7 +97,7 @@ foreach ($all_docs as $d) {
 
 // Logical priority sort inside each group
 $priority_map = array(
-    'MCI-QMS-POL-001' => 1, 'MCI-QMS-POL-002' => 2, 'MC-QMS-QM-01' => 3, 'MC-QMS-SOP-01' => 4,
+    'MCI-QMS-POL-001' => 1, 'MCI-QMS-POL-002' => 2, 'MCI-QMS-QM-01' => 3, 'MCI-QMS-SOP-01' => 4,
     'MCI-QMS-PFD-01'  => 5, 'MCI-QMS-PFC-02'  => 6,
     'MCI-QMS-FRM-06'  => 1, 'MCI-QMS-FRM-07'  => 2, 'MCI-QMS-PUR-01' => 3, 'MCI-QMS-STR-03' => 4,
     'MCI-QMS-FRM-08'  => 5, 'MCI-QMS-RMS-01'  => 6, 'MCI-QMS-RMS-02' => 7, 'MCI-QMS-QCF-01' => 8, 'MCI-QMS-NCR-01' => 9,

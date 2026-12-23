@@ -329,30 +329,30 @@ class Isomodel extends CI_Model
         $cnt = intval($this->db->where('company_id', $cid)->count_all_results('iso_documents'));
         if ($cnt === 0) {
             $docs = array(
-                array('MC-QMS-QM-01',  'Quality Manual — Wire Rope & Strand Manufacturing', 'Manual',    '4.0–10.0', 'Management', '00', 'Iso/dashboard'),
-                array('MC-QMS-SOP-01', 'Control of Documented Information (SOP)',           'SOP',       '7.5',      'Quality',    '00', 'Iso/documents'),
-                array('MC-QMS-SOP-02', 'Purchasing & Approved Supplier Evaluation (SOP)',   'SOP',       '8.4',      'Purchase',   '00', 'Iso/supplier_scorecard'),
-                array('MC-QMS-SOP-03', 'Incoming Raw Wire Inspection — SS/GI 0.30–0.60mm',  'SOP',       '8.4.2',    'Quality',    '00', 'Qc/rm_qc_list'),
-                array('MC-QMS-SOP-04', 'Bobbin Winding, Stranding & Rope Closing Process',  'SOP',       '8.5.1',    'Production', '00', ''),
-                array('MC-QMS-SOP-05', 'In-Process / Final Spool Testing & TC Release',     'SOP',       '8.6',      'Quality',    '00', 'Qc/list_test1'),
-                array('MC-QMS-SOP-06', 'Non-Conforming Product Control & CAPA Procedure',   'SOP',       '8.7/10.2', 'Quality',    '00', 'Governance/capa'),
-                array('MC-QMS-SOP-07', 'Internal Audit & Management Review Procedure',      'SOP',       '9.2/9.3',  'Management', '00', 'Iso/audits'),
-                array('MC-QMS-F-01',   'Purchase Order Format',                             'Form',      '8.4.3',    'Purchase',   '00', 'Po/new_po_list'),
-                array('MC-QMS-F-02',   'Incoming Raw Material QC Inspection Report',        'Form',      '8.4.2',    'Quality',    '00', 'Qc/rm_qc_list'),
-                array('MC-QMS-F-03',   'Daily Wire Rope / Strand Production Log',           'Form',      '8.5.1',    'Production', '00', ''),
-                array('MC-QMS-F-04',   'Spool / Bobbin Final QC Test Report',               'Form',      '8.6',      'Quality',    '00', 'Qc/list_test1'),
-                array('MC-QMS-F-05',   'Quality Test Certificate (TC) — SS/GI Rope/Strand', 'Form',      '8.6',      'Quality',    '00', 'Qc/list_tc'),
-                array('MC-QMS-F-06',   'RM Rejection / Supplier Return Note',               'Form',      '8.7',      'Quality',    '00', 'Qc/rm_reject_list'),
-                array('MC-QMS-F-07',   'Customer Complaint & CAPA Action Report',           'Form',      '10.2',     'Quality',    '00', 'Governance/capa'),
-                array('MC-QMS-F-08',   'Dispatch Tax Invoice / Packing List / DC',          'Form',      '8.5.4',    'Dispatch',   '00', 'Dispatch/dispatch_list'),
-                array('MC-QMS-F-09',   'Measuring Equipment Calibration Register',          'Register',  '7.1.5',    'Quality',    '00', 'Iso/calibration'),
-                array('MC-QMS-F-10',   'Approved Supplier Evaluation Scorecard',            'Register',  '8.4.1',    'Purchase',   '00', 'Iso/supplier_scorecard'),
-                array('MC-QMS-F-11',   'Internal Audit Schedule & Findings Log',            'Register',  '9.2',      'Management', '00', 'Iso/audits'),
-                array('MC-QMS-F-12',   'Management Review Meeting (MRM) Minutes',           'Form',      '9.3',      'Management', '00', 'Meeting/list_mom'),
-                array('MC-QMS-F-13',   'Risk & Opportunity Assessment Register',            'Register',  '6.1',      'Management', '00', 'Iso/risk_objectives'),
-                array('MC-QMS-F-14',   'Quality Objectives & KPI Monitoring Sheet',         'Register',  '6.2',      'Quality',    '00', 'Iso/risk_objectives'),
-                array('MC-QMS-F-15',   'Customer Satisfaction & Feedback Register',         'Register',  '9.1.2',    'Sales',      '00', 'Iso/feedback_training'),
-                array('MC-QMS-F-16',   'Employee Training & Competence Record',             'Register',  '7.2',      'HR',         '00', 'Iso/feedback_training'),
+                array('MCI-QMS-QM-01',  'Quality Manual — Wire Rope & Strand Manufacturing', 'Manual',    '4.0–10.0', 'Management', '00', 'Iso/print_report/documents'),
+                array('MCI-QMS-SOP-01', 'Control of Documented Information (SOP)',           'SOP',       '7.5',      'Quality',    '00', 'Iso/documents'),
+                array('MCI-QMS-SOP-02', 'Purchasing & Approved Supplier Evaluation (SOP)',   'SOP',       '8.4',      'Purchase',   '00', 'Iso/supplier_scorecard'),
+                array('MCI-QMS-SOP-03', 'Incoming Raw Wire Inspection — SS/GI 0.30–0.60mm',  'SOP',       '8.4.2',    'Quality',    '00', 'Qc/rm_qc_list'),
+                array('MCI-QMS-SOP-04', 'Bobbin Winding, Stranding & Rope Closing Process',  'SOP',       '8.5.1',    'Production', '00', ''),
+                array('MCI-QMS-SOP-05', 'In-Process / Final Spool Testing & TC Release',     'SOP',       '8.6',      'Quality',    '00', 'Qc/list_test1'),
+                array('MCI-QMS-SOP-06', 'Non-Conforming Product Control & CAPA Procedure',   'SOP',       '8.7/10.2', 'Quality',    '00', 'Governance/capa'),
+                array('MCI-QMS-SOP-07', 'Internal Audit & Management Review Procedure',      'SOP',       '9.2/9.3',  'Management', '00', 'Iso/audits'),
+                array('MCI-QMS-F-01',   'Purchase Order Format',                             'Form',      '8.4.3',    'Purchase',   '00', 'Po/new_po_list'),
+                array('MCI-QMS-F-02',   'Incoming Raw Material QC Inspection Report',        'Form',      '8.4.2',    'Quality',    '00', 'Qc/rm_qc_list'),
+                array('MCI-QMS-F-03',   'Daily Wire Rope / Strand Production Log',           'Form',      '8.5.1',    'Production', '00', ''),
+                array('MCI-QMS-F-04',   'Spool / Bobbin Final QC Test Report',               'Form',      '8.6',      'Quality',    '00', 'Qc/list_test1'),
+                array('MCI-QMS-F-05',   'Quality Test Certificate (TC) — SS/GI Rope/Strand', 'Form',      '8.6',      'Quality',    '00', 'Qc/list_tc'),
+                array('MCI-QMS-F-06',   'RM Rejection / Supplier Return Note',               'Form',      '8.7',      'Quality',    '00', 'Qc/rm_reject_list'),
+                array('MCI-QMS-F-07',   'Customer Complaint & CAPA Action Report',           'Form',      '10.2',     'Quality',    '00', 'Governance/capa'),
+                array('MCI-QMS-F-08',   'Dispatch Tax Invoice / Packing List / DC',          'Form',      '8.5.4',    'Dispatch',   '00', 'Dispatch/dispatch_list'),
+                array('MCI-QMS-F-09',   'Measuring Equipment Calibration Register',          'Register',  '7.1.5',    'Quality',    '00', 'Iso/calibration'),
+                array('MCI-QMS-F-10',   'Approved Supplier Evaluation Scorecard',            'Register',  '8.4.1',    'Purchase',   '00', 'Iso/supplier_scorecard'),
+                array('MCI-QMS-F-11',   'Internal Audit Schedule & Findings Log',            'Register',  '9.2',      'Management', '00', 'Iso/audits'),
+                array('MCI-QMS-F-12',   'Management Review Meeting (MRM) Minutes',           'Form',      '9.3',      'Management', '00', 'Meeting/list_mom'),
+                array('MCI-QMS-F-13',   'Risk & Opportunity Assessment Register',            'Register',  '6.1',      'Management', '00', 'Iso/risk_objectives'),
+                array('MCI-QMS-F-14',   'Quality Objectives & KPI Monitoring Sheet',         'Register',  '6.2',      'Quality',    '00', 'Iso/risk_objectives'),
+                array('MCI-QMS-F-15',   'Customer Satisfaction & Feedback Register',         'Register',  '9.1.2',    'Sales',      '00', 'Iso/feedback_training'),
+                array('MCI-QMS-F-16',   'Employee Training & Competence Record',             'Register',  '7.2',      'HR',         '00', 'Iso/feedback_training'),
             );
             foreach ($docs as $d) {
                 $this->db->insert('iso_documents', array(
@@ -434,7 +434,8 @@ class Isomodel extends CI_Model
 
         // Auto-migrate legacy MC- prefix to MCI- for Policy docs
         $this->db->where('company_id', $cid)->where('doc_no', 'MC-POL-002')->update('iso_documents', array('doc_no' => 'MCI-POL-002'));
-        $this->db->where('company_id', $cid)->where('doc_no', 'MC-QMS-POL-01')->update('iso_documents', array('doc_no' => 'MCI-QMS-POL-01'));
+        $this->db->query("UPDATE iso_documents SET doc_no = CONCAT('MCI-', SUBSTRING(doc_no, 4)) WHERE company_id = ? AND doc_no LIKE 'MC-QMS-%'", array($cid));
+        $this->db->where('company_id', $cid)->where('doc_no', 'MCI-QMS-QM-01')->where('erp_route', 'Iso/dashboard')->update('iso_documents', array('erp_route' => 'Iso/print_report/documents'));
 
         // 3b. Auto-ensure Metalcore's own Policy docs exist in iso_documents
         $pol_docs = array(

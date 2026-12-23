@@ -43,19 +43,19 @@ class Iso extends CI_Controller
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
             'summary' => $this->Isomodel->get_dashboard_summary(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-QM-01'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-QM-01'),
         );
         $this->load->view('iso/dashboard', $data);
     }
 
-    /* ================= 2. DOCUMENT CONTROL & SOP VAULT (MC-QMS-SOP-01) ================= */
+    /* ================= 2. DOCUMENT CONTROL & SOP VAULT (MCI-QMS-SOP-01) ================= */
     public function documents()
     {
         $this->ensure_spa('Iso/documents');
         $cid = $this->Isomodel->cid();
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-SOP-01'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-SOP-01'),
             'rows'    => $this->db->where('company_id', $cid)->order_by('doc_no', 'ASC')->get('iso_documents')->result_array(),
         );
         $this->load->view('iso/documents', $data);
@@ -109,14 +109,14 @@ class Iso extends CI_Controller
         echo json_encode(array('status' => 'success'));
     }
 
-    /* ================= 3. CALIBRATION REGISTER (MC-QMS-F-09) ================= */
+    /* ================= 3. CALIBRATION REGISTER (MCI-QMS-F-09) ================= */
     public function calibration()
     {
         $this->ensure_spa('Iso/calibration');
         $cid = $this->Isomodel->cid();
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-09'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-F-09'),
             'rows'    => $this->db->where('company_id', $cid)->order_by('next_due_date', 'ASC')->get('iso_calibration')->result_array(),
         );
         $this->load->view('iso/calibration', $data);
@@ -167,12 +167,12 @@ class Iso extends CI_Controller
             $this->Isomodel->sync_to_mom(
                 'Reminder',
                 "Calibration Due: {$code} — {$name}",
-                "ISO 9001:2015 (MC-QMS-F-09) • Agency: {$payload['agency']} • Cert: {$payload['cert_no']} • Location: {$payload['location']}",
+                "ISO 9001:2015 (MCI-QMS-F-09) • Agency: {$payload['agency']} • Cert: {$payload['cert_no']} • Location: {$payload['location']}",
                 $next_dt, 'Quality', $this->actor(), 'High'
             );
         }
         if ($next_dt <= date('Y-m-d', strtotime('+30 days'))) {
-            $this->Isomodel->send_iso_telegram("📏 <b>Calibration Alert (MC-QMS-F-09)</b>\n<b>{$code}</b> — {$name}\nDue Date: <b>" . date('d M Y', strtotime($next_dt)) . "</b>\nLocation: {$payload['location']}");
+            $this->Isomodel->send_iso_telegram("📏 <b>Calibration Alert (MCI-QMS-F-09)</b>\n<b>{$code}</b> — {$name}\nDue Date: <b>" . date('d M Y', strtotime($next_dt)) . "</b>\nLocation: {$payload['location']}");
         }
         echo json_encode(array('status' => 'success', 'message' => 'Calibration record saved & synced to Tasks!'));
     }
@@ -184,26 +184,26 @@ class Iso extends CI_Controller
         echo json_encode(array('status' => 'success'));
     }
 
-    /* ================= 4. SUPPLIER EVALUATION SCORECARD (MC-QMS-F-10) ================= */
+    /* ================= 4. SUPPLIER EVALUATION SCORECARD (MCI-QMS-F-10) ================= */
     public function supplier_scorecard()
     {
         $this->ensure_spa('Iso/supplier_scorecard');
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-10'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-F-10'),
             'rows'    => $this->Isomodel->get_supplier_scorecard(),
         );
         $this->load->view('iso/supplier_scorecard', $data);
     }
 
-    /* ================= 5. INTERNAL AUDIT & MRM REGISTER (MC-QMS-F-11 / F-12) ================= */
+    /* ================= 5. INTERNAL AUDIT & MRM REGISTER (MCI-QMS-F-11 / F-12) ================= */
     public function audits()
     {
         $this->ensure_spa('Iso/audits');
         $cid = $this->Isomodel->cid();
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MC-QMS-F-11'),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-F-11'),
             'rows'    => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->order_by('id', 'DESC')->get('iso_audits')->result_array(),
         );
         $this->load->view('iso/audits', $data);
@@ -275,15 +275,15 @@ class Iso extends CI_Controller
         echo json_encode(array('status' => 'success'));
     }
 
-    /* ================= 6. RISK REGISTER & QUALITY OBJECTIVES (MC-QMS-F-13 / F-14) ================= */
+    /* ================= 6. RISK REGISTER & QUALITY OBJECTIVES (MCI-QMS-F-13 / F-14) ================= */
     public function risk_objectives()
     {
         $this->ensure_spa('Iso/risk_objectives');
         $cid = $this->Isomodel->cid();
         $data = array(
             'company'    => $this->Isomodel->get_company_info(),
-            'doc_risk'   => $this->Isomodel->get_doc_meta('MC-QMS-F-13'),
-            'doc_obj'    => $this->Isomodel->get_doc_meta('MC-QMS-F-14'),
+            'doc_risk'   => $this->Isomodel->get_doc_meta('MCI-QMS-F-13'),
+            'doc_obj'    => $this->Isomodel->get_doc_meta('MCI-QMS-F-14'),
             'risks'      => $this->db->where('company_id', $cid)->order_by('rpn_score', 'DESC')->get('iso_risks')->result_array(),
             'objectives' => $this->db->where('company_id', $cid)->order_by('obj_no', 'ASC')->get('iso_objectives')->result_array(),
         );
@@ -359,7 +359,7 @@ class Iso extends CI_Controller
         echo json_encode(array('status' => 'success'));
     }
 
-    /* ================= 7. CUSTOMER FEEDBACK & TRAINING (MC-QMS-F-15 / F-16) ================= */
+    /* ================= 7. CUSTOMER FEEDBACK & TRAINING (MCI-QMS-F-15 / F-16) ================= */
     public function feedback_training()
     {
         $this->ensure_spa('Iso/feedback_training');
@@ -369,8 +369,8 @@ class Iso extends CI_Controller
             : array();
         $data = array(
             'company'      => $this->Isomodel->get_company_info(),
-            'doc_fb'       => $this->Isomodel->get_doc_meta('MC-QMS-F-15'),
-            'doc_tr'       => $this->Isomodel->get_doc_meta('MC-QMS-F-16'),
+            'doc_fb'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-15'),
+            'doc_tr'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-16'),
             'customers'    => $customers,
             'feedbacks'    => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->order_by('id', 'DESC')->get('iso_feedback')->result_array(),
             'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
@@ -388,8 +388,8 @@ class Iso extends CI_Controller
             : array();
         $data = array(
             'company'      => $this->Isomodel->get_company_info(),
-            'doc_fb'       => $this->Isomodel->get_doc_meta('MC-QMS-F-15'),
-            'doc_tr'       => $this->Isomodel->get_doc_meta('MC-QMS-F-16'),
+            'doc_fb'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-15'),
+            'doc_tr'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-16'),
             'customers'    => $customers,
             'feedbacks'    => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->order_by('id', 'DESC')->get('iso_feedback')->result_array(),
             'trainings'    => array(),
@@ -404,8 +404,8 @@ class Iso extends CI_Controller
         $cid = $this->Isomodel->cid();
         $data = array(
             'company'      => $this->Isomodel->get_company_info(),
-            'doc_fb'       => $this->Isomodel->get_doc_meta('MC-QMS-F-15'),
-            'doc_tr'       => $this->Isomodel->get_doc_meta('MC-QMS-F-16'),
+            'doc_fb'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-15'),
+            'doc_tr'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-16'),
             'customers'    => array(),
             'feedbacks'    => array(),
             'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
@@ -448,7 +448,7 @@ class Iso extends CI_Controller
             'created_by'     => $this->actor(),
         ));
         $icon = ($pct < 70) ? '⚠️ LOW CSAT' : '😊';
-        $this->Isomodel->send_iso_telegram("{$icon} <b>Customer Feedback Saved (MC-QMS-F-15)</b>\nCustomer: <b>" . htmlspecialchars($cname) . "</b>\nScore: <b>{$pct}%</b> (Q:{$q} D:{$d} P:{$p} S:{$s})");
+        $this->Isomodel->send_iso_telegram("{$icon} <b>Customer Feedback Saved (MCI-QMS-F-15)</b>\nCustomer: <b>" . htmlspecialchars($cname) . "</b>\nScore: <b>{$pct}%</b> (Q:{$q} D:{$d} P:{$p} S:{$s})");
         echo json_encode(array('status' => 'success', 'message' => 'Customer feedback saved & sent to Telegram!'));
     }
 
@@ -484,7 +484,7 @@ class Iso extends CI_Controller
             'remarks'        => trim((string)$this->input->post('remarks')),
             'created_by'     => $this->actor(),
         ));
-        $this->Isomodel->send_iso_telegram("🎓 <b>Employee Training Logged (MC-QMS-F-16)</b>\nTopic: <b>" . htmlspecialchars($topic) . "</b>\nAttendees: <b>{$att_cnt}</b> | Type: " . htmlspecialchars($this->input->post('training_type') ?: 'Quality / QC'));
+        $this->Isomodel->send_iso_telegram("🎓 <b>Employee Training Logged (MCI-QMS-F-16)</b>\nTopic: <b>" . htmlspecialchars($topic) . "</b>\nAttendees: <b>{$att_cnt}</b> | Type: " . htmlspecialchars($this->input->post('training_type') ?: 'Quality / QC'));
         echo json_encode(array('status' => 'success', 'message' => 'Training record saved & sent to Telegram!'));
     }
 
@@ -501,14 +501,14 @@ class Iso extends CI_Controller
         $cid = $this->Isomodel->cid();
         $company = $this->Isomodel->get_company_info();
         $map = array(
-            'documents'  => array('doc_no' => 'MC-QMS-SOP-01', 'title' => 'Master List of Controlled Documents & SOPs', 'rows' => $this->db->where('company_id', $cid)->order_by('doc_no', 'ASC')->get('iso_documents')->result_array()),
-            'calibration'=> array('doc_no' => 'MC-QMS-F-09',   'title' => 'Measuring Equipment Calibration Register',   'rows' => $this->db->where('company_id', $cid)->order_by('next_due_date', 'ASC')->get('iso_calibration')->result_array()),
-            'suppliers'  => array('doc_no' => 'MC-QMS-F-10',   'title' => 'Approved Supplier Evaluation Scorecard',     'rows' => $this->Isomodel->get_supplier_scorecard()),
-            'audits'     => array('doc_no' => 'MC-QMS-F-11',   'title' => 'Internal Audit & MRM Findings Report',       'rows' => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->get('iso_audits')->result_array()),
-            'risks'      => array('doc_no' => 'MC-QMS-F-13',   'title' => 'Risk & Opportunity Register',                'rows' => $this->db->where('company_id', $cid)->order_by('rpn_score', 'DESC')->get('iso_risks')->result_array()),
-            'objectives' => array('doc_no' => 'MC-QMS-F-14',   'title' => 'Quality Objectives & KPI Monitoring Sheet',  'rows' => $this->db->where('company_id', $cid)->order_by('obj_no', 'ASC')->get('iso_objectives')->result_array()),
-            'feedback'   => array('doc_no' => 'MC-QMS-F-15',   'title' => 'Customer Satisfaction & Feedback Register',  'rows' => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->get('iso_feedback')->result_array()),
-            'training'   => array('doc_no' => 'MC-QMS-F-16',   'title' => 'Employee Training & Competence Record',      'rows' => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->get('iso_training')->result_array()),
+            'documents'  => array('doc_no' => 'MCI-QMS-SOP-01', 'title' => 'Master List of Controlled Documents & SOPs', 'rows' => $this->db->where('company_id', $cid)->order_by('doc_no', 'ASC')->get('iso_documents')->result_array()),
+            'calibration'=> array('doc_no' => 'MCI-QMS-F-09',   'title' => 'Measuring Equipment Calibration Register',   'rows' => $this->db->where('company_id', $cid)->order_by('next_due_date', 'ASC')->get('iso_calibration')->result_array()),
+            'suppliers'  => array('doc_no' => 'MCI-QMS-F-10',   'title' => 'Approved Supplier Evaluation Scorecard',     'rows' => $this->Isomodel->get_supplier_scorecard()),
+            'audits'     => array('doc_no' => 'MCI-QMS-F-11',   'title' => 'Internal Audit & MRM Findings Report',       'rows' => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->get('iso_audits')->result_array()),
+            'risks'      => array('doc_no' => 'MCI-QMS-F-13',   'title' => 'Risk & Opportunity Register',                'rows' => $this->db->where('company_id', $cid)->order_by('rpn_score', 'DESC')->get('iso_risks')->result_array()),
+            'objectives' => array('doc_no' => 'MCI-QMS-F-14',   'title' => 'Quality Objectives & KPI Monitoring Sheet',  'rows' => $this->db->where('company_id', $cid)->order_by('obj_no', 'ASC')->get('iso_objectives')->result_array()),
+            'feedback'   => array('doc_no' => 'MCI-QMS-F-15',   'title' => 'Customer Satisfaction & Feedback Register',  'rows' => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->get('iso_feedback')->result_array()),
+            'training'   => array('doc_no' => 'MCI-QMS-F-16',   'title' => 'Employee Training & Competence Record',      'rows' => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->get('iso_training')->result_array()),
         );
         if (!isset($map[$type])) $type = 'documents';
         $meta = $this->Isomodel->get_doc_meta($map[$type]['doc_no']);
@@ -522,14 +522,14 @@ class Iso extends CI_Controller
         $this->load->view('iso/print_report', $data);
     }
 
-    /* ================= 9. 5S AUDIT, SAFETY/NEAR-MISS & KAIZEN (MC-QMS-F-17) ================= */
+    /* ================= 9. 5S AUDIT, SAFETY/NEAR-MISS & KAIZEN (MCI-QMS-F-17) ================= */
     public function shopfloor_5s()
     {
         $this->ensure_spa('Iso/shopfloor_5s');
         $cid = $this->Isomodel->cid();
         $data = array(
             'company'   => $this->Isomodel->get_company_info(),
-            'doc'       => $this->Isomodel->get_doc_meta('MC-QMS-F-17'),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-17'),
             'safe_days' => $this->Isomodel->get_safe_days(),
             'audits_5s' => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->order_by('id', 'DESC')->get('iso_5s_audits')->result_array(),
             'safety'    => $this->db->where('company_id', $cid)->order_by('event_date', 'DESC')->order_by('id', 'DESC')->get('iso_safety_logs')->result_array(),
@@ -561,7 +561,7 @@ class Iso extends CI_Controller
             'created_by'     => $this->actor(),
         ));
         $icon = $pct >= 80 ? '🟢' : ($pct >= 60 ? '🟡' : '🔴');
-        $this->Isomodel->send_iso_telegram("{$icon} <b>5S Audit Completed (MC-QMS-F-17)</b>\nArea: <b>" . htmlspecialchars($area) . "</b>\nScore: <b>{$tot}/25 ({$pct}%)</b>");
+        $this->Isomodel->send_iso_telegram("{$icon} <b>5S Audit Completed (MCI-QMS-F-17)</b>\nArea: <b>" . htmlspecialchars($area) . "</b>\nScore: <b>{$tot}/25 ({$pct}%)</b>");
         echo json_encode(array('status' => 'success', 'score_pct' => $pct));
     }
 
@@ -632,14 +632,14 @@ class Iso extends CI_Controller
         echo json_encode(array('status' => 'success'));
     }
 
-    /* ================= 10. AUTO FIFO STOCK AGE & MTBF/MTTR RELIABILITY (MC-QMS-F-18) ================= */
+    /* ================= 10. AUTO FIFO STOCK AGE & MTBF/MTTR RELIABILITY (MCI-QMS-F-18) ================= */
     public function reliability_fifo()
     {
         $this->ensure_spa('Iso/reliability_fifo');
         $days = max(30, intval($this->input->get('days') ?: 90));
         $data = array(
             'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-QMS-F-18'),
             'days'     => $days,
             'fifo'     => $this->Isomodel->get_fifo_stock_alerts(),
             'mtbf'     => $this->Isomodel->get_machine_reliability($days),
@@ -653,7 +653,7 @@ class Iso extends CI_Controller
         $this->ensure_spa('Iso/fifo_alerts');
         $data = array(
             'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-QMS-F-18'),
             'days'     => 90,
             'fifo'     => $this->Isomodel->get_fifo_stock_alerts(),
             'mtbf'     => array(),
@@ -668,7 +668,7 @@ class Iso extends CI_Controller
         $days = max(30, intval($this->input->get('days') ?: 90));
         $data = array(
             'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MC-QMS-F-18'),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-QMS-F-18'),
             'days'     => $days,
             'fifo'     => array(),
             'mtbf'     => $this->Isomodel->get_machine_reliability($days),
