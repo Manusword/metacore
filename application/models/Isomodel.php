@@ -133,6 +133,7 @@ class Isomodel extends CI_Model
                 clause_ref VARCHAR(30) DEFAULT '6.2',
                 target_val VARCHAR(40) DEFAULT '',
                 actual_val VARCHAR(40) DEFAULT '',
+                monitoring_method VARCHAR(150) DEFAULT '',
                 unit VARCHAR(20) DEFAULT '%',
                 frequency VARCHAR(30) DEFAULT 'Monthly',
                 owner_name VARCHAR(100) DEFAULT '',
@@ -141,6 +142,10 @@ class Isomodel extends CI_Model
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        // Auto-add monitoring_method column for existing installations
+        if ($this->db->table_exists('iso_objectives') && !$this->db->field_exists('monitoring_method', 'iso_objectives')) {
+            @$this->db->query("ALTER TABLE iso_objectives ADD COLUMN monitoring_method VARCHAR(150) DEFAULT '' AFTER actual_val");
+        }
 
         $this->db->query("
             CREATE TABLE IF NOT EXISTS iso_feedback (
@@ -347,6 +352,54 @@ class Isomodel extends CI_Model
                     'owner_name'      => $o[8],
                     'status'          => 'On Track',
                     'review_date'     => $today,
+                ));
+            }
+        }
+
+        // 3b. Auto-ensure MC-POL-002 (Quality Objectives Policy) exists in iso_documents & all 8 policy objectives exist
+        $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => 'MC-POL-002'))->row_array();
+        if (empty($pol_ex)) {
+            $this->db->insert('iso_documents', array(
+                'company_id'     => $cid,
+                'doc_no'         => 'MC-POL-002',
+                'doc_title'      => 'Quality Objectives (ISO 9001:2015 Policy)',
+                'doc_type'       => 'Policy',
+                'clause_ref'     => '6.2',
+                'department'     => 'Quality',
+                'rev_no'         => '00',
+                'effective_date' => $today,
+                'erp_route'      => 'Iso/qms_quality_objectives',
+                'owner_name'     => 'QMS Coordinator',
+                'status'         => 'Controlled',
+            ));
+        }
+        $pol_objs = array(
+            array('QO-01', 'Sales / Quality', 'Customer Satisfaction',        '≥ 95%',               'Customer Feedback',  'Quarterly'),
+            array('QO-02', 'Dispatch',        'On-Time Delivery',             '≥ 95%',               'Dispatch Records',   'Monthly'),
+            array('QO-03', 'Quality',         'Incoming Material Inspection', '100%',                'Inspection Reports', 'Every Lot'),
+            array('QO-04', 'Production',      'Internal Product Rejection',   '≤ 2%',                'Production Records', 'Monthly'),
+            array('QO-05', 'Quality',         'Customer Complaints',          '0 %',                 'Complaint Register', 'Monthly'),
+            array('QO-06', 'Quality',         'Internal Audit Completion',    '100%',                'Audit Reports',      'Annual'),
+            array('QO-07', 'Management',      'Management Review Meeting',    'Minimum 1 per Year',  'MRM Minutes',        'Yearly'),
+            array('QO-08', 'HR',              'Employee Training',            'Minimum 1 per Month', 'Training Records',   'Monthly'),
+        );
+        foreach ($pol_objs as $po) {
+            $ex_o = $this->db->get_where('iso_objectives', array('company_id' => $cid, 'obj_no' => $po[0]))->row_array();
+            if (empty($ex_o)) {
+                $this->db->insert('iso_objectives', array(
+                    'company_id'        => $cid,
+                    'obj_no'            => $po[0],
+                    'department'        => $po[1],
+                    'objective_title'   => $po[2],
+                    'clause_ref'        => '6.2',
+                    'target_val'        => $po[3],
+                    'actual_val'        => '',
+                    'monitoring_method' => $po[4],
+                    'unit'              => '',
+                    'frequency'         => $po[5],
+                    'owner_name'        => 'QMS Coordinator',
+                    'status'            => 'On Track',
+                    'review_date'       => $today,
                 ));
             }
         }

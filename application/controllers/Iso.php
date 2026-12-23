@@ -676,4 +676,24 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/reliability_fifo', $data);
     }
+
+    /* ================= 11. QMS EXACT-FORMAT PRINTABLE REPORTS ================= */
+    public function qms_quality_objectives()
+    {
+        $cid = $this->Isomodel->cid();
+        $rows = $this->db->query("
+            SELECT * FROM iso_objectives
+            WHERE company_id = ? AND obj_no LIKE 'QO-%'
+            ORDER BY obj_no ASC
+        ", array($cid))->result_array();
+        if (empty($rows)) {
+            $rows = $this->db->where('company_id', $cid)->order_by('obj_no', 'ASC')->get('iso_objectives')->result_array();
+        }
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MC-POL-002'),
+            'rows'    => $rows,
+        );
+        $this->load->view('iso/print_quality_objectives', $data);
+    }
 }

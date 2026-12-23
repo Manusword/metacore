@@ -807,6 +807,7 @@ class Erpmodulesmodel extends CI_Model
         $m_qc       = $find_menu(array('qc', 'quality'), 'QC', 'i-Checked-User', 10);
         $m_account  = $find_menu(array('account'), 'Account', 'i-Financial', 12);
         $m_iso      = $find_menu(array('iso 9001', 'iso9001', 'iso'), 'ISO 9001', 'i-Shield', 13);
+        $m_qms_rep  = $find_menu(array('qms report', 'qms_report'), 'QMS Reports', 'i-File-Clipboard-File--Text', 14);
         $m_setting  = $find_menu(array('setting', 'admin', 'system'), 'Setting', 'i-Gear', 20);
 
         // Remove old combined FIFO/MTBF item from ISO menu (now split into Store & Maintenance)
@@ -865,6 +866,9 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => 'Risks & Objectives',         'id_name' => 'Iso/risk_objectives',    'order' => 6),
             array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
             array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',       'order' => 8),
+
+            // QMS Reports (Exact-format printable ISO/QMS documents from reference templates)
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MC-POL-002)', 'id_name' => 'Iso/qms_quality_objectives', 'order' => 1),
 
             // Customer Feedback (under Customer menu) & Employee Training (under HR/Employee menu)
             array('menu_id' => $m_customer, 'name' => 'Customer Feedback (ISO)',    'id_name' => 'Iso/customer_feedback',  'order' => 81),
