@@ -669,7 +669,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         title="Click to view full Company Logo, Address, GST, Mobile &amp; Email"
                         style="margin:0; font-size:18px; font-weight:800; line-height:1.15; letter-spacing:0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
                         <?php echo htmlspecialchars($h_cname); ?>
-                        <span style="font-size:11px; opacity:0.6; font-weight:600;">ⓘ</span>
                     </h3>
                 </div>
             </div>
