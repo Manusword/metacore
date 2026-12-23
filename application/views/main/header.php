@@ -696,7 +696,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     </button>
                     <div class="dropdown-menu dropdown-menu-right" style="min-width:205px; font-size:12.5px;">
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Po/add')">🛒 New Purchase Order</a>
-                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Production/add_entry')">⚙️ New Production Entry</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Production/add')">⚙️ New Production Entry</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Qc/rm_qc_add')">🔬 New RM QC Check</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Dispatch/add_dispatch')">🧾 New Sale Invoice</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Gatepass/add')">🚪 New Gate Pass</a>

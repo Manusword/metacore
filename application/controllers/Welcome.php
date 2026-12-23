@@ -2974,13 +2974,13 @@ public function quick_search()
 	if ($this->db->table_exists('customer')) {
 		$rows = $this->db->query("SELECT id, name, city FROM customer WHERE status='Active' AND name LIKE ? ORDER BY name ASC LIMIT 5", array($like))->result_array();
 		foreach ($rows as $r) {
-			$out[] = array('type' => 'Customer', 'icon' => '🏢', 'label' => $r['name'], 'sub' => $r['city'] ?: 'Customer', 'route' => 'Customer/list_all');
+			$out[] = array('type' => 'Customer', 'icon' => '🏢', 'label' => $r['name'], 'sub' => $r['city'] ?: 'Customer', 'route' => 'Customer/add/' . intval($r['id']));
 		}
 	}
 	if ($this->db->table_exists('supplier')) {
 		$rows = $this->db->query("SELECT id, name, city FROM supplier WHERE status='Active' AND name LIKE ? ORDER BY name ASC LIMIT 5", array($like))->result_array();
 		foreach ($rows as $r) {
-			$out[] = array('type' => 'Supplier', 'icon' => '🚚', 'label' => $r['name'], 'sub' => $r['city'] ?: 'Supplier', 'route' => 'Supplier/list_all');
+			$out[] = array('type' => 'Supplier', 'icon' => '🚚', 'label' => $r['name'], 'sub' => $r['city'] ?: 'Supplier', 'route' => 'Supplier/add/' . intval($r['id']));
 		}
 	}
 	if ($this->db->table_exists('employee')) {
