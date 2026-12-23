@@ -41,9 +41,24 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
         padding: 5px 11px; font-weight: 700; cursor: pointer; font-size: 11px;
     }
     .toolbar .btn-sec { background: #475569; }
+    .zoom-wrap {
+        display: inline-flex; align-items: center; gap: 3px;
+        background: #1e293b; border: 1px solid #475569; border-radius: 5px; padding: 2px 4px;
+    }
+    .zoom-wrap button {
+        background: #334155; color: #fff; border: none; border-radius: 3px;
+        padding: 3px 8px; font-size: 12px; font-weight: 800; cursor: pointer; line-height: 1.2;
+    }
+    .zoom-wrap button:hover { background: #e37209; }
+    .zoom-val {
+        min-width: 40px; text-align: center; font-size: 11px; font-weight: 700; color: #f8fafc;
+        font-variant-numeric: tabular-nums; cursor: pointer;
+    }
+    .page-stage { overflow-x: auto; padding-bottom: 12px; }
     .page {
         width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff;
         padding: 7mm 7mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22);
+        transform-origin: top center;
     }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
     table.hdr td { border: 1px solid #1e293b; padding: 5px 8px; vertical-align: middle; }
@@ -85,7 +100,8 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
     @media print {
         body { background: #fff; }
         .toolbar { display: none !important; }
-        .page { margin: 0; box-shadow: none; width: 100%; min-height: auto; padding: 1mm; }
+        .page-stage { overflow: visible !important; padding: 0 !important; }
+        .page { margin: 0 !important; box-shadow: none !important; width: 100% !important; min-height: auto !important; padding: 1mm !important; zoom: 1 !important; transform: none !important; }
     }
 </style>
 </head>
@@ -115,12 +131,18 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
             <?php endforeach; ?>
         </select>
         <button type="submit">Apply Filter</button>
+        <div class="zoom-wrap" title="Zoom In / Out (click % to reset)">
+            <button type="button" onclick="rmrZoom(-10)" title="Zoom Out">−</button>
+            <span class="zoom-val" id="rmrZoomVal" onclick="rmrZoomSet(100)" title="Reset to 100%">100%</span>
+            <button type="button" onclick="rmrZoom(10)" title="Zoom In">+</button>
+        </div>
         <button type="button" onclick="window.print()">&#128424; Print A4 Landscape</button>
         <button type="button" class="btn-sec" onclick="window.close()">Close</button>
     </form>
 </div>
 
-<div class="page">
+<div class="page-stage">
+<div class="page" id="rmrPage">
     <!-- Standard Metalcore Print Header: Logo LEFT + Company Details RIGHT -->
     <table class="hdr">
         <tr>
@@ -430,5 +452,24 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
         <div class="sig-box">Approved By (GM / Director)</div>
     </div>
 </div>
+</div>
+<script>
+(function(){
+    var KEY = 'rmr_report_zoom';
+    var z = parseInt(localStorage.getItem(KEY) || '100', 10);
+    if (isNaN(z) || z < 50 || z > 200) z = 100;
+    function applyZoom(val) {
+        z = Math.max(50, Math.min(200, val));
+        var el = document.getElementById('rmrPage');
+        var lbl = document.getElementById('rmrZoomVal');
+        if (el) el.style.zoom = (z / 100);
+        if (lbl) lbl.textContent = z + '%';
+        try { localStorage.setItem(KEY, String(z)); } catch (e) {}
+    }
+    window.rmrZoom = function(step) { applyZoom(z + step); };
+    window.rmrZoomSet = function(val) { applyZoom(val); };
+    applyZoom(z);
+})();
+</script>
 </body>
 </html>
