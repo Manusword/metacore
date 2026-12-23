@@ -1115,4 +1115,23 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_wire_rope_procedure', $data);
     }
+
+    public function qms_finish_checkpoints()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-CHK-01'),
+        );
+        $this->load->view('iso/print_finish_checkpoints', $data);
+    }
+
+    public function qms_rope_finish_nc()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-NCR-02'),
+            'rows'    => $this->Isomodel->get_fg_nc_records(),
+        );
+        $this->load->view('iso/print_rope_finish_nc', $data);
+    }
 }

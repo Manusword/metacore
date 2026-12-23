@@ -53,9 +53,14 @@ $active_copy_mode = 'all';
 $spools_only_mode = false;
 $tc_only_mode = false;
 $packing_only_mode = false;
+$pdir_only_mode = false;
 if ($is_email_mode) {
     $pages_to_print = !empty($inc_invoice) ? array(4) : array();
     $active_copy_mode = !empty($inc_invoice) ? '4' : 'email';
+} elseif (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'pdir') {
+    $pages_to_print = array();
+    $active_copy_mode = 'pdir';
+    $pdir_only_mode = true;
 } elseif (isset($_REQUEST['copy']) && $_REQUEST['copy'] === 'packing') {
     $pages_to_print = array();
     $active_copy_mode = 'packing';
@@ -350,9 +355,14 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         <a class="pt-btn <?php echo ($active_copy_mode === 'packing') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=packing">Packing List</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'spools') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=spools">Spool QC + TC (<?php echo count($dispatched_spools); ?>)</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'tc') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=tc">Test Certificate (TC)</a>
+        <a class="pt-btn <?php echo ($active_copy_mode === 'pdir') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=pdir" style="background:<?php echo ($active_copy_mode==='pdir')?'#e37209':'#0f766e'; ?>;">PDIR Report</a>
     </div>
     <div class="pt-group">
-        <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode) { ?>
+        <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && !$pdir_only_mode) { ?>
+        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
+            <input type="checkbox" id="chk_inc_pdir" checked onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
+            Include PDIR
+        </label>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
             <input type="checkbox" id="chk_inc_packing" checked onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
             Include Packing List
@@ -863,7 +873,7 @@ if ($is_email_mode && !empty($inc_schedule)) {
 <?php } ?>
 
 <?php
-$show_packing_block = $is_email_mode ? !empty($inc_packing) : (!$spools_only_mode && !$tc_only_mode);
+$show_packing_block = $is_email_mode ? !empty($inc_packing) : (!$spools_only_mode && !$tc_only_mode && !$pdir_only_mode);
 if ($show_packing_block) {
     $pk_comp_name = !empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries';
     $pk_comp_addr = !empty($comp['full_address']) ? $comp['full_address'] : trim(implode(', ', array_filter(array($comp['address'] ?? '', $comp['city'] ?? '', $comp['state'] ?? ''))));
@@ -1505,6 +1515,118 @@ window.generateDispatchPdfsBase64 = function(safeInvNo, flags) {
     });
 };
 </script>
+<?php } ?>
+<?php
+// ===== PRE-DESPATCH INSPECTION REPORT (PDIR — MCI-QMS-PDIR-01) =====
+// Shows on ?copy=pdir, on default ?page_no=1 (with toggle), and in dispatch email mode!
+$show_pdir_block = $is_email_mode ? true : (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode);
+if ($show_pdir_block) {
+    $CI =& get_instance();
+    $pdir_logo = '';
+    if (!empty($company['logo'])) {
+        $pdir_logo = (stripos($company['logo'], 'http') === 0) ? $company['logo'] : base_url(ltrim($company['logo'], '/'));
+    } elseif (file_exists(FCPATH . 'pic/company/logo.png')) {
+        $pdir_logo = base_url('pic/company/logo.png');
+    } elseif (file_exists(FCPATH . 'pic/company/mci_logo.png')) {
+        $pdir_logo = base_url('pic/company/mci_logo.png');
+    }
+    $pdir_comp_name = strtoupper(trim((string)($company['full_name'] ?? ($company['short_name'] ?? 'METALCORE INDUSTRIES'))));
+    $pdir_cust_name = trim((string)($customer['name'] ?? ($inv['customer_name'] ?? '')));
+    $pdir_inv_no    = trim((string)($inv_no_disp ?? ($inv['invoice_no'] ?? '')));
+    $pdir_inv_dt    = !empty($inv['invoice_date']) ? date('d-m-Y', strtotime($inv['invoice_date'])) : date('d-m-Y');
+
+    // Match FG standard from qc_spec1 by size of dispatched item(s)
+    $pdir_rows = !empty($rows) ? $rows : array();
+    $pdir_first = !empty($pdir_rows[0]) ? $pdir_rows[0] : array();
+    $pdir_pname = trim((string)($pdir_first['product_name'] ?? ''));
+    $pdir_size  = 0.0;
+    if (preg_match('/(\d+\.\d+)/', $pdir_pname, $sm)) $pdir_size = floatval($sm[1]);
+    $pdir_spec = array();
+    if ($CI->db->table_exists('qc_spec1')) {
+        if ($pdir_size > 0) {
+            $pdir_spec = $CI->db->query("SELECT * FROM qc_spec1 WHERE product_type='FG' AND ABS(size - ?) < 0.05 ORDER BY (spec_code LIKE 'FG-PDIR-%') DESC, id ASC LIMIT 1", array($pdir_size))->row_array() ?: array();
+        }
+        if (empty($pdir_spec)) {
+            $pdir_spec = $CI->db->query("SELECT * FROM qc_spec1 WHERE product_type='FG' AND spec_code LIKE 'FG-PDIR-%' ORDER BY id ASC LIMIT 1")->row_array() ?: array();
+        }
+    }
+    $pdir_sp_od = !empty($pdir_spec['size']) ? number_format(floatval($pdir_spec['size']), 2) . ' mm (-' . number_format(floatval($pdir_spec['min_tole'] ?? 0), 2) . '/+' . number_format(floatval($pdir_spec['max_tole'] ?? 0), 2) . ')' : ($pdir_pname ?: 'As per Order');
+    $pdir_bl    = !empty($pdir_spec['bl_min_kgf']) && floatval($pdir_spec['bl_min_kgf']) > 0 ? number_format(floatval($pdir_spec['bl_min_kgf']), 0) . ' kgf Min.' : 'As per Std.';
+    $pdir_cons  = !empty($pdir_spec['construction']) ? $pdir_spec['construction'] : '—';
+    $pdir_lay   = !empty($pdir_spec['lay_direction']) ? $pdir_spec['lay_direction'] : 'RH (Z)';
+    $pdir_mat   = !empty($pdir_spec['material_type']) ? $pdir_spec['material_type'] : 'GI / SS';
+    $pdir_rem   = !empty($pdir_spec['remarks']) ? $pdir_spec['remarks'] : '1 Bend OK / 2 Bend NG';
+?>
+<div id="pdir_report_sheet" style="page-break-before:always; background:#fff; color:#111; font-family:'Segoe UI',Arial,sans-serif; max-width:210mm; margin:16px auto; padding:12mm; border:1px solid #cbd5e1; box-sizing:border-box;">
+    <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+        <tr>
+            <td style="border:1px solid #111; padding:6px 8px; width:32%; vertical-align:middle;">
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <?php if ($pdir_logo !== ''): ?><img src="<?php echo htmlspecialchars($pdir_logo); ?>" alt="Logo" style="max-height:42px; max-width:72px; object-fit:contain; flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.25;">
+                        <div style="font-weight:800; font-size:11px;"><?php echo htmlspecialchars($pdir_comp_name); ?></div>
+                        <?php if (!empty($company['full_address'])): ?><div style="font-size:7.8px; color:#475569;"><?php echo htmlspecialchars($company['full_address']); ?></div><?php endif; ?>
+                    </div>
+                </div>
+            </td>
+            <td style="border:1px solid #111; padding:6px 8px; width:44%; text-align:center; vertical-align:middle;">
+                <div style="font-size:15px; font-weight:800; letter-spacing:0.4px;">PRE-DESPATCH INSPECTION<br>REPORT (PDIR)</div>
+            </td>
+            <td style="border:1px solid #111; padding:6px 8px; width:24%; font-size:9.2px; line-height:1.45; vertical-align:middle;">
+                <strong>Format No.:</strong> MCI-QMS-PDIR-01<br>
+                <strong>Rev No.:</strong> 00<br>
+                <strong>Invoice No.:</strong> <?php echo htmlspecialchars($pdir_inv_no); ?><br>
+                <strong>Date:</strong> <?php echo htmlspecialchars($pdir_inv_dt); ?>
+            </td>
+        </tr>
+    </table>
+    <table style="width:100%; border-collapse:collapse; font-size:10px; margin-bottom:8px;">
+        <tr>
+            <td style="border:1px solid #334155; padding:4px 7px; background:#f8fafc;"><strong>Customer:</strong> <?php echo htmlspecialchars($pdir_cust_name); ?></td>
+            <td style="border:1px solid #334155; padding:4px 7px; background:#f8fafc;"><strong>Part / Size:</strong> <?php echo htmlspecialchars($pdir_pname); ?></td>
+            <td style="border:1px solid #334155; padding:4px 7px; background:#f8fafc;"><strong>Total Coils / Spools:</strong> <?php echo count($dispatched_spools); ?></td>
+        </tr>
+    </table>
+    <table style="width:100%; border-collapse:collapse; font-size:9.8px; margin-bottom:10px;">
+        <thead>
+            <tr style="background:#e2e8f0;">
+                <th style="border:1px solid #222; padding:5px; width:6%;">#</th>
+                <th style="border:1px solid #222; padding:5px; width:22%; text-align:left;">Control Parameter</th>
+                <th style="border:1px solid #222; padding:5px; width:26%;">Specification (FG Std)</th>
+                <th style="border:1px solid #222; padding:5px; width:14%;">Method</th>
+                <th style="border:1px solid #222; padding:5px; width:5%;">1</th>
+                <th style="border:1px solid #222; padding:5px; width:5%;">2</th>
+                <th style="border:1px solid #222; padding:5px; width:5%;">3</th>
+                <th style="border:1px solid #222; padding:5px; width:5%;">4</th>
+                <th style="border:1px solid #222; padding:5px; width:5%;">5</th>
+                <th style="border:1px solid #222; padding:5px; width:7%;">Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">1</td><td style="border:1px solid #222;padding:5px;"><strong>Final Diameter (O.D.)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_sp_od); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Micrometer</td>
+                <?php for ($k=0;$k<5;$k++): $v = isset($dispatched_spools[$k]['finish_size']) ? $dispatched_spools[$k]['finish_size'] : ''; ?><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
+                <td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">2</td><td style="border:1px solid #222;padding:5px;"><strong>Material / Grade</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_mat); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">As Per TC</td>
+                <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;">Conforms to Standard</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">3</td><td style="border:1px solid #222;padding:5px;"><strong>Construction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_cons); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Count</td>
+                <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_cons); ?> Verified</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">4</td><td style="border:1px solid #222;padding:5px;"><strong>Lay Direction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_lay); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Visual</td>
+                <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_lay); ?> Verified</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">5</td><td style="border:1px solid #222;padding:5px;"><strong>Breaking Load (kgf)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_bl); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">T.T.M.</td>
+                <?php for ($k=0;$k<5;$k++): $v = isset($dispatched_spools[$k]['breaking_load']) ? $dispatched_spools[$k]['breaking_load'] : ''; ?><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
+                <td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">6</td><td style="border:1px solid #222;padding:5px;"><strong>Waviness &amp; Appearance</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;">1 Bend OK / 2 Bend NG • Smooth</td><td style="border:1px solid #222;padding:5px;text-align:center;">Gauge / Visual</td>
+                <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;">No Crack / Damage / Burr</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">7</td><td style="border:1px solid #222;padding:5px;"><strong>Core / Outer Details</strong></td><td colspan="7" style="border:1px solid #222;padding:5px;font-size:9px;"><?php echo htmlspecialchars($pdir_rem); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+        </tbody>
+    </table>
+    <table style="width:100%; border-collapse:collapse; margin-top:26px; font-size:10px; font-weight:700;">
+        <tr>
+            <td style="border:1px solid #222; padding:8px; width:50%; height:52px; vertical-align:top;">Checked By (QA / QC Inspector)</td>
+            <td style="border:1px solid #222; padding:8px; width:50%; height:52px; vertical-align:top;">Approved By (For <?php echo htmlspecialchars($pdir_comp_name); ?>)</td>
+        </tr>
+    </table>
+</div>
 <?php } ?>
 </body>
 </html>

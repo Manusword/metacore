@@ -467,6 +467,8 @@ class Isomodel extends CI_Model
             array('MCI-PROD-RWP-01','Rewinding M/C Production Entry & Register',      'Form',             '8.5',   'Production', '00', 'Iso/rewinding_production'),
             array('MCI-QMS-QA-09',  'Rope Defect Sheet (Rewinding Inspection)',       'Form',             '8.7',   'Quality',    '00', 'Iso/qms_rope_defect_sheet'),
             array('MCI-QMS-WI-06',  'SOP / WI: Wire Rope Manufacturing Procedure',    'SOP',              '8.5.1', 'Production', '00', 'Iso/wi_wire_rope_procedure'),
+            array('MCI-PROD-CHK-01','Finish Material Check Points (OK vs Not OK)',    'Specification',    '8.6',   'Quality',    '00', 'Iso/qms_finish_checkpoints'),
+            array('MCI-QMS-NCR-02', 'Rope Finish Material N.C. Sheet',                'Record',           '8.7',   'Quality',    '00', 'Iso/qms_rope_finish_nc'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -1034,6 +1036,24 @@ class Isomodel extends CI_Model
             'doc_marks'  => $doc_marks,
             'total'      => $total,
         );
+    }
+
+    /* ---------- ROPE FINISH MATERIAL N.C. SHEET (MCI-QMS-NCR-02) ---------- */
+    public function get_fg_nc_records()
+    {
+        if (!$this->db->table_exists('qc_test1') || !$this->db->table_exists('qc_log_test')) return array();
+        return $this->db->query("
+            SELECT L.entry_date, L.finish_size AS size_mm, L.construction AS cons,
+                   L.qc_batch_no AS lot_no, T.coil_weight AS qty_kg,
+                   COALESCE(NULLIF(T.nc_reason,''), T.remarks, T.qc_decision) AS defect,
+                   CONCAT(COALESCE(L.operator1,''), ' / ', COALESCE(L.shift,'')) AS opr_code,
+                   T.qc_decision, T.remarks
+            FROM qc_test1 T
+            INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+            WHERE UPPER(COALESCE(T.qc_decision,'')) IN ('FAIL','REJECT','REJECTED','HOLD','DEVIATION')
+            ORDER BY L.entry_date DESC, T.id DESC
+            LIMIT 100
+        ")->result_array();
     }
 
     /* ---------- PLANNING & DAILY PRODUCTION REPORTS (MCI-PUR-PLN-01, PROD-PLN-01, DPR-01) ---------- */
