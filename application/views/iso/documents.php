@@ -49,7 +49,7 @@
                     'report'           => 'background:#334155;color:#fff;',
                     'chart'            => 'background:#65a30d;color:#fff;',
                 );
-                $new_review_docs = array('MCI-PROD-CHK-01','MCI-QMS-NCR-02');
+                $new_review_docs = array('MCI-QMS-PFC-02');
                 foreach ($rows as $r):
                     $r_route = ltrim((string)($r['erp_route'] ?? ''), '/');
                     $is_qms_print = (stripos($r_route, 'Iso/qms_') === 0 || stripos($r_route, 'Iso/wi_') === 0 || stripos($r_route, 'Iso/print_') === 0);

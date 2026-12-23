@@ -469,6 +469,7 @@ class Isomodel extends CI_Model
             array('MCI-QMS-WI-06',  'SOP / WI: Wire Rope Manufacturing Procedure',    'SOP',              '8.5.1', 'Production', '00', 'Iso/wi_wire_rope_procedure'),
             array('MCI-PROD-CHK-01','Finish Material Check Points (OK vs Not OK)',    'Specification',    '8.6',   'Quality',    '00', 'Iso/qms_finish_checkpoints'),
             array('MCI-QMS-NCR-02', 'Rope Finish Material N.C. Sheet',                'Record',           '8.7',   'Quality',    '00', 'Iso/qms_rope_finish_nc'),
+            array('MCI-QMS-PFC-02', 'Process Flow Chart — Detailed Matrix (Op 10-90)','Chart',            '4.4',   'Production', '00', 'Iso/qms_pfc_matrix'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();

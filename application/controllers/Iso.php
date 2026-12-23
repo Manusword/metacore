@@ -1134,4 +1134,15 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_rope_finish_nc', $data);
     }
+
+    public function qms_pfc_matrix()
+    {
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-PFC-02'),
+            'size'    => trim((string)$this->input->get('size')),
+            'grade'   => trim((string)$this->input->get('grade')),
+        );
+        $this->load->view('iso/print_pfc_matrix', $data);
+    }
 }
