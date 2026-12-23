@@ -559,9 +559,9 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 <body class="text-left">
     <div class="app-admin-wrap layout-horizontal-bar">
          <div class="main-header" style="background-color:<?php if(isset($design[0]['design1_bg_color'])){echo $design[0]['design1_bg_color'];}else{echo "red";}?>; color:<?php if(isset($design[0]['design1_ft_color'])){echo $design[0]['design1_ft_color'];}else{echo "white";}?>;">
-            <div class="logo"  style="width:150px; padding-right:20px ">
-            <a href="<?php echo base_url();?>index.php/Welcome/home">
-            <img  src="<?php echo base_url(); if(isset($company[0]['logo'])){echo $company[0]['logo'];}?>" alt="company logo" style="width:100%"> </a>  </div>
+            <div class="logo" style="width:auto; padding:0; margin:0 6px 0 0; flex-shrink:0; display:flex; align-items:center;">
+            <a href="<?php echo base_url();?>index.php/Welcome/home" style="display:flex; align-items:center;">
+            <img src="<?php echo base_url(); if(isset($company[0]['logo'])){echo $company[0]['logo'];}?>" alt="company logo" style="max-height:42px; width:auto; max-width:120px; object-fit:contain;"> </a> </div>
             <div class="menu-toggle">
                 <div></div>
                 <div></div>
@@ -634,6 +634,9 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     margin: 0 !important;
                 }
                 .hdr-left-brand { flex: 1 1 auto !important; min-width: 0 !important; overflow: hidden !important; }
+                @media (min-width: 769px) {
+                    .layout-horizontal-bar .main-header .menu-toggle { display: none !important; }
+                }
                 .hdr-comp-meta { max-width: 100% !important; }
                 .hdr-spacer { flex: 0 1 auto !important; min-width: 4px !important; }
 
