@@ -949,4 +949,33 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_fg_testing_sheet', $data);
     }
+
+    public function qms_breakdown_sheet()
+    {
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-MNT-BD-01'),
+            'from'    => $from,
+            'to'      => $to,
+            'rows'    => $this->Isomodel->get_breakdown_sheet($from, $to),
+        );
+        $this->load->view('iso/print_breakdown_sheet', $data);
+    }
+
+    public function qms_tpm_sheet()
+    {
+        $mc_no = trim((string)$this->input->get('mc_no'));
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->query("SELECT mc_id, name FROM machine_list WHERE hide_status = 0 ORDER BY order_list ASC, name ASC")->result_array()
+            : array();
+        $data = array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
+            'machines' => $machines,
+            'mc_no'    => $mc_no,
+        );
+        $this->load->view('iso/print_tpm_sheet', $data);
+    }
 }

@@ -413,6 +413,8 @@ class Isomodel extends CI_Model
             array('MCI-QMS-WI-24',  'Instruction: Spooling M/C Operating & Safety',   'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_spooling_machine'),
             array('MCI-QMS-WI-26',  'Instruction: Rope Finish Tooling Setting',       'Work Instruction', '8.5.1', 'Production', '00', 'Iso/wi_rope_finish'),
             array('MCI-QMS-QCF-02', 'Finish Rope/Core/Strand Testing Sheet (FG QC)',  'Form',             '8.6',   'Quality',    '00', 'Iso/qms_fg_testing_sheet'),
+            array('MCI-MNT-BD-01',  'Machine Breakdown Complaint Sheet',              'Form',             '8.5',   'Maintenance','00', 'Iso/qms_breakdown_sheet'),
+            array('MCI-MNT-TPM-02', 'Total Productive Maintenance (TPM) Sheet',       'Form',             '8.5',   'Maintenance','00', 'Iso/qms_tpm_sheet'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -980,6 +982,30 @@ class Isomodel extends CI_Model
             'doc_marks'  => $doc_marks,
             'total'      => $total,
         );
+    }
+
+    /* ---------- MACHINE BREAKDOWN COMPLAINT SHEET (MCI-MNT-BD-01) ---------- */
+    public function get_breakdown_sheet($from = '', $to = '')
+    {
+        if (!$this->db->table_exists('maint_problem')) return array();
+        $params = array();
+        $where = " WHERE 1=1 ";
+        if ($from !== '') { $where .= " AND M.entry_date >= ? "; $params[] = $from; }
+        if ($to !== '')   { $where .= " AND M.entry_date <= ? "; $params[] = $to; }
+        return $this->db->query("
+            SELECT M.entry_date,
+                   COALESCE(D.name, M.dept, 'Production') AS dept_name,
+                   M.mc_no, M.problem, M.action_taken,
+                   COALESCE(M.person, M.shift_incharge1, '') AS reported_by,
+                   M.break_down_time AS rep_time,
+                   M.attend_by, M.comp_time AS ok_time,
+                   COALESCE(M.breakdown_total_time_in_min, 0) AS down_min
+            FROM maint_problem M
+            LEFT JOIN department D ON D.department_id = M.dept
+            {$where}
+            ORDER BY M.entry_date DESC, M.maint_problem_id DESC
+            LIMIT 150
+        ", $params)->result_array();
     }
 
     /* ---------- FINISH ROPE / CORE / STRAND TESTING SHEET (MCI-QMS-QCF-02) ---------- */
