@@ -67,33 +67,22 @@ if (!function_exists('cust_clean_phone')) {
     .c-kpi-sub { font-size: 11px; color: var(--erp-text-muted); margin-top: 4px; }
 
     .c-table-card {
-        background: var(--erp-surface); border: 1px solid #334155; border-radius: 4px;
-        overflow: hidden; box-shadow: none;
+        background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: 10px;
+        overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,0.22);
     }
-    .c-tbl {
-        width: 100%; border-collapse: collapse; font-size: 10.8px; color: var(--erp-text);
-        font-variant-numeric: tabular-nums;
-    }
+    .c-tbl { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--erp-text); }
     .c-tbl thead th {
-        background: #e2e8f0 !important; color: #0f172a !important; font-size: 9.8px; font-weight: 800;
-        text-transform: uppercase; letter-spacing: 0.25px; padding: 4px 6px !important;
-        border: 1px solid #94a3b8 !important; white-space: nowrap; line-height: 1.2;
-    }
-    [data-theme="dark"] .c-tbl thead th {
-        background: #1e293b !important; color: #f1f5f9 !important; border-color: #475569 !important;
+        background: var(--erp-thead-bg); color: var(--erp-text-label); font-size: 11px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.35px; padding: 10px 10px;
+        border-bottom: 1px solid var(--erp-border); white-space: nowrap;
     }
     .c-tbl tbody td {
-        padding: 3px 6px !important; border: 1px solid #cbd5e1 !important; vertical-align: middle !important;
-        line-height: 1.25;
+        padding: 9px 10px; border-bottom: 1px solid var(--erp-border-soft); vertical-align: top;
     }
-    [data-theme="dark"] .c-tbl tbody td { border-color: #334155 !important; }
-    .c-tbl tbody tr:nth-child(even) td { background: rgba(15, 23, 42, 0.03); }
-    [data-theme="dark"] .c-tbl tbody tr:nth-child(even) td { background: rgba(255, 255, 255, 0.025); }
-    .c-tbl tbody tr:hover td { background: rgba(2, 132, 199, 0.08) !important; }
+    .c-tbl tbody tr:hover { background: var(--erp-input-ro); }
     .c-tbl tfoot td {
-        background: #0f172a !important; color: #f8fafc !important;
-        font-weight: 800; padding: 5px 6px !important; border: 1px solid #0f172a !important;
-        font-size: 10.5px;
+        background: var(--erp-surface-2) !important; color: var(--erp-text-strong) !important;
+        font-weight: 700; padding: 10px; border-top: 2px solid #e37209;
     }
 
     .c-pill {

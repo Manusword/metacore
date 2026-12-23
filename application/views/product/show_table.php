@@ -49,59 +49,45 @@ foreach ($rows as $rs) {
 
 .pl-tbl-wrap {
     overflow-x: auto;
-    border: 1px solid #334155;
-    border-radius: 4px;
-    background: var(--erp-surface);
+    border: 1px solid var(--erp-border);
+    border-radius: 10px;
 }
 .pl-tbl {
     width: 100%;
     border-collapse: collapse;
-    font-size: 11px;
+    font-size: 12px;
     margin: 0 !important;
     color: var(--erp-text);
-    font-variant-numeric: tabular-nums;
 }
 .pl-tbl thead th {
-    background: #e2e8f0 !important;
-    color: #0f172a !important;
-    border: 1px solid #94a3b8 !important;
-    padding: 4px 6px !important;
-    font-size: 10px;
+    background: var(--erp-thead-bg) !important;
+    color: var(--erp-text-strong) !important;
+    border: 1px solid var(--erp-border) !important;
+    padding: 9px 8px !important;
+    font-size: 10.5px;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.25px;
+    letter-spacing: 0.35px;
     white-space: nowrap;
-    line-height: 1.2;
-}
-[data-theme="dark"] .pl-tbl thead th {
-    background: #1e293b !important;
-    color: #f1f5f9 !important;
-    border-color: #475569 !important;
 }
 .pl-tbl tbody td {
-    border: 1px solid #cbd5e1 !important;
-    padding: 3px 6px !important;
+    border: 1px solid var(--erp-border) !important;
+    padding: 8px 8px !important;
     vertical-align: middle !important;
     color: var(--erp-text) !important;
     background: transparent !important;
-    line-height: 1.25;
 }
-[data-theme="dark"] .pl-tbl tbody td {
-    border-color: #334155 !important;
-}
-.pl-tbl tbody tr.pl-row:nth-child(even) td { background: rgba(15, 23, 42, 0.03) !important; }
-[data-theme="dark"] .pl-tbl tbody tr.pl-row:nth-child(even) td { background: rgba(255, 255, 255, 0.025) !important; }
-.pl-tbl tbody tr.pl-row:hover td { background: rgba(2, 132, 199, 0.08) !important; }
+.pl-tbl tbody tr.pl-row:nth-child(even) td { background: var(--erp-row-even) !important; }
+.pl-tbl tbody tr.pl-row:hover td { background: var(--erp-row-hover) !important; }
 .pl-cat-row td {
-    background: #0f172a !important;
-    color: #f8fafc !important;
+    background: var(--erp-surface-2) !important;
+    color: var(--erp-accent-text) !important;
     font-weight: 800;
-    font-size: 10.5px;
-    letter-spacing: 0.35px;
+    font-size: 11.5px;
+    letter-spacing: 0.45px;
     text-transform: uppercase;
-    border: 1px solid #0f172a !important;
     border-bottom: 2px solid #e37209 !important;
-    padding: 4px 8px !important;
+    padding: 8px 12px !important;
 }
 .pl-pill {
     display: inline-flex; align-items: center; gap: 4px;
