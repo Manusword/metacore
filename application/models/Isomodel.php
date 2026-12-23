@@ -356,22 +356,28 @@ class Isomodel extends CI_Model
             }
         }
 
-        // 3b. Auto-ensure MC-POL-002 (Quality Objectives Policy) exists in iso_documents & all 8 policy objectives exist
-        $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => 'MC-POL-002'))->row_array();
-        if (empty($pol_ex)) {
-            $this->db->insert('iso_documents', array(
-                'company_id'     => $cid,
-                'doc_no'         => 'MC-POL-002',
-                'doc_title'      => 'Quality Objectives (ISO 9001:2015 Policy)',
-                'doc_type'       => 'Policy',
-                'clause_ref'     => '6.2',
-                'department'     => 'Quality',
-                'rev_no'         => '00',
-                'effective_date' => $today,
-                'erp_route'      => 'Iso/qms_quality_objectives',
-                'owner_name'     => 'QMS Coordinator',
-                'status'         => 'Controlled',
-            ));
+        // 3b. Auto-ensure Metalcore's own Policy docs exist in iso_documents
+        $pol_docs = array(
+            array('MC-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)', 'Policy', '5.2', 'Management', '00', 'Iso/qms_quality_policy'),
+            array('MC-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',    'Policy', '6.2', 'Quality',    '00', 'Iso/qms_quality_objectives'),
+        );
+        foreach ($pol_docs as $pd) {
+            $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
+            if (empty($pol_ex)) {
+                $this->db->insert('iso_documents', array(
+                    'company_id'     => $cid,
+                    'doc_no'         => $pd[0],
+                    'doc_title'      => $pd[1],
+                    'doc_type'       => $pd[2],
+                    'clause_ref'     => $pd[3],
+                    'department'     => $pd[4],
+                    'rev_no'         => $pd[5],
+                    'effective_date' => $today,
+                    'erp_route'      => $pd[6],
+                    'owner_name'     => 'QMS Coordinator',
+                    'status'         => 'Controlled',
+                ));
+            }
         }
         $pol_objs = array(
             array('QO-01', 'Sales / Quality', 'Customer Satisfaction',        '≥ 95%',               'Customer Feedback',  'Quarterly'),

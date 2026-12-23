@@ -867,8 +867,9 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => 'Feedback & Training',        'id_name' => 'Iso/feedback_training',  'order' => 7),
             array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',       'order' => 8),
 
-            // QMS Reports (Exact-format printable ISO/QMS documents from reference templates)
-            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MC-POL-002)', 'id_name' => 'Iso/qms_quality_objectives', 'order' => 1),
+            // QMS Reports (Exact-format printable ISO/QMS documents — Metalcore's own Doc Nos)
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Policy (MC-QMS-POL-01)',     'id_name' => 'Iso/qms_quality_policy',     'order' => 1),
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MC-POL-002)',    'id_name' => 'Iso/qms_quality_objectives', 'order' => 2),
 
             // Customer Feedback (under Customer menu) & Employee Training (under HR/Employee menu)
             array('menu_id' => $m_customer, 'name' => 'Customer Feedback (ISO)',    'id_name' => 'Iso/customer_feedback',  'order' => 81),
