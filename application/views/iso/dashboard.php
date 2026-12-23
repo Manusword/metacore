@@ -128,12 +128,21 @@ unset($g);
     .iso-open-btn:hover {
         border-color: #e37209; color: #e37209 !important; background: rgba(227,114,9,0.08);
     }
+    .iso-cat-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        align-items: start;
+    }
+    @media (max-width: 1180px) {
+        .iso-cat-grid { grid-template-columns: 1fr; }
+    }
     .iso-cat-card {
         background: var(--erp-surface-raised);
         border: 1px solid var(--erp-border-strong);
         border-radius: 10px;
         overflow: hidden;
-        margin-bottom: 14px;
+        margin-bottom: 0;
     }
     .iso-cat-hdr {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
@@ -221,6 +230,7 @@ unset($g);
     </div>
 
     <!-- Category / Department Cards -->
+    <div class="iso-cat-grid">
     <?php foreach ($groups as $gkey => $g): if (empty($g['docs'])) continue; ?>
     <div class="iso-cat-card" style="border-top:4px solid <?php echo $g['color']; ?>;">
         <div class="iso-cat-hdr">
@@ -233,16 +243,14 @@ unset($g);
             <span class="iso-cat-count" style="background:<?php echo $g['color']; ?>;"><?php echo count($g['docs']); ?> Docs</span>
         </div>
         <div class="table-responsive">
-            <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
+            <table class="table table-sm table-bordered mb-0" style="font-size:11.5px;">
                 <thead style="background:var(--erp-surface-2); color:var(--erp-text-strong);">
                     <tr>
-                        <th style="width:140px;">Doc No.</th>
+                        <th style="width:125px;">Doc No.</th>
                         <th>Document / Report Title</th>
-                        <th style="width:115px;">Type</th>
-                        <th style="width:80px;">Clause</th>
+                        <th style="width:95px;">Type</th>
                         <th style="width:55px;" class="text-center">Rev</th>
-                        <th style="width:95px;">Eff. Date</th>
-                        <th style="width:95px;" class="text-center">Action</th>
+                        <th style="width:76px;" class="text-center">Action</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -257,17 +265,20 @@ unset($g);
                     $search_blob = strtolower($d['doc_no'] . ' ' . $d['doc_title'] . ' ' . $d['clause_ref'] . ' ' . $d['doc_type'] . ' ' . $d['department']);
                 ?>
                     <tr class="iso-doc-row" data-search="<?php echo htmlspecialchars($search_blob); ?>">
-                        <td><code style="font-weight:800; color:#0284c7;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
-                        <td style="font-weight:600; color:var(--erp-text-strong);"><?php echo htmlspecialchars($d['doc_title']); ?></td>
-                        <td><span style="display:inline-block;padding:2px 8px;border-radius:99px;font-size:10.5px;font-weight:700;white-space:nowrap;<?php echo $t_style; ?>"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
-                        <td><?php echo htmlspecialchars($d['clause_ref']); ?></td>
+                        <td><code style="font-weight:800; color:#0284c7; font-size:11px;"><?php echo htmlspecialchars($d['doc_no']); ?></code></td>
+                        <td style="font-weight:600; color:var(--erp-text-strong);">
+                            <?php echo htmlspecialchars($d['doc_title']); ?>
+                            <?php if (!empty($d['clause_ref'])): ?>
+                                <div style="font-size:10px; color:var(--erp-text-muted); font-weight:500;">Clause <?php echo htmlspecialchars($d['clause_ref']); ?><?php echo !empty($d['effective_date']) ? ' • ' . date('d-m-Y', strtotime($d['effective_date'])) : ''; ?></div>
+                            <?php endif; ?>
+                        </td>
+                        <td><span style="display:inline-block;padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700;white-space:nowrap;<?php echo $t_style; ?>"><?php echo htmlspecialchars($d['doc_type']); ?></span></td>
                         <td class="text-center"><strong><?php echo htmlspecialchars($d['rev_no']); ?></strong></td>
-                        <td><?php echo !empty($d['effective_date']) ? date('d-m-Y', strtotime($d['effective_date'])) : '-'; ?></td>
                         <td class="text-center">
                             <?php if ($d_route !== ''): ?>
                                 <a href="<?php echo $open_href; ?>" target="_blank" rel="noopener" class="iso-open-btn">Open ↗</a>
                             <?php else: ?>
-                                <span style="font-size:10.5px; color:var(--erp-text-muted);">SOP Ref</span>
+                                <span style="font-size:10px; color:var(--erp-text-muted);">SOP</span>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -277,6 +288,7 @@ unset($g);
         </div>
     </div>
     <?php endforeach; ?>
+    </div>
 </div>
 <script>
 function isoFilterDocs(q) {
