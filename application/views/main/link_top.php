@@ -38,7 +38,6 @@ $gull_theme_file = ($user_theme === 'light') ? 'lite-purple.min.css' : 'dark-pur
     <link href="<?php echo base_url();?>/jquery_ui/jquery-ui.min.css" rel="stylesheet"></link>
 
     <link rel="icon" type="image/png" sizes="16x16" href="<?php echo base_url('pic/favicons/favicon-16x16.png'); ?>">
-    <link rel="icon" type="image/png" sizes="32x32" href="<?php echo base_url('pic/favicons/favicon-32x32.png'); ?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?php echo base_url('pic/favicons/apple-touch-icon.png'); ?>">
     <link rel="shortcut icon" href="<?php echo base_url('pic/favicons/favicon.ico'); ?>">
 
