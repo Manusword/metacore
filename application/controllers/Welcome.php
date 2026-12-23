@@ -3020,13 +3020,14 @@ public function quick_sticky_save()
 	}
 	$this->load->model('Meetingmodel');
 	$this->Meetingmodel->ensure_schema();
+	$cid   = intval($this->session->userdata('company_id')) ?: 1;
 	$uname = (string)($this->session->userdata('login_username') ?: 'Admin');
 	$this->db->insert('mom_sticky_notes', array(
+		'company_id' => $cid,
 		'title'      => $title !== '' ? $title : mb_strimwidth($body, 0, 50, '...'),
-		'body'       => $body,
+		'content'    => $body,
 		'color'      => in_array($color, array('yellow','green','blue','orange','pink'), true) ? $color : 'yellow',
 		'is_pinned'  => 1,
-		'created_by' => $uname,
 		'updated_by' => $uname,
 	));
 	echo json_encode(array('ok' => true, 'id' => intval($this->db->insert_id())));
