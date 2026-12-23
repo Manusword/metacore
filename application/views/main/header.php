@@ -567,42 +567,108 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 <div></div>
                 <div></div>
             </div>
-            <div class="d-flex align-items-center">
-                  <div  class="dropdown mega-menu d-none d-md-block" >
-                    <h3 style="color:white"><?php if(isset($company[0]['full_name'])){echo $company[0]['full_name'];}?></h3>
+            <?php
+            $h_c = isset($company[0]) ? $company[0] : array();
+            $h_cname = trim((string)($h_c['full_name'] ?? 'Metalcore Industries'));
+            $h_caddr = trim(preg_replace('/\s+/', ' ', (string)($h_c['full_address'] ?? '')));
+            $h_cgst  = trim((string)($h_c['gstno'] ?? ''));
+            $h_cmob  = trim((string)($h_c['mob1'] ?? ''));
+            $h_cmail = trim((string)($h_c['email'] ?? ''));
+            $h_copy_txt = $h_cname
+                . ($h_caddr ? ("\nAddress: " . $h_caddr) : '')
+                . ($h_cgst  ? ("\nGST: " . $h_cgst) : '')
+                . ($h_cmob  ? ("\nMob: " . $h_cmob) : '')
+                . ($h_cmail ? ("\nEmail: " . $h_cmail) : '');
+            ?>
+            <style>
+                .hdr-pill-clock {
+                    display: inline-flex; align-items: center; gap: 5px;
+                    padding: 5px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+                    background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.22);
+                    color: #f1f5f9; white-space: nowrap;
+                }
+                .hdr-ico-btn {
+                    display: inline-flex; align-items: center; justify-content: center;
+                    width: 34px; height: 34px; border-radius: 8px; font-size: 15px; cursor: pointer;
+                    background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.22);
+                    color: #ffffff; transition: all 0.14s ease;
+                }
+                .hdr-ico-btn:hover { border-color: #e37209; background: rgba(227,114,9,0.22); }
+                .hdr-comp-meta { font-size: 10.5px; color: rgba(255,255,255,0.72); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58vw; }
+                .hdr-copy-btn {
+                    display: inline-flex; align-items: center; gap: 3px;
+                    padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; cursor: pointer;
+                    background: rgba(227,114,9,0.20); border: 1px solid rgba(227,114,9,0.45); color: #fdba74;
+                }
+                .hdr-copy-btn:hover { background: #e37209; color: #fff; }
+                html[data-theme="light"] .hdr-pill-clock {
+                    background: #f1f5f9 !important; border-color: #cbd5e1 !important; color: #1e293b !important;
+                }
+                html[data-theme="light"] .hdr-ico-btn {
+                    background: #f1f5f9 !important; border-color: #cbd5e1 !important; color: #1e293b !important;
+                }
+                html[data-theme="light"] .hdr-ico-btn:hover {
+                    background: #fff7ed !important; border-color: #e37209 !important; color: #e37209 !important;
+                }
+                html[data-theme="light"] .hdr-comp-meta { color: #475569 !important; }
+                html[data-theme="light"] .hdr-copy-btn {
+                    background: #fff7ed !important; border-color: #fdba74 !important; color: #c2410c !important;
+                }
+                html[data-theme="light"] .hdr-copy-btn:hover { background: #e37209 !important; color: #fff !important; }
+            </style>
+
+            <!-- LEFT: Company Name + Address / GST / Mob / Email + 1-Click Copy -->
+            <div class="d-flex align-items-center" style="min-width:0;">
+                <div class="d-none d-md-flex flex-column" style="min-width:0;">
+                    <div class="d-flex align-items-center" style="gap:8px;">
+                        <h3 style="margin:0; font-size:17px; font-weight:800; line-height:1.15; letter-spacing:0.2px;"><?php echo htmlspecialchars($h_cname); ?></h3>
+                        <button type="button" class="hdr-copy-btn" onclick="hdrCopyCompanyInfo()" title="Copy Name, Address, GST, Mobile &amp; Email to send via WhatsApp / Email">📋 Copy</button>
+                    </div>
+                    <div class="hdr-comp-meta" title="<?php echo htmlspecialchars($h_copy_txt); ?>">
+                        <?php
+                        $parts = array();
+                        if ($h_caddr) $parts[] = '📍 ' . htmlspecialchars($h_caddr);
+                        if ($h_cgst)  $parts[] = '<b>GST:</b> ' . htmlspecialchars($h_cgst);
+                        if ($h_cmob)  $parts[] = '📞 ' . htmlspecialchars($h_cmob);
+                        if ($h_cmail) $parts[] = '✉ ' . htmlspecialchars($h_cmail);
+                        echo implode(' &nbsp;•&nbsp; ', $parts);
+                        ?>
+                    </div>
                 </div>
             </div>
-            <div style="margin: auto; display:flex; align-items:center; gap:8px; flex-wrap:nowrap;">
-                <!-- 1. Global Quick Search Trigger (Ctrl+K) -->
-                <button type="button" onclick="hdrOpenSearch()" title="Global Search (Ctrl + K)"
-                    style="display:inline-flex; align-items:center; gap:7px; padding:5px 12px; border-radius:999px; border:1px solid rgba(255,255,255,0.22); background:rgba(255,255,255,0.10); color:#fff; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;">
-                    <span>🔍</span>
-                    <span class="d-none d-lg-inline" style="opacity:0.85;">Search pages, customer, PO, emp...</span>
-                    <kbd style="font-size:9.5px; padding:1px 5px; border-radius:4px; background:rgba(0,0,0,0.28); color:#fff; border:1px solid rgba(255,255,255,0.2);">Ctrl K</kbd>
-                </button>
+            <textarea id="hdrCompanyCopyText" style="position:fixed;left:-9999px;opacity:0;"><?php echo htmlspecialchars($h_copy_txt); ?></textarea>
+            <script>
+                window.hdrCopyCompanyInfo = function() {
+                    var ta = document.getElementById('hdrCompanyCopyText');
+                    if (!ta) return;
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(ta.value).then(function(){
+                            if (typeof fun_message === 'function') fun_message('success', 'Copied!', 'Company details copied for WhatsApp / Email', 'toast-bottom-right');
+                            else alert('Copied company details!');
+                        });
+                    } else {
+                        ta.select(); document.execCommand('copy');
+                        alert('Copied company details!');
+                    }
+                };
+            </script>
 
-                <!-- 2. Live Date, Clock & Shift Pill -->
-                <span id="hdrLiveClock" class="d-none d-xl-inline-flex"
-                    style="align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.18); color:#f8fafc; white-space:nowrap;">
-                    📅 -- • --:--
-                </span>
+            <!-- CENTER: Intentionally Clean & Empty -->
+            <div style="margin: auto;"></div>
 
-                <!-- 3. Pending Tasks & Approvals Counter Pills -->
-                <a href="<?php echo base_url('index.php/Welcome/home?Meeting/list_mom'); ?>" class="d-none d-md-inline-flex" title="Open Pending Tasks & Reminders"
-                    style="align-items:center; gap:4px; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(245,158,11,0.22); border:1px solid rgba(245,158,11,0.5); color:#fde68a; text-decoration:none; white-space:nowrap;">
-                    📌 Tasks: <span id="hdrTasksCnt">0</span>
-                </a>
-                <a href="<?php echo base_url('index.php/Welcome/home?Insights/approvals'); ?>" class="d-none d-md-inline-flex" title="Open Pending Approvals"
-                    style="align-items:center; gap:4px; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(239,68,68,0.22); border:1px solid rgba(239,68,68,0.5); color:#fecaca; text-decoration:none; white-space:nowrap;">
-                    ✅ Approvals: <span id="hdrApprCnt">0</span>
-                </a>
-            </div>
-            <div class="header-part-right" style="gap:6px;">
-                <!-- 4. Quick + Create Dropdown -->
+            <!-- RIGHT: Compact Aligned Action Bar -->
+            <div class="header-part-right" style="gap:7px; align-items:center;">
+                <!-- Live Date, Clock & Shift Pill -->
+                <span id="hdrLiveClock" class="hdr-pill-clock d-none d-xl-inline-flex">📅 -- • --:--</span>
+
+                <!-- Compact Icon-Only Global Search (Ctrl+K) -->
+                <button type="button" class="hdr-ico-btn" onclick="hdrOpenSearch()" title="Quick Search (Ctrl + K)">🔍</button>
+
+                <!-- Quick + Create Dropdown -->
                 <div class="dropdown d-none d-sm-inline-block">
                     <button type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Quick Create"
-                        style="display:inline-flex; align-items:center; gap:4px; padding:5px 10px; border-radius:7px; border:none; background:#e37209; color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
-                        ➕ <span class="d-none d-md-inline">New</span>
+                        style="display:inline-flex; align-items:center; gap:4px; height:34px; padding:0 11px; border-radius:8px; border:none; background:linear-gradient(135deg,#e37209,#f59e0b); color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
+                        ＋ <span class="d-none d-md-inline">New</span>
                     </button>
                     <div class="dropdown-menu dropdown-menu-right" style="min-width:205px; font-size:12.5px;">
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Po/add')">🛒 New Purchase Order</a>
@@ -617,11 +683,8 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     </div>
                 </div>
 
-                <!-- 5. Mini Sticky Note Popup Button -->
-                <button type="button" onclick="$('#hdrStickyModal').modal('show');" title="Quick Sticky Note (syncs with Tasks & Notes)"
-                    style="display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:7px; border:1px solid rgba(250,204,21,0.5); background:rgba(250,204,21,0.22); color:#fef08a; font-size:14px; cursor:pointer;">
-                    📝
-                </button>
+                <!-- Mini Sticky Note Popup Button -->
+                <button type="button" class="hdr-ico-btn" onclick="$('#hdrStickyModal').modal('show');" title="Quick Sticky Note (syncs with Tasks & Notes)">📝</button>
                 <?php $hdr_cur_theme = (isset($user_theme) && $user_theme === 'light') ? 'light' : 'dark'; ?>
                 <!-- Permanent Per-User Dark / Light Theme Toggle -->
                 <button type="button" id="hdr_theme_toggle_btn" class="hdr-theme-btn" onclick="toggleUserThemeMode();" title="Switch Dark / Light Theme (Saved to your account)">
@@ -665,19 +728,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         }
                     }
                 </script>
-                <!-- Grid menu Dropdown-->
-                <div class="dropdown"><i  class="i-File-Clipboard-File--Text text-muted header-icon" id="dropdownMenuButton" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="background-color:white"></i>
-                    <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
-                        <div class="menu-icon-grid">
-                            <a href="#" onclick="showPage('Hr/add_gatepass')"><i class="i-File-Clipboard-File--Text"></i> GatePass</a>
-                            <a href="#" onclick="showPage('Hr/add_leave2')"><i class="i-Calendar-4"></i> Leave</a>
-                            <a href="#" onclick="showPage('Maintenance/add_reminder')"><i class="i-Clock-3"></i>Reminder</a>
-                            <!-- <a href="#"><i class="i-Money-Bag"></i> Advance</a>
-                            <a href="#"><i class="i-Speach-Bubble-Dialog"></i> Complain</a> -->
-                        </div>
-                    </div>
-                </div>
-                <!-- Live In-App Notification Bell -->
+                <!-- Live In-App Notification Bell (Old Gatepass/Leave grid dropdown removed) -->
                 <div class="dropdown" style="position:relative; margin:0 6px;">
                     <button type="button" id="hdrNotifBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
                         title="Factory Alerts &amp; Notifications"
@@ -982,19 +1033,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
     updClock();
     setInterval(updClock, 30000);
 
-    // 2. Live Tasks & Approvals Counter Pulse
-    if (typeof jQuery !== 'undefined') {
-        jQuery.getJSON('<?php echo base_url('index.php/Welcome/header_pulse'); ?>', function(r) {
-            if (r && r.ok) {
-                var t = document.getElementById('hdrTasksCnt');
-                var a = document.getElementById('hdrApprCnt');
-                if (t) t.textContent = r.tasks || 0;
-                if (a) a.textContent = r.approvals || 0;
-            }
-        });
-    }
-
-    // 3. Ctrl+K Global Search Shortcut & Handler
+    // Ctrl+K Global Search Shortcut & Handler
     window.hdrOpenSearch = function() {
         if (typeof jQuery !== 'undefined') {
             jQuery('#hdrSearchModal').modal('show');
