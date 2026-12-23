@@ -868,8 +868,10 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_iso,      'name' => '5S, Safety & Kaizen',        'id_name' => 'Iso/shopfloor_5s',       'order' => 8),
 
             // QMS Reports (Open cleanly in NEW TAB — Metalcore Industries MCI-* Doc Nos)
-            array('menu_id' => $m_qms_rep,  'name' => 'Quality Policy (MCI-QMS-POL-01)',  'id_name' => 'Iso/qms_quality_policy',     'order' => 1, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_policy'),
-            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MCI-POL-002)', 'id_name' => 'Iso/qms_quality_objectives', 'order' => 2, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_objectives'),
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Policy (MCI-QMS-POL-01)',     'id_name' => 'Iso/qms_quality_policy',     'order' => 1, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_policy'),
+            array('menu_id' => $m_qms_rep,  'name' => 'Quality Objectives (MCI-POL-002)',    'id_name' => 'Iso/qms_quality_objectives', 'order' => 2, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_quality_objectives'),
+            array('menu_id' => $m_qms_rep,  'name' => 'Material Issue Sheet (MCI-QMS-STR-01)','id_name' => 'Iso/qms_material_issue',     'order' => 3, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_material_issue'),
+            array('menu_id' => $m_qms_rep,  'name' => 'RM Issue & Receive (MCI-QMS-STR-02)', 'id_name' => 'Iso/qms_rm_register',        'order' => 4, 'direct' => 'Yes', 'link' => 'index.php/Iso/qms_rm_register'),
 
             // Customer Feedback (under Customer menu) & Employee Training (under HR/Employee menu)
             array('menu_id' => $m_customer, 'name' => 'Customer Feedback (ISO)',    'id_name' => 'Iso/customer_feedback',  'order' => 81),

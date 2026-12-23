@@ -362,8 +362,10 @@ class Isomodel extends CI_Model
 
         // 3b. Auto-ensure Metalcore's own Policy docs exist in iso_documents
         $pol_docs = array(
-            array('MCI-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)', 'Policy', '5.2', 'Management', '00', 'Iso/qms_quality_policy'),
-            array('MCI-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',    'Policy', '6.2', 'Quality',    '00', 'Iso/qms_quality_objectives'),
+            array('MCI-QMS-POL-01', 'Quality Policy (ISO 9001:2015 Wall Display)', 'Policy',   '5.2',   'Management', '00', 'Iso/qms_quality_policy'),
+            array('MCI-POL-002',    'Quality Objectives (ISO 9001:2015 Policy)',    'Policy',   '6.2',   'Quality',    '00', 'Iso/qms_quality_objectives'),
+            array('MCI-QMS-STR-01', 'Material Issue Sheet (Date-Wise)',             'Form',     '8.5.4', 'Store',      '00', 'Iso/qms_material_issue'),
+            array('MCI-QMS-STR-02', 'RM Issue & Receive Register (Monthly 01-31)',  'Register', '8.5.4', 'Store',      '00', 'Iso/qms_rm_register'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
@@ -717,5 +719,131 @@ class Isomodel extends CI_Model
             return max(1, intval((strtotime(date('Y-m-d')) - strtotime($first['first_dt'])) / 86400) + 1);
         }
         return 0;
+    }
+
+    /* ---------- MATERIAL ISSUE SHEET (MCI-QMS-STR-01) ---------- */
+    public function get_material_issue_rows($from, $to)
+    {
+        if (!$this->db->table_exists('indent_store_req') || !$this->db->table_exists('indent_store_req_details')) return array();
+        return $this->db->query("
+            SELECT R.entry_date, COALESCE(NULLIF(R.shift,''), 'A') AS shift,
+                   COALESCE(P.name, D.new_product_name, 'RM Wire') AS product_name,
+                   COALESCE(P.size, P.outer_dia_1, '') AS size_mm,
+                   COALESCE(G.name, D.grade, '') AS grade_name,
+                   COALESCE(D.pkg, 0) AS coils,
+                   COALESCE(D.issuequnt, D.qunt, 0) AS net_wt,
+                   COALESCE(D.receivedby, R.indentor, R.request_by, '') AS supervisor,
+                   TRIM(CONCAT(COALESCE(D.rowremrks,''), ' ', COALESCE(R.purpose,''))) AS remarks
+            FROM indent_store_req_details D
+            INNER JOIN indent_store_req R ON R.indent_store_req_id = D.indent_store_req_id
+            LEFT JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN product_grade G ON G.id = D.grade
+            WHERE R.entry_date BETWEEN ? AND ?
+            ORDER BY R.entry_date ASC, D.details_id ASC
+            LIMIT 250
+        ", array($from, $to))->result_array();
+    }
+
+    /* ---------- MONTHLY RM ISSUE & RECEIVE REGISTER (MCI-QMS-STR-02) ---------- */
+    public function get_rm_monthly_register($month, $year)
+    {
+        $month = max(1, min(12, intval($month)));
+        $year  = max(2020, min(2100, intval($year)));
+        $days  = intval(cal_days_in_month(CAL_GREGORIAN, $month, $year));
+        $from  = sprintf('%04d-%02d-01', $year, $month);
+        $to    = sprintf('%04d-%02d-%02d', $year, $month, $days);
+
+        $rec_map = array(); // key: size|grade|party
+        $iss_map = array(); // key: size|grade
+        $sum_map = array(); // key: size|grade
+
+        // 1. RM Received from product_invoice_entry_details
+        if ($this->db->table_exists('product_invoice_entry_details')) {
+            $rrows = $this->db->query("
+                SELECT D.invoice_date, DAY(D.invoice_date) AS dy,
+                       COALESCE(S.name, 'Supplier') AS party_name,
+                       COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, 'N/A') AS size_mm,
+                       COALESCE(G.name, '') AS grade_name,
+                       COALESCE(D.net, 0) AS qty_kg,
+                       COALESCE(D.package, 0) AS bobbins
+                FROM product_invoice_entry_details D
+                LEFT JOIN supplier S ON S.id = D.supplier_id
+                LEFT JOIN product P ON P.product_id = D.product_id
+                LEFT JOIN product_grade G ON G.id = D.product_grade_id
+                WHERE D.invoice_date BETWEEN ? AND ?
+                ORDER BY D.invoice_date ASC
+            ", array($from, $to))->result_array();
+
+            foreach ($rrows as $rr) {
+                $sz = trim((string)$rr['size_mm']);
+                $gr = trim((string)$rr['grade_name']) ?: (stripos($sz, 'SS') !== false ? 'SS' : 'GI');
+                $pt = trim((string)$rr['party_name']);
+                $dy = intval($rr['dy']);
+                $q  = floatval($rr['qty_kg']);
+                $bb = intval($rr['bobbins']);
+
+                $k_rec = "{$pt}|{$sz}|{$gr}";
+                if (!isset($rec_map[$k_rec])) {
+                    $rec_map[$k_rec] = array('party' => $pt, 'size' => $sz, 'grade' => $gr, 'days' => array(), 'tot_kg' => 0, 'tot_bb' => 0);
+                }
+                if (!isset($rec_map[$k_rec]['days'][$dy])) $rec_map[$k_rec]['days'][$dy] = array('kg' => 0, 'bb' => 0);
+                $rec_map[$k_rec]['days'][$dy]['kg'] += $q;
+                $rec_map[$k_rec]['days'][$dy]['bb'] += $bb;
+                $rec_map[$k_rec]['tot_kg'] += $q;
+                $rec_map[$k_rec]['tot_bb'] += $bb;
+
+                $k_sum = "{$sz}|{$gr}";
+                if (!isset($sum_map[$k_sum])) $sum_map[$k_sum] = array('size' => $sz, 'grade' => $gr, 'op_kg' => 0, 'rec_kg' => 0, 'iss_kg' => 0);
+                $sum_map[$k_sum]['rec_kg'] += $q;
+            }
+        }
+
+        // 2. RM Issued from indent_store_req_details
+        if ($this->db->table_exists('indent_store_req') && $this->db->table_exists('indent_store_req_details')) {
+            $irows = $this->db->query("
+                SELECT R.entry_date, DAY(R.entry_date) AS dy,
+                       COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, D.new_product_name, 'N/A') AS size_mm,
+                       COALESCE(G.name, D.grade, '') AS grade_name,
+                       COALESCE(D.issuequnt, D.qunt, 0) AS qty_kg,
+                       COALESCE(D.pkg, 0) AS bobbins
+                FROM indent_store_req_details D
+                INNER JOIN indent_store_req R ON R.indent_store_req_id = D.indent_store_req_id
+                LEFT JOIN product P ON P.product_id = D.product_id
+                LEFT JOIN product_grade G ON G.id = D.grade
+                WHERE R.entry_date BETWEEN ? AND ?
+                ORDER BY R.entry_date ASC
+            ", array($from, $to))->result_array();
+
+            foreach ($irows as $ir) {
+                $sz = trim((string)$ir['size_mm']);
+                $gr = trim((string)$ir['grade_name']) ?: (stripos($sz, 'SS') !== false ? 'SS' : 'GI');
+                $dy = intval($ir['dy']);
+                $q  = floatval($ir['qty_kg']);
+                $bb = intval($ir['bobbins']);
+
+                $k_iss = "{$sz}|{$gr}";
+                if (!isset($iss_map[$k_iss])) {
+                    $iss_map[$k_iss] = array('size' => $sz, 'grade' => $gr, 'days' => array(), 'tot_kg' => 0, 'tot_bb' => 0);
+                }
+                if (!isset($iss_map[$k_iss]['days'][$dy])) $iss_map[$k_iss]['days'][$dy] = array('kg' => 0, 'bb' => 0);
+                $iss_map[$k_iss]['days'][$dy]['kg'] += $q;
+                $iss_map[$k_iss]['days'][$dy]['bb'] += $bb;
+                $iss_map[$k_iss]['tot_kg'] += $q;
+                $iss_map[$k_iss]['tot_bb'] += $bb;
+
+                if (!isset($sum_map[$k_iss])) $sum_map[$k_iss] = array('size' => $sz, 'grade' => $gr, 'op_kg' => 0, 'rec_kg' => 0, 'iss_kg' => 0);
+                $sum_map[$k_iss]['iss_kg'] += $q;
+            }
+        }
+
+        return array(
+            'month'    => $month,
+            'year'     => $year,
+            'days'     => $days,
+            'label'    => date('M-Y', strtotime($from)),
+            'summary'  => array_values($sum_map),
+            'received' => array_values($rec_map),
+            'issued'   => array_values($iss_map),
+        );
     }
 }

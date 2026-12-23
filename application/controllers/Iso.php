@@ -705,4 +705,30 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_quality_policy', $data);
     }
+
+    public function qms_material_issue()
+    {
+        $from = trim((string)$this->input->get('from')) ?: date('Y-m-01');
+        $to   = trim((string)$this->input->get('to'))   ?: date('Y-m-d');
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-STR-01'),
+            'from'    => $from,
+            'to'      => $to,
+            'rows'    => $this->Isomodel->get_material_issue_rows($from, $to),
+        );
+        $this->load->view('iso/print_material_issue', $data);
+    }
+
+    public function qms_rm_register()
+    {
+        $month = intval($this->input->get('month') ?: date('n'));
+        $year  = intval($this->input->get('year')  ?: date('Y'));
+        $data = array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-STR-02'),
+            'reg'     => $this->Isomodel->get_rm_monthly_register($month, $year),
+        );
+        $this->load->view('iso/print_rm_register', $data);
+    }
 }
