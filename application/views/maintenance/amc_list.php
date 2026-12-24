@@ -10,7 +10,7 @@ $mc_cnt = intval($mc_count ?? 18);
             <div style="font-size:12px; color:var(--erp-text-muted);">Create &amp; print professional A4 AMC agreements — Renewal reminder automatically syncs to <strong>Meeting / Reminders (`Meeting/list_mom`)</strong> 15 days before expiry!</div>
         </div>
         <div style="display:flex; gap:7px; flex-wrap:wrap;">
-            <a href="<?php echo base_url('index.php/Maintenance/amc_print'); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-dark" style="font-weight:700;">🖨 Open Print Format</a>
+            <a href="<?php echo base_url('index.php/Maintenance/amc_print'); ?>" target="_blank" rel="noopener" class="iso-link-btn" title="Open Printable A4 AMC Format (MCI-MNT-AMC-01)">&#128424; Open AMC Print Format</a>
             <button type="button" class="btn btn-sm btn-outline-primary" onclick="showPage('Meeting/list_mom')">🔔 View Reminders</button>
         </div>
     </div>

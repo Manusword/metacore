@@ -18,11 +18,11 @@ $a = isset($amc) && is_array($amc) ? $amc : null;
     .toolbar { background: #0f172a; color: #fff; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .toolbar select { padding: 4px 8px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 12px; min-width: 240px; }
     .toolbar button { background: #e37209; color: #fff; border: none; border-radius: 5px; padding: 5px 13px; font-weight: 700; cursor: pointer; font-size: 12px; }
-    .page { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 13mm 14mm; box-shadow: 0 4px 20px rgba(0,0,0,0.22); }
-    .top-hdr { display: flex; align-items: center; gap: 14px; border-bottom: 2.5px solid #0f172a; padding-bottom: 10px; margin-bottom: 12px; }
-    .title-bar { text-align: center; background: #0f172a; color: #fff; padding: 8px 10px; border-radius: 4px; margin-bottom: 12px; }
-    .title-bar h1 { margin: 0; font-size: 16px; letter-spacing: 0.6px; }
-    .title-bar div { font-size: 10.5px; opacity: 0.88; }
+    .page { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 13mm 14mm; box-shadow: 0 4px 20px rgba(0,0,0,0.22); display: flex; flex-direction: column; }
+    .top-hdr { display: flex; align-items: center; gap: 14px; border-bottom: 2.5px solid #e37209; padding-bottom: 10px; margin-bottom: 12px; }
+    .title-bar { text-align: center; background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; border-left: 4px solid #e37209; padding: 8px 10px; border-radius: 5px; margin-bottom: 12px; }
+    .title-bar h1 { margin: 0; font-size: 15.5px; letter-spacing: 0.6px; color: #0f172a; }
+    .title-bar div { font-size: 10.2px; color: #475569; margin-top: 2px; }
     .sec-h { font-size: 11.5px; font-weight: 800; color: #0f172a; text-transform: uppercase; border-bottom: 1.5px solid #e37209; padding-bottom: 2px; margin: 11px 0 6px; letter-spacing: 0.3px; }
     table.info { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 11px; }
     table.info td { border: 1px solid #cbd5e1; padding: 5px 8px; }
@@ -31,10 +31,10 @@ $a = isset($amc) && is_array($amc) ? $amc : null;
     .scope-box h4 { margin: 0 0 3px; font-size: 11px; color: #0f172a; }
     .scope-box ul { margin: 0; padding-left: 16px; font-size: 10.5px; }
     ul.terms { margin: 4px 0 0; padding-left: 16px; font-size: 10.8px; }
-    .sig-row { margin-top: 38px; display: flex; justify-content: space-between; font-size: 11px; }
-    .sig-box { width: 42%; border-top: 1.5px solid #0f172a; padding-top: 5px; text-align: center; }
-    @page { size: A4 portrait; margin: 8mm; }
-    @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 100%; padding: 4mm; } }
+    .sig-row { margin-top: auto; padding-top: 38px; display: flex; justify-content: space-between; font-size: 11px; }
+    .sig-box { width: 42%; border-top: 1.5px solid #334155; padding-top: 5px; text-align: center; }
+    @page { size: A4 portrait; margin: 0; }
+    @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 210mm; min-height: 297mm; padding: 11mm 12mm; } }
 </style>
 </head>
 <body>
