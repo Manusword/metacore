@@ -421,14 +421,14 @@
                     </td>
 
                     <td class="text-center" style="white-space: nowrap;">
-                        <a target="_blank" href="<?php echo base_url().'index.php/Welcome/home?'.$edit_route.$inv_id; ?>" class="btn btn-sm btn-warning" style="padding: 4px 8px; color: #111111 !important; font-weight: 600;" title="Edit Invoice">
-                            <i class="nav-icon i-Pen-2"></i>
+                        <a target="_blank" href="<?php echo base_url().'index.php/Welcome/home?'.$edit_route.$inv_id; ?>" class="btn btn-sm btn-warning" title="Edit Invoice">
+                            <i class="nav-icon i-Pen-2"></i> Edit
                         </a>
-                        <a href="<?php echo base_url();?>index.php/Po/invoice_receive_print/<?php echo $inv_id; ?>" target="_blank" class="btn btn-sm btn-info" style="padding: 4px 8px; color: #ffffff !important; font-weight: 600;" title="Print / View">
-                            Print
+                        <a href="<?php echo base_url();?>index.php/Po/invoice_receive_print/<?php echo $inv_id; ?>" target="_blank" class="btn btn-sm btn-info" title="Print / View">
+                            🖨 Print
                         </a>
                         <?php if ($status === 'Active'): ?>
-                            <button type="button" onclick="fun_cancel_purchase_invoice(<?php echo $inv_id; ?>)" class="btn btn-sm btn-danger" style="padding: 4px 8px;" title="Cancel Invoice">
+                            <button type="button" onclick="fun_cancel_purchase_invoice(<?php echo $inv_id; ?>)" class="btn btn-sm btn-danger" title="Cancel Invoice">
                                 <i class="nav-icon i-Close-Window"></i>
                             </button>
                         <?php endif; ?>

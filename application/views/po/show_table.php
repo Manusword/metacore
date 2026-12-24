@@ -151,37 +151,46 @@
         border: 1px solid var(--erp-border-strong);
     }
 
+    /* Action buttons matched cleanly to Dispatch/dispatch_list soft-outlined grid */
     .po-act-wrap {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        justify-content: center;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 3px;
+        min-width: 198px;
         align-items: center;
     }
     .po-act-btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 4px 8px;
-        border-radius: 4px;
-        font-size: 0.74rem;
+        padding: 3px 6px;
+        height: 24px;
+        border-radius: 5px;
+        font-size: 10.5px;
         font-weight: 700;
         text-decoration: none !important;
-        color: #ffffff !important;
-        border: 1px solid transparent;
+        background: transparent;
+        border: 1px solid var(--erp-border-strong);
+        color: var(--erp-text-strong) !important;
         cursor: pointer;
         white-space: nowrap;
-        line-height: 1.25;
+        line-height: 1;
+        transition: all 0.14s ease;
     }
-    .po-act-btn:hover { opacity: 0.9; color: #ffffff !important; }
-    .po-btn-action  { background-color: #e37209; border-color: #c86106; }
-    .po-btn-send    { background-color: #0284c7; border-color: #0369a1; }
-    .po-btn-print   { background-color: #52525b; border-color: #3f3f46; }
-    .po-btn-call    { background-color: #2563eb; border-color: #1d4ed8; }
-    .po-btn-wa      { background-color: #15803d; border-color: #166534; }
-    .po-btn-mail    { background-color: #0891b2; border-color: #0e7490; }
-    .po-btn-edit    { background-color: #f59e0b; border-color: #d97706; color: #111111 !important; }
-    .po-btn-edit:hover { color: #111111 !important; }
+    .po-act-btn:hover { transform: translateY(-0.5px); filter: brightness(0.95); }
+    .po-btn-action  { grid-column: 1 / -1; background: rgba(227,114,9,0.12); border-color: rgba(227,114,9,0.55); color: #c25e00 !important; }
+    .po-btn-send    { grid-column: 1 / -1; background: rgba(2,132,199,0.12); border-color: rgba(2,132,199,0.5); color: #0369a1 !important; }
+    .po-btn-print   { background: var(--erp-surface-2); border-color: var(--erp-border-strong); color: var(--erp-text-strong) !important; }
+    .po-btn-call    { background: rgba(37,99,235,0.10); border-color: rgba(37,99,235,0.45); color: #1d4ed8 !important; }
+    .po-btn-wa      { background: rgba(22,163,74,0.10); border-color: rgba(22,163,74,0.45); color: #15803d !important; }
+    .po-btn-mail    { background: rgba(14,165,233,0.12); border-color: rgba(14,165,233,0.48); color: #0284c7 !important; }
+    .po-btn-edit    { background: rgba(217,119,6,0.10); border-color: rgba(217,119,6,0.45); color: #b45309 !important; }
+    html[data-theme="dark"] .po-btn-action { color: #fb923c !important; }
+    html[data-theme="dark"] .po-btn-send   { color: #38bdf8 !important; }
+    html[data-theme="dark"] .po-btn-call   { color: #60a5fa !important; }
+    html[data-theme="dark"] .po-btn-wa     { color: #4ade80 !important; }
+    html[data-theme="dark"] .po-btn-mail   { color: #38bdf8 !important; }
+    html[data-theme="dark"] .po-btn-edit   { color: #fbbf24 !important; }
 
     .po-items-toggle-btn {
         background-color: var(--erp-surface-2);
