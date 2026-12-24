@@ -43,7 +43,7 @@
         </div>
         <div class="sch-btns">
             <a class="sch-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>"><i class="i-Add"></i> + New Customer Order</a>
-            <a class="sch-btn" href="<?php echo base_url() . 'index.php/Iso/qms_order_wire_planning'; ?>" target="_blank" title="Open Printable Order-Wise Wire Planning Sheet">&#128424; Order Wire Plan</a>
+            <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_order_wire_planning'; ?>" target="_blank" title="Open Printable Order-Wise Wire Planning Sheet">&#128424; Order Wire Plan</a>
             <a class="sch-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan Board</a>
             <a class="sch-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"><i class="i-Truck"></i> Dispatch Entry</a>
             <button type="button" onclick="exportActiveSchTable()" class="sch-btn"><i class="i-File-Excel"></i> Export Excel</button>

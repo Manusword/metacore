@@ -1140,6 +1140,48 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 </div>
 <style>
     #hdrStickyEditor:empty::before { content: attr(data-placeholder); color: rgba(15,23,42,0.45); pointer-events: none; }
+
+    /* Distinct ISO / QMS Printable Report Link Buttons (Light + Dark theme aware) */
+    .iso-link-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 6px 12px !important;
+        border-radius: 6px !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        text-decoration: none !important;
+        cursor: pointer !important;
+        background: #eef2ff !important;
+        color: #3730a3 !important;
+        border: 1px dashed #6366f1 !important;
+        transition: all 0.15s ease !important;
+        white-space: nowrap !important;
+        line-height: 1.25 !important;
+    }
+    .iso-link-btn:hover {
+        background: #e0e7ff !important;
+        border-style: solid !important;
+        border-color: #4f46e5 !important;
+        color: #312e81 !important;
+        transform: translateY(-1px);
+    }
+    .iso-link-btn::after {
+        content: "↗";
+        font-size: 10px;
+        opacity: 0.78;
+        margin-left: 2px;
+    }
+    html[data-theme="dark"] .iso-link-btn {
+        background: rgba(99, 102, 241, 0.16) !important;
+        color: #c7d2fe !important;
+        border: 1px dashed rgba(129, 140, 248, 0.75) !important;
+    }
+    html[data-theme="dark"] .iso-link-btn:hover {
+        background: rgba(99, 102, 241, 0.30) !important;
+        border-style: solid !important;
+        color: #e0e7ff !important;
+    }
 </style>
 
 <script>

@@ -60,7 +60,7 @@ $tdate_dmy = isset($tdate) && !empty($tdate) ? $this->Base->change_date_dmy($tda
         </div>
         <div class="prp-actions">
             <a class="prp-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/list_breakdown'; ?>"><i class="i-Wrench"></i> Breakdowns</a>
-            <a class="prp-btn" href="<?php echo base_url() . 'index.php/Iso/qms_daily_prod_report'; ?>" target="_blank" rel="noopener">🖨 Daily Prod Report (DPR)</a>
+            <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_daily_prod_report'; ?>" target="_blank" rel="noopener">🖨 Daily Prod Report (DPR)</a>
             <button type="button" class="prp-btn excel" onclick="fun_export_xls();"><i class="i-File-Excel"></i> Export Excel</button>
             <a class="prp-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Plan Board</a>
             <a class="prp-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Production/rope_pro_add'; ?>"><i class="i-Add"></i> + New Production Entry</a>

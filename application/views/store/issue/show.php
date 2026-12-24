@@ -70,8 +70,8 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
             <div class="iss-rep-sub">Track all material issue slips, department consumption, issued items, quantities &amp; values</div>
         </div>
         <div class="iss-rep-actions">
-            <a class="iss-act-btn" href="<?php echo base_url('index.php/Iso/qms_material_issue'); ?>" target="_blank" title="Open Printable Material Issue Sheet">&#128424; Material Issue Sheet</a>
-            <a class="iss-act-btn" href="<?php echo base_url('index.php/Iso/qms_rm_register'); ?>" target="_blank" title="Open Printable RM Issue & Receive Register">&#128424; RM Issue Register</a>
+            <a class="iso-link-btn" href="<?php echo base_url('index.php/Iso/qms_material_issue'); ?>" target="_blank" title="Open Printable Material Issue Sheet">&#128424; Material Issue Sheet</a>
+            <a class="iso-link-btn" href="<?php echo base_url('index.php/Iso/qms_rm_register'); ?>" target="_blank" title="Open Printable RM Issue & Receive Register">&#128424; RM Issue Register</a>
             <button type="button" class="iss-act-btn excel" onClick="fun_export_xls();">
                 <i class="i-File-Excel"></i> Export Excel
             </button>

@@ -83,9 +83,9 @@ html[data-theme="dark"] .rmrep-b-part { color: #fb923c; }
             <p class="rmrep-sub">Track Supplier TC Chemical + Coil Mechanical inspections. <strong>Deviation coils</strong> are released to Store under watch — click <strong>Mark Failed / Reject</strong> anytime to reverse Store Stock &amp; move to Return Report.</p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <a href="<?php echo base_url('index.php/Iso/qms_wire_receipt'); ?>" target="_blank" class="rmrep-btn" style="text-decoration:none;" title="Open Printable Wire Receipt Record">&#128424; Wire Receipt</a>
-            <a href="<?php echo base_url('index.php/Iso/qms_rm_test_record'); ?>" target="_blank" class="rmrep-btn" style="text-decoration:none;" title="Open Printable RM Test Record">&#128424; RM Test Record</a>
-            <a href="<?php echo base_url('index.php/Iso/qms_rm_nc_record'); ?>" target="_blank" class="rmrep-btn" style="text-decoration:none;" title="Open Printable RM NC Record">&#128424; RM NC Record</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_wire_receipt'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Wire Receipt Record">&#128424; Wire Receipt</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_rm_test_record'); ?>" target="_blank" class="iso-link-btn" title="Open Printable RM Test Record">&#128424; RM Test Record</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_rm_nc_record'); ?>" target="_blank" class="iso-link-btn" title="Open Printable RM NC Record">&#128424; RM NC Record</a>
             <button type="button" class="rmrep-btn rmrep-btn-primary" onclick="showPage('Qc/rm_qc_add')"><i class="i-Add"></i> + New Incoming RM QC</button>
             <button type="button" class="rmrep-btn rmrep-btn-danger" onclick="showPage('Qc/rm_reject_list')"><i class="i-Remove-Basket"></i> Rejected RM &amp; Return</button>
             <button type="button" class="rmrep-btn" onclick="showPage('Store/list_stock')"><i class="i-Box-Full"></i> Store RM Stock</button>

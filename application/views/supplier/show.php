@@ -40,8 +40,8 @@
                                
                                 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
                                     <button onClick="fun_export_xls()" class="btn btn-sm btn-outline-secondary">Export to Exls</button>
-                                    <a href="<?php echo base_url('index.php/Iso/qms_approved_suppliers'); ?>" target="_blank" class="btn btn-sm btn-outline-primary" title="Open Printable Approved Supplier List">&#128424; Approved Suppliers</a>
-                                    <a href="<?php echo base_url('index.php/Iso/qms_supplier_eval'); ?>" target="_blank" class="btn btn-sm btn-outline-info" title="Open Printable Supplier Evaluation Form">&#128424; Supplier Eval</a>
+                                    <a href="<?php echo base_url('index.php/Iso/qms_approved_suppliers'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Approved Supplier List">&#128424; Approved Suppliers</a>
+                                    <a href="<?php echo base_url('index.php/Iso/qms_supplier_eval'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Supplier Evaluation Form">&#128424; Supplier Eval</a>
                                 </div>
                                 <div id="table_show"><?php $this->load->view('supplier/show_table',$res2);?></div>  
                             
