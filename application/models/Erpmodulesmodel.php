@@ -829,9 +829,8 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_dispatch, 'name' => 'Reels / Bobbins Ledger',     'id_name' => 'Plantops/reels',         'order' => 85),
             array('menu_id' => $m_dispatch, 'name' => 'QR Scan Dispatch & Audit',   'id_name' => 'Plantops/qr_audit',      'order' => 86),
 
-            // Production OEE & Mobile Floor Hub
+            // Production OEE & Analytics
             array('menu_id' => $m_prod,     'name' => 'Machine OEE & Targets',      'id_name' => 'Plantops/oee',                 'order' => 81),
-            array('menu_id' => $m_prod,     'name' => 'Mobile Floor Hub',           'id_name' => 'Plantops/floor_mobile',        'order' => 82),
             array('menu_id' => $m_prod,     'name' => 'Operator Skill & Incentive', 'id_name' => 'Insights/operator_incentive',  'order' => 83),
             array('menu_id' => $m_prod,     'name' => 'Scrap Pareto & Recovery',    'id_name' => 'Insights/scrap_pareto',        'order' => 84),
 

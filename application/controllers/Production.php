@@ -1359,7 +1359,6 @@ class Production extends CI_Controller {
 			if(!empty($_REQUEST['date'])){$date = $_REQUEST['date'];}else{$date = 'ALL';}
 			if(!empty($_REQUEST['show_details'])){$show_details = $_REQUEST['show_details'];}else{$show_details = 'Y';}
 			$this->Productionmodel->get_all_production_with_man_power_cost($dept,$year,$month,$date,$show_details);
-			$this->Productionmodel->get_all_production_with_man_power_cost_monthly($dept,$year,$month,'ALL',$show_details);
 		}
 		else
 		{

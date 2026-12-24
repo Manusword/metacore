@@ -1713,6 +1713,47 @@ class Productionmodel extends CI_Model
     // full report of production date wise
     public function create_production_report_on_date($search_date)
     {
+        $print_date = $this->Base->change_date_dmy($search_date);
+        $rows = $this->db->query("
+            SELECT A.entry_id, A.entry_date, A.shift, A.spec_label, A.size, A.construction, A.material_grade,
+                   A.input_wire_dia, A.total_qty, A.qty_in_meter, A.scrap_qty, A.down_time, A.eff_per,
+                   COALESCE(M.name, CONCAT('M/C #', A.mc_id)) AS mc_name,
+                   COALESCE(M.process_stage, '') AS stage,
+                   TRIM(CONCAT(COALESCE(E.first_name,''), ' ', COALESCE(E.last_name,''))) AS op_name,
+                   A.operator_id
+            FROM production_entry A
+            LEFT JOIN machine_list M ON M.mc_id = A.mc_id
+            LEFT JOIN employee E ON (E.emp_code = A.operator_id OR CAST(E.id AS CHAR) = CAST(A.operator_id AS CHAR))
+            WHERE A.entry_date = ?
+            ORDER BY A.shift ASC, M.order_list ASC, A.entry_id ASC
+        ", array($search_date))->result_array();
+
+        $tot_kg = 0; $tot_mtr = 0; $tot_scr = 0; $eff_sum = 0; $eff_cnt = 0;
+        echo '<h4 style="margin-bottom:10px;font-weight:800;">Daily Production Report — Date: ' . htmlspecialchars($print_date) . '</h4>';
+        echo '<div class="table-responsive"><table class="table table-bordered table-striped table-sm" id="printed_table" style="font-size:12px;">';
+        echo '<thead style="background:#0f172a;color:#fff;"><tr><th>#</th><th>Shift</th><th>Machine</th><th>Stage</th><th>Operator</th><th>Spec / Grade</th><th>Input Wire</th><th class="text-right">Qty (Kg)</th><th class="text-right">Meters</th><th class="text-right">Scrap (Kg)</th><th class="text-center">Down (min)</th><th class="text-center">Eff %</th></tr></thead><tbody>';
+        if (empty($rows)) {
+            echo '<tr><td colspan="12" class="text-center text-muted" style="padding:18px;">No production entries found for ' . htmlspecialchars($print_date) . '.</td></tr>';
+        } else {
+            $i = 1;
+            foreach ($rows as $r) {
+                $kg = floatval($r['total_qty']); $mtr = floatval($r['qty_in_meter']); $scr = floatval($r['scrap_qty']);
+                $eff = floatval($r['eff_per']);
+                $tot_kg += $kg; $tot_mtr += $mtr; $tot_scr += $scr;
+                if ($eff > 0) { $eff_sum += $eff; $eff_cnt++; }
+                $op = trim((string)$r['op_name']) ?: ($r['operator_id'] ? 'Emp#' . $r['operator_id'] : '-');
+                $spec = $r['spec_label'] ?: trim($r['size'] . ' ' . $r['construction'] . ' ' . $r['material_grade']);
+                echo '<tr><td>' . $i++ . '</td><td class="text-center">' . htmlspecialchars($r['shift'] ?: '-') . '</td><td><strong>' . htmlspecialchars($r['mc_name']) . '</strong></td><td>' . htmlspecialchars($r['stage'] ?: '-') . '</td><td>' . htmlspecialchars($op) . '</td><td>' . htmlspecialchars($spec ?: '-') . '</td><td>' . htmlspecialchars($r['input_wire_dia'] ?: '-') . '</td><td class="text-right"><strong>' . number_format($kg, 2) . '</strong></td><td class="text-right">' . number_format($mtr, 0) . '</td><td class="text-right">' . number_format($scr, 2) . '</td><td class="text-center">' . number_format(floatval($r['down_time']), 0) . '</td><td class="text-center"><strong>' . number_format($eff, 1) . '%</strong></td></tr>';
+            }
+            $avg_eff = $eff_cnt > 0 ? round($eff_sum / $eff_cnt, 1) : 0;
+            echo '<tr style="background:#e2e8f0;font-weight:800;"><td colspan="7" class="text-right">TOTAL</td><td class="text-right">' . number_format($tot_kg, 2) . ' Kg</td><td class="text-right">' . number_format($tot_mtr, 0) . '</td><td class="text-right">' . number_format($tot_scr, 2) . ' Kg</td><td class="text-center">—</td><td class="text-center">' . $avg_eff . '%</td></tr>';
+        }
+        echo '</tbody></table></div>';
+        return;
+    }
+
+    public function _legacy_create_production_report_on_date_unused($search_date)
+    {
         $where=" and A.entry_date = '$search_date'  ORDER by J.name ,I.order_list ASC  ";
         $res2 = $this->Productionmodel->get_all_production_with_search($where);
         $print_date = $this->Base->change_date_dmy($search_date);
@@ -2077,6 +2118,60 @@ class Productionmodel extends CI_Model
 
 
     public function get_all_production_with_man_power_cost($dept,$year,$month,$date,$show_details)
+	{
+        $year = intval($year) ?: intval(date('Y'));
+        $month = intval($month) ?: intval(date('m'));
+        $daysInMonth = cal_days_in_month(CAL_GREGORIAN, $month, $year);
+        if ($date !== 'ALL' && intval($date) > 0) {
+            $dd = str_pad(strval(intval($date)), 2, '0', STR_PAD_LEFT);
+            $from_date = sprintf('%04d-%02d-%s', $year, $month, $dd);
+            $to_date   = $from_date;
+        } else {
+            $from_date = sprintf('%04d-%02d-01', $year, $month);
+            $to_date   = sprintf('%04d-%02d-%02d', $year, $month, $daysInMonth);
+        }
+
+        $rows = $this->db->query("
+            SELECT A.mc_id, COALESCE(M.name, CONCAT('M/C #', A.mc_id)) AS mc_name,
+                   COALESCE(M.process_stage, '') AS stage,
+                   COUNT(*) AS shifts,
+                   COUNT(DISTINCT A.operator_id) AS op_count,
+                   COALESCE(SUM(A.total_qty), 0) AS total_kg,
+                   COALESCE(SUM(A.scrap_qty), 0) AS scrap_kg,
+                   COALESCE(SUM(A.shift_hours), 0) AS total_hrs,
+                   COALESCE(AVG(NULLIF(A.eff_per, 0)), 0) AS avg_eff
+            FROM production_entry A
+            LEFT JOIN machine_list M ON M.mc_id = A.mc_id
+            WHERE A.entry_date BETWEEN ? AND ?
+            GROUP BY A.mc_id, M.name, M.process_stage
+            ORDER BY total_kg DESC
+        ", array($from_date, $to_date))->result_array();
+
+        $month_lbl = date('F Y', strtotime($from_date));
+        $est_hr_cost = 65.0; // approx operator+helper cost per shift hour
+        echo '<h4 style="margin-bottom:10px;font-weight:800;">Machine-Wise Production &amp; Manpower Cost Report (' . htmlspecialchars($month_lbl) . ')</h4>';
+        echo '<div class="table-responsive"><table class="table table-bordered table-striped table-sm" id="printed_table" style="font-size:12px;">';
+        echo '<thead style="background:#0f172a;color:#fff;"><tr><th>#</th><th>Machine</th><th>Stage</th><th class="text-center">Shifts</th><th class="text-center">Operators</th><th class="text-right">Output (Kg)</th><th class="text-right">Scrap (Kg)</th><th class="text-right">Run Hrs</th><th class="text-center">Avg Eff %</th><th class="text-right">Est. Manpower Cost (₹)</th><th class="text-right">Cost / Kg (₹)</th></tr></thead><tbody>';
+        if (empty($rows)) {
+            echo '<tr><td colspan="11" class="text-center text-muted" style="padding:18px;">No production entries found for ' . htmlspecialchars($month_lbl) . '.</td></tr>';
+        } else {
+            $i = 1; $g_kg = 0; $g_cost = 0;
+            foreach ($rows as $r) {
+                $kg = floatval($r['total_kg']);
+                $hrs = floatval($r['total_hrs']) > 0 ? floatval($r['total_hrs']) : (intval($r['shifts']) * 11.5);
+                $cost = round($hrs * $est_hr_cost, 0);
+                $cpkg = $kg > 0 ? round($cost / $kg, 2) : 0;
+                $g_kg += $kg; $g_cost += $cost;
+                echo '<tr><td>' . $i++ . '</td><td><strong>' . htmlspecialchars($r['mc_name']) . '</strong></td><td>' . htmlspecialchars($r['stage'] ?: '-') . '</td><td class="text-center">' . intval($r['shifts']) . '</td><td class="text-center">' . intval($r['op_count']) . '</td><td class="text-right"><strong>' . number_format($kg, 2) . '</strong></td><td class="text-right">' . number_format(floatval($r['scrap_kg']), 2) . '</td><td class="text-right">' . number_format($hrs, 1) . '</td><td class="text-center">' . number_format(floatval($r['avg_eff']), 1) . '%</td><td class="text-right">₹' . number_format($cost, 0) . '</td><td class="text-right"><strong>₹' . number_format($cpkg, 2) . '</strong></td></tr>';
+            }
+            $g_cpkg = $g_kg > 0 ? round($g_cost / $g_kg, 2) : 0;
+            echo '<tr style="background:#e2e8f0;font-weight:800;"><td colspan="5" class="text-right">TOTAL</td><td class="text-right">' . number_format($g_kg, 2) . ' Kg</td><td colspan="3"></td><td class="text-right">₹' . number_format($g_cost, 0) . '</td><td class="text-right">₹' . number_format($g_cpkg, 2) . '/Kg</td></tr>';
+        }
+        echo '</tbody></table></div>';
+        return;
+	}
+
+    public function _legacy_man_power_cost_unused($dept,$year,$month,$date,$show_details)
 	{
         if($date != 'ALL')
         {
@@ -2820,7 +2915,7 @@ class Productionmodel extends CI_Model
                     CONCAT(E.first_name, ' ', E.last_name) as op_name,
                     E.emp_code
                 FROM production_entry AS A
-                LEFT JOIN employee AS E ON E.id = A.operator_id
+                LEFT JOIN employee AS E ON (E.emp_code = A.operator_id OR CAST(E.id AS CHAR) = CAST(A.operator_id AS CHAR))
                 WHERE A.entry_date BETWEEN '$from_date' AND '$to_date'
                 ORDER BY A.entry_date ASC";
         $query = $this->db->query($sql);
