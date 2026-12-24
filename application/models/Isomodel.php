@@ -475,6 +475,10 @@ class Isomodel extends CI_Model
             array('MCI-PROD-MPS-02','Machine Programme Sheet (Parameter Card)',       'Form',             '8.5',   'Production', '00', 'Iso/qms_machine_programme'),
             array('MCI-PROD-LAC-01','Daily Line Audit Check Sheet (Hindi/Eng)',       'Form',             '9.2',   'Production', '00', 'Iso/qms_daily_line_audit'),
             array('MCI-MNT-LBL-01', 'Machine Number Identification Placards',         'Chart',            '7.1.3', 'Maintenance','00', 'Iso/qms_machine_labels'),
+            array('MCI-PROD-MC-04', 'Machine Daily Check Sheet (Shift A & B)',        'Form',             '8.5',   'Production', '00', 'Iso/qms_machine_checksheet'),
+            array('MCI-QMS-SWOT-01','AI SWOT Analysis (Live ERP Diagnostic)',         'Report',           '4.1',   'Management', '00', 'Iso/qms_swot_analysis'),
+            array('MCI-QMS-ORG-01', 'Organization Chart & Roles (Live Master)',       'Chart',            '5.3',   'Management', '00', 'Iso/qms_org_chart'),
+            array('MCI-QMS-WI-02',  'WI: Wire Inspection & Testing (Sample Plan)',    'Work Instruction', '8.4.2', 'Quality',    '00', 'Iso/wi_wire_inspection'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();

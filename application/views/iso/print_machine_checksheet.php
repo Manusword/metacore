@@ -1,0 +1,119 @@
+<?php
+$comp = isset($company) && is_array($company) ? $company : array();
+$comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['name'] ?? 'METALCORE INDUSTRIES'))));
+$comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : '';
+$doc_no = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-PROD-MC-04';
+$rev_no = (isset($doc['rev_no']) && $doc['rev_no'] !== '') ? $doc['rev_no'] : '00';
+$eff_dt = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
+$sel_mo = $month ?? date('Y-m');
+$mcs = isset($machines) && is_array($machines) ? $machines : array();
+$sel_mc = trim((string)($mc_name ?? ''));
+$points = array(
+    'ट्यूब के अंदर की सफाई (हफ्ते में एक बार) व बाहर की सफाई रोज़ करना। (Inside tube weekly & outside daily cleaning.)',
+    'डाई की सेटिंग और डाई का वायर से एलाइनमेंट चेक करना। (Check die setting & wire alignment.)',
+    'हेड व ट्यूब पर अंदर लगे बुश चेक करना — बुश कटे नहीं होने चाहिए। (Check head & tube bushes for wear.)',
+    'बिजली के उपकरण जैसे सेंसर (रिंग/लूप सेंसर) और ऑटोमैटिक ब्रेक चेक करें। (Check sensors & auto brake.)',
+    'बेयरिंग एलाइनमेंट व उसकी स्थिति जांच लें। (Check bearing alignment & condition.)',
+    'क्लच प्लेट की जांच करना — बहुत ज्यादा टाइट या ढीली न हो। (Check clutch plate tension.)',
+    'मशीन की ट्यूब पर लगे बेयरिंग में ऑयल का लेवल चेक करना। (Check bearing oil level on tube.)',
+);
+?>
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title><?php echo htmlspecialchars($doc_no . ' — Machine Daily Check Sheet'); ?></title>
+<style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: #cbd5e1; font-family: 'Segoe UI', 'Nirmala UI', Arial, sans-serif; color: #0f172a; font-size: 8.8px; }
+    .toolbar { background: #0f172a; color: #fff; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .toolbar input, .toolbar select { padding: 4px 7px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 11.5px; }
+    .toolbar button { background: #e37209; color: #fff; border: none; border-radius: 5px; padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 11.5px; }
+    .page { width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff; padding: 7mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
+    table.hdr { width: 100%; border-collapse: collapse; }
+    table.hdr td { border: 1.5px solid #0f172a; padding: 4px 8px; vertical-align: middle; }
+    .meta { display: flex; justify-content: space-between; border: 1.5px solid #0f172a; border-top: none; padding: 4px 10px; font-weight: 800; font-size: 10px; background: #f8fafc; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 8.1px; }
+    table.tbl th, table.tbl td { border: 1px solid #0f172a; padding: 3px 2px; vertical-align: middle; }
+    table.tbl th { background: #e2e8f0; text-align: center; font-weight: 800; }
+    .day { width: 2.08%; text-align: center; height: 22px; }
+    .note { border: 1.5px solid #0f172a; border-top: none; padding: 5px 8px; font-size: 9px; background: #fffbeb; }
+    @page { size: A4 landscape; margin: 4mm; }
+    @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 100%; padding: 1mm; } }
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <strong><?php echo htmlspecialchars($doc_no); ?> — Machine Daily Check Sheet (Shift A &amp; B)</strong>
+    <form method="get" style="display:flex;gap:6px;align-items:center;margin:0;flex-wrap:wrap;">
+        <input type="month" name="month" value="<?php echo htmlspecialchars($sel_mo); ?>">
+        <select name="mc_name">
+            <option value="">-- Blank / Select M/C --</option>
+            <?php foreach ($mcs as $mc): ?>
+                <option <?php echo ($sel_mc === $mc['name']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($mc['name']); ?></option>
+            <?php endforeach; ?>
+        </select>
+        <button type="submit">Apply</button>
+        <button type="button" onclick="window.print()">&#128424; Print A4 Landscape</button>
+        <button type="button" style="background:#475569;" onclick="window.close()">Close</button>
+    </form>
+</div>
+<div class="page">
+    <table class="hdr">
+        <tr>
+            <td style="width:28%;">
+                <div style="display:flex;align-items:center;gap:8px;">
+                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:38px;max-width:68px;object-fit:contain;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="font-weight:900;font-size:10.5px;"><?php echo htmlspecialchars($comp_name); ?></div>
+                </div>
+            </td>
+            <td style="width:46%;text-align:center;">
+                <div style="font-size:15px;font-weight:900;">मशीन दैनिक चेक शीट / MACHINE DAILY CHECK SHEET</div>
+            </td>
+            <td style="width:26%;font-size:8.8px;line-height:1.4;">
+                <strong>FORMAT NO.:</strong> <?php echo htmlspecialchars($doc_no); ?><br>
+                <strong>REV. NO. / DATE:</strong> <?php echo htmlspecialchars($rev_no . ' / ' . $eff_dt); ?>
+            </td>
+        </tr>
+    </table>
+    <div class="meta">
+        <span>मशीन का नाम / Name : <?php echo htmlspecialchars($sel_mc !== '' ? $sel_mc : '________________'); ?></span>
+        <span>मशीन नं. / M/C No. : <?php echo htmlspecialchars($sel_mc !== '' ? $sel_mc : '____________'); ?></span>
+        <span>महीना / Month : <?php echo strtoupper(date('M Y', strtotime($sel_mo . '-01'))); ?></span>
+    </div>
+    <table class="tbl">
+        <thead>
+            <tr>
+                <th style="width:3%;">क्र.</th>
+                <th style="width:29.5%;text-align:left;padding-left:5px;">पैरामीटर / Check Parameter</th>
+                <th style="width:3%;">Shift</th>
+                <?php for ($d = 1; $d <= 31; $d++): ?><th class="day"><?php echo $d; ?></th><?php endfor; ?>
+            </tr>
+        </thead>
+        <tbody>
+            <?php foreach ($points as $i => $pt): ?>
+            <tr>
+                <td rowspan="2" style="text-align:center;font-weight:800;"><?php echo $i + 1; ?></td>
+                <td rowspan="2" style="padding-left:5px;font-weight:600;line-height:1.3;"><?php echo htmlspecialchars($pt); ?></td>
+                <td style="text-align:center;font-weight:800;background:#f8fafc;">A</td>
+                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"></td><?php endfor; ?>
+            </tr>
+            <tr>
+                <td style="text-align:center;font-weight:800;background:#f1f5f9;">B</td>
+                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"></td><?php endfor; ?>
+            </tr>
+            <?php endforeach; ?>
+            <tr style="background:#f8fafc;font-weight:800;"><td colspan="2" style="padding-left:5px;">ऑपरेटर हस्ताक्षर / Operator Sign</td><td style="text-align:center;">A</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
+            <tr style="background:#f1f5f9;font-weight:800;"><td colspan="2" style="padding-left:5px;">ऑपरेटर हस्ताक्षर / Operator Sign</td><td style="text-align:center;">B</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
+            <tr style="background:#f8fafc;font-weight:800;"><td colspan="2" style="padding-left:5px;">सुपरवाइजर हस्ताक्षर / Verified By</td><td style="text-align:center;">A</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
+            <tr style="background:#f1f5f9;font-weight:800;"><td colspan="2" style="padding-left:5px;">सुपरवाइजर हस्ताक्षर / Verified By</td><td style="text-align:center;">B</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
+        </tbody>
+    </table>
+    <div class="note">
+        <strong>नोट:</strong> उपरोक्त किसी भी स्थिति के सही न मिलने पर तुरंत संपर्क करें और मशीन ठीक होने पर ही चलाएं —
+        <strong>1. फोरमैन &nbsp;|&nbsp; 2. सुपरवाइजर &nbsp;|&nbsp; 3. इलेक्ट्रीशियन &nbsp;|&nbsp; 4. मेंटेनेंस</strong>
+        &nbsp;&nbsp;(Mark: <strong>✓ OK</strong>, <strong>✗ Not OK</strong>, <strong>— Off</strong>)
+    </div>
+</div>
+</body>
+</html>

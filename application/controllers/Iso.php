@@ -1251,4 +1251,111 @@ class Iso extends CI_Controller
             'machines' => $machines,
         ));
     }
+
+    public function qms_machine_checksheet()
+    {
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
+            : array();
+        $this->load->view('iso/print_machine_checksheet', array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
+            'machines' => $machines,
+            'month'    => trim((string)$this->input->get('month')) ?: date('Y-m'),
+            'mc_name'  => trim((string)$this->input->get('mc_name')),
+        ));
+    }
+
+    public function qms_swot_analysis()
+    {
+        $cid = $this->Isomodel->cid();
+        $mc_cnt   = $this->db->table_exists('machine_list') ? intval($this->db->where('status !=', 'Delete')->count_all_results('machine_list')) : 0;
+        $bom_cnt  = $this->db->table_exists('product_design') ? intval($this->db->count_all_results('product_design')) : 0;
+        $doc_cnt  = $this->db->table_exists('iso_documents') ? intval($this->db->where('company_id', $cid)->count_all_results('iso_documents')) : 0;
+        $emp_cnt  = $this->db->table_exists('employee') ? intval($this->db->where('status', 'Active')->count_all_results('employee')) : 0;
+        $cal_exp  = $this->db->table_exists('iso_calibration') ? intval($this->db->query("SELECT COUNT(*) c FROM iso_calibration WHERE company_id=? AND next_due_date < CURDATE()", array($cid))->row_array()['c'] ?? 0) : 0;
+        $capa_op  = $this->db->table_exists('erp_capa_complaints') ? intval($this->db->query("SELECT COUNT(*) c FROM erp_capa_complaints WHERE COALESCE(status,'Open') NOT IN ('Closed','Completed')")->row_array()['c'] ?? 0) : 0;
+        $bd_cnt   = $this->db->table_exists('maint_problem') ? intval($this->db->query("SELECT COUNT(*) c FROM maint_problem WHERE COALESCE(active,'')!='Delete' AND entry_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")->row_array()['c'] ?? 0) : 0;
+        $rm_cnt   = $this->db->table_exists('product_stock') ? intval($this->db->count_all_results('product_stock')) : 0;
+
+        $strengths = array(
+            "<strong>{$mc_cnt} Active Machines</strong> supporting SS &amp; GI Wire Rope/Strand manufacturing.",
+            "<strong>{$bom_cnt} Standardized BOM Designs</strong> with wire-level weight &amp; scrap control.",
+            "<strong>{$doc_cnt} ISO 9001:2015 Controlled Documents</strong> live inside Metalcore ERP.",
+            "Digital tracking across <strong>Takt/Cycle/Lead Time, KPI, COQ, SPC &amp; Auto RM Indents</strong>.",
+        );
+        $weaknesses = array();
+        $actions = array();
+        if ($emp_cnt < 15) {
+            $weaknesses[] = "<strong>Limited Workforce ({$emp_cnt} active employees):</strong> Risk of dependence on key operators.";
+            $actions[] = array('issue' => 'Key Operator Dependence', 'action' => 'Run cross-training program & track skill matrix via HR Training.', 'priority' => 'High', 'owner' => 'HR / Prod');
+        }
+        if ($cal_exp > 0) {
+            $weaknesses[] = "<strong>{$cal_exp} Overdue Calibration Gauge(s):</strong> Risk of inaccurate QC measurement.";
+            $actions[] = array('issue' => "{$cal_exp} Expired Gauge(s)", 'action' => 'Send overdue gauges for NABL calibration immediately & block QC use.', 'priority' => 'High', 'owner' => 'QC Head');
+        } else {
+            $strengths[] = "<strong>Zero Overdue Calibration Gauges</strong> — QC lab measurement reliability OK.";
+        }
+        if ($bd_cnt > 0) {
+            $weaknesses[] = "<strong>{$bd_cnt} Machine Breakdown(s) in last 30 days:</strong> Impacts OEE &amp; delivery lead time.";
+            $actions[] = array('issue' => 'Machine Breakdown Loss', 'action' => 'Enforce TPM sheet, daily check sheet & AMC preventive visits.', 'priority' => 'High', 'owner' => 'Maint.');
+        }
+        if ($rm_cnt < 5) {
+            $weaknesses[] = "<strong>Limited RM Store Stock Entries ({$rm_cnt}):</strong> Keep daily store stock updated for accurate RM Req.";
+            $actions[] = array('issue' => 'Incomplete Store Stock Data', 'action' => 'Record all GI/SS wire coils in Store with lot numbers.', 'priority' => 'Medium', 'owner' => 'Store');
+        }
+        if (empty($weaknesses)) $weaknesses[] = "Monitor daily scrap % &amp; operator efficiency variance closely.";
+
+        $opportunities = array(
+            "<strong>ISO 9001 Certification Readiness:</strong> Qualify for OEM / automotive &amp; industrial customers.",
+            "<strong>Profitability Optimization:</strong> Use Customer Margin &amp; COQ reports to drop low-margin sizes.",
+            "<strong>Automation &amp; Alerts:</strong> Leverage Telegram MIS Digest, Poka-Yoke &amp; 1-Click Auto PO Indents.",
+            "<strong>Product Mix Expansion:</strong> Grow higher-margin SS 304 / 316 rope lines (7×7, 7×19).",
+        );
+        $threats = array(
+            "<strong>Raw Material Price Volatility:</strong> Fluctuation in GI &amp; SS wire rates (tracked in Wire Price Trend).",
+            "<strong>Growing Market Competition:</strong> Price pressure from organized wire rope manufacturers.",
+            $capa_op > 0 ? "<strong>{$capa_op} Open Customer Complaint/CAPA:</strong> Risk to customer retention if delayed." : "<strong>Supplier Delivery Delays:</strong> Single-source RM risk — maintain 2+ approved vendors.",
+            "<strong>Unplanned Downtime / Power Cost:</strong> Monitor EB kWh/Kg reconciliation monthly.",
+        );
+        if ($capa_op > 0) {
+            $actions[] = array('issue' => "{$capa_op} Open CAPA(s)", 'action' => 'Close root-cause & 8D preventive actions before target due date.', 'priority' => 'High', 'owner' => 'QMR / QC');
+        }
+        $actions[] = array('issue' => 'RM Price & Supply Risk', 'action' => 'Develop multiple approved GI/SS wire suppliers via Supplier Scorecard.', 'priority' => 'Medium', 'owner' => 'Purchase');
+
+        $this->load->view('iso/print_swot_analysis', array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-SWOT-01'),
+            'swot'    => compact('strengths', 'weaknesses', 'opportunities', 'threats', 'actions'),
+        ));
+    }
+
+    public function qms_org_chart()
+    {
+        $emps = array();
+        if ($this->db->table_exists('employee')) {
+            $emps = $this->db->query("
+                SELECT TRIM(CONCAT(COALESCE(E.first_name,''),' ',COALESCE(E.last_name,''))) AS full_name,
+                       COALESCE(NULLIF(E.join_desig,''), NULLIF(E.role_in_department,''), NULLIF(E.company_role,''), 'Staff') AS role,
+                       COALESCE(D.name, '') AS dept
+                FROM employee E
+                LEFT JOIN department D ON D.department_id = E.department_id
+                WHERE COALESCE(E.status,'Active')='Active'
+                ORDER BY E.id ASC LIMIT 24
+            ")->result_array();
+        }
+        $this->load->view('iso/print_org_chart', array(
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-ORG-01'),
+            'employees' => $emps,
+        ));
+    }
+
+    public function wi_wire_inspection()
+    {
+        $this->load->view('iso/print_wire_inspection', array(
+            'company' => $this->Isomodel->get_company_info(),
+            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-WI-02'),
+        ));
+    }
 }
