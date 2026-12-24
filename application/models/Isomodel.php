@@ -338,6 +338,32 @@ class Isomodel extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
 
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_incoming_inspections (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                supplier_id INT NOT NULL DEFAULT 0,
+                supplier_name VARCHAR(180) NOT NULL DEFAULT '',
+                inspection_date DATE NOT NULL,
+                report_no VARCHAR(80) NOT NULL DEFAULT '',
+                invoice_no VARCHAR(100) NOT NULL DEFAULT '',
+                invoice_date VARCHAR(40) NOT NULL DEFAULT '',
+                po_no_date VARCHAR(120) NOT NULL DEFAULT '',
+                grn_no VARCHAR(80) NOT NULL DEFAULT '',
+                material_grade VARCHAR(80) NOT NULL DEFAULT '',
+                wire_size VARCHAR(80) NOT NULL DEFAULT '',
+                lot_no VARCHAR(100) NOT NULL DEFAULT '',
+                received_qty VARCHAR(100) NOT NULL DEFAULT '',
+                checks_json LONGTEXT NULL,
+                decision VARCHAR(40) NOT NULL DEFAULT '',
+                remarks TEXT NULL,
+                updated_by VARCHAR(80) NOT NULL DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_iir_lookup (company_id, supplier_id, inspection_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
         $this->_seed_defaults();
         return true;
     }
@@ -1029,6 +1055,12 @@ class Isomodel extends CI_Model
         return $this->db->query("SELECT id, name, product_type, approved_no, con_name1, con_mob1, telphone, email, city, status FROM supplier WHERE status = 'Active' ORDER BY name ASC")->result_array();
     }
 
+    public function get_rm_suppliers()
+    {
+        if (!$this->db->table_exists('supplier')) return array();
+        return $this->db->query("SELECT id, name, product_type, approved_no, con_name1, con_mob1, telphone, email, city, status FROM supplier WHERE status = 'Active' AND UPPER(TRIM(COALESCE(product_type,''))) = 'RM' ORDER BY name ASC")->result_array();
+    }
+
     public function get_supplier_eval_data($supplier_id = 0)
     {
         $sid = intval($supplier_id);
@@ -1264,15 +1296,16 @@ class Isomodel extends CI_Model
         return array('list' => $list, 'hdr' => $hdr, 'coils' => $coils);
     }
 
-    public function get_wire_receipt_records($from = '', $to = '')
+    public function get_wire_receipt_records($from = '', $to = '', $supplier_id = 0)
     {
         if (!$this->db->table_exists('product_invoice_entry_details')) return array();
         $params = array();
         $where = " WHERE UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM' ";
         if ($from !== '') { $where .= " AND D.invoice_date >= ? "; $params[] = $from; }
         if ($to !== '')   { $where .= " AND D.invoice_date <= ? "; $params[] = $to; }
+        if (intval($supplier_id) > 0) { $where .= " AND D.supplier_id = ? "; $params[] = intval($supplier_id); }
         return $this->db->query("
-            SELECT D.invoice_date, D.invoice_no, D.lotno AS lot_no,
+            SELECT D.invoice_date, D.invoice_no, D.lotno AS lot_no, D.supplier_id,
                    COALESCE(S.name, 'Supplier') AS supplier_name,
                    COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, 'RM Wire') AS size_mm,
                    COALESCE(G.name, '') AS grade_name,

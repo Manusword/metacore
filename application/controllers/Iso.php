@@ -774,15 +774,134 @@ class Iso extends CI_Controller
 
     public function qms_incoming_inspection()
     {
-        $sid = intval($this->input->get('supplier_id'));
+        $cid      = $this->Isomodel->cid();
+        $req_id   = intval($this->input->get('id'));
+        $sid      = intval($this->input->get('supplier_id'));
+        $req_date = trim((string)$this->input->get('inspection_date'));
+        $is_new   = intval($this->input->get('new')) === 1;
+
+        $rm_suppliers = $this->Isomodel->get_rm_suppliers();
+        $record = array();
+        if (!$is_new && $this->db->table_exists('iso_incoming_inspections')) {
+            if ($req_id > 0) {
+                $record = $this->db->get_where('iso_incoming_inspections', array('id' => $req_id, 'company_id' => $cid))->row_array();
+                if (!empty($record) && $sid <= 0) $sid = intval($record['supplier_id']);
+            } elseif ($sid > 0 && $req_date !== '') {
+                $record = $this->db->where('company_id', $cid)->where('supplier_id', $sid)->where('inspection_date', $req_date)
+                    ->order_by('id', 'DESC')->limit(1)->get('iso_incoming_inspections')->row_array();
+            } elseif ($sid > 0) {
+                $record = $this->db->where('company_id', $cid)->where('supplier_id', $sid)
+                    ->order_by('inspection_date', 'DESC')->order_by('id', 'DESC')->limit(1)->get('iso_incoming_inspections')->row_array();
+            } else {
+                $record = $this->db->where('company_id', $cid)
+                    ->order_by('updated_at', 'DESC')->order_by('id', 'DESC')->limit(1)->get('iso_incoming_inspections')->row_array();
+                if (!empty($record) && $sid <= 0) $sid = intval($record['supplier_id']);
+            }
+        }
+
         $sup = ($sid > 0 && $this->db->table_exists('supplier')) ? $this->db->get_where('supplier', array('id' => $sid))->row_array() : array();
+
+        // Pre-fill latest invoice info for selected RM supplier when starting a new blank entry
+        $latest_inv = array();
+        if (empty($record) && $sid > 0 && $this->db->table_exists('product_invoice_entry_details')) {
+            $latest_inv = $this->db->query("
+                SELECT D.invoice_no, D.invoice_date, D.lotno, D.net, D.package,
+                       COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, '') AS size_mm,
+                       COALESCE(G.name, '') AS grade_name
+                FROM product_invoice_entry_details D
+                LEFT JOIN product P ON P.product_id = D.product_id
+                LEFT JOIN product_grade G ON G.id = D.product_grade_id
+                WHERE D.supplier_id = ? AND UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM'
+                ORDER BY D.invoice_date DESC, D.details_id DESC LIMIT 1
+            ", array($sid))->row_array();
+        }
+
+        $history = array();
+        if ($this->db->table_exists('iso_incoming_inspections')) {
+            $this->db->where('company_id', $cid);
+            if ($sid > 0 && intval($this->input->get('all_history')) !== 1) {
+                $this->db->where('supplier_id', $sid);
+            }
+            $history = $this->db->order_by('inspection_date', 'DESC')->order_by('id', 'DESC')->limit(100)
+                ->get('iso_incoming_inspections')->result_array();
+        }
+
         $data = array(
-            'company'   => $this->Isomodel->get_company_info(),
-            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-08'),
-            'suppliers' => $this->Isomodel->get_active_suppliers(),
-            'sup'       => $sup ?: array(),
+            'company'         => $this->Isomodel->get_company_info(),
+            'doc'             => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-08'),
+            'suppliers'       => $rm_suppliers,
+            'sup'             => $sup ?: array(),
+            'record'          => $record ?: array(),
+            'latest_inv'      => $latest_inv ?: array(),
+            'history'         => $history,
+            'inspection_date' => !empty($record['inspection_date']) ? $record['inspection_date'] : ($req_date !== '' ? $req_date : date('Y-m-d')),
         );
         $this->load->view('iso/print_incoming_inspection', $data);
+    }
+
+    public function incoming_inspection_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id  = intval($this->input->post('id'));
+        $sid = intval($this->input->post('supplier_id'));
+        $sup_name = trim((string)$this->input->post('supplier_name'));
+        if ($sid > 0 && $sup_name === '' && $this->db->table_exists('supplier')) {
+            $sr = $this->db->get_where('supplier', array('id' => $sid))->row_array();
+            if (!empty($sr['name'])) $sup_name = $sr['name'];
+        }
+        $insp_date = trim((string)$this->input->post('inspection_date'));
+        if ($insp_date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $insp_date)) {
+            $insp_date = date('Y-m-d');
+        }
+        $payload = array(
+            'company_id'      => $cid,
+            'supplier_id'     => $sid,
+            'supplier_name'   => $sup_name,
+            'inspection_date' => $insp_date,
+            'report_no'       => trim((string)$this->input->post('report_no')),
+            'invoice_no'      => trim((string)$this->input->post('invoice_no')),
+            'invoice_date'    => trim((string)$this->input->post('invoice_date')),
+            'po_no_date'      => trim((string)$this->input->post('po_no_date')),
+            'grn_no'          => trim((string)$this->input->post('grn_no')),
+            'material_grade'  => trim((string)$this->input->post('material_grade')),
+            'wire_size'       => trim((string)$this->input->post('wire_size')),
+            'lot_no'          => trim((string)$this->input->post('lot_no')),
+            'received_qty'    => trim((string)$this->input->post('received_qty')),
+            'checks_json'     => (string)$this->input->post('checks_json'),
+            'decision'        => trim((string)$this->input->post('decision')),
+            'remarks'         => trim((string)$this->input->post('remarks')),
+            'updated_by'      => $this->actor(),
+        );
+        if ($id > 0) {
+            $ex = $this->db->get_where('iso_incoming_inspections', array('id' => $id, 'company_id' => $cid))->row_array();
+            if (!empty($ex)) {
+                $this->db->where('id', $id)->where('company_id', $cid)->update('iso_incoming_inspections', $payload);
+            } else {
+                $this->db->insert('iso_incoming_inspections', $payload);
+                $id = intval($this->db->insert_id());
+            }
+        } else {
+            $this->db->insert('iso_incoming_inspections', $payload);
+            $id = intval($this->db->insert_id());
+        }
+        $saved = $this->db->get_where('iso_incoming_inspections', array('id' => $id, 'company_id' => $cid))->row_array();
+        echo json_encode(array(
+            'status'     => 'success',
+            'id'         => $id,
+            'updated_at' => !empty($saved['updated_at']) ? date('d-m-Y h:i A', strtotime($saved['updated_at'])) : date('d-m-Y h:i A'),
+        ));
+    }
+
+    public function incoming_inspection_delete()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id  = intval($this->input->post('id'));
+        if ($id > 0) {
+            $this->db->where('id', $id)->where('company_id', $cid)->delete('iso_incoming_inspections');
+        }
+        echo json_encode(array('status' => 'success'));
     }
 
     public function qms_wi_rm_receipt()
@@ -852,12 +971,15 @@ class Iso extends CI_Controller
     {
         $from = trim((string)$this->input->get('from'));
         $to   = trim((string)$this->input->get('to'));
+        $sid  = intval($this->input->get('supplier_id'));
         $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-STR-03'),
-            'from'    => $from,
-            'to'      => $to,
-            'rows'    => $this->Isomodel->get_wire_receipt_records($from, $to),
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-QMS-STR-03'),
+            'from'        => $from,
+            'to'          => $to,
+            'supplier_id' => $sid,
+            'suppliers'   => $this->Isomodel->get_rm_suppliers(),
+            'rows'        => $this->Isomodel->get_wire_receipt_records($from, $to, $sid),
         );
         $this->load->view('iso/print_wire_receipt', $data);
     }

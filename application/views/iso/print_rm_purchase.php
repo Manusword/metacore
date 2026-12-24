@@ -81,7 +81,7 @@ foreach ($list as $r) {
         border: 1px solid #334155; padding: 4px 6px; vertical-align: middle;
     }
     table.data th {
-        background: #1e293b; color: #fff; font-weight: 700; text-align: center;
+        background: #e2e8f0; color: #0f172a; font-weight: 800; text-align: center;
     }
     table.data tr:nth-child(even) td { background: #f8fafc; }
     .num { text-align: right; white-space: nowrap; }

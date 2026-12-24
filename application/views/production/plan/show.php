@@ -288,6 +288,7 @@ if (!function_exists('rp_due_badge')) {
             <div class="rp-sub">Plan client orders (1.20–3.10 mm SS/GI), schedule across 165/6 (6), 165/12 (2) &amp; 250/6 (1) Tubular Stranding / Closing machines, and track live output</div>
         </div>
         <div class="rp-head-btns">
+            <a class="rp-btn" href="<?php echo base_url() . 'index.php/Iso/qms_order_wire_planning'; ?>" target="_blank" title="Open Printable Order-Wise Wire Planning Sheet">&#128424; Order Wire Plan</a>
             <a class="rp-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/list_breakdown'; ?>">
                 <i class="i-Wrench"></i> Breakdowns<?php if (!empty($down_mc_alerts)) echo ' (' . count($down_mc_alerts) . ' Down)'; ?>
             </a>

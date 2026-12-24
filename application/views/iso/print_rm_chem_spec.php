@@ -43,7 +43,7 @@ $rows = array(
     table.tbl { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 18px; }
     table.tbl th, table.tbl td { border: 1px solid #222; padding: 9px 10px; text-align: center; vertical-align: middle; }
     table.tbl th { background: #e2e8f0; font-weight: 800; }
-    .sec { background: #0f172a; color: #fff; text-align: center; font-weight: 800; font-size: 13px; padding: 6px; letter-spacing: 0.5px; border: 1px solid #0f172a; }
+    .sec { background: #e2e8f0; color: #0f172a; text-align: center; font-weight: 800; font-size: 13px; padding: 6px; letter-spacing: 0.5px; border: 1px solid #222; border-bottom: none; }
     table.sig { width: 100%; border-collapse: collapse; margin-top: 34px; }
     table.sig td { border: 1px solid #222; width: 50%; padding: 8px 10px; height: 64px; vertical-align: top; font-weight: 700; }
     @page { size: A4 portrait; margin: 0; }
@@ -54,6 +54,7 @@ $rows = array(
 <div class="toolbar">
     <span><strong><?php echo htmlspecialchars($doc_no); ?> — RM Wire Specification (Chemical Properties)</strong></span>
     <div style="display:flex;gap:8px;">
+        <a href="<?php echo base_url('index.php/Welcome/home?Qc/list_spec1'); ?>" target="_blank" style="background:#0284c7;color:#fff;text-decoration:none;border-radius:5px;padding:6px 12px;font-weight:700;font-size:12px;">&#9998; Edit Specs</a>
         <button onclick="window.print()">🖨 Print A4</button>
         <button style="background:#475569;" onclick="window.close()">Close</button>
     </div>
