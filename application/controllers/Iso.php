@@ -1164,4 +1164,44 @@ class Iso extends CI_Controller
         );
         $this->load->view('iso/print_daily_rm_req', $data);
     }
+
+    public function create_rm_indent()
+    {
+        header('Content-Type: application/json');
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS auto_rm_indents (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                indent_no VARCHAR(30) NOT NULL,
+                indent_date DATE NOT NULL,
+                material VARCHAR(15) NOT NULL,
+                wire_dia VARCHAR(20) NOT NULL,
+                qty_kg DECIMAL(12,2) NOT NULL DEFAULT 0,
+                reason VARCHAR(200) DEFAULT 'Auto from MCI-PROD-RMR-01 Shortage',
+                status VARCHAR(25) NOT NULL DEFAULT 'Open',
+                created_by VARCHAR(100) DEFAULT '',
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $mat = trim((string)$this->input->post('material')) ?: 'GI';
+        $dia = trim((string)$this->input->post('wire_dia'));
+        $qty = round(abs(floatval($this->input->post('qty_kg'))), 2);
+        if ($dia === '' || $qty <= 0) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid wire size or shortage qty.'));
+            return;
+        }
+        $ino = 'IND-' . date('ym') . '-' . rand(100, 999);
+        $this->db->insert('auto_rm_indents', array(
+            'company_id'  => $this->Isomodel->cid(),
+            'indent_no'   => $ino,
+            'indent_date' => date('Y-m-d'),
+            'material'    => $mat,
+            'wire_dia'    => $dia,
+            'qty_kg'      => $qty,
+            'reason'      => 'Auto Indent from Daily Wise RM Req (MCI-PROD-RMR-01)',
+            'status'      => 'Open',
+            'created_by'  => $this->actor(),
+        ));
+        echo json_encode(array('status' => 'success', 'indent_no' => $ino, 'message' => "PO Indent {$ino} created for {$mat} {$dia} mm ({$qty} Kg)!"));
+    }
 }

@@ -453,16 +453,81 @@ class Plantops extends CI_Controller
             );
         }
 
+        // Date-wise Machine OEE breakdown & Daily Trend
+        $daily_oee = array();
+        $daily_agg = array();
+        if ($this->db->table_exists('production_entry')) {
+            $mc_name_idx = array();
+            foreach ($machines as $m) $mc_name_idx[intval($m['mc_id'])] = $m['name'];
+            $dr_rows = $this->db->query("
+                SELECT entry_date, mc_id,
+                       COALESCE(SUM(total_qty),0) AS kg,
+                       COALESCE(SUM(scrap_qty),0) AS scrap,
+                       COALESCE(SUM(down_time),0) AS dm,
+                       COALESCE(SUM(shift_hours),0) AS sh
+                FROM production_entry
+                WHERE entry_date BETWEEN ? AND ?
+                GROUP BY entry_date, mc_id
+                ORDER BY entry_date DESC, mc_id ASC
+            ", array($from, $to))->result_array();
+            foreach ($dr_rows as $dr) {
+                $mid = intval($dr['mc_id']);
+                $tg  = isset($tmap[$mid]) ? $tmap[$mid] : array('daily_target_kg' => 500, 'planned_hours_per_day' => 16);
+                $dt  = $dr['entry_date'];
+                $kg  = round(floatval($dr['kg']), 1);
+                $scr = round(floatval($dr['scrap']), 1);
+                $dm  = floatval($dr['dm']);
+                $ph  = max(1, floatval($dr['sh']) > 0 ? floatval($dr['sh']) : floatval($tg['planned_hours_per_day']));
+                $rh  = max(0, $ph - ($dm / 60.0));
+                $tgt = max(1, floatval($tg['daily_target_kg']));
+
+                $av  = round(min(100, ($rh / $ph) * 100), 1);
+                $pf  = round(min(125, ($kg / $tgt) * 100), 1);
+                $ql  = ($kg + $scr) > 0 ? round(($kg / ($kg + $scr)) * 100, 1) : 100.0;
+                $oee = ($kg > 0) ? round(($av / 100) * (min(100, $pf) / 100) * ($ql / 100) * 100, 1) : 0.0;
+
+                $daily_oee[] = array(
+                    'date' => $dt, 'mc_id' => $mid,
+                    'mc_name' => $mc_name_idx[$mid] ?? ('M/C #' . $mid),
+                    'target_kg' => $tgt, 'actual_kg' => $kg, 'scrap_kg' => $scr,
+                    'down_hrs' => round($dm / 60.0, 2),
+                    'avail' => $av, 'perf' => $pf, 'qual' => $ql, 'oee' => $oee,
+                );
+                if (!isset($daily_agg[$dt])) $daily_agg[$dt] = array('av' => 0, 'pf' => 0, 'ql' => 0, 'oee' => 0, 'kg' => 0, 'cnt' => 0);
+                $daily_agg[$dt]['av']  += $av;
+                $daily_agg[$dt]['pf']  += $pf;
+                $daily_agg[$dt]['ql']  += $ql;
+                $daily_agg[$dt]['oee'] += $oee;
+                $daily_agg[$dt]['kg']  += $kg;
+                $daily_agg[$dt]['cnt']++;
+            }
+        }
+        ksort($daily_agg);
+        $daily_trend = array();
+        foreach ($daily_agg as $dt => $a) {
+            $n = max(1, $a['cnt']);
+            $daily_trend[] = array(
+                'label' => date('d M', strtotime($dt)),
+                'oee'   => round($a['oee'] / $n, 1),
+                'avail' => round($a['av'] / $n, 1),
+                'perf'  => round($a['pf'] / $n, 1),
+                'qual'  => round($a['ql'] / $n, 1),
+                'kg'    => round($a['kg'], 1),
+            );
+        }
+
         usort($rows, function($a, $b) { return $b['actual_kg'] <=> $a['actual_kg']; });
         $this->load->view('plantops/oee', array(
-            'from_date'  => $from,
-            'to_date'    => $to,
-            'rows'       => $rows,
-            'avg_oee'    => $oee_cnt > 0 ? round($oee_acc / $oee_cnt, 1) : 0.0,
-            'sum_target' => round($sum_target, 1),
-            'sum_actual' => round($sum_actual, 1),
-            'sum_scrap'  => round($sum_scrap, 1),
-            'sum_down'   => round($sum_down_hr, 1),
+            'from_date'   => $from,
+            'to_date'     => $to,
+            'rows'        => $rows,
+            'daily_oee'   => $daily_oee,
+            'daily_trend' => $daily_trend,
+            'avg_oee'     => $oee_cnt > 0 ? round($oee_acc / $oee_cnt, 1) : 0.0,
+            'sum_target'  => round($sum_target, 1),
+            'sum_actual'  => round($sum_actual, 1),
+            'sum_scrap'   => round($sum_scrap, 1),
+            'sum_down'    => round($sum_down_hr, 1),
         ));
     }
 

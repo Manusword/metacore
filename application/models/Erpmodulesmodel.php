@@ -862,6 +862,7 @@ class Erpmodulesmodel extends CI_Model
             // Move KPI & COQ into Dashboard menu (remove from ISO 9001)
             array('menu_id' => $m_dash,     'name' => 'KPI Dashboard',              'id_name' => 'Kpi/dashboard',          'order' => 81),
             array('menu_id' => $m_dash,     'name' => 'COQ & Cost of Production',   'id_name' => 'Kpi/coq',                'order' => 82),
+            array('menu_id' => $m_dash,     'name' => 'Smart Factory Hub (AI/SPC)', 'id_name' => 'Smartops/hub',           'order' => 83),
 
             // ISO 9001:2015 Dedicated Top-Level Menu
             array('menu_id' => $m_iso,      'name' => 'ISO Compliance Hub',         'id_name' => 'Iso/dashboard',          'order' => 1),

@@ -448,15 +448,20 @@ class Dashboardmodel extends CI_Model
             $dm = $day_map[$dt] ?? null;
             $fg = $dm ? round($dm['fg_kg'], 1) : 0.0;
             $wp = $dm ? round($dm['wip_kg'], 1) : 0.0;
+            $sc_d = $dm ? round($dm['scrap_kg'], 2) : 0.0;
+            $eff_d = ($dm && $dm['eff_cnt'] > 0) ? round($dm['eff_sum'] / $dm['eff_cnt'], 1) : 0.0;
+            $qual_d = ($fg + $wp + $sc_d) > 0 ? round((($fg + $wp) / ($fg + $wp + $sc_d)) * 100, 1) : 100.0;
+            $oee_d = (($fg + $wp) > 0) ? round((($eff_d > 0 ? min(100, $eff_d) : 80.0) * $qual_d) / 100.0, 1) : 0.0;
             $daily_series[] = array(
                 'date'     => $dt,
                 'label'    => date('d M', $cur_ts),
                 'fg_kg'    => $fg,
                 'wip_kg'   => $wp,
                 'total_kg' => round($fg + $wp, 1),
-                'scrap_kg' => $dm ? round($dm['scrap_kg'], 2) : 0.0,
+                'scrap_kg' => $sc_d,
                 'mtr'      => $dm ? round($dm['mtr'], 0) : 0,
-                'avg_eff'  => ($dm && $dm['eff_cnt'] > 0) ? round($dm['eff_sum'] / $dm['eff_cnt'], 1) : 0.0,
+                'avg_eff'  => $eff_d,
+                'oee_pct'  => $oee_d,
             );
             $cur_ts = strtotime('+1 day', $cur_ts);
         }

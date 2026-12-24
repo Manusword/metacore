@@ -42,6 +42,53 @@
     </div>
 
     <div class="oee-card">
+        <h5 style="margin:0 0 8px; font-size:14.5px; font-weight:800; color:var(--erp-text-strong);">&#128200; Date-Wise OEE % Trend (Availability &bull; Performance &bull; Quality)</h5>
+        <div id="oeeDailyChart" style="width:100%; height:260px;"></div>
+    </div>
+
+    <div class="oee-card">
+        <h5 style="margin:0 0 8px; font-size:14.5px; font-weight:800; color:var(--erp-text-strong);">&#128197; Date-Wise Machine OEE Breakdown</h5>
+        <div style="overflow-x:auto;">
+            <table class="oee-tbl">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Machine</th>
+                        <th class="text-right">Target (Kg)</th>
+                        <th class="text-right">Actual (Kg)</th>
+                        <th class="text-right">Scrap (Kg)</th>
+                        <th class="text-right">Down (Hrs)</th>
+                        <th class="text-center">Avail %</th>
+                        <th class="text-center">Perf %</th>
+                        <th class="text-center">Qual %</th>
+                        <th class="text-center">OEE %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($daily_oee)): ?>
+                        <tr><td colspan="10" class="text-center" style="padding:16px;color:var(--erp-text-muted);">No date-wise production entries in selected range.</td></tr>
+                    <?php else: foreach ($daily_oee as $do):
+                        $dc = ($do['oee'] >= 75) ? 'hi' : (($do['oee'] >= 50) ? 'md' : 'lo');
+                    ?>
+                        <tr>
+                            <td><strong><?php echo date('d-m-Y', strtotime($do['date'])); ?></strong></td>
+                            <td><?php echo htmlspecialchars($do['mc_name']); ?></td>
+                            <td class="text-right"><?php echo number_format($do['target_kg'], 0); ?></td>
+                            <td class="text-right" style="font-weight:700;color:var(--erp-green);"><?php echo number_format($do['actual_kg'], 1); ?></td>
+                            <td class="text-right" style="color:var(--erp-amber);"><?php echo number_format($do['scrap_kg'], 1); ?></td>
+                            <td class="text-right" style="color:var(--erp-red);"><?php echo number_format($do['down_hrs'], 2); ?></td>
+                            <td class="text-center"><?php echo $do['avail']; ?>%</td>
+                            <td class="text-center"><?php echo $do['perf']; ?>%</td>
+                            <td class="text-center"><?php echo $do['qual']; ?>%</td>
+                            <td class="text-center"><span class="oee-badge <?php echo $dc; ?>"><?php echo $do['oee']; ?>%</span></td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="oee-card">
         <div style="overflow-x:auto;">
             <table class="oee-tbl">
                 <thead>
@@ -134,5 +181,27 @@ function editMcTarget(mcId, name, curTgt, curHrs) {
         ]
     });
     window.addEventListener('resize', function(){ ch.resize(); });
+
+    var dtrend = <?php echo json_encode($daily_trend ?? array()); ?>;
+    var elD = document.getElementById('oeeDailyChart');
+    if (elD && dtrend.length) {
+        var ch2 = echarts.init(elD);
+        ch2.setOption({
+            tooltip: { trigger: 'axis' },
+            legend: { data: ['OEE %', 'Avail %', 'Perf %', 'Qual %'], textStyle: { color: '#94a3b8' } },
+            grid: { left: 48, right: 24, bottom: 38, top: 34 },
+            xAxis: { type: 'category', data: dtrend.map(function(d){ return d.label; }), axisLabel: { color: '#94a3b8', fontSize: 11 } },
+            yAxis: { type: 'value', max: 110, axisLabel: { color: '#94a3b8', formatter: '{value}%' } },
+            series: [
+                { name: 'OEE %',   type: 'line', smooth: true, data: dtrend.map(function(d){ return d.oee; }),   itemStyle: { color: '#e37209' }, lineStyle: { width: 3.5 } },
+                { name: 'Avail %', type: 'line', smooth: true, data: dtrend.map(function(d){ return d.avail; }), itemStyle: { color: '#0284c7' }, lineStyle: { width: 2, type: 'dashed' } },
+                { name: 'Perf %',  type: 'line', smooth: true, data: dtrend.map(function(d){ return d.perf; }),  itemStyle: { color: '#7c3aed' }, lineStyle: { width: 2, type: 'dashed' } },
+                { name: 'Qual %',  type: 'line', smooth: true, data: dtrend.map(function(d){ return d.qual; }),  itemStyle: { color: '#16a34a' }, lineStyle: { width: 2, type: 'dashed' } }
+            ]
+        });
+        window.addEventListener('resize', function(){ ch2.resize(); });
+    } else if (elD) {
+        elD.innerHTML = '<div style="text-align:center;padding:90px 10px;color:#94a3b8;font-size:12px;">No daily OEE records in selected date range.</div>';
+    }
 })();
 </script>

@@ -99,7 +99,7 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
     @page { size: A4 landscape; margin: 4mm; }
     @media print {
         body { background: #fff; }
-        .toolbar { display: none !important; }
+        .toolbar, .no-print-btn { display: none !important; }
         .page-stage { overflow: visible !important; padding: 0 !important; }
         .page { margin: 0 !important; box-shadow: none !important; width: 100% !important; min-height: auto !important; padding: 1mm !important; zoom: 1 !important; transform: none !important; }
     }
@@ -354,7 +354,12 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
                 <td class="num"><strong><?php echo number_format($sz['avail_kg'], 2); ?></strong></td>
                 <td class="ctr"><strong><?php echo $days_txt; ?></strong></td>
                 <td class="num <?php echo $bal_cls; ?>"><?php echo ($sz['balance_kg'] > 0 ? '+' : '') . number_format($sz['balance_kg'], 2); ?></td>
-                <td class="ctr"><?php echo $badge; ?></td>
+                <td class="ctr">
+                    <?php echo $badge; ?>
+                    <?php if ($is_short): ?>
+                        <br><button type="button" class="no-print-btn" onclick="createRmIndent('<?php echo htmlspecialchars($sz['mat']); ?>','<?php echo htmlspecialchars($sz['dia']); ?>',<?php echo abs(floatval($sz['balance_kg'])); ?>, this)" style="margin-top:2px;background:#0f172a;color:#fff;border:none;border-radius:3px;padding:1px 5px;font-size:6.5px;font-weight:700;cursor:pointer;">+ Indent</button>
+                    <?php endif; ?>
+                </td>
             </tr>
         <?php endforeach; ?>
             <tr class="tot-row">
@@ -470,6 +475,25 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
     window.rmrZoomSet = function(val) { applyZoom(val); };
     applyZoom(z);
 })();
+function createRmIndent(mat, dia, qty, btn) {
+    if (!confirm('Generate PO Indent for ' + mat + ' ' + dia + ' mm (' + qty.toFixed(2) + ' Kg)?')) return;
+    btn.disabled = true;
+    btn.textContent = '...';
+    var fd = new FormData();
+    fd.append('material', mat); fd.append('wire_dia', dia); fd.append('qty_kg', qty);
+    fetch('<?php echo base_url('index.php/Iso/create_rm_indent'); ?>', { method: 'POST', body: fd })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if (d && d.status === 'success') {
+                btn.textContent = d.indent_no;
+                btn.style.background = '#16a34a';
+                alert(d.message);
+            } else {
+                btn.disabled = false; btn.textContent = '+ Indent';
+                alert((d && d.message) || 'Failed');
+            }
+        }).catch(function(){ btn.disabled = false; btn.textContent = '+ Indent'; alert('Network error'); });
+}
 </script>
 </body>
 </html>

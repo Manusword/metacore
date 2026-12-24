@@ -153,6 +153,15 @@ $monthStart = date('Y-m-01');
         <div id="prdDailyChart" style="min-height:330px;"></div>
     </div>
 
+    <!-- Date-Wise Machine OEE Trend Graph -->
+    <div class="prdd-card">
+        <div class="prdd-sec">
+            <span>&#9881; Date-Wise Machine OEE % Trend</span>
+            <button type="button" class="prdd-btn" onclick="showPage('Plantops/oee?from_date=' + encodeURIComponent($('#prdd_fdate').val()) + '&to_date=' + encodeURIComponent($('#prdd_tdate').val()))">Open Full Date-Wise OEE &#8599;</button>
+        </div>
+        <div id="prdDailyOeeChart" style="min-height:245px;"></div>
+    </div>
+
     <!-- Row 2: Machine Performance + Shift/Material Split + Scrap Breakdown -->
     <div class="row">
         <div class="col-lg-5 mb-3">
@@ -358,6 +367,27 @@ function reloadPrdDash() {
         } else {
             el4.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">No categorized scrap logged in this range.</div>';
         }
+    }
+
+    // 5. Date-Wise Machine OEE % Trend Chart
+    var elOee = document.querySelector('#prdDailyOeeChart');
+    if (elOee && daily && daily.length) {
+        new ApexCharts(elOee, {
+            chart: { type: 'area', height: 245, toolbar: { show: false }, background: 'transparent' },
+            theme: { mode: isLight ? 'light' : 'dark' },
+            series: [
+                { name: 'Daily OEE (%)', data: daily.map(function(r){ return parseFloat(r.oee_pct || 0); }) },
+                { name: 'Avg Efficiency (%)', data: daily.map(function(r){ return parseFloat(r.avg_eff || 0); }) }
+            ],
+            colors: ['#16a34a', '#e37209'],
+            stroke: { width: [3, 2], curve: 'smooth', dashArray: [0, 4] },
+            fill: { type: 'gradient', gradient: { opacityFrom: 0.35, opacityTo: 0.04 } },
+            dataLabels: { enabled: false },
+            xaxis: { categories: daily.map(function(r){ return r.label; }), labels: { rotate: -35, style: { fontSize: '10px' } } },
+            yaxis: { min: 0, max: 110, title: { text: 'OEE / Eff %' } },
+            grid: { borderColor: gridClr },
+            legend: { position: 'top' }
+        }).render();
     }
 })();
 </script>
