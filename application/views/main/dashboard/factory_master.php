@@ -124,7 +124,7 @@ $monthStart = date('Y-m-01');
             <p><?php echo $days_span; ?>-Day Live Plant Overview</p>
         </div>
         <div class="fmd-filter">
-            <a href="<?php echo base_url('index.php/Iso/qms_swot_analysis'); ?>" target="_blank" rel="noopener" class="fmd-chip" style="text-decoration:none;background:rgba(2,132,199,0.12);color:#0284c7;border-color:#0284c7;font-weight:700;">🧠 SWOT Analysis</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_swot_analysis'); ?>" target="_blank" rel="noopener" class="iso-link-btn" title="Open AI SWOT Analysis Report">🧠 SWOT Analysis</a>
             <button type="button" class="fmd-chip <?php echo ($from_date === $last7Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last7Ymd; ?>','<?php echo $todayYmd; ?>')">7D</button>
             <button type="button" class="fmd-chip <?php echo ($from_date === $last30Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last30Ymd; ?>','<?php echo $todayYmd; ?>')">Last 30 Days</button>
             <button type="button" class="fmd-chip <?php echo ($from_date === $monthStart && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $monthStart; ?>','<?php echo $todayYmd; ?>')">This Month</button>
@@ -367,7 +367,7 @@ $monthStart = date('Y-m-01');
             <div class="fmd-card h-100 mb-0">
                 <div class="fmd-sec">
                     <span>ISO Quality Objectives Status (MC-QMS-F-14)</span>
-                    <a href="<?php echo base_url('index.php/Welcome/home?Iso/risk_objectives'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Open Objectives &rarr;</a>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Iso/risk_objectives'); ?>" class="iso-link-btn" style="padding:3px 9px !important;font-size:10.5px !important;">Open Objectives</a>
                 </div>
                 <div id="fmIsoObjDonut" style="min-height:220px;"></div>
             </div>
@@ -376,7 +376,7 @@ $monthStart = date('Y-m-01');
             <div class="fmd-card h-100 mb-0">
                 <div class="fmd-sec">
                     <span>ISO Risks &amp; Opportunities (RPN Score • MC-QMS-F-13)</span>
-                    <a href="<?php echo base_url('index.php/Welcome/home?Iso/risk_objectives'); ?>" style="font-size:11px; color:var(--erp-cyan); text-decoration:none; text-transform:none;">Manage Risks &rarr;</a>
+                    <a href="<?php echo base_url('index.php/Welcome/home?Iso/risk_objectives'); ?>" class="iso-link-btn" style="padding:3px 9px !important;font-size:10.5px !important;">Manage Risks</a>
                 </div>
                 <div id="fmIsoRiskBar" style="min-height:220px;"></div>
             </div>
