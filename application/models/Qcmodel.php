@@ -1573,6 +1573,9 @@ class Qcmodel extends CI_Model
     //log search 
     public function get_all_tc_with_search($search)
     {
+        if (!$this->db->table_exists('qc_tc')) {
+            return array();
+        }
         $sql = " SELECT A.*,C.name as cname,T.name as tname
                 FROM qc_tc as A 
                 

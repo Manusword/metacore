@@ -92,6 +92,9 @@ $flt = isset($filters) ? $filters : array('from_date'=>date('Y-m-01'),'to_date'=
             <p>Live comparison of every tested spool/coil against <b>Internal Factory Standard</b> &amp; <b>External Customer Standard(s)</b> (from Production Plan)</p>
         </div>
         <div class="d-flex flex-wrap" style="gap:8px;">
+            <a href="<?php echo base_url('index.php/Iso/qms_fg_testing_sheet'); ?>" target="_blank" class="qcr-btn" style="text-decoration:none;" title="Open Printable FG Testing Sheet">&#128424; FG Testing Sheet</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_rope_defect_sheet'); ?>" target="_blank" class="qcr-btn" style="text-decoration:none;" title="Open Printable Rope Defect Sheet">&#128424; Rope Defect Sheet</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_rope_finish_nc'); ?>" target="_blank" class="qcr-btn" style="text-decoration:none;" title="Open Printable Finish Material NC Record">&#128424; Finish NC Record</a>
             <button type="button" class="qcr-btn" onclick="exportQcReportExcel()"><i class="i-File-Excel"></i> Export Excel</button>
             <button type="button" class="qcr-btn" onclick="qcrGo('Qc/list_spec1')"><i class="i-File-Clipboard-File--Text"></i> Spec Standards</button>
             <button type="button" class="qcr-btn primary" onclick="qcrGo('Qc/long_test_add')"><i class="i-Add"></i> + New QC Inspection</button>

@@ -19,7 +19,9 @@
       </thead>
       <tbody>
 		<?php 
-         
+          if (empty($res2)) {
+              echo '<tr><td colspan="13" class="text-center text-muted py-4">No Test Certificate (TC) records found (legacy <code>qc_tc</code> table is not active). Use <a href="' . base_url('index.php/Welcome/home?Qc/list_test1') . '">QC Inspection Report</a> for active spool inspections.</td></tr>';
+          }
           $i=1;
           foreach($res2 as $r)
           {

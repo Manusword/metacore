@@ -1212,6 +1212,45 @@ class Isomodel extends CI_Model
         ", $params)->result_array();
     }
 
+    public function get_rope_defect_spools($from = '', $to = '')
+    {
+        if (!$this->db->table_exists('qc_test1') || !$this->db->table_exists('qc_log_test')) return array();
+        $params = array();
+        $where = " WHERE (UPPER(TRIM(COALESCE(T.qc_decision,''))) IN ('FAIL','FAILED','REJECT','REJECTED','DEVIATION','HOLD')
+                          OR UPPER(TRIM(COALESCE(T.internal_status,''))) IN ('FAIL','FAILED','REJECT','REJECTED')
+                          OR TRIM(COALESCE(T.nc_reason,'')) <> '') ";
+        if ($from !== '') { $where .= " AND L.entry_date >= ? "; $params[] = $from; }
+        if ($to !== '')   { $where .= " AND L.entry_date <= ? "; $params[] = $to; }
+        $g_join = $this->db->table_exists('product_grade') ? "LEFT JOIN product_grade G ON G.id = L.product_grade" : "";
+        $g_sel  = $this->db->table_exists('product_grade') ? "COALESCE(G.name, '')" : "''";
+        $m_join = $this->db->table_exists('machine_list') ? "LEFT JOIN machine_list M ON M.mc_id = L.mc_no" : "";
+        $m_sel  = $this->db->table_exists('machine_list') ? "COALESCE(M.name, '')" : "''";
+        return $this->db->query("
+            SELECT T.id, L.entry_date, L.shift, L.qc_batch_no,
+                   {$g_sel} AS grade_name,
+                   {$m_sel} AS mc_name,
+                   COALESCE(NULLIF(T.finish_size,0), L.finish_size, 0) AS size_mm,
+                   COALESCE(NULLIF(L.construction,''), S.construction, '') AS construction,
+                   COALESCE(T.lay_length, 0) AS lay_length,
+                   COALESCE(T.coil_no, '') AS coil_no,
+                   COALESCE(T.coil_weight, 0) AS coil_weight,
+                   COALESCE(T.surface_check, '') AS surface_check,
+                   COALESCE(T.nc_reason, '') AS nc_reason,
+                   COALESCE(T.remarks, '') AS remarks,
+                   COALESCE(T.qc_decision, '') AS qc_decision,
+                   COALESCE(L.inspector_name, '') AS inspector_name,
+                   COALESCE(T.save_by, '') AS save_by
+            FROM qc_test1 T
+            INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+            LEFT JOIN qc_spec1 S ON S.id = L.spec_id
+            {$g_join}
+            {$m_join}
+            {$where}
+            ORDER BY L.entry_date DESC, T.id DESC
+            LIMIT 150
+        ", $params)->result_array();
+    }
+
     /* ---------- 5 RM / QC / STORE ISO REPORTS (MCI-QMS-RMS-01/02, NCR-01, QCF-01, STR-03) ---------- */
     public function get_rm_chem_specs()
     {

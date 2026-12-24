@@ -1318,9 +1318,14 @@ class Iso extends CI_Controller
 
     public function qms_rope_defect_sheet()
     {
+        $from = trim((string)$this->input->get('from'));
+        $to   = trim((string)$this->input->get('to'));
         $data = array(
             'company' => $this->Isomodel->get_company_info(),
             'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-QA-09'),
+            'from'    => $from,
+            'to'      => $to,
+            'rows'    => $this->Isomodel->get_rope_defect_spools($from, $to),
         );
         $this->load->view('iso/print_rope_defect_sheet', $data);
     }
