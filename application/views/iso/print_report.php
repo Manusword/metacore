@@ -4,22 +4,45 @@
 <meta charset="utf-8">
 <title><?php echo htmlspecialchars(($doc['doc_no'] ?? 'MC-QMS') . ' — ' . $title); ?></title>
 <style>
-    body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111; margin: 16px; }
-    .no-print { margin-bottom: 10px; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 0; background: #cbd5e1; font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #0f172a; }
+    .toolbar {
+        background: #0f172a; color: #fff; padding: 8px 16px;
+        display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+    }
+    .toolbar button {
+        background: #e37209; color: #fff; border: none; border-radius: 5px;
+        padding: 5px 13px; font-weight: 700; cursor: pointer; font-size: 12px;
+    }
+    .page {
+        width: 297mm; min-height: 210mm; margin: 12px auto; background: #fff;
+        padding: 10mm 11mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22);
+    }
     .iso-hdr { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-    .iso-hdr td, .iso-hdr th { border: 1.5px solid #222; padding: 5px 8px; }
+    .iso-hdr td, .iso-hdr th { border: 1.5px solid #0f172a; padding: 6px 8px; vertical-align: middle; }
     .data-tbl { width: 100%; border-collapse: collapse; }
-    .data-tbl th { background: #e5e7eb; border: 1px solid #333; padding: 5px; font-size: 10.5px; text-align: left; }
-    .data-tbl td { border: 1px solid #555; padding: 4px 5px; font-size: 10.5px; vertical-align: top; }
+    .data-tbl th { background: #e2e8f0; border: 1px solid #334155; padding: 5px 6px; font-size: 10px; text-align: left; font-weight: 800; }
+    .data-tbl td { border: 1px solid #475569; padding: 4px 6px; font-size: 10px; vertical-align: top; }
+    .data-tbl tbody tr:nth-child(even) td { background: #f8fafc; }
     .sig-tbl { width: 100%; border-collapse: collapse; margin-top: 26px; }
-    .sig-tbl td { border: 1px solid #444; width: 33.3%; padding: 28px 8px 6px; text-align: center; font-weight: bold; }
-    @media print { .no-print { display: none; } body { margin: 6mm; } }
+    .sig-tbl td { border: 1px solid #334155; width: 33.3%; padding: 28px 8px 6px; text-align: center; font-weight: 700; font-size: 10.5px; }
+    @page { size: A4 landscape; margin: 5mm; }
+    @media print {
+        body { background: #fff; }
+        .toolbar { display: none !important; }
+        .page { margin: 0; box-shadow: none; width: 100%; padding: 2mm; }
+    }
 </style>
 </head>
 <body>
-<div class="no-print">
-    <button onclick="window.print()" style="padding:6px 14px;background:#e37209;color:#fff;border:none;border-radius:4px;font-weight:bold;cursor:pointer;">🖨 Print Controlled Copy (A4)</button>
+<div class="toolbar">
+    <strong><?php echo htmlspecialchars(($doc['doc_no'] ?? 'MCI-QMS') . ' — ' . $title); ?></strong>
+    <div>
+        <button type="button" onclick="window.print()">&#128424; Print Controlled Copy (A4 Landscape)</button>
+        <button type="button" style="background:#475569;margin-left:6px;" onclick="window.close()">Close</button>
+    </div>
 </div>
+<div class="page">
 
 <!-- Formal ISO 9001:2015 Controlled Document Header Box -->
 <table class="iso-hdr">
@@ -79,5 +102,6 @@
         <td>Approved By (MD / Director)</td>
     </tr>
 </table>
+</div>
 </body>
 </html>

@@ -59,7 +59,7 @@ $steps = array(
         padding: 9px 14px; text-align: center; background: #f8fafc;
         font-weight: 800; font-size: 12.5px; letter-spacing: 0.4px;
     }
-    .fbox.start, .fbox.end { background: #0f172a; color: #fff; border-radius: 26px; }
+    .fbox.start, .fbox.end { background: #e0f2fe; color: #0c4a6e; border-color: #0284c7; border-radius: 26px; }
     .fbox.qc { background: #fef3c7; border-color: #b45309; color: #78350f; }
     .fbox small { display: block; font-weight: 600; font-size: 9.6px; margin-top: 2px; opacity: 0.85; }
     .arrow { font-size: 18px; line-height: 18px; color: #0f172a; font-weight: 900; margin: 2px 0; }
