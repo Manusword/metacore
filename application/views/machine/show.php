@@ -51,6 +51,7 @@ $process_stages = array('Bobbin Winding', 'Stranding', 'Rope Closing', 'Rewindin
             <div class="mc-rep-sub">All winding, stranding, rope closing &amp; spooling machines with dia ranges, bobbins &amp; constructions</div>
         </div>
         <div class="mc-rep-actions">
+            <a class="mc-act-btn" href="<?php echo base_url() . 'index.php/Iso/qms_machine_labels'; ?>" target="_blank" title="Open Printable Machine Board Labels">&#128424; Machine Labels</a>
             <a class="mc-act-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/list_breakdown'; ?>">
                 <i class="i-Wrench"></i> Breakdown Register
             </a>

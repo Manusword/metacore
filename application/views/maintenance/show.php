@@ -117,6 +117,8 @@
             <div class="ml-sub">Live breakdown tracking synced with Machine Master, Production Plans &amp; Shift Logs</div>
         </div>
         <div class="ml-btns">
+            <a class="ml-btn" href="<?php echo base_url() . 'index.php/Iso/qms_breakdown_sheet'; ?>" target="_blank" title="Open Printable Breakdown Complaint Sheet">&#128424; Breakdown Sheet</a>
+            <a class="ml-btn" href="<?php echo base_url() . 'index.php/Iso/qms_tpm_sheet'; ?>" target="_blank" title="Open Printable TPM Sheet">&#128424; TPM Sheet</a>
             <a class="ml-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Machine/list'; ?>"><i class="i-Gear"></i> Machine List</a>
             <a class="ml-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan</a>
             <button type="button" class="ml-btn" onclick="exportMaintXls();"><i class="i-File-Excel"></i> Export Excel</button>
