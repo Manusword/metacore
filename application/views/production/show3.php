@@ -27,9 +27,9 @@
                 <?php
                 $months = array('01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May','06'=>'June',
                                 '07'=>'July','08'=>'August','09'=>'September','10'=>'October','11'=>'November','12'=>'December');
-                $sel_m = str_pad(strval(intval($month)), 2, '0', STR_PAD_LEFT);
+                $sel_m = intval($month) > 0 ? intval($month) : intval(date('m'));
                 foreach ($months as $mv => $mn): ?>
-                    <option value="<?php echo $mv; ?>" <?php echo ($mv === $sel_m) ? 'selected' : ''; ?>><?php echo $mn; ?></option>
+                    <option value="<?php echo $mv; ?>" <?php echo (intval($mv) === $sel_m) ? 'selected' : ''; ?>><?php echo $mn; ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
