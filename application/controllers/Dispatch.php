@@ -368,6 +368,8 @@ class Dispatch extends CI_Controller {
 			$where .= " ORDER BY FIELD(COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')), 'Urgent','High','Normal','Low'), A.to_date ASC, B.customer_po_date ASC, A.details_id DESC ";
 			$result['res2'] = $this->Dispatchmodel->schedule_serach_query2($where);
 			$result['demand_data'] = $this->Dispatchmodel->get_order_demand_dashboard(false);
+			$this->load->model('Leanmodel');
+			$result['lean_data'] = $this->Leanmodel->get_lean_analysis();
 			$this->load->view('dispatch/schedule/show_table',$result);
 		}
 		else
@@ -375,6 +377,8 @@ class Dispatch extends CI_Controller {
 			$where = " AND B.status = 'Active' ORDER BY FIELD(COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')), 'Urgent','High','Normal','Low'), A.to_date ASC, B.customer_po_date ASC, A.details_id DESC ";
 			$result['res2'] = $this->Dispatchmodel->schedule_serach_query2($where);
 			$result['demand_data'] = $this->Dispatchmodel->get_order_demand_dashboard(false);
+			$this->load->model('Leanmodel');
+			$result['lean_data'] = $this->Leanmodel->get_lean_analysis();
 			$this->load->view('dispatch/schedule/show',$result);
 		}
 	}//function close

@@ -380,11 +380,24 @@ if (!function_exists('rp_due_badge')) {
             <button type="button" class="rp-tab-btn" id="rp_tab_mrp" onclick="switchRpTab('mrp')">
                 4. Raw Wire MRP &amp; History (<?php echo count($history_plans); ?>)
             </button>
+            <button type="button" class="rp-tab-btn" id="rp_tab_lean" onclick="switchRpTab('lean')">
+                5. Takt / CT / LT &amp; AI Balancing
+                <?php if (!empty($lean_data['kpis']['bottlenecks']) && intval($lean_data['kpis']['bottlenecks']) > 0) { ?>
+                    <span style="background:#dc2626; color:#fff; padding:1px 6px; border-radius:999px; font-size:10px; margin-left:4px;"><?php echo intval($lean_data['kpis']['bottlenecks']); ?> BN</span>
+                <?php } ?>
+            </button>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>" class="rp-mini-act" style="background:var(--erp-cyan-soft); color:var(--erp-cyan) !important; border:1px solid rgba(2,132,199,0.4); text-decoration:none !important; padding:5px 10px;">+ New Customer Order</a>
             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" class="rp-mini-act" style="background:var(--erp-green-soft); color:var(--erp-green) !important; border:1px solid rgba(34,197,94,0.4); text-decoration:none !important; padding:5px 10px;">Dispatch Entry</a>
         </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- TAB 5: TAKT / CYCLE / LEAD TIME & AI LINE BALANCING       -->
+    <!-- ========================================================= -->
+    <div id="rp_pane_lean" style="display:none;">
+        <?php $this->load->view('common/lean_panel', array('lean_data' => $lean_data ?? array(), 'lean_mode' => 'plan')); ?>
     </div>
 
     <!-- ========================================================= -->
@@ -1562,8 +1575,8 @@ if (!function_exists('rp_due_badge')) {
 
 <script>
     function switchRpTab(tab) {
-        $('#rp_pane_orders, #rp_pane_kanban, #rp_pane_tracker, #rp_pane_mrp').hide();
-        $('#rp_tab_orders, #rp_tab_kanban, #rp_tab_tracker, #rp_tab_mrp').removeClass('active');
+        $('#rp_pane_orders, #rp_pane_kanban, #rp_pane_tracker, #rp_pane_mrp, #rp_pane_lean').hide();
+        $('#rp_tab_orders, #rp_tab_kanban, #rp_tab_tracker, #rp_tab_mrp, #rp_tab_lean').removeClass('active');
         $('#rp_pane_' + tab).show();
         $('#rp_tab_' + tab).addClass('active');
     }

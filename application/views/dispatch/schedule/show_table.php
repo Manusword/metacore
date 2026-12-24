@@ -506,6 +506,12 @@ ksort($grade_summary);
     <button type="button" class="scht-tab-btn" id="scht_tab_grade" onclick="switchSchReportTab('grade')">
         5. Grade &amp; Priority (<?php echo count($grade_summary); ?>)
     </button>
+    <button type="button" class="scht-tab-btn" id="scht_tab_lean" onclick="switchSchReportTab('lean')">
+        6. Takt / CT / LT &amp; AI Balancing
+    </button>
+</div>
+<div class="scht-pane" id="scht_pane_lean" style="display:none; margin-top:10px;">
+    <?php $this->load->view('common/lean_panel', array('lean_data' => $lean_data ?? array(), 'lean_mode' => 'schedule')); ?>
 </div>
 
 <!-- ================================================================== -->

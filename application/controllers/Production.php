@@ -1804,7 +1804,9 @@ class Production extends CI_Controller {
 	public function plan()
 	{
 		$this->load->model('Maintenancemodel');
+		$this->load->model('Leanmodel');
 		$result['bd_map'] = $this->Maintenancemodel->get_live_machine_breakdown_map();
+		$result['lean_data'] = $this->Leanmodel->get_lean_analysis();
 		$result['machines'] = $this->get_rope_production_machines();
 		$result['grade'] = $this->Base->get_all_grade();
 		$result['unit'] = $this->Base->get_all_unit();
