@@ -120,10 +120,11 @@ $monthStart = date('Y-m-01');
     <!-- Hero Header -->
     <div class="fmd-hero">
         <div>
-            <h4><i class="i-Bar-Chart text-warning"></i> Master Factory Command Center — Wire Rope &amp; Strand Plant</h4>
-            <p>Unified <?php echo $days_span; ?>-Day plant pulse across Production, Dispatch, Store/WIP/FG Inventory, Machine Health, Energy, Returns &amp; Accounts</p>
+            <h4><i class="i-Bar-Chart text-warning"></i> Factory Dashboard</h4>
+            <p><?php echo $days_span; ?>-Day Live Plant Overview</p>
         </div>
         <div class="fmd-filter">
+            <a href="<?php echo base_url('index.php/Iso/qms_swot_analysis'); ?>" target="_blank" rel="noopener" class="fmd-chip" style="text-decoration:none;background:#0f172a;color:#fff;border-color:#0f172a;">🧠 SWOT Analysis</a>
             <button type="button" class="fmd-chip <?php echo ($from_date === $last7Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last7Ymd; ?>','<?php echo $todayYmd; ?>')">7D</button>
             <button type="button" class="fmd-chip <?php echo ($from_date === $last30Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last30Ymd; ?>','<?php echo $todayYmd; ?>')">Last 30 Days</button>
             <button type="button" class="fmd-chip <?php echo ($from_date === $monthStart && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $monthStart; ?>','<?php echo $todayYmd; ?>')">This Month</button>
