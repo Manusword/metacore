@@ -357,6 +357,261 @@ $gull_theme_file = ($user_theme === 'light') ? 'lite-purple.min.css' : 'dark-pur
         .shift_a { background-color: #80d18e; }
         .shift_b { background-color: #d18f80; }
 
+        /* ====================================================================
+           UNIFIED ERP REPORT DESIGN SYSTEM
+           Normalizes typography, filter bars, cards, buttons & tables across
+           ALL legacy & modern ERP list/report pages (Light + Dark theme).
+           ==================================================================== */
+        body, .main-content, .main-content table, .main-content input,
+        .main-content select, .main-content textarea, .main-content button,
+        .main-content .btn {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif !important;
+        }
+
+        /* 1. Unified Report Page Titles & Subtitles */
+        .main-content .rp-title,
+        .main-content .prp-title,
+        .main-content .sch-title,
+        .main-content .iss-rep-title,
+        .main-content .rmrep-title,
+        .main-content .qcr-hero h3,
+        .main-content .ml-title,
+        .main-content .mc-rep-title,
+        .main-content .card > .card-body > .card-title {
+            font-size: 18px !important;
+            font-weight: 700 !important;
+            color: var(--erp-text-strong) !important;
+            letter-spacing: -0.01em !important;
+            line-height: 1.25 !important;
+        }
+        .main-content .rp-sub,
+        .main-content .prp-sub,
+        .main-content .iss-rep-sub,
+        .main-content .rmrep-sub,
+        .main-content .qcr-hero p,
+        .main-content .ml-sub,
+        .main-content .mc-rep-sub {
+            font-size: 11.5px !important;
+            color: var(--erp-text-muted) !important;
+        }
+
+        /* 2. Unified Legacy Filter Bar (.breadcrumb) & Cards */
+        .main-content > .breadcrumb {
+            background: var(--erp-surface) !important;
+            border: 1px solid var(--erp-border) !important;
+            border-radius: 10px !important;
+            padding: 13px 15px !important;
+            margin: 0 0 14px 0 !important;
+            box-shadow: var(--erp-shadow) !important;
+            align-items: flex-end;
+            row-gap: 8px;
+        }
+        .main-content .card {
+            background: var(--erp-surface) !important;
+            border: 1px solid var(--erp-border) !important;
+            border-radius: 10px !important;
+            box-shadow: var(--erp-shadow) !important;
+        }
+        .main-content label,
+        .main-content .mc-f-lbl,
+        .main-content .iss-f-lbl,
+        .main-content .ml-lbl,
+        .main-content .rmrep-lbl {
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.3px !important;
+            color: var(--erp-text-label) !important;
+            margin-bottom: 4px !important;
+        }
+
+        /* 3. Unified Inputs & Selects */
+        .main-content input.form-control,
+        .main-content select.form-control {
+            height: 34px !important;
+            font-size: 12px !important;
+            border-radius: 6px !important;
+            background-color: var(--erp-input-bg) !important;
+            border: 1px solid var(--erp-border-strong) !important;
+            color: var(--erp-text-strong) !important;
+            padding: 4px 9px !important;
+        }
+        .main-content input.form-control:focus,
+        .main-content select.form-control:focus,
+        .main-content textarea.form-control:focus {
+            border-color: #e37209 !important;
+            box-shadow: 0 0 0 2px rgba(227, 114, 9, 0.18) !important;
+            outline: none !important;
+        }
+
+        /* 4. Unified Action Buttons Across All Reports */
+        .main-content .rp-btn,
+        .main-content .prp-btn,
+        .main-content .sch-btn,
+        .main-content .iss-act-btn,
+        .main-content .rmrep-btn,
+        .main-content .qcr-btn,
+        .main-content .ml-btn,
+        .main-content .mc-act-btn,
+        .main-content .iso-link-btn,
+        .main-content .btn.btn-default,
+        .main-content .btn.btn-sm.btn-outline-secondary {
+            height: 32px !important;
+            padding: 0 12px !important;
+            border-radius: 6px !important;
+            font-size: 11.5px !important;
+            font-weight: 600 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 5px !important;
+            line-height: 1 !important;
+            transition: all 0.15s ease !important;
+            white-space: nowrap !important;
+        }
+        .main-content .rp-btn:not(.primary):not(.excel),
+        .main-content .prp-btn:not(.primary):not(.excel),
+        .main-content .sch-btn:not(.primary):not(.excel),
+        .main-content .iss-act-btn:not(.primary):not(.excel),
+        .main-content .rmrep-btn:not(.rmrep-btn-primary):not(.rmrep-btn-danger),
+        .main-content .qcr-btn:not(.primary),
+        .main-content .ml-btn:not(.primary),
+        .main-content .mc-act-btn:not(.primary):not(.excel),
+        .main-content .btn.btn-default {
+            background: var(--erp-surface-raised) !important;
+            border: 1px solid var(--erp-border-strong) !important;
+            color: var(--erp-text-strong) !important;
+        }
+        .main-content .rp-btn:not(.primary):not(.excel):hover,
+        .main-content .prp-btn:not(.primary):not(.excel):hover,
+        .main-content .sch-btn:not(.primary):not(.excel):hover,
+        .main-content .iss-act-btn:not(.primary):not(.excel):hover,
+        .main-content .rmrep-btn:not(.rmrep-btn-primary):not(.rmrep-btn-danger):hover,
+        .main-content .qcr-btn:not(.primary):hover,
+        .main-content .ml-btn:not(.primary):hover,
+        .main-content .mc-act-btn:not(.primary):not(.excel):hover,
+        .main-content .btn.btn-default:hover {
+            background: var(--erp-row-hover) !important;
+            border-color: #e37209 !important;
+            color: var(--erp-accent-text) !important;
+        }
+
+        /* Primary Brand Buttons (unified Metalcore orange) */
+        .main-content .rp-btn.primary,
+        .main-content .prp-btn.primary,
+        .main-content .sch-btn.primary,
+        .main-content .iss-act-btn.primary,
+        .main-content .rmrep-btn-primary,
+        .main-content .qcr-btn.primary,
+        .main-content .ml-btn.primary,
+        .main-content .mc-act-btn.primary,
+        .main-content .btn-primary,
+        .main-content input[type="button"][value="Search"],
+        .main-content button[value="Search"],
+        .main-content #supplier_search,
+        .main-content #product_search,
+        .main-content #customer_search {
+            background: #e37209 !important;
+            border: 1px solid #e37209 !important;
+            color: #ffffff !important;
+            border-radius: 6px !important;
+            font-weight: 700 !important;
+            height: 32px !important;
+            font-size: 12px !important;
+        }
+        .main-content .rp-btn.primary:hover,
+        .main-content .prp-btn.primary:hover,
+        .main-content .sch-btn.primary:hover,
+        .main-content .iss-act-btn.primary:hover,
+        .main-content .rmrep-btn-primary:hover,
+        .main-content .qcr-btn.primary:hover,
+        .main-content .ml-btn.primary:hover,
+        .main-content .mc-act-btn.primary:hover,
+        .main-content .btn-primary:hover,
+        .main-content input[type="button"][value="Search"]:hover,
+        .main-content #supplier_search:hover,
+        .main-content #product_search:hover,
+        .main-content #customer_search:hover {
+            background: #c96205 !important;
+            border-color: #c96205 !important;
+            color: #ffffff !important;
+        }
+
+        /* Excel Export Buttons (clean soft-green, Light + Dark theme) */
+        html[data-theme="light"] .main-content .excel,
+        html[data-theme="light"] .main-content button[onclick*="export"],
+        html[data-theme="light"] .main-content button[onclick*="fun_export_xls"] {
+            background: #ecfdf5 !important;
+            border: 1px solid #86efac !important;
+            color: #166534 !important;
+        }
+        html[data-theme="light"] .main-content .excel:hover,
+        html[data-theme="light"] .main-content button[onclick*="fun_export_xls"]:hover {
+            background: #dcfce7 !important;
+            border-color: #16a34a !important;
+            color: #14532d !important;
+        }
+        html[data-theme="dark"] .main-content .excel,
+        html[data-theme="dark"] .main-content button[onclick*="fun_export_xls"] {
+            background: rgba(22, 163, 74, 0.16) !important;
+            border: 1px solid rgba(74, 222, 128, 0.45) !important;
+            color: #86efac !important;
+        }
+        html[data-theme="dark"] .main-content .excel:hover,
+        html[data-theme="dark"] .main-content button[onclick*="fun_export_xls"]:hover {
+            background: rgba(22, 163, 74, 0.28) !important;
+            color: #bbf7d0 !important;
+        }
+
+        /* 5. Unified Data Tables Across All Reports */
+        .main-content table.table,
+        .main-content .rp-tbl,
+        .main-content .prp-tbl,
+        .main-content .sch-tbl,
+        .main-content .ml-tbl,
+        .main-content .rmrep-tbl,
+        .main-content .qcr-tbl {
+            font-size: 11.8px !important;
+            color: var(--erp-text) !important;
+        }
+        .main-content table.table thead th,
+        .main-content .rp-tbl thead th,
+        .main-content .prp-tbl thead th,
+        .main-content .sch-tbl thead th,
+        .main-content .ml-tbl thead th,
+        .main-content .rmrep-tbl thead th,
+        .main-content .qcr-tbl thead th {
+            background: var(--erp-thead-bg) !important;
+            color: var(--erp-text-label) !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.35px !important;
+            padding: 8px 8px !important;
+            border-bottom: 2px solid var(--erp-border-strong) !important;
+            border-color: var(--erp-border) !important;
+            vertical-align: middle !important;
+        }
+        .main-content table.table tbody td,
+        .main-content .rp-tbl tbody td,
+        .main-content .prp-tbl tbody td,
+        .main-content .sch-tbl tbody td,
+        .main-content .ml-tbl tbody td,
+        .main-content .rmrep-tbl tbody td,
+        .main-content .qcr-tbl tbody td {
+            padding: 6px 8px !important;
+            border-color: var(--erp-border-soft) !important;
+            vertical-align: middle !important;
+        }
+        .main-content table.table tbody tr:hover td,
+        .main-content .rp-tbl tbody tr:hover td,
+        .main-content .prp-tbl tbody tr:hover td,
+        .main-content .sch-tbl tbody tr:hover td,
+        .main-content .ml-tbl tbody tr:hover td,
+        .main-content .rmrep-tbl tbody tr:hover td,
+        .main-content .qcr-tbl tbody tr:hover td {
+            background: var(--erp-row-hover) !important;
+        }
+
         @media print {
             a[href]:after { content: none !important; }
         }
