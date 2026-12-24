@@ -846,6 +846,7 @@ class Erpmodulesmodel extends CI_Model
             // Maintenance & QC (PM, Calibration, MTBF/MTTR, CAPA)
             array('menu_id' => $m_maint,    'name' => 'Preventive Maint. & Calib.', 'id_name' => 'Plantops/pm_calibration',      'order' => 81),
             array('menu_id' => $m_maint,    'name' => 'Machine MTBF / MTTR',        'id_name' => 'Iso/machine_reliability',      'order' => 82),
+            array('menu_id' => $m_maint,    'name' => 'AMC Contracts',              'id_name' => 'Maintenance/amc',              'order' => 83),
             array('menu_id' => $m_qc,       'name' => 'Instrument Calibration',     'id_name' => 'Plantops/pm_calibration',      'order' => 81),
             array('menu_id' => $m_qc,       'name' => 'Customer Complaint & CAPA',  'id_name' => 'Governance/capa',              'order' => 82),
 

@@ -741,6 +741,185 @@ class Maintenance extends CI_Controller {
 		echo json_encode(array('success' => true, 'cost_per_kg' => $cpkg, 'message' => "Monthly EB Bill saved for {$mo}!" . ($cpkg > 0 ? " Power cost ₹{$cpkg}/Kg synced to COQ." : '')));
 	}
 
+	/* ================= ANNUAL MAINTENANCE CONTRACT (AMC) ================= */
+	private function _ensure_amc_table()
+	{
+		$this->db->query("
+			CREATE TABLE IF NOT EXISTS maint_amc_contracts (
+				id INT AUTO_INCREMENT PRIMARY KEY,
+				company_id INT NOT NULL DEFAULT 1,
+				amc_no VARCHAR(40) NOT NULL,
+				vendor_name VARCHAR(150) NOT NULL,
+				contact_person VARCHAR(120) DEFAULT '',
+				vendor_phone VARCHAR(40) DEFAULT '',
+				start_date DATE NOT NULL,
+				end_date DATE NOT NULL,
+				total_months INT NOT NULL DEFAULT 12,
+				machines_covered VARCHAR(220) DEFAULT '',
+				annual_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+				monthly_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+				payment_mode VARCHAR(40) NOT NULL DEFAULT 'Monthly',
+				scope_mechanical TINYINT(1) NOT NULL DEFAULT 1,
+				scope_electrical TINYINT(1) NOT NULL DEFAULT 1,
+				scope_compressor TINYINT(1) NOT NULL DEFAULT 1,
+				visits_terms VARCHAR(200) DEFAULT '1 Monthly Routine Visit + Unlimited Emergency Breakdown calls.',
+				response_terms VARCHAR(160) DEFAULT '30 Minutes to 1 Hour response for emergency calls.',
+				exclusion_terms VARCHAR(200) DEFAULT 'Service contract only. Spare parts charged extra as actuals.',
+				mom_id INT DEFAULT 0,
+				status VARCHAR(25) NOT NULL DEFAULT 'Active',
+				remarks TEXT NULL,
+				created_by VARCHAR(100) DEFAULT '',
+				created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+		");
+	}
+
+	public function amc()
+	{
+		$this->_ensure_amc_table();
+		$cid = $this->_get_company_id();
+		$edit_id = intval($this->input->get('edit'));
+		$mc_cnt = $this->db->table_exists('machine_list') ? intval($this->db->where('status !=', 'Delete')->count_all_results('machine_list')) : 0;
+		$data = array(
+			'rows'     => $this->db->where('company_id', $cid)->order_by('end_date', 'ASC')->get('maint_amc_contracts')->result_array(),
+			'edit_row' => ($edit_id > 0) ? $this->db->where('id', $edit_id)->where('company_id', $cid)->get('maint_amc_contracts')->row_array() : null,
+			'mc_count' => $mc_cnt,
+		);
+		$this->load->view('maintenance/amc_list', $data);
+	}
+
+	public function amc_save()
+	{
+		header('Content-Type: application/json');
+		$this->_ensure_amc_table();
+		$cid    = $this->_get_company_id();
+		$id     = intval($this->input->post('id'));
+		$vendor = trim((string)$this->input->post('vendor_name'));
+		$start  = trim((string)$this->input->post('start_date')) ?: date('Y-m-d');
+		$end    = trim((string)$this->input->post('end_date')) ?: date('Y-m-d', strtotime('+1 year -1 day'));
+		$annual = round(floatval($this->input->post('annual_amount')), 2);
+		$months = max(1, intval($this->input->post('total_months') ?: 12));
+		$monthly = round(floatval($this->input->post('monthly_amount')), 2);
+		if ($monthly <= 0 && $annual > 0) $monthly = round($annual / $months, 2);
+
+		if ($vendor === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'Vendor Name is required.'));
+			return;
+		}
+		$amc_no = trim((string)$this->input->post('amc_no'));
+		if ($amc_no === '') $amc_no = 'MCI-AMC-' . date('y') . '-' . rand(100, 999);
+
+		$payload = array(
+			'company_id'       => $cid,
+			'amc_no'           => $amc_no,
+			'vendor_name'      => $vendor,
+			'contact_person'   => trim((string)$this->input->post('contact_person')),
+			'vendor_phone'     => trim((string)$this->input->post('vendor_phone')),
+			'start_date'       => $start,
+			'end_date'         => $end,
+			'total_months'     => $months,
+			'machines_covered' => trim((string)$this->input->post('machines_covered')),
+			'annual_amount'    => $annual,
+			'monthly_amount'   => $monthly,
+			'payment_mode'     => trim((string)$this->input->post('payment_mode')) ?: 'Monthly',
+			'scope_mechanical' => $this->input->post('scope_mechanical') ? 1 : 0,
+			'scope_electrical' => $this->input->post('scope_electrical') ? 1 : 0,
+			'scope_compressor' => $this->input->post('scope_compressor') ? 1 : 0,
+			'visits_terms'     => trim((string)$this->input->post('visits_terms')) ?: '1 Monthly Routine Visit + Unlimited Emergency Breakdown calls.',
+			'response_terms'   => trim((string)$this->input->post('response_terms')) ?: '30 Minutes to 1 Hour response for emergency calls.',
+			'exclusion_terms'  => trim((string)$this->input->post('exclusion_terms')) ?: 'Service contract only. Spare parts charged extra as actuals.',
+			'status'           => trim((string)$this->input->post('status')) ?: 'Active',
+			'remarks'          => trim((string)$this->input->post('remarks')),
+			'created_by'       => (string)($this->session->userdata('login_username') ?: 'Admin'),
+		);
+
+		$mom_id = 0;
+		if ($id > 0) {
+			$old = $this->db->where('id', $id)->where('company_id', $cid)->get('maint_amc_contracts')->row_array();
+			$mom_id = intval($old['mom_id'] ?? 0);
+			$this->db->where('id', $id)->where('company_id', $cid)->update('maint_amc_contracts', $payload);
+		} else {
+			$this->db->insert('maint_amc_contracts', $payload);
+			$id = intval($this->db->insert_id());
+		}
+
+		// Sync Renewal Reminder into Meeting/list_mom (mom table) — 15 days before End Date!
+		if ($this->db->table_exists('mom')) {
+			$rem_dt = date('Y-m-d', strtotime($end . ' -15 days'));
+			$mom_title = "AMC Renewal Due: {$vendor} ({$amc_no})";
+			$mom_rev = "Contract Ends: " . date('d-m-Y', strtotime($end)) . " | Annual: Rs." . number_format($annual, 0) . " | Machines: {$payload['machines_covered']}";
+			$mom_data = array(
+				'company_id'  => $cid,
+				'entry_type'  => 'Reminder',
+				'title'       => $mom_title,
+				'department'  => 'Maintenance',
+				'entry_date'  => date('Y-m-d'),
+				'target_date' => $rem_dt,
+				'review'      => $mom_rev,
+				'resp'        => 'Maintenance / Admin',
+				'priority'    => 'High',
+				'status'      => 'Open',
+			);
+			if ($mom_id > 0) {
+				$this->db->where('mom_id', $mom_id)->update('mom', $mom_data);
+			} else {
+				$mom_data['save_by'] = (string)$this->session->userdata('login_emp_id');
+				$mom_data['save_date'] = date('Y-m-d H:i:s');
+				$this->db->insert('mom', $mom_data);
+				$mom_id = intval($this->db->insert_id());
+				$this->db->where('id', $id)->update('maint_amc_contracts', array('mom_id' => $mom_id));
+			}
+		}
+
+		echo json_encode(array('status' => 'success', 'id' => $id, 'message' => "AMC {$amc_no} saved & Renewal Reminder added to Meeting/list_mom!"));
+	}
+
+	public function amc_delete()
+	{
+		header('Content-Type: application/json');
+		$this->_ensure_amc_table();
+		$cid = $this->_get_company_id();
+		$id = intval($this->input->post('id'));
+		$old = $this->db->where('id', $id)->where('company_id', $cid)->get('maint_amc_contracts')->row_array();
+		if (!empty($old['mom_id']) && $this->db->table_exists('mom')) {
+			$this->db->where('mom_id', intval($old['mom_id']))->delete('mom');
+		}
+		$this->db->where('id', $id)->where('company_id', $cid)->delete('maint_amc_contracts');
+		echo json_encode(array('status' => 'success'));
+	}
+
+	public function amc_print()
+	{
+		$this->_ensure_amc_table();
+		$cid = $this->_get_company_id();
+		$all = $this->db->where('company_id', $cid)->order_by('id', 'DESC')->get('maint_amc_contracts')->result_array();
+		$sel_id = intval($this->input->get('id'));
+		$active = null;
+		if ($sel_id > 0) {
+			foreach ($all as $r) { if (intval($r['id']) === $sel_id) { $active = $r; break; } }
+		}
+		if (!$active && !empty($all)) $active = $all[0];
+
+		$comp = $this->db->table_exists('company')
+			? ($this->db->get_where('company', array('company_id' => $cid))->row_array() ?: $this->db->get('company')->row_array())
+			: array();
+		if (empty($comp)) $comp = array('name' => 'Metalcore Industries', 'full_name' => 'Metalcore Industries');
+		$logo_url = '';
+		if (!empty($comp['logo'])) {
+			$l = ltrim(trim((string)$comp['logo']), '/');
+			$logo_url = (stripos($l, 'http') === 0) ? $l : base_url($l);
+		} elseif (file_exists(FCPATH . 'pic/company/logo.png')) {
+			$logo_url = base_url('pic/company/logo.png');
+		}
+		$comp['logo_url'] = $logo_url;
+
+		$this->load->view('maintenance/amc_print', array(
+			'company' => $comp,
+			'all'     => $all,
+			'amc'     => $active,
+		));
+	}
+
 	// AJAX: Get previous closing reading + day's production for selected Date & Meter
 	public function get_prev_meter_reading()
 	{
