@@ -62,10 +62,10 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
                              alt="<?php echo htmlspecialchars($full); ?>"
                              title="Click to view full DP"
                              onclick="elOpenDpPopup('<?php echo htmlspecialchars($dp_url, ENT_QUOTES); ?>', '<?php echo htmlspecialchars($full . ' (' . ($r['emp_code'] ?? '') . ')', ENT_QUOTES); ?>')"
-                             style="width:62px;height:72px;border-radius:8px;object-fit:cover;border:2px solid #e37209;cursor:zoom-in;box-shadow:0 2px 6px rgba(0,0,0,0.16);"
-                             onerror="this.outerHTML='<div style=&quot;width:62px;height:72px;border-radius:8px;background:#e37209;color:#fff;font-weight:900;font-size:22px;display:inline-flex;align-items:center;justify-content:center;&quot;><?php echo htmlspecialchars($letter); ?></div>'">
+                             style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--erp-border-strong,#cbd5e1);cursor:zoom-in;"
+                             onerror="this.outerHTML='<div style=&quot;width:44px;height:44px;border-radius:50%;background:var(--erp-surface-raised,#e2e8f0);border:1px solid var(--erp-border-strong,#cbd5e1);color:var(--erp-text-label,#475569);font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;&quot;><?php echo htmlspecialchars($letter); ?></div>'">
                     <?php else: ?>
-                        <div style="width:62px;height:72px;border-radius:8px;background:#e37209;color:#fff;font-weight:900;font-size:22px;display:inline-flex;align-items:center;justify-content:center;">
+                        <div style="width:44px;height:44px;border-radius:50%;background:var(--erp-surface-raised,#e2e8f0);border:1px solid var(--erp-border-strong,#cbd5e1);color:var(--erp-text-label,#475569);font-weight:700;font-size:15px;display:inline-flex;align-items:center;justify-content:center;">
                             <?php echo htmlspecialchars($letter); ?>
                         </div>
                     <?php endif; ?>

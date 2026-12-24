@@ -36,14 +36,15 @@
                     <div class="col-md-12">
                       <div class="card mb-4">
                             <div class="card-body">
-                              <div class="card-title" >Supplier List</div>
-                               
-                                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-                                    <button onClick="fun_export_xls()" class="btn btn-sm btn-outline-secondary">Export to Exls</button>
-                                    <a href="<?php echo base_url('index.php/Iso/qms_approved_suppliers'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Approved Supplier List">&#128424; Approved Suppliers</a>
-                                    <a href="<?php echo base_url('index.php/Iso/qms_supplier_eval'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Supplier Evaluation Form">&#128424; Supplier Eval</a>
-                                </div>
-                                <div id="table_show"><?php $this->load->view('supplier/show_table',$res2);?></div>  
+                              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+                                  <div class="card-title" style="margin:0;">Supplier List</div>
+                                  <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                                      <a href="<?php echo base_url('index.php/Iso/qms_approved_suppliers'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Approved Supplier List">&#128424; Approved Suppliers</a>
+                                      <a href="<?php echo base_url('index.php/Iso/qms_supplier_eval'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Supplier Evaluation Form">&#128424; Supplier Eval</a>
+                                      <button onClick="fun_export_xls()" class="btn btn-sm btn-outline-secondary">Export Excel</button>
+                                  </div>
+                              </div>
+                              <div id="table_show"><?php $this->load->view('supplier/show_table',$res2);?></div>  
                             
                             </div>
                         </div>

@@ -612,6 +612,129 @@ $gull_theme_file = ($user_theme === 'light') ? 'lite-purple.min.css' : 'dark-pur
             background: var(--erp-row-hover) !important;
         }
 
+        /* 6. Unified KPI Summary Strip (reusable on all reports) */
+        .erp-kpi-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .erp-kpi-card {
+            background: var(--erp-surface-2);
+            border: 1px solid var(--erp-border);
+            border-left: 3px solid var(--erp-border-strong);
+            border-radius: 8px;
+            padding: 9px 12px;
+        }
+        .erp-kpi-card.green  { border-left-color: #16a34a; }
+        .erp-kpi-card.accent { border-left-color: #e37209; }
+        .erp-kpi-card.info   { border-left-color: #0284c7; }
+        .erp-kpi-card.red    { border-left-color: #dc2626; }
+        .erp-kpi-card .ek-l {
+            font-size: 10px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.35px; color: var(--erp-text-muted);
+        }
+        .erp-kpi-card .ek-v {
+            font-size: 18px; font-weight: 800; color: var(--erp-text-strong);
+            line-height: 1.2; margin-top: 2px;
+        }
+
+        /* 7. Unified Table Row Action Buttons (Po/new_po_list, Store/stocklist, Production/list, Supplier, QC, etc.) */
+        .main-content table tbody td .btn,
+        .main-content table tbody td a.btn,
+        .main-content table tbody td .sl-btn,
+        .main-content table tbody td .qcr-act,
+        .main-content table tbody td .ml-act,
+        .main-content table tbody td .prp-act {
+            height: 25px !important;
+            padding: 0 8px !important;
+            font-size: 10.5px !important;
+            font-weight: 700 !important;
+            border-radius: 5px !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 3px !important;
+            line-height: 1 !important;
+            white-space: nowrap !important;
+            box-shadow: none !important;
+            margin: 1px 0 !important;
+            text-decoration: none !important;
+        }
+        /* Edit / Warning row buttons -> clean soft amber */
+        .main-content table tbody td .btn-warning,
+        .main-content table tbody td .sl-btn-edit,
+        .main-content table tbody td .ml-act.edit {
+            background: rgba(217, 119, 6, 0.12) !important;
+            border: 1px solid rgba(217, 119, 6, 0.45) !important;
+            color: #b45309 !important;
+        }
+        html[data-theme="dark"] .main-content table tbody td .btn-warning,
+        html[data-theme="dark"] .main-content table tbody td .sl-btn-edit,
+        html[data-theme="dark"] .main-content table tbody td .ml-act.edit {
+            color: #fbbf24 !important;
+        }
+        /* View / Print / Info row buttons -> clean soft blue */
+        .main-content table tbody td .btn-info,
+        .main-content table tbody td .btn-primary,
+        .main-content table tbody td .sl-btn-rm,
+        .main-content table tbody td .ml-act.hist {
+            background: rgba(2, 132, 199, 0.10) !important;
+            border: 1px solid rgba(2, 132, 199, 0.42) !important;
+            color: #0369a1 !important;
+        }
+        html[data-theme="dark"] .main-content table tbody td .btn-info,
+        html[data-theme="dark"] .main-content table tbody td .btn-primary,
+        html[data-theme="dark"] .main-content table tbody td .sl-btn-rm,
+        html[data-theme="dark"] .main-content table tbody td .ml-act.hist {
+            color: #38bdf8 !important;
+        }
+        /* Success / Eval / Resolve row buttons -> clean soft green */
+        .main-content table tbody td .btn-success,
+        .main-content table tbody td .sl-btn-eval,
+        .main-content table tbody td .ml-act.resolve {
+            background: rgba(22, 163, 74, 0.10) !important;
+            border: 1px solid rgba(22, 163, 74, 0.42) !important;
+            color: #15803d !important;
+        }
+        html[data-theme="dark"] .main-content table tbody td .btn-success,
+        html[data-theme="dark"] .main-content table tbody td .sl-btn-eval,
+        html[data-theme="dark"] .main-content table tbody td .ml-act.resolve {
+            color: #4ade80 !important;
+        }
+        /* Delete / Danger row buttons -> clean soft red */
+        .main-content table tbody td .btn-danger,
+        .main-content table tbody td .qcr-act.del {
+            background: rgba(220, 38, 38, 0.10) !important;
+            border: 1px solid rgba(220, 38, 38, 0.40) !important;
+            color: #b91c1c !important;
+        }
+        html[data-theme="dark"] .main-content table tbody td .btn-danger,
+        html[data-theme="dark"] .main-content table tbody td .qcr-act.del {
+            color: #f87171 !important;
+        }
+
+        /* 8. Normalize oversized/tiny text inside report tables */
+        .main-content table tbody td {
+            font-size: 11.5px !important;
+            line-height: 1.35 !important;
+        }
+        .main-content table tbody td small {
+            font-size: 10px !important;
+        }
+        /* Consistent right-aligned header action bars */
+        .main-content .rp-head-btns,
+        .main-content .sch-btns,
+        .main-content .ml-btns,
+        .main-content .mc-rep-actions,
+        .main-content .iss-rep-actions {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 6px !important;
+            justify-content: flex-end !important;
+            align-items: center !important;
+        }
+
         @media print {
             a[href]:after { content: none !important; }
         }

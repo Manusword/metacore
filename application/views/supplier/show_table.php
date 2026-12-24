@@ -1,3 +1,20 @@
+<?php
+$sup_rows = (isset($res2) && is_array($res2)) ? $res2 : array();
+$sup_tot = count($sup_rows);
+$sup_act = 0; $sup_rm = 0; $sup_oth = 0;
+foreach ($sup_rows as $sr) {
+    if (($sr['status'] ?? '') === 'Active') $sup_act++;
+    if (strtoupper(trim((string)($sr['product_type'] ?? ''))) === 'RM') $sup_rm++;
+    else $sup_oth++;
+}
+?>
+<div class="erp-kpi-strip">
+    <div class="erp-kpi-card"><div class="ek-l">Total Suppliers</div><div class="ek-v"><?php echo $sup_tot; ?></div></div>
+    <div class="erp-kpi-card green"><div class="ek-l">Active</div><div class="ek-v"><?php echo $sup_act; ?></div></div>
+    <div class="erp-kpi-card accent"><div class="ek-l">RM Suppliers</div><div class="ek-v"><?php echo $sup_rm; ?></div></div>
+    <div class="erp-kpi-card info"><div class="ek-l">Other / Service</div><div class="ek-v"><?php echo $sup_oth; ?></div></div>
+</div>
+
 <style>
 .sl-act-wrap { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .sl-btn {

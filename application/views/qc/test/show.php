@@ -88,8 +88,8 @@ $flt = isset($filters) ? $filters : array('from_date'=>date('Y-m-01'),'to_date'=
 <div class="main-content qcr-wrap">
     <div class="qcr-hero">
         <div>
-            <h3><i class="i-Check text-primary"></i> Wire Rope &amp; Strand — QC Spool Inspection Report</h3>
-            <p>Live comparison of every tested spool/coil against <b>Internal Factory Standard</b> &amp; <b>External Customer Standard(s)</b> (from Production Plan)</p>
+            <h3><i class="i-Check text-primary"></i> QC Spool Inspection Report</h3>
+            <p>Internal &amp; customer standard comparison</p>
         </div>
         <div class="d-flex flex-wrap" style="gap:8px;">
             <a href="<?php echo base_url('index.php/Iso/qms_fg_testing_sheet'); ?>" target="_blank" class="iso-link-btn" title="Open Printable FG Testing Sheet">&#128424; FG Testing Sheet</a>

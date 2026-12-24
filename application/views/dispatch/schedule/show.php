@@ -34,11 +34,10 @@
     <div class="sch-head">
         <div>
             <h1 class="sch-title">
-                <span>Customer Order Book &amp; Planning Status</span>
-                <span class="sch-pill">URGENT &rarr; DUE DATE &rarr; FIFO</span>
+                <span>Order Book &amp; Schedule</span>
             </h1>
-            <div style="font-size:12px; color:var(--erp-text-muted); margin-top:2px;">
-                Live status of every Customer Order: Unplanned vs Planned on Machines vs Ready FG Stock vs Dispatched
+            <div style="font-size:11.5px; color:var(--erp-text-muted); margin-top:2px;">
+                Unplanned vs planned vs dispatched
             </div>
         </div>
         <div class="sch-btns">

@@ -47,8 +47,8 @@ $process_stages = array('Bobbin Winding', 'Stranding', 'Rope Closing', 'Rewindin
 <div class="main-content mc-rep-wrap">
     <div class="mc-rep-head">
         <div>
-            <h1 class="mc-rep-title">Rope &amp; Strand Machine Master</h1>
-            <div class="mc-rep-sub">All winding, stranding, rope closing &amp; spooling machines with dia ranges, bobbins &amp; constructions</div>
+            <h1 class="mc-rep-title">Machine Master</h1>
+            <div class="mc-rep-sub">Stranding, closing &amp; rewinding machines</div>
         </div>
         <div class="mc-rep-actions">
             <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_machine_labels'; ?>" target="_blank" title="Open Printable Machine Board Labels">&#128424; Machine Labels</a>

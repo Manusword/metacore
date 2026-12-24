@@ -284,8 +284,8 @@ if (!function_exists('rp_due_badge')) {
     <!-- Page Header -->
     <div class="rp-head">
         <div>
-            <h1 class="rp-title">Wire Rope &amp; Strand Production Plan &amp; Live Tracker</h1>
-            <div class="rp-sub">Plan client orders (1.20–3.10 mm SS/GI), schedule across 165/6 (6), 165/12 (2) &amp; 250/6 (1) Tubular Stranding / Closing machines, and track live output</div>
+            <h1 class="rp-title">Production Plan</h1>
+            <div class="rp-sub">Order scheduling &amp; machine tracker</div>
         </div>
         <div class="rp-head-btns">
             <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_order_wire_planning'; ?>" target="_blank" title="Open Printable Order-Wise Wire Planning Sheet">&#128424; Order Wire Plan</a>

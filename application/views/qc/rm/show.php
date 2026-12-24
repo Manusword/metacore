@@ -80,7 +80,7 @@ html[data-theme="dark"] .rmrep-b-part { color: #fb923c; }
                     <span class="rmrep-badge rmrep-b-part" style="cursor:pointer;" onclick="showPage('Qc/rm_qc_add')"><?php echo intval($pending_cnt); ?> Invoice(s) Pending QC &rarr;</span>
                 <?php endif; ?>
             </h2>
-            <p class="rmrep-sub">Track Supplier TC Chemical + Coil Mechanical inspections. <strong>Deviation coils</strong> are released to Store under watch — click <strong>Mark Failed / Reject</strong> anytime to reverse Store Stock &amp; move to Return Report.</p>
+            <p class="rmrep-sub">Chemical, mechanical &amp; deviation tracking</p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
             <a href="<?php echo base_url('index.php/Iso/qms_wire_receipt'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Wire Receipt Record">&#128424; Wire Receipt</a>

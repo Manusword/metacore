@@ -111,10 +111,9 @@
     <div class="ml-head">
         <div>
             <h1 class="ml-title">
-                <span>Machine Breakdown &amp; Maintenance Register</span>
-                <span class="ml-pill">DOWNTIME, PARTS &amp; MTTR TRACKER</span>
+                <span>Breakdown Register</span>
             </h1>
-            <div class="ml-sub">Live breakdown tracking synced with Machine Master, Production Plans &amp; Shift Logs</div>
+            <div class="ml-sub">Downtime, spares &amp; MTTR tracker</div>
         </div>
         <div class="ml-btns">
             <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_breakdown_sheet'; ?>" target="_blank" title="Open Printable Breakdown Complaint Sheet">&#128424; Breakdown Sheet</a>
