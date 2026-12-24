@@ -24,7 +24,7 @@ $rw_list = (isset($rw_rows) && is_array($rw_rows)) ? $rw_rows : array();
     .page { width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff; padding: 8mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
     table.hdr td { border: 1px solid #111; padding: 5px 8px; vertical-align: middle; }
-    h3.sec { font-size: 10.5px; font-weight: 800; background: #0f172a; color: #fff; padding: 3px 8px; margin: 8px 0 0; }
+    h3.sec { font-size: 10.5px; font-weight: 800; background: #e2e8f0; color: #0f172a; border: 1px solid #222; border-bottom: none; padding: 4px 8px; margin: 8px 0 0; }
     table.tbl { width: 100%; border-collapse: collapse; font-size: 8.5px; margin-bottom: 8px; }
     table.tbl th, table.tbl td { border: 1px solid #222; padding: 3px 3px; text-align: center; vertical-align: middle; }
     table.tbl th { background: #e2e8f0; font-weight: 800; }

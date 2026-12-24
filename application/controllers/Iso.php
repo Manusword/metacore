@@ -1008,16 +1008,112 @@ class Iso extends CI_Controller
 
     public function qms_setup_approval()
     {
+        $cid   = $this->Isomodel->cid();
         $mc_no = trim((string)$this->input->get('mc_no'));
+        $req_id = intval($this->input->get('id'));
+        $req_date = trim((string)$this->input->get('setup_date'));
+        $is_new = intval($this->input->get('new')) === 1;
+
         $machines = $this->db->table_exists('machine_list')
             ? $this->db->query("SELECT mc_id, name FROM machine_list WHERE hide_status = 0 ORDER BY order_list ASC, name ASC")->result_array()
             : array();
+
+        $record = array();
+        if (!$is_new && $this->db->table_exists('iso_setup_approvals')) {
+            if ($req_id > 0) {
+                $record = $this->db->get_where('iso_setup_approvals', array('id' => $req_id, 'company_id' => $cid))->row_array();
+                if (!empty($record) && $mc_no === '') $mc_no = $record['mc_no'];
+            } elseif ($mc_no !== '' && $req_date !== '') {
+                $record = $this->db->where('company_id', $cid)->where('mc_no', $mc_no)->where('setup_date', $req_date)
+                    ->order_by('id', 'DESC')->limit(1)->get('iso_setup_approvals')->row_array();
+            } elseif ($mc_no !== '') {
+                $record = $this->db->where('company_id', $cid)->where('mc_no', $mc_no)
+                    ->order_by('setup_date', 'DESC')->order_by('id', 'DESC')->limit(1)->get('iso_setup_approvals')->row_array();
+            } else {
+                $record = $this->db->where('company_id', $cid)
+                    ->order_by('updated_at', 'DESC')->order_by('id', 'DESC')->limit(1)->get('iso_setup_approvals')->row_array();
+                if (!empty($record)) $mc_no = $record['mc_no'];
+            }
+        }
+
+        $history = array();
+        if ($this->db->table_exists('iso_setup_approvals')) {
+            $this->db->where('company_id', $cid);
+            if ($mc_no !== '' && intval($this->input->get('all_history')) !== 1) {
+                $this->db->where('mc_no', $mc_no);
+            }
+            $history = $this->db->order_by('setup_date', 'DESC')->order_by('id', 'DESC')->limit(100)
+                ->get('iso_setup_approvals')->result_array();
+        }
+
         $data = array(
-            'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-SUA-03'),
-            'machines' => $machines, 'mc_no' => $mc_no,
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc'        => $this->Isomodel->get_doc_meta('MCI-PROD-SUA-03'),
+            'machines'   => $machines,
+            'mc_no'      => $mc_no,
+            'setup_date' => !empty($record['setup_date']) ? $record['setup_date'] : ($req_date !== '' ? $req_date : date('Y-m-d')),
+            'record'     => $record ?: array(),
+            'history'    => $history,
+            'is_new'     => $is_new,
         );
         $this->load->view('iso/print_setup_approval', $data);
+    }
+
+    public function setup_approval_save()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        $mc_no = trim((string)$this->input->post('mc_no'));
+        $setup_date = trim((string)$this->input->post('setup_date'));
+        if ($setup_date === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $setup_date)) {
+            $setup_date = date('Y-m-d');
+        }
+        $payload = array(
+            'company_id'    => $cid,
+            'mc_no'         => $mc_no,
+            'setup_date'    => $setup_date,
+            'shift'         => trim((string)$this->input->post('shift')),
+            'product_type'  => trim((string)$this->input->post('product_type')),
+            'part_name'     => trim((string)$this->input->post('part_name')),
+            'part_no'       => trim((string)$this->input->post('part_no')),
+            'operator_name' => trim((string)$this->input->post('operator_name')),
+            'lot_no'        => trim((string)$this->input->post('lot_no')),
+            'pitch_area'    => trim((string)$this->input->post('pitch_area')),
+            'gear_set'      => trim((string)$this->input->post('gear_set')),
+            'data_json'     => (string)$this->input->post('data_json'),
+            'updated_by'    => $this->actor(),
+        );
+        if ($id > 0) {
+            $exists = $this->db->get_where('iso_setup_approvals', array('id' => $id, 'company_id' => $cid))->row_array();
+            if (!empty($exists)) {
+                $this->db->where('id', $id)->where('company_id', $cid)->update('iso_setup_approvals', $payload);
+            } else {
+                $this->db->insert('iso_setup_approvals', $payload);
+                $id = intval($this->db->insert_id());
+            }
+        } else {
+            $this->db->insert('iso_setup_approvals', $payload);
+            $id = intval($this->db->insert_id());
+        }
+        $saved_row = $this->db->get_where('iso_setup_approvals', array('id' => $id, 'company_id' => $cid))->row_array();
+        echo json_encode(array(
+            'status'     => 'success',
+            'id'         => $id,
+            'updated_at' => !empty($saved_row['updated_at']) ? date('d-m-Y h:i A', strtotime($saved_row['updated_at'])) : date('d-m-Y h:i A'),
+            'updated_by' => $payload['updated_by'],
+        ));
+    }
+
+    public function setup_approval_delete()
+    {
+        header('Content-Type: application/json');
+        $cid = $this->Isomodel->cid();
+        $id = intval($this->input->post('id'));
+        if ($id > 0) {
+            $this->db->where('id', $id)->where('company_id', $cid)->delete('iso_setup_approvals');
+        }
+        echo json_encode(array('status' => 'success'));
     }
 
     public function qms_daily_prod_report()

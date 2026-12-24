@@ -316,6 +316,28 @@ class Isomodel extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
 
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS iso_setup_approvals (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                mc_no VARCHAR(100) NOT NULL DEFAULT '',
+                setup_date DATE NOT NULL,
+                shift VARCHAR(20) NOT NULL DEFAULT '',
+                product_type VARCHAR(100) NOT NULL DEFAULT '',
+                part_name VARCHAR(150) NOT NULL DEFAULT '',
+                part_no VARCHAR(100) NOT NULL DEFAULT '',
+                operator_name VARCHAR(120) NOT NULL DEFAULT '',
+                lot_no VARCHAR(100) NOT NULL DEFAULT '',
+                pitch_area VARCHAR(150) NOT NULL DEFAULT '',
+                gear_set VARCHAR(100) NOT NULL DEFAULT '',
+                data_json LONGTEXT NULL,
+                updated_by VARCHAR(80) NOT NULL DEFAULT '',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_sua_lookup (company_id, mc_no, setup_date)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
         $this->_seed_defaults();
         return true;
     }
