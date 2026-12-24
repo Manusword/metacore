@@ -57,7 +57,9 @@ $params = array(
         </select>
     </form>
     <div>
+        <span id="mpsStatus" style="font-size:11px;color:#4ade80;font-weight:700;margin-right:8px;">Type to Save ✓</span>
         <button type="button" onclick="window.print()">&#128424; Print A4</button>
+        <button type="button" style="background:#dc2626;margin-left:6px;" onclick="mpsClear()">Clear</button>
         <button type="button" style="background:#475569;margin-left:6px;" onclick="window.close()">Close</button>
     </div>
 </div>
@@ -93,10 +95,10 @@ $params = array(
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($params as $p): ?>
+            <?php foreach ($params as $pi => $p): ?>
             <tr>
                 <td style="font-weight:800;"><?php echo htmlspecialchars($p[0]); ?></td>
-                <td style="text-align:center;font-weight:700;height:52px;"><?php echo htmlspecialchars($p[1]); ?></td>
+                <td contenteditable="true" data-mps-idx="<?php echo $pi; ?>" style="text-align:center;font-weight:700;height:52px;outline:none;"><?php echo htmlspecialchars($p[1]); ?></td>
                 <td style="text-align:center;font-weight:700;"><?php echo htmlspecialchars($p[2]); ?></td>
             </tr>
             <?php endforeach; ?>
@@ -107,5 +109,31 @@ $params = array(
         <div>APPROVED BY : _______________________</div>
     </div>
 </div>
+<script>
+(function(){
+    var KEY = 'mci_mps_<?php echo $sel_mc ? intval($sel_mc['mc_id']) : 'blank'; ?>';
+    var cells = document.querySelectorAll('[data-mps-idx]');
+    try {
+        var saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+        cells.forEach(function(td) {
+            var k = td.getAttribute('data-mps-idx');
+            if (saved[k] !== undefined && saved[k] !== '') td.innerHTML = saved[k];
+        });
+    } catch (e) {}
+    function save() {
+        var data = {};
+        cells.forEach(function(td) { data[td.getAttribute('data-mps-idx')] = td.innerHTML; });
+        try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+        var st = document.getElementById('mpsStatus');
+        if (st) { st.textContent = 'Saved ✓'; setTimeout(function(){ st.textContent = 'Type to Save ✓'; }, 1200); }
+    }
+    cells.forEach(function(td) { td.addEventListener('input', save); });
+    window.mpsClear = function() {
+        if (!confirm('Clear typed parameters for this machine?')) return;
+        cells.forEach(function(td) { td.innerHTML = ''; });
+        try { localStorage.removeItem(KEY); } catch (e) {}
+    };
+})();
+</script>
 </body>
 </html>

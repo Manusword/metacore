@@ -20,15 +20,21 @@ $sel_mc  = trim((string)($mc_no ?? ''));
     .toolbar { background: #0f172a; color: #fff; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .toolbar select { padding: 4px 8px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 11.5px; }
     .toolbar button { background: #e37209; color: #fff; border: none; border-radius: 5px; padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 11.5px; }
-    .page { width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff; padding: 12mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
+    .page {
+        width: 297mm; min-height: 200mm; margin: 10px auto; background: #fff; padding: 11mm 12mm;
+        box-shadow: 0 4px 18px rgba(0,0,0,0.22);
+        display: flex; flex-direction: column;
+    }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
     table.hdr td { border: 1px solid #111; padding: 6px 8px; vertical-align: middle; }
     table.tbl { width: 100%; border-collapse: collapse; font-size: 10px; margin-bottom: 12px; }
     table.tbl th, table.tbl td { border: 1px solid #222; padding: 7px 5px; text-align: center; vertical-align: middle; }
     table.tbl th { background: #e2e8f0; font-weight: 800; }
     .lbl { background: #f8fafc; font-weight: 700; text-align: left !important; }
-    .sig-row { margin-top: 34px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
+    .sig-row { margin-top: auto; padding-top: 30px; display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; }
     .sig-box { width: 40%; border-top: 1px solid #111; padding-top: 5px; text-align: center; }
+    [contenteditable="true"]:hover { background: rgba(227,114,9,0.06); outline: 1px dashed #e37209; }
+    [contenteditable="true"]:focus { background: #fffbeb; outline: 1.5px solid #e37209; }
     @page { size: A4 landscape; margin: 6mm; }
     @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 100%; min-height: auto; padding: 4mm; } }
 </style>
@@ -41,7 +47,9 @@ $sel_mc  = trim((string)($mc_no ?? ''));
             <option value="">— Select Machine —</option>
             <?php foreach ($mc_list as $m): ?><option value="<?php echo htmlspecialchars($m['name']); ?>" <?php if ($m['name'] === $sel_mc) echo 'selected'; ?>><?php echo htmlspecialchars($m['name']); ?></option><?php endforeach; ?>
         </select>
+        <span id="suaStatus" style="font-size:11px;color:#4ade80;font-weight:700;">Type to Save ✓</span>
         <button type="button" onclick="window.print()">&#128424; Print A4 Landscape</button>
+        <button type="button" style="background:#dc2626;" onclick="suaClear()">Clear</button>
         <button type="button" style="background:#475569;" onclick="window.close()">Close</button>
     </form>
 </div>
@@ -91,5 +99,40 @@ $sel_mc  = trim((string)($mc_no ?? ''));
         <div class="sig-box">Sign. Quality / QA</div>
     </div>
 </div>
+<script>
+(function(){
+    var KEY = 'mci_sua_<?php echo preg_replace('/[^a-zA-Z0-9_]/', '_', $sel_mc ?: 'blank'); ?>';
+    var cells = document.querySelectorAll('.page table.tbl td');
+    var editable = [];
+    cells.forEach(function(td, idx) {
+        if (!td.classList.contains('lbl') && td.textContent.trim() === '') {
+            td.setAttribute('contenteditable', 'true');
+            td.setAttribute('data-sua-idx', idx);
+            editable.push(td);
+        }
+    });
+    // Also make meta header right side editable inside a span
+    try {
+        var saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+        editable.forEach(function(td) {
+            var k = td.getAttribute('data-sua-idx');
+            if (saved[k] !== undefined) td.innerHTML = saved[k];
+        });
+    } catch (e) {}
+    function save() {
+        var data = {};
+        editable.forEach(function(td) { data[td.getAttribute('data-sua-idx')] = td.innerHTML; });
+        try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+        var st = document.getElementById('suaStatus');
+        if (st) { st.textContent = 'Saved ✓'; setTimeout(function(){ st.textContent = 'Type to Save ✓'; }, 1200); }
+    }
+    editable.forEach(function(td) { td.addEventListener('input', save); });
+    window.suaClear = function() {
+        if (!confirm('Clear all typed Set-Up Approval values for this machine?')) return;
+        editable.forEach(function(td) { td.innerHTML = ''; });
+        try { localStorage.removeItem(KEY); } catch (e) {}
+    };
+})();
+</script>
 </body>
 </html>

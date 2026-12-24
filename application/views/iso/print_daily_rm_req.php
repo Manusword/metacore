@@ -72,7 +72,8 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
     .kpi-lbl { font-size: 7.5px; text-transform: uppercase; font-weight: 700; color: #475569; }
     .kpi-val { font-size: 13px; font-weight: 800; color: #0f172a; line-height: 1.2; }
     .sec-title {
-        font-size: 9.5px; font-weight: 800; color: #fff; background: #0f172a;
+        font-size: 9.5px; font-weight: 800; color: #0f172a; background: #e2e8f0;
+        border: 1px solid #334155; border-bottom: none;
         padding: 3.5px 8px; margin: 8px 0 0; letter-spacing: 0.3px;
         display: flex; justify-content: space-between; align-items: center;
     }
@@ -87,7 +88,7 @@ $bal_val = floatval($tot['balance_kg'] ?? 0);
     .bg-red { background: #fee2e2 !important; color: #991b1b !important; font-weight: 800; }
     .bg-amber { background: #fef3c7 !important; color: #92400e !important; font-weight: 700; }
     .bg-purple { background: #f3e8ff !important; }
-    .tot-row td { background: #0f172a !important; color: #fff !important; font-weight: 800; }
+    .tot-row td { background: #f1f5f9 !important; color: #0f172a !important; font-weight: 800; border-top: 2px solid #334155 !important; }
     .badge-ok { background: #16a34a; color: #fff; padding: 1px 5px; border-radius: 3px; font-size: 7px; font-weight: 800; }
     .badge-warn { background: #d97706; color: #fff; padding: 1px 5px; border-radius: 3px; font-size: 7px; font-weight: 800; }
     .badge-short { background: #dc2626; color: #fff; padding: 1px 5px; border-radius: 3px; font-size: 7px; font-weight: 800; }
