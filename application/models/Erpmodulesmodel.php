@@ -806,6 +806,7 @@ class Erpmodulesmodel extends CI_Model
         }
         $m_qc       = $find_menu(array('qc', 'quality'), 'QC', 'i-Checked-User', 10);
         $m_account  = $find_menu(array('account'), 'Account', 'i-Financial', 12);
+        $m_dash     = $find_menu(array('dashboard'), 'Dashboard', 'i-Bar-Chart', 1);
         $m_iso      = $find_menu(array('iso 9001', 'iso9001', 'iso'), 'ISO 9001', 'i-Shield', 13);
         // Hide deprecated top-level "QMS Reports" menu (all reports live inside ISO Compliance Hub cards)
         $this->db->where('name', 'QMS Reports')->update('erp_menu', array('status' => 'Deactive', 'show_in_list' => 'No'));
@@ -858,9 +859,11 @@ class Erpmodulesmodel extends CI_Model
             // Governance & System Hub (Backup, Licenses, Global Audit)
             array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),
 
+            // Move KPI & COQ into Dashboard menu (remove from ISO 9001)
+            array('menu_id' => $m_dash,     'name' => 'KPI Dashboard',              'id_name' => 'Kpi/dashboard',          'order' => 81),
+            array('menu_id' => $m_dash,     'name' => 'COQ & Cost of Production',   'id_name' => 'Kpi/coq',                'order' => 82),
+
             // ISO 9001:2015 Dedicated Top-Level Menu
-            array('menu_id' => $m_iso,      'name' => 'KPI Dashboard',              'id_name' => 'Kpi/dashboard',          'order' => 0),
-            array('menu_id' => $m_iso,      'name' => 'COQ & Cost of Production',   'id_name' => 'Kpi/coq',                'order' => 0),
             array('menu_id' => $m_iso,      'name' => 'ISO Compliance Hub',         'id_name' => 'Iso/dashboard',          'order' => 1),
             array('menu_id' => $m_iso,      'name' => 'Docs & SOP Vault',           'id_name' => 'Iso/documents',          'order' => 2),
             array('menu_id' => $m_iso,      'name' => 'Calibration Register',       'id_name' => 'Iso/calibration',        'order' => 3),

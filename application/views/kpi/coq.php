@@ -47,9 +47,9 @@ $copq = $c['copq'] ?? array();
         </div>
         <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
             <input type="month" id="coqMonth" class="form-control form-control-sm" value="<?php echo htmlspecialchars($m); ?>" style="width:145px;">
-            <button type="button" class="btn btn-sm btn-primary" onclick="loadPage('Kpi/coq?month=' + encodeURIComponent($('#coqMonth').val()))">Apply</button>
+            <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Kpi/coq?month=' + encodeURIComponent($('#coqMonth').val()))">Apply</button>
             <button type="button" class="btn btn-sm btn-outline-secondary" onclick="$('#coqCfgModal').modal('show')">⚙ Edit Cost Rates</button>
-            <button type="button" class="btn btn-sm btn-dark" onclick="loadPage('Kpi/dashboard?month=' + encodeURIComponent($('#coqMonth').val()))">← KPI Dashboard</button>
+            <button type="button" class="btn btn-sm btn-dark" onclick="showPage('Kpi/dashboard?month=' + encodeURIComponent($('#coqMonth').val()))">← KPI Dashboard</button>
         </div>
     </div>
 
@@ -214,7 +214,7 @@ function saveCoqRates(e) {
     $.post('<?php echo base_url('index.php/Kpi/save_coq_settings'); ?>', $(e.target).serialize(), function(r) {
         if (r && r.status === 'success') {
             $('#coqCfgModal').modal('hide');
-            setTimeout(function() { loadPage('Kpi/coq?month=' + encodeURIComponent($('#coqMonth').val())); }, 250);
+            setTimeout(function() { showPage('Kpi/coq?month=' + encodeURIComponent($('#coqMonth').val())); }, 250);
         }
     }, 'json');
     return false;
