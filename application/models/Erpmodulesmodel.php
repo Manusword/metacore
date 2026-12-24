@@ -859,6 +859,7 @@ class Erpmodulesmodel extends CI_Model
             array('menu_id' => $m_setting,  'name' => 'Backup, Licenses & Audit',   'id_name' => 'Governance/system_hub',  'order' => 81),
 
             // ISO 9001:2015 Dedicated Top-Level Menu
+            array('menu_id' => $m_iso,      'name' => 'KPI Dashboard',              'id_name' => 'Kpi/dashboard',          'order' => 0),
             array('menu_id' => $m_iso,      'name' => 'ISO Compliance Hub',         'id_name' => 'Iso/dashboard',          'order' => 1),
             array('menu_id' => $m_iso,      'name' => 'Docs & SOP Vault',           'id_name' => 'Iso/documents',          'order' => 2),
             array('menu_id' => $m_iso,      'name' => 'Calibration Register',       'id_name' => 'Iso/calibration',        'order' => 3),
