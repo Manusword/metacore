@@ -631,8 +631,115 @@ class Maintenance extends CI_Controller {
 		)->result_array();
 
 		$result['meters'] = array('Main Gate Meter (Grid)', 'Sub-Meter Stranding Bay', 'Sub-Meter Rope Closing', 'DG Backup Panel');
+
+		// Monthly Final EB Bill vs Daily Gate Meter Reading Reconciliation
+		$this->_ensure_energy_bill_table();
+		$result['bill_month'] = date('Y-m', strtotime($target_date));
+		$result['monthly_recon'] = $this->_get_monthly_eb_recon($cid);
+		$result['month_prod_kg'] = $this->_get_month_prod_kg($result['bill_month']);
 		$this->load->view('maintenance/reading/entry', $result);
 	}//function close
+
+	private function _ensure_energy_bill_table()
+	{
+		$this->db->query("
+			CREATE TABLE IF NOT EXISTS erp_energy_logs (
+				id INT AUTO_INCREMENT PRIMARY KEY,
+				company_id INT NOT NULL DEFAULT 1,
+				log_month VARCHAR(7) NOT NULL,
+				bill_no VARCHAR(60) DEFAULT '',
+				units_kwh DECIMAL(12,2) NOT NULL DEFAULT 0,
+				rate_per_kwh DECIMAL(8,2) NOT NULL DEFAULT 8.50,
+				total_bill DECIMAL(12,2) NOT NULL DEFAULT 0,
+				prod_kg DECIMAL(12,2) NOT NULL DEFAULT 0,
+				cost_per_kg DECIMAL(8,2) NOT NULL DEFAULT 0,
+				notes VARCHAR(200) DEFAULT '',
+				created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+				UNIQUE KEY uq_energy_mo (company_id, log_month)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+		");
+		if (!$this->db->field_exists('bill_no', 'erp_energy_logs')) {
+			$this->db->query("ALTER TABLE erp_energy_logs ADD COLUMN bill_no VARCHAR(60) DEFAULT '' AFTER log_month");
+		}
+	}
+
+	private function _get_month_prod_kg($ym)
+	{
+		if (!$this->db->table_exists('production_entry')) return 0.0;
+		$row = $this->db->query("SELECT COALESCE(SUM(total_qty),0) AS kg FROM production_entry WHERE DATE_FORMAT(entry_date,'%Y-%m') = ?", array($ym))->row_array();
+		return round(floatval($row['kg'] ?? 0), 2);
+	}
+
+	private function _get_monthly_eb_recon($cid)
+	{
+		$daily_map = array();
+		if ($this->db->table_exists('energy_gate_reading')) {
+			$dr = $this->db->query("
+				SELECT DATE_FORMAT(reading_date,'%Y-%m') AS ym, COUNT(*) AS cnt,
+				       COALESCE(SUM(units_kwh),0) AS sum_kwh, COALESCE(SUM(total_cost),0) AS sum_cost
+				FROM energy_gate_reading WHERE company_id = ?
+				GROUP BY DATE_FORMAT(reading_date,'%Y-%m')
+				ORDER BY ym DESC LIMIT 12
+			", array($cid))->result_array();
+			foreach ($dr as $r) $daily_map[$r['ym']] = $r;
+		}
+		$bill_map = array();
+		if ($this->db->table_exists('erp_energy_logs')) {
+			$br = $this->db->where('company_id', $cid)->order_by('log_month', 'DESC')->limit(12)->get('erp_energy_logs')->result_array();
+			foreach ($br as $r) $bill_map[$r['log_month']] = $r;
+		}
+		$months = array_unique(array_merge(array_keys($daily_map), array_keys($bill_map)));
+		rsort($months);
+		$out = array();
+		foreach ($months as $ym) {
+			$d = $daily_map[$ym] ?? null;
+			$b = $bill_map[$ym] ?? null;
+			$d_kwh = $d ? round(floatval($d['sum_kwh']), 1) : 0.0;
+			$b_kwh = $b ? round(floatval($b['units_kwh']), 1) : 0.0;
+			$diff  = ($b && $d) ? round($b_kwh - $d_kwh, 1) : 0.0;
+			$out[] = array(
+				'month'     => $ym,
+				'day_cnt'   => $d ? intval($d['cnt']) : 0,
+				'daily_kwh' => $d_kwh,
+				'daily_cost'=> $d ? round(floatval($d['sum_cost']), 0) : 0,
+				'has_bill'  => !empty($b),
+				'bill_no'   => $b ? ($b['bill_no'] ?? '') : '',
+				'bill_kwh'  => $b_kwh,
+				'bill_amt'  => $b ? round(floatval($b['total_bill']), 0) : 0,
+				'diff_kwh'  => $diff,
+				'prod_kg'   => $b ? floatval($b['prod_kg']) : $this->_get_month_prod_kg($ym),
+				'cost_kg'   => $b ? floatval($b['cost_per_kg']) : 0,
+				'notes'     => $b ? ($b['notes'] ?? '') : '',
+			);
+		}
+		return $out;
+	}
+
+	public function save_monthly_eb_bill()
+	{
+		header('Content-Type: application/json');
+		$this->_ensure_energy_bill_table();
+		$cid     = $this->_get_company_id();
+		$mo      = trim((string)$this->input->post('log_month')) ?: date('Y-m');
+		$bill_no = trim((string)$this->input->post('bill_no'));
+		$kwh     = round(floatval($this->input->post('units_kwh')), 2);
+		$bill    = round(floatval($this->input->post('total_bill')), 2);
+		$rate    = ($kwh > 0 && $bill > 0) ? round($bill / $kwh, 2) : round(floatval($this->input->post('rate_per_kwh') ?: 8.50), 2);
+		if ($bill <= 0 && $kwh > 0) $bill = round($kwh * $rate, 2);
+		$prod_kg = $this->_get_month_prod_kg($mo);
+		$cpkg    = ($prod_kg > 0) ? round($bill / $prod_kg, 2) : 0;
+
+		$this->db->query("
+			INSERT INTO erp_energy_logs (company_id, log_month, bill_no, units_kwh, rate_per_kwh, total_bill, prod_kg, cost_per_kg, notes)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON DUPLICATE KEY UPDATE bill_no=VALUES(bill_no), units_kwh=VALUES(units_kwh), rate_per_kwh=VALUES(rate_per_kwh), total_bill=VALUES(total_bill), prod_kg=VALUES(prod_kg), cost_per_kg=VALUES(cost_per_kg), notes=VALUES(notes)
+		", array($cid, $mo, $bill_no, $kwh, $rate, $bill, $prod_kg, $cpkg, trim((string)$this->input->post('notes'))));
+
+		if ($this->db->table_exists('coq_settings') && $cpkg > 0) {
+			$this->db->where('company_id', $cid)->update('coq_settings', array('power_per_kg' => $cpkg));
+		}
+		echo json_encode(array('success' => true, 'cost_per_kg' => $cpkg, 'message' => "Monthly EB Bill saved for {$mo}!" . ($cpkg > 0 ? " Power cost ₹{$cpkg}/Kg synced to COQ." : '')));
+	}
 
 	// AJAX: Get previous closing reading + day's production for selected Date & Meter
 	public function get_prev_meter_reading()

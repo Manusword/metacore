@@ -82,21 +82,30 @@ $spc = $h['spc'] ?? array('points' => array(), 'mean' => 0, 'ucl' => 0, 'lcl' =>
     <!-- 3. ENERGY -> COQ SYNC -->
     <div id="so_pane_energy" class="so-pane" style="<?php echo $tab==='energy'?'':'display:none;'; ?>">
         <div class="so-card">
-            <div class="so-hdr"><span>⚡ Monthly Energy / Power Cost → Auto-Sync to COQ Dashboard</span><small class="text-muted">Current Month Output: <strong><?php echo number_format(floatval($h['month_prod_kg'] ?? 0), 1); ?> Kg</strong></small></div>
-            <form onsubmit="return soSaveEnergy(event);" class="form-row mb-3">
-                <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Month</label><input type="month" name="log_month" class="form-control form-control-sm" value="<?php echo htmlspecialchars($m); ?>" required></div>
-                <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">EB Units (kWh)</label><input type="number" step="0.01" name="units_kwh" class="form-control form-control-sm" placeholder="e.g. 4200" required></div>
-                <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Rate (₹/kWh)</label><input type="number" step="0.01" name="rate_per_kwh" class="form-control form-control-sm" value="8.50" required></div>
-                <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Prod Qty (Kg)</label><input type="number" step="0.1" name="prod_kg" class="form-control form-control-sm" value="<?php echo max(1, floatval($h['month_prod_kg'] ?? 0)); ?>" required></div>
-                <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;">Notes</label><input type="text" name="notes" class="form-control form-control-sm" placeholder="EB Meter"></div>
-                <div class="col-md-2 mb-2 d-flex align-items-end"><button type="submit" class="btn btn-sm btn-primary btn-block">💾 Save &amp; Sync</button></div>
-            </form>
+            <div class="so-hdr">
+                <span>⚡ Energy Reconciliation: Daily Meter Readings vs Final EB Bill (COQ Sync)</span>
+                <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Maintenance/add_meter_reading')">+ Open Meter / EB Bill Entry ↗</button>
+            </div>
+            <div style="font-size:12px;color:var(--erp-text-muted);margin-bottom:10px;">
+                Daily date-wise meter readings aur monthly final electricity bill ki entry ab seedha <strong>Maintenance → Add Meter Reading</strong> page par hoti hai — yaha dono ka live comparison &amp; COQ sync status dikhta hai.
+            </div>
             <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
-                <thead style="background:var(--erp-surface-2);"><tr><th>Month</th><th class="text-right">Units (kWh)</th><th class="text-right">Rate</th><th class="text-right">Total Bill (₹)</th><th class="text-right">Output (Kg)</th><th class="text-right">Power ₹/Kg (Synced)</th></tr></thead>
+                <thead style="background:var(--erp-surface-2);"><tr><th>Month</th><th class="text-center">Days</th><th class="text-right">Daily Meter Total (kWh)</th><th>EB Bill No.</th><th class="text-right">Final Bill (kWh)</th><th class="text-right">Diff (Bill − Daily)</th><th class="text-right">Bill Amt (₹)</th><th class="text-right">Power ₹/Kg (COQ)</th></tr></thead>
                 <tbody>
-                <?php if (empty($h['energy_logs'])): ?><tr><td colspan="6" class="text-center text-muted" style="padding:12px;">No energy logs yet. Add your first EB reading above!</td></tr>
-                <?php else: foreach ($h['energy_logs'] as $el): ?>
-                    <tr><td><strong><?php echo htmlspecialchars($el['log_month']); ?></strong></td><td class="text-right"><?php echo number_format($el['units_kwh'],0); ?></td><td class="text-right">₹<?php echo $el['rate_per_kwh']; ?></td><td class="text-right">₹<?php echo number_format($el['total_bill'],0); ?></td><td class="text-right"><?php echo number_format($el['prod_kg'],1); ?></td><td class="text-right" style="color:#e37209;font-weight:800;">₹<?php echo $el['cost_per_kg']; ?>/Kg</td></tr>
+                <?php if (empty($h['energy_recon'])): ?><tr><td colspan="8" class="text-center text-muted" style="padding:12px;">No meter readings or EB bills yet. Click <strong>Open Meter / EB Bill Entry</strong> above!</td></tr>
+                <?php else: foreach ($h['energy_recon'] as $er):
+                    $diff = floatval($er['diff_kwh']);
+                ?>
+                    <tr>
+                        <td><strong><?php echo date('M Y', strtotime($er['month'] . '-01')); ?></strong></td>
+                        <td class="text-center"><?php echo intval($er['day_cnt']); ?> d</td>
+                        <td class="text-right"><?php echo number_format($er['daily_kwh'], 1); ?> kWh</td>
+                        <td><?php echo $er['bill_no'] !== '' ? htmlspecialchars($er['bill_no']) : '—'; ?></td>
+                        <td class="text-right"><strong><?php echo $er['has_bill'] ? number_format($er['bill_kwh'], 1) . ' kWh' : 'Pending'; ?></strong></td>
+                        <td class="text-right" style="font-weight:800;color:<?php echo !$er['has_bill']?'#94a3b8':(abs($diff)<=50?'#16a34a':'#dc2626'); ?>;"><?php echo $er['has_bill'] ? (($diff>0?'+':'').number_format($diff,1).' kWh') : '—'; ?></td>
+                        <td class="text-right"><?php echo $er['has_bill'] ? '₹'.number_format($er['bill_amt'], 0) : '—'; ?></td>
+                        <td class="text-right" style="color:#e37209;font-weight:800;"><?php echo $er['cost_kg'] > 0 ? '₹'.number_format($er['cost_kg'], 2).'/Kg' : '—'; ?></td>
+                    </tr>
                 <?php endforeach; endif; ?>
                 </tbody>
             </table>

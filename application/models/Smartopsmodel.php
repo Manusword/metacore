@@ -171,8 +171,40 @@ class Smartopsmodel extends CI_Model
             }
         }
 
-        // 3. Energy Logs
+        // 3. Energy Logs + Daily Gate Meter Reading Reconciliation (from Maintenance/add_meter_reading)
         $energy_logs = $this->db->where('company_id', $cid)->order_by('log_month', 'DESC')->limit(12)->get('erp_energy_logs')->result_array();
+        $daily_meter_map = array();
+        if ($this->db->table_exists('energy_gate_reading')) {
+            $dmr = $this->db->query("
+                SELECT DATE_FORMAT(reading_date,'%Y-%m') AS ym, COUNT(*) AS cnt,
+                       COALESCE(SUM(units_kwh),0) AS sum_kwh, COALESCE(SUM(total_cost),0) AS sum_cost
+                FROM energy_gate_reading WHERE company_id = ?
+                GROUP BY DATE_FORMAT(reading_date,'%Y-%m')
+            ", array($cid))->result_array();
+            foreach ($dmr as $dr) $daily_meter_map[$dr['ym']] = $dr;
+        }
+        $bill_by_mo = array();
+        foreach ($energy_logs as $el) $bill_by_mo[$el['log_month']] = $el;
+        $emo = array_unique(array_merge(array_keys($daily_meter_map), array_keys($bill_by_mo)));
+        rsort($emo);
+        $energy_recon = array();
+        foreach ($emo as $ym) {
+            $d = $daily_meter_map[$ym] ?? null;
+            $b = $bill_by_mo[$ym] ?? null;
+            $dk = $d ? round(floatval($d['sum_kwh']), 1) : 0.0;
+            $bk = $b ? round(floatval($b['units_kwh']), 1) : 0.0;
+            $energy_recon[] = array(
+                'month'     => $ym,
+                'day_cnt'   => $d ? intval($d['cnt']) : 0,
+                'daily_kwh' => $dk,
+                'has_bill'  => !empty($b),
+                'bill_no'   => $b ? ($b['bill_no'] ?? '') : '',
+                'bill_kwh'  => $bk,
+                'bill_amt'  => $b ? round(floatval($b['total_bill']), 0) : 0,
+                'diff_kwh'  => ($b && $d) ? round($bk - $dk, 1) : 0,
+                'cost_kg'   => $b ? floatval($b['cost_per_kg']) : 0,
+            );
+        }
         $month_prod_kg = 0;
         if ($this->db->table_exists('production_entry')) {
             $mp = $this->db->query("SELECT COALESCE(SUM(total_qty),0) kg FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($from, $to))->row_array();
@@ -219,6 +251,7 @@ class Smartopsmodel extends CI_Model
             'profit_rows'   => $profit_rows,
             'spc'           => array('points' => $spc_pts, 'mean' => $spc_mean, 'ucl' => $spc_ucl, 'lcl' => $spc_lcl, 'ooc' => $spc_ooc),
             'energy_logs'   => $energy_logs,
+            'energy_recon'  => $energy_recon,
             'tooling'       => $tooling,
             'poka_alerts'   => $poka_alerts,
             'indents'       => $indents,

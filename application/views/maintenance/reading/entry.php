@@ -282,9 +282,107 @@ $day_prod_kg = floatval($day_prod_kg ?? 0);
         </div>
     </div>
     <?php endif; ?>
+
+    <!-- Monthly Final Electricity Bill vs Daily Meter Reading Reconciliation -->
+    <div class="eng-card" style="margin-top:14px; border-top:4px solid #e37209;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+                <h5 style="margin:0; font-size:14px; font-weight:800; color:var(--erp-text-strong);">&#128196; Monthly Final Electricity Bill vs Daily Meter Reading</h5>
+                <div style="font-size:11.5px; color:var(--erp-text-muted);">Final EB Bill ka monthly unit &amp; amount yaha enter karo — Daily Meter sum se difference auto-calculate hoga aur Power ₹/Kg <strong>COQ Dashboard</strong> me sync ho jayega.</div>
+            </div>
+        </div>
+        <form id="monthlyEbBillForm" onsubmit="return saveMonthlyEbBill(event);" class="form-row mb-3">
+            <div class="col-md-2 mb-2">
+                <label style="font-size:11px;font-weight:700;">Bill Month *</label>
+                <input type="month" name="log_month" id="eb_month" class="form-control form-control-sm" value="<?php echo htmlspecialchars($bill_month ?? date('Y-m')); ?>" required>
+            </div>
+            <div class="col-md-2 mb-2">
+                <label style="font-size:11px;font-weight:700;">EB Bill No.</label>
+                <input type="text" name="bill_no" id="eb_bill_no" class="form-control form-control-sm" placeholder="e.g. EB/26-27/104">
+            </div>
+            <div class="col-md-2 mb-2">
+                <label style="font-size:11px;font-weight:700;">Final Bill Units (kWh) *</label>
+                <input type="number" step="0.01" name="units_kwh" id="eb_units" class="form-control form-control-sm" placeholder="e.g. 4250" required>
+            </div>
+            <div class="col-md-2 mb-2">
+                <label style="font-size:11px;font-weight:700;">Final Bill Amount (₹) *</label>
+                <input type="number" step="0.01" name="total_bill" id="eb_amt" class="form-control form-control-sm" placeholder="e.g. 38250" required>
+            </div>
+            <div class="col-md-2 mb-2">
+                <label style="font-size:11px;font-weight:700;">Remarks</label>
+                <input type="text" name="notes" id="eb_notes" class="form-control form-control-sm" placeholder="Optional note">
+            </div>
+            <div class="col-md-2 mb-2 d-flex align-items-end">
+                <button type="submit" id="btnEbSave" class="eng-btn primary" style="width:100%; justify-content:center; padding:6px 10px;">&#128190; Save EB Bill</button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="eng-ref-tbl">
+                <thead>
+                    <tr>
+                        <th>Month</th>
+                        <th class="text-center">Days Logged</th>
+                        <th class="text-right">Daily Meter Total (kWh)</th>
+                        <th>EB Bill No.</th>
+                        <th class="text-right">Final Bill (kWh)</th>
+                        <th class="text-right">Diff (Bill − Daily)</th>
+                        <th class="text-right">Bill Amt (₹)</th>
+                        <th class="text-right">Prod (Kg)</th>
+                        <th class="text-right">Power ₹/Kg (COQ)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                <?php if (empty($monthly_recon)): ?>
+                    <tr><td colspan="9" class="text-center" style="padding:12px;color:var(--erp-text-muted);">No monthly readings or bills recorded yet.</td></tr>
+                <?php else: foreach ($monthly_recon as $mr):
+                    $has_b = !empty($mr['has_bill']);
+                    $diff  = floatval($mr['diff_kwh']);
+                    $diff_pct = ($mr['daily_kwh'] > 0 && $has_b) ? abs($diff / $mr['daily_kwh']) * 100 : 0;
+                    $d_col = !$has_b ? 'var(--erp-text-muted)' : ($diff_pct <= 2 ? '#16a34a' : ($diff_pct <= 5 ? '#d97706' : '#dc2626'));
+                ?>
+                    <tr>
+                        <td style="font-weight:800;"><?php echo date('M Y', strtotime($mr['month'] . '-01')); ?></td>
+                        <td class="text-center"><?php echo intval($mr['day_cnt']); ?> d</td>
+                        <td class="text-right" style="font-weight:700;"><?php echo number_format($mr['daily_kwh'], 1); ?> kWh</td>
+                        <td><?php echo $mr['bill_no'] !== '' ? htmlspecialchars($mr['bill_no']) : '<span class="text-muted">—</span>'; ?></td>
+                        <td class="text-right" style="font-weight:800;"><?php echo $has_b ? number_format($mr['bill_kwh'], 1) . ' kWh' : '<span class="text-muted">Pending</span>'; ?></td>
+                        <td class="text-right" style="font-weight:800; color:<?php echo $d_col; ?>;">
+                            <?php if ($has_b): ?>
+                                <?php echo ($diff > 0 ? '+' : '') . number_format($diff, 1); ?> kWh
+                                <?php if ($diff_pct > 2): ?><br><small>(<?php echo round($diff_pct, 1); ?>% diff)</small><?php endif; ?>
+                            <?php else: ?>
+                                —
+                            <?php endif; ?>
+                        </td>
+                        <td class="text-right"><?php echo $has_b ? '₹' . number_format($mr['bill_amt'], 0) : '—'; ?></td>
+                        <td class="text-right"><?php echo number_format($mr['prod_kg'], 1); ?> Kg</td>
+                        <td class="text-right" style="font-weight:800; color:var(--erp-accent-text);"><?php echo $mr['cost_kg'] > 0 ? '₹' . number_format($mr['cost_kg'], 2) . '/Kg' : '—'; ?></td>
+                    </tr>
+                <?php endforeach; endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
 
 <script>
+function saveMonthlyEbBill(e) {
+    e.preventDefault();
+    $('#btnEbSave').prop('disabled', true).text('Saving...');
+    $.post("<?php echo base_url('index.php/Maintenance/save_monthly_eb_bill'); ?>", $('#monthlyEbBillForm').serialize(), function(res) {
+        $('#btnEbSave').prop('disabled', false).text('💾 Save EB Bill');
+        if (res && res.success) {
+            if (typeof fun_message === 'function') fun_message('success', 'Saved', res.message, 'toast-bottom-right');
+            else alert(res.message);
+            if (typeof showPage === 'function') showPage('Maintenance/add_meter_reading');
+            else window.location.reload();
+        } else {
+            alert((res && res.message) || 'Failed to save EB bill.');
+        }
+    }, 'json');
+    return false;
+}
 function fetchPrevReading() {
     var dt = $('#eng_date').val();
     var mt = $('#eng_meter').val();
