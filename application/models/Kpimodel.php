@@ -505,7 +505,7 @@ class Kpimodel extends CI_Model
             ? intval($this->db->query("SELECT COUNT(*) c FROM qc_rm_inspection WHERE inspection_date BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
             : 0;
         $fg_qc_cnt = $this->db->table_exists('qc_test1')
-            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_test1 WHERE entry_date BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
+            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_test1 WHERE DATE(save_date) BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
             : 0;
         $appr_rm = $rm_qc_cnt * floatval($cfg['cost_per_qc_test']);
         $appr_fg = $fg_qc_cnt * floatval($cfg['cost_per_qc_test']);
@@ -523,7 +523,7 @@ class Kpimodel extends CI_Model
         $bd_hrs = round($bd_min / 60.0, 2);
         $bd_loss = round($bd_hrs * floatval($cfg['bd_loss_per_hr']), 2);
         $fg_rej_cnt = $this->db->table_exists('qc_test1')
-            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_test1 WHERE entry_date BETWEEN ? AND ? AND UPPER(COALESCE(qc_decision,'')) IN ('REJECT','REJECTED','FAIL','NC')", array($from, $to))->row_array()['c'] ?? 0)
+            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_test1 WHERE DATE(save_date) BETWEEN ? AND ? AND UPPER(COALESCE(qc_decision,'')) IN ('REJECT','REJECTED','FAIL','NC')", array($from, $to))->row_array()['c'] ?? 0)
             : 0;
         $rej_proc_loss = $fg_rej_cnt * 500;
         $total_int_fail = $scrap_cost + $bd_loss + $rej_proc_loss;
