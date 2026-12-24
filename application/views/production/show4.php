@@ -1,107 +1,69 @@
-   
-
-<!-- ============ Body content start ============= -->
-<div class="main-content">
-    <div class="breadcrumb">
-        <h1>Machine-wise Efficiency / Production Report</h1>
-        <ul>
-            <li>Production</li>
-            <li>Machine Report</li>
-        </ul>
+<div class="main-content" style="color:var(--erp-text);">
+    <!-- Header Bar -->
+    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:12px; padding:13px 16px; margin-bottom:14px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+        <div>
+            <h3 style="margin:0; font-size:1.3rem; font-weight:800; color:var(--erp-text-strong);">🏭 Machine-Wise Efficiency &amp; Output Matrix</h3>
+            <div style="font-size:12px; color:var(--erp-text-muted);">Monthly day-by-day (01–31) machine efficiency (%) &amp; production output (Kg) report</div>
+        </div>
+        <div style="display:flex; gap:7px; align-items:center; flex-wrap:wrap;">
+            <button type="button" onclick="fun_export_xls()" class="btn btn-sm btn-outline-success" style="font-weight:700;">⬇ Export Excel</button>
+            <button type="button" onclick="window.print()" class="btn btn-sm btn-outline-secondary" style="font-weight:700;">🖨 Print</button>
+        </div>
     </div>
 
-    <!-- Filter Bar -->
-    <div class="row mb-3 align-items-end" style="background:#1a2030; padding:12px 15px; border-radius:8px; margin:0 0 16px 0; border:1px solid #2d3a4a;">
-        
-        <div class="col-md-2">
-            <label style="color:#90caf9; font-size:12px; margin-bottom:4px;">Year</label>
-            <select class="form-control form-control-sm" id="year_sel4">
-                <?php for($y = date('Y'); $y >= 2021; $y--): ?>
-                    <option value="<?= $y ?>" <?= ($y == date('Y')) ? 'selected' : '' ?>><?= $y ?></option>
+    <!-- Filter Bar (Theme-Aware Light & Dark) -->
+    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px; display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px;">
+        <div>
+            <label style="font-size:11px; font-weight:700; color:var(--erp-text-muted); margin-bottom:3px; display:block;">Year</label>
+            <select class="form-control form-control-sm" id="year_sel4" style="width:110px;">
+                <?php for ($y = intval(date('Y')); $y >= 2022; $y--): ?>
+                    <option value="<?php echo $y; ?>" <?php echo ($y == intval(date('Y'))) ? 'selected' : ''; ?>><?php echo $y; ?></option>
                 <?php endfor; ?>
             </select>
         </div>
-
-        <div class="col-md-2">
-            <label style="color:#90caf9; font-size:12px; margin-bottom:4px;">Month</label>
-            <select class="form-control form-control-sm" id="month_sel4">
+        <div>
+            <label style="font-size:11px; font-weight:700; color:var(--erp-text-muted); margin-bottom:3px; display:block;">Month</label>
+            <select class="form-control form-control-sm" id="month_sel4" style="width:140px;">
                 <?php
-                $months = ['01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May','06'=>'June',
-                           '07'=>'July','08'=>'August','09'=>'September','10'=>'October','11'=>'November','12'=>'December'];
-                foreach($months as $mv => $mn): ?>
-                    <option value="<?= $mv ?>" <?= ($mv == date('m')) ? 'selected' : '' ?>><?= $mn ?></option>
+                $months = array('01'=>'January','02'=>'February','03'=>'March','04'=>'April','05'=>'May','06'=>'June',
+                                '07'=>'July','08'=>'August','09'=>'September','10'=>'October','11'=>'November','12'=>'December');
+                foreach ($months as $mv => $mn): ?>
+                    <option value="<?php echo $mv; ?>" <?php echo ($mv === date('m')) ? 'selected' : ''; ?>><?php echo $mn; ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
-
-        <div class="col-md-2">
-            <label style="color:#90caf9; font-size:12px; margin-bottom:4px;">View Type</label>
-            <select class="form-control form-control-sm" id="view_type4">
-                <option value="EFF">Efficiency (%)</option>
-                <option value="KG">Production (KG)</option>
+        <div>
+            <label style="font-size:11px; font-weight:700; color:var(--erp-text-muted); margin-bottom:3px; display:block;">Metric</label>
+            <select class="form-control form-control-sm" id="view_type4" style="width:155px;">
+                <option value="EFF" <?php echo (isset($view_type) && $view_type === 'EFF') ? 'selected' : ''; ?>>Efficiency (%)</option>
+                <option value="KG" <?php echo (isset($view_type) && $view_type === 'KG') ? 'selected' : ''; ?>>Production (Kg)</option>
             </select>
         </div>
-
-        <div class="col-md-2 d-flex align-items-end">
-            <button id="production_search4" class="btn btn-sm btn-primary px-4" style="background:<?php echo $this->Company->table_bg_color();?>; border-color:<?php echo $this->Company->table_bg_color();?>; color:<?php echo $this->Company->table_ft_color();?>; height:36px;">
-                <i class="i-Search-1 mr-1"></i> Search
-            </button>
-        </div>
-
-        <div class="col-md-4 d-flex align-items-end justify-content-end">
-            <button onclick="fun_export_xls()" class="btn btn-sm btn-outline-success px-3" style="height:36px;">
-                <i class="i-File-Excel mr-1"></i> Export Excel
-            </button>
-        </div>
+        <button type="button" id="production_search4" class="btn btn-sm btn-primary" style="font-weight:700; padding:5px 18px;">🔍 Search</button>
     </div>
 
-    <div class="separator-breadcrumb border-top"></div>
-
-    <div class="row">
-        <div class="col-md-12">
-            <div class="card mb-4">
-                <div class="card-body">
-                    <div id="table_show">
-                        <div class="text-center p-5" style="color:#64748b;">
-                            <i class="i-Loading" style="font-size:32px;"></i>
-                            <p class="mt-2">Loading report...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
+    <!-- Report Card -->
+    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:14px;">
+        <div id="table_show">
+            <div class="text-center p-4" style="color:var(--erp-text-muted);">Loading machine report...</div>
         </div>
     </div>
-</div><!-- end of main-content -->
+</div>
 
-<?php $this->load->view('js/production_js');?>
-
+<?php $this->load->view('js/production_js'); ?>
 <script type="text/javascript">
-// Auto-load on page open with current month/year
-$(document).ready(function() {
-    doSearch4();
-});
-
+$(document).ready(function() { doSearch4(); });
 function doSearch4() {
-    var year  = $('#year_sel4').val();
-    var month = $('#month_sel4').val();
-    var view_type = $('#view_type4').val();
     $('.loader').show();
-    setTimeout(function() {
-        jQuery.post("<?php echo base_url().'index.php/Production/list4';?>", 
-        {
-            year: year,
-            month: month,
-            view_type: view_type,
-            search1: '1',
-        }, 
-        function(data) {
-            $('#table_show').html(data);
-            $('.loader').hide();
-        });
-    }, 100);
+    jQuery.post("<?php echo base_url('index.php/Production/list4'); ?>", {
+        year: $('#year_sel4').val(),
+        month: $('#month_sel4').val(),
+        view_type: $('#view_type4').val(),
+        search1: '1'
+    }, function(data) {
+        $('#table_show').html(data);
+        $('.loader').hide();
+    });
 }
-
-$('#production_search4').click(function() {
-    doSearch4();
-});
+$('#production_search4').click(function() { doSearch4(); });
 </script>

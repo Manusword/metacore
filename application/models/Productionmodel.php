@@ -2151,7 +2151,7 @@ class Productionmodel extends CI_Model
         $est_hr_cost = 65.0; // approx operator+helper cost per shift hour
         echo '<h4 style="margin-bottom:10px;font-weight:800;">Machine-Wise Production &amp; Manpower Cost Report (' . htmlspecialchars($month_lbl) . ')</h4>';
         echo '<div class="table-responsive"><table class="table table-bordered table-striped table-sm" id="printed_table" style="font-size:12px;">';
-        echo '<thead style="background:#0f172a;color:#fff;"><tr><th>#</th><th>Machine</th><th>Stage</th><th class="text-center">Shifts</th><th class="text-center">Operators</th><th class="text-right">Output (Kg)</th><th class="text-right">Scrap (Kg)</th><th class="text-right">Run Hrs</th><th class="text-center">Avg Eff %</th><th class="text-right">Est. Manpower Cost (₹)</th><th class="text-right">Cost / Kg (₹)</th></tr></thead><tbody>';
+        echo '<thead style="background:var(--erp-thead-bg);color:var(--erp-text-strong);"><tr><th>#</th><th>Machine</th><th>Stage</th><th class="text-center">Shifts</th><th class="text-center">Operators</th><th class="text-right">Output (Kg)</th><th class="text-right">Scrap (Kg)</th><th class="text-right">Run Hrs</th><th class="text-center">Avg Eff %</th><th class="text-right">Est. Manpower Cost (₹)</th><th class="text-right">Cost / Kg (₹)</th></tr></thead><tbody>';
         if (empty($rows)) {
             echo '<tr><td colspan="11" class="text-center text-muted" style="padding:18px;">No production entries found for ' . htmlspecialchars($month_lbl) . '.</td></tr>';
         } else {
@@ -2165,7 +2165,7 @@ class Productionmodel extends CI_Model
                 echo '<tr><td>' . $i++ . '</td><td><strong>' . htmlspecialchars($r['mc_name']) . '</strong></td><td>' . htmlspecialchars($r['stage'] ?: '-') . '</td><td class="text-center">' . intval($r['shifts']) . '</td><td class="text-center">' . intval($r['op_count']) . '</td><td class="text-right"><strong>' . number_format($kg, 2) . '</strong></td><td class="text-right">' . number_format(floatval($r['scrap_kg']), 2) . '</td><td class="text-right">' . number_format($hrs, 1) . '</td><td class="text-center">' . number_format(floatval($r['avg_eff']), 1) . '%</td><td class="text-right">₹' . number_format($cost, 0) . '</td><td class="text-right"><strong>₹' . number_format($cpkg, 2) . '</strong></td></tr>';
             }
             $g_cpkg = $g_kg > 0 ? round($g_cost / $g_kg, 2) : 0;
-            echo '<tr style="background:#e2e8f0;font-weight:800;"><td colspan="5" class="text-right">TOTAL</td><td class="text-right">' . number_format($g_kg, 2) . ' Kg</td><td colspan="3"></td><td class="text-right">₹' . number_format($g_cost, 0) . '</td><td class="text-right">₹' . number_format($g_cpkg, 2) . '/Kg</td></tr>';
+            echo '<tr style="background:var(--erp-surface-2);color:var(--erp-text-strong);font-weight:800;"><td colspan="5" class="text-right">TOTAL</td><td class="text-right">' . number_format($g_kg, 2) . ' Kg</td><td colspan="3"></td><td class="text-right">₹' . number_format($g_cost, 0) . '</td><td class="text-right">₹' . number_format($g_cpkg, 2) . '/Kg</td></tr>';
         }
         echo '</tbody></table></div>';
         return;
@@ -2969,17 +2969,17 @@ class Productionmodel extends CI_Model
         $title = ($view_type === 'KG') ? 'Production (KG)' : 'Efficiency (%)';
         ?>
         <style>
-            .rpt-table { width:100%; border-collapse:collapse; font-size:12px; }
-            .rpt-table th { background:#1a2535; color:#90caf9; padding:6px 8px; border:1px solid #2d3a4a; white-space:nowrap; text-align:center; }
-            .rpt-table td { border:1px solid #2d3a4a; padding:5px 7px; white-space:nowrap; text-align:center; }
-            .rpt-table tr:hover td { background:#1a2535; }
-            .rpt-table .col-name { text-align:left; font-weight:600; color:#e2e8f0; min-width:130px; }
-            .rpt-table .col-total { font-weight:700; color:#fbbf24; }
-            .rpt-table .col-avg   { font-weight:700; }
-            .rpt-footer td { background:#1e2a3a; font-weight:700; color:#e0e0e0; }
+            .rpt-table { width:100%; border-collapse:collapse; font-size:11.5px; color:var(--erp-text); }
+            .rpt-table th { background:var(--erp-thead-bg); color:var(--erp-text-strong); padding:6px 7px; border:1px solid var(--erp-border); white-space:nowrap; text-align:center; font-weight:800; }
+            .rpt-table td { border:1px solid var(--erp-border); padding:5px 7px; white-space:nowrap; text-align:center; background:var(--erp-surface); color:var(--erp-text); }
+            .rpt-table tbody tr:hover td { background:var(--erp-row-hover); }
+            .rpt-table .col-name { text-align:left; font-weight:700; color:var(--erp-text-strong); min-width:130px; }
+            .rpt-table .col-total { font-weight:800; color:var(--erp-accent-text); }
+            .rpt-table .col-avg   { font-weight:800; }
+            .rpt-footer td { background:var(--erp-surface-2); font-weight:800; color:var(--erp-text-strong); }
         </style>
         <div class="table-responsive">
-        <h5 style="color:#90caf9; margin-bottom:10px;">📊 Operator-wise <?= $title ?> — <?= $month_name ?>-<?= $year ?></h5>
+        <h5 style="color:var(--erp-text-strong); font-weight:800; margin-bottom:10px;">📊 Operator-wise <?= $title ?> — <?= $month_name ?>-<?= $year ?></h5>
         <table class="rpt-table">
             <thead>
                 <tr>
@@ -3111,17 +3111,17 @@ class Productionmodel extends CI_Model
         $title = ($view_type === 'KG') ? 'Production (KG)' : 'Efficiency (%)';
         ?>
         <style>
-            .rpt-table { width:100%; border-collapse:collapse; font-size:12px; }
-            .rpt-table th { background:#1a2535; color:#90caf9; padding:6px 8px; border:1px solid #2d3a4a; white-space:nowrap; text-align:center; }
-            .rpt-table td { border:1px solid #2d3a4a; padding:5px 7px; white-space:nowrap; text-align:center; }
-            .rpt-table tr:hover td { background:#1a2535; }
-            .rpt-table .col-name { text-align:left; font-weight:600; color:#e2e8f0; min-width:120px; }
-            .rpt-table .col-total { font-weight:700; color:#fbbf24; }
-            .rpt-table .col-avg   { font-weight:700; }
-            .rpt-footer td { background:#1e2a3a; font-weight:700; color:#e0e0e0; }
+            .rpt-table { width:100%; border-collapse:collapse; font-size:11.5px; color:var(--erp-text); }
+            .rpt-table th { background:var(--erp-thead-bg); color:var(--erp-text-strong); padding:6px 7px; border:1px solid var(--erp-border); white-space:nowrap; text-align:center; font-weight:800; }
+            .rpt-table td { border:1px solid var(--erp-border); padding:5px 7px; white-space:nowrap; text-align:center; background:var(--erp-surface); color:var(--erp-text); }
+            .rpt-table tbody tr:hover td { background:var(--erp-row-hover); }
+            .rpt-table .col-name { text-align:left; font-weight:700; color:var(--erp-text-strong); min-width:120px; }
+            .rpt-table .col-total { font-weight:800; color:var(--erp-accent-text); }
+            .rpt-table .col-avg   { font-weight:800; }
+            .rpt-footer td { background:var(--erp-surface-2); font-weight:800; color:var(--erp-text-strong); }
         </style>
         <div class="table-responsive">
-        <h5 style="color:#90caf9; margin-bottom:10px;">🏭 Machine-wise <?= $title ?> — <?= $month_name ?>-<?= $year ?></h5>
+        <h5 style="color:var(--erp-text-strong); font-weight:800; margin-bottom:10px;">🏭 Machine-wise <?= $title ?> — <?= $month_name ?>-<?= $year ?></h5>
         <table class="rpt-table">
             <thead>
                 <tr>
