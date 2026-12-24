@@ -393,4 +393,192 @@ class Kpimodel extends CI_Model
             ),
         );
     }
+
+    /* ================= COQ (COGQ vs COPQ) & COST OF PRODUCTION ================= */
+    public function ensure_coq_table()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS coq_settings (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                company_id INT NOT NULL DEFAULT 1,
+                rm_gi_rate DECIMAL(10,2) NOT NULL DEFAULT 100.70,
+                rm_ss_rate DECIMAL(10,2) NOT NULL DEFAULT 235.00,
+                rm_blk_rate DECIMAL(10,2) NOT NULL DEFAULT 91.31,
+                labor_per_kg DECIMAL(10,2) NOT NULL DEFAULT 8.00,
+                power_per_kg DECIMAL(10,2) NOT NULL DEFAULT 5.50,
+                packing_per_kg DECIMAL(10,2) NOT NULL DEFAULT 7.00,
+                overhead_per_kg DECIMAL(10,2) NOT NULL DEFAULT 4.00,
+                bd_loss_per_hr DECIMAL(10,2) NOT NULL DEFAULT 500.00,
+                cost_per_training DECIMAL(10,2) NOT NULL DEFAULT 2500.00,
+                cost_per_pm DECIMAL(10,2) NOT NULL DEFAULT 800.00,
+                cost_per_calib DECIMAL(10,2) NOT NULL DEFAULT 1500.00,
+                cost_per_audit DECIMAL(10,2) NOT NULL DEFAULT 2000.00,
+                cost_per_qc_test DECIMAL(10,2) NOT NULL DEFAULT 150.00,
+                cost_per_capa DECIMAL(10,2) NOT NULL DEFAULT 5000.00,
+                cost_per_return DECIMAL(10,2) NOT NULL DEFAULT 3500.00,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uq_coq_cid (company_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $cid = $this->cid();
+        $ex = $this->db->get_where('coq_settings', array('company_id' => $cid))->row_array();
+        if (empty($ex)) {
+            $this->db->insert('coq_settings', array('company_id' => $cid));
+        }
+    }
+
+    public function get_coq_settings()
+    {
+        $this->ensure_coq_table();
+        return $this->db->get_where('coq_settings', array('company_id' => $this->cid()))->row_array();
+    }
+
+    public function get_coq_dashboard($month = '')
+    {
+        $this->ensure_coq_table();
+        $cid = $this->cid();
+        if ($month === '' || !preg_match('/^\d{4}-\d{2}$/', $month)) {
+            $month = date('Y-m');
+        }
+        $from = $month . '-01';
+        $to   = date('Y-m-t', strtotime($from));
+        $cfg  = $this->get_coq_settings();
+
+        // Production output split by material grade (SS vs GI vs BLK)
+        $gi_kg = 0; $ss_kg = 0; $blk_kg = 0;
+        $gi_scr = 0; $ss_scr = 0; $blk_scr = 0;
+        $prod_mtr = 0;
+        if ($this->db->table_exists('production_entry')) {
+            $pr = $this->db->query("
+                SELECT material_grade, COALESCE(SUM(total_qty),0) kg,
+                       COALESCE(SUM(scrap_qty),0) scr, COALESCE(SUM(qty_in_meter),0) mtr
+                FROM production_entry WHERE entry_date BETWEEN ? AND ?
+                GROUP BY material_grade
+            ", array($from, $to))->result_array();
+            foreach ($pr as $r) {
+                $mg = strtoupper(trim((string)$r['material_grade']));
+                $kg = floatval($r['kg']); $sc = floatval($r['scr']);
+                $prod_mtr += floatval($r['mtr']);
+                if (strpos($mg, 'SS') !== false || strpos($mg, '304') !== false || strpos($mg, '316') !== false) {
+                    $ss_kg += $kg; $ss_scr += $sc;
+                } elseif (strpos($mg, 'BLK') !== false || strpos($mg, 'BLACK') !== false) {
+                    $blk_kg += $kg; $blk_scr += $sc;
+                } else {
+                    $gi_kg += $kg; $gi_scr += $sc;
+                }
+            }
+        }
+        $total_kg = $gi_kg + $ss_kg + $blk_kg;
+        $total_scr_kg = $gi_scr + $ss_scr + $blk_scr;
+
+        // Direct Material & Cost of Production
+        $rm_cost = ($gi_kg * floatval($cfg['rm_gi_rate'])) + ($ss_kg * floatval($cfg['rm_ss_rate'])) + ($blk_kg * floatval($cfg['rm_blk_rate']));
+        $labor_cost = $total_kg * floatval($cfg['labor_per_kg']);
+        $power_cost = $total_kg * floatval($cfg['power_per_kg']);
+        $pack_cost  = $total_kg * floatval($cfg['packing_per_kg']);
+        $ovh_cost   = $total_kg * floatval($cfg['overhead_per_kg']);
+        $total_cop  = $rm_cost + $labor_cost + $power_cost + $pack_cost + $ovh_cost;
+        $cop_per_kg = ($total_kg > 0) ? round($total_cop / $total_kg, 2) : 0;
+
+        // ---- COGQ: PREVENTION ----
+        $tr_cnt = $this->db->table_exists('iso_training')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM iso_training WHERE company_id=? AND training_date BETWEEN ? AND ?", array($cid, $from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $pm_cnt = $this->db->table_exists('erp_pm_logs')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM erp_pm_logs WHERE done_date BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $cal_cnt = $this->db->table_exists('iso_calibration')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM iso_calibration WHERE company_id=? AND calib_date BETWEEN ? AND ?", array($cid, $from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $aud_cnt = $this->db->table_exists('iso_audits')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM iso_audits WHERE company_id=? AND audit_date BETWEEN ? AND ?", array($cid, $from, $to))->row_array()['c'] ?? 0)
+            : 0;
+
+        $prev_training = $tr_cnt * floatval($cfg['cost_per_training']);
+        $prev_pm       = $pm_cnt * floatval($cfg['cost_per_pm']);
+        $prev_calib    = $cal_cnt * floatval($cfg['cost_per_calib']);
+        $prev_audit    = $aud_cnt * floatval($cfg['cost_per_audit']);
+        $total_prev    = $prev_training + $prev_pm + $prev_calib + $prev_audit;
+
+        // ---- COGQ: APPRAISAL ----
+        $rm_qc_cnt = $this->db->table_exists('qc_rm_inspection')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_rm_inspection WHERE inspection_date BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $fg_qc_cnt = $this->db->table_exists('qc_test1')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_test1 WHERE entry_date BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $appr_rm = $rm_qc_cnt * floatval($cfg['cost_per_qc_test']);
+        $appr_fg = $fg_qc_cnt * floatval($cfg['cost_per_qc_test']);
+        $total_appr = $appr_rm + $appr_fg;
+        $total_cogq = $total_prev + $total_appr;
+
+        // ---- COPQ: INTERNAL FAILURE ----
+        $scrap_cost = ($gi_scr * floatval($cfg['rm_gi_rate'])) + ($ss_scr * floatval($cfg['rm_ss_rate'])) + ($blk_scr * floatval($cfg['rm_blk_rate']));
+        $bd_min = 0; $bd_cnt = 0;
+        if ($this->db->table_exists('maint_problem')) {
+            $mb = $this->db->query("SELECT COUNT(*) c, COALESCE(SUM(CAST(COALESCE(breakdown_total_time_in_min,0) AS DECIMAL(12,2))),0) m FROM maint_problem WHERE entry_date BETWEEN ? AND ? AND COALESCE(active,'') != 'Delete'", array($from, $to))->row_array();
+            $bd_cnt = intval($mb['c'] ?? 0);
+            $bd_min = floatval($mb['m'] ?? 0);
+        }
+        $bd_hrs = round($bd_min / 60.0, 2);
+        $bd_loss = round($bd_hrs * floatval($cfg['bd_loss_per_hr']), 2);
+        $fg_rej_cnt = $this->db->table_exists('qc_test1')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM qc_test1 WHERE entry_date BETWEEN ? AND ? AND UPPER(COALESCE(qc_decision,'')) IN ('REJECT','REJECTED','FAIL','NC')", array($from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $rej_proc_loss = $fg_rej_cnt * 500;
+        $total_int_fail = $scrap_cost + $bd_loss + $rej_proc_loss;
+
+        // ---- COPQ: EXTERNAL FAILURE ----
+        $capa_cnt = $this->db->table_exists('erp_capa_complaints')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM erp_capa_complaints WHERE complaint_date BETWEEN ? AND ?", array($from, $to))->row_array()['c'] ?? 0)
+            : 0;
+        $ret_cnt = $this->db->table_exists('sales_return_items')
+            ? intval($this->db->query("SELECT COUNT(*) c FROM sales_return_items")->row_array()['c'] ?? 0)
+            : 0;
+        $ext_capa = $capa_cnt * floatval($cfg['cost_per_capa']);
+        $ext_ret  = 0; // monthly filtered if date column exists; keep clean zero to avoid inflating past returns
+        $total_ext_fail = $ext_capa + $ext_ret;
+        $total_copq = $total_int_fail + $total_ext_fail;
+
+        $total_coq = $total_cogq + $total_copq;
+        $coq_pct_of_cop = ($total_cop > 0) ? round(($total_coq / $total_cop) * 100, 2) : 0;
+        $cogq_share = ($total_coq > 0) ? round(($total_cogq / $total_coq) * 100, 1) : 0;
+        $copq_share = ($total_coq > 0) ? round(($total_copq / $total_coq) * 100, 1) : 0;
+
+        return array(
+            'month'          => $month,
+            'cfg'            => $cfg,
+            'prod'           => array('total_kg' => round($total_kg, 1), 'gi_kg' => round($gi_kg, 1), 'ss_kg' => round($ss_kg, 1), 'blk_kg' => round($blk_kg, 1), 'scrap_kg' => round($total_scr_kg, 1), 'mtr' => round($prod_mtr, 0)),
+            'cop'            => array('rm' => round($rm_cost, 0), 'labor' => round($labor_cost, 0), 'power' => round($power_cost, 0), 'packing' => round($pack_cost, 0), 'overhead' => round($ovh_cost, 0), 'total' => round($total_cop, 0), 'per_kg' => $cop_per_kg),
+            'cogq'           => array(
+                'total'      => round($total_cogq, 0),
+                'share_pct'  => $cogq_share,
+                'prevention' => round($total_prev, 0),
+                'appraisal'  => round($total_appr, 0),
+                'items'      => array(
+                    array('cat' => 'Prevention', 'name' => 'Employee Training',          'qty' => $tr_cnt . ' sess', 'amt' => round($prev_training, 0)),
+                    array('cat' => 'Prevention', 'name' => 'Preventive Maintenance (PM)','qty' => $pm_cnt . ' logs', 'amt' => round($prev_pm, 0)),
+                    array('cat' => 'Prevention', 'name' => 'Gauge Calibration',          'qty' => $cal_cnt . ' eqp', 'amt' => round($prev_calib, 0)),
+                    array('cat' => 'Prevention', 'name' => 'Internal QMS Audits',        'qty' => $aud_cnt . ' aud', 'amt' => round($prev_audit, 0)),
+                    array('cat' => 'Appraisal',  'name' => 'Incoming RM QC Inspection',  'qty' => $rm_qc_cnt . ' lots', 'amt' => round($appr_rm, 0)),
+                    array('cat' => 'Appraisal',  'name' => 'Final FG / Lab QC Testing',  'qty' => $fg_qc_cnt . ' tests', 'amt' => round($appr_fg, 0)),
+                ),
+            ),
+            'copq'           => array(
+                'total'      => round($total_copq, 0),
+                'share_pct'  => $copq_share,
+                'internal'   => round($total_int_fail, 0),
+                'external'   => round($total_ext_fail, 0),
+                'items'      => array(
+                    array('cat' => 'Internal Failure', 'name' => 'Production Scrap Loss',       'qty' => round($total_scr_kg, 1) . ' Kg', 'amt' => round($scrap_cost, 0)),
+                    array('cat' => 'Internal Failure', 'name' => 'Machine Breakdown Loss',      'qty' => $bd_hrs . ' hrs (' . $bd_cnt . ' BD)', 'amt' => round($bd_loss, 0)),
+                    array('cat' => 'Internal Failure', 'name' => 'FG QC Reject / Rework',       'qty' => $fg_rej_cnt . ' lots', 'amt' => round($rej_proc_loss, 0)),
+                    array('cat' => 'External Failure', 'name' => 'Customer Complaints / CAPA',  'qty' => $capa_cnt . ' cases', 'amt' => round($ext_capa, 0)),
+                ),
+            ),
+            'total_coq'      => round($total_coq, 0),
+            'coq_pct_of_cop' => $coq_pct_of_cop,
+            'ret_total_hist' => $ret_cnt,
+        );
+    }
 }

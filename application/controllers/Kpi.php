@@ -72,4 +72,30 @@ class Kpi extends CI_Controller
         );
         $this->load->view('kpi/print_report', $data);
     }
+
+    public function coq()
+    {
+        $this->ensure_spa('Kpi/coq');
+        $month = trim((string)$this->input->get_post('month')) ?: date('Y-m');
+        $data = array(
+            'company' => $this->Kpimodel->get_company_info(),
+            'coq'     => $this->Kpimodel->get_coq_dashboard($month),
+        );
+        $this->load->view('kpi/coq', $data);
+    }
+
+    public function save_coq_settings()
+    {
+        header('Content-Type: application/json');
+        $this->Kpimodel->ensure_coq_table();
+        $fields = array('rm_gi_rate','rm_ss_rate','rm_blk_rate','labor_per_kg','power_per_kg','packing_per_kg','overhead_per_kg','bd_loss_per_hr','cost_per_training','cost_per_pm','cost_per_calib','cost_per_audit','cost_per_qc_test','cost_per_capa');
+        $upd = array();
+        foreach ($fields as $f) {
+            if ($this->input->post($f) !== null) $upd[$f] = floatval($this->input->post($f));
+        }
+        if (!empty($upd)) {
+            $this->db->where('company_id', $this->Kpimodel->cid())->update('coq_settings', $upd);
+        }
+        echo json_encode(array('status' => 'success', 'message' => 'COQ & Cost of Production rates saved!'));
+    }
 }

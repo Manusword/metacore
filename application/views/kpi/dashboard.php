@@ -111,6 +111,7 @@ $dept_meta = array(
         <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
             <input type="month" id="kpiMonth" class="form-control form-control-sm" value="<?php echo htmlspecialchars($month); ?>" style="width:145px;">
             <button type="button" class="btn btn-sm btn-primary" onclick="loadPage('Kpi/dashboard?month=' + encodeURIComponent($('#kpiMonth').val()))">Apply</button>
+            <button type="button" class="btn btn-sm btn-success" onclick="loadPage('Kpi/coq?month=' + encodeURIComponent($('#kpiMonth').val()))">💰 COQ &amp; Cost of Prod</button>
             <a href="<?php echo base_url('index.php/Kpi/print_report?month=' . urlencode($month)); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-dark">🖨 Print A4 Scorecard</a>
         </div>
     </div>
