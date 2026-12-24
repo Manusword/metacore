@@ -124,7 +124,7 @@ $monthStart = date('Y-m-01');
             <p><?php echo $days_span; ?>-Day Live Plant Overview</p>
         </div>
         <div class="fmd-filter">
-            <a href="<?php echo base_url('index.php/Iso/qms_swot_analysis'); ?>" target="_blank" rel="noopener" class="fmd-chip" style="text-decoration:none;background:#0f172a;color:#fff;border-color:#0f172a;">🧠 SWOT Analysis</a>
+            <a href="<?php echo base_url('index.php/Iso/qms_swot_analysis'); ?>" target="_blank" rel="noopener" class="fmd-chip" style="text-decoration:none;background:rgba(2,132,199,0.12);color:#0284c7;border-color:#0284c7;font-weight:700;">🧠 SWOT Analysis</a>
             <button type="button" class="fmd-chip <?php echo ($from_date === $last7Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last7Ymd; ?>','<?php echo $todayYmd; ?>')">7D</button>
             <button type="button" class="fmd-chip <?php echo ($from_date === $last30Ymd && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $last30Ymd; ?>','<?php echo $todayYmd; ?>')">Last 30 Days</button>
             <button type="button" class="fmd-chip <?php echo ($from_date === $monthStart && $to_date === $todayYmd) ? 'active' : ''; ?>" onclick="quickFmDash('<?php echo $monthStart; ?>','<?php echo $todayYmd; ?>')">This Month</button>
