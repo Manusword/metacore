@@ -215,12 +215,24 @@
 
 .layout-horizontal-bar .header-topnav .topnav ul.menu {
     height: auto !important;
-    display: block !important;
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    width: 100% !important;
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul.menu > li {
     position: relative !important;
-    display: inline-block !important;
+    display: inline-flex !important;
+    flex-shrink: 0 !important;
+}
+
+.layout-horizontal-bar .header-topnav .topnav ul.menu > li.menu-right-setting {
+    margin-left: auto !important;
+}
+.layout-horizontal-bar .header-topnav .topnav ul.menu > li.menu-right-setting ul {
+    left: auto !important;
+    right: 0 !important;
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul.menu > li > div,
@@ -258,19 +270,25 @@
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul li ul li a {
-    padding: 10px 15px !important;
-    font-size: 13px !important;
-    font-weight: 500 !important;
+    padding: 4px 12px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    min-height: 0 !important;
     height: auto !important;
     color: #e0e0e0 !important;
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul ul {
-    top: 40px !important;
+    top: 38px !important;
     border: 1px solid #444444 !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25) !important;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28) !important;
     border-radius: 6px !important;
     background-color: #2d2d2d !important;
+    padding: 3px 0 !important;
+    max-height: 76vh !important;
+    overflow-y: auto !important;
+    overflow-x: visible !important;
 }
 
 /* 3rd level submenu flyout rules */
@@ -872,7 +890,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
             <div class="header-topnav">
                 <div class="container-fluid">
                     <div class="topnav rtl-ps-none" id="" data-perfect-scrollbar="" data-suppress-scroll-x="true">
-                        <ul class="menu float-left">
+                        <ul class="menu">
     
                         <?php
                         $menu_list = $this->Company->get_all_main_menu();
@@ -903,7 +921,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                 continue;
                             endif;
                             ?>
-                                <li>
+                                <li class="<?= (strtolower(trim($m['name'])) === 'setting') ? 'menu-right-setting' : ''; ?>">
                                     <div>
                                         <div>
                                             <label class="toggle" for="drop-<?= $m['id']; ?>">
