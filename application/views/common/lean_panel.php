@@ -94,8 +94,14 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
         <div class="ln-card" style="margin-bottom:0;">
             <div class="ln-card-hdr">
                 <span>🤖 AI Line Balancing Suggestions (Past Data Analysis)</span>
-                <span class="ln-badge ln-b-info"><?php echo count($tips); ?> Insights</span>
+                <button type="button" class="btn btn-sm" id="lnAiBtn_<?php echo $mode; ?>" onclick="toggleLeanAi('<?php echo $mode; ?>')" style="background:#0284c7;color:#fff;font-weight:700;font-size:11px;padding:3px 10px;border-radius:5px;">
+                    🤖 Load AI Suggestions (<?php echo count($tips); ?>)
+                </button>
             </div>
+            <div id="lnAiPlaceholder_<?php echo $mode; ?>" style="padding:18px 12px;text-align:center;color:var(--erp-text-muted);font-size:11.5px;border:1px dashed var(--erp-border-strong);border-radius:7px;background:var(--erp-surface-2);">
+                Click <strong>"Load AI Suggestions"</strong> button above to analyze past production data &amp; view line balancing recommendations.
+            </div>
+            <div id="lnAiBox_<?php echo $mode; ?>" style="display:none;">
             <?php foreach ($tips as $tp): ?>
                 <div class="ln-tip <?php echo htmlspecialchars($tp['level']); ?>">
                     <div class="ln-tip-t">
@@ -105,6 +111,7 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
                     <div style="color:var(--erp-text-muted); margin-top:2px;"><?php echo $tp['detail']; ?></div>
                 </div>
             <?php endforeach; ?>
+            </div>
         </div>
 
         <div class="ln-card" style="margin-bottom:0;">
@@ -220,3 +227,19 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
         </div>
     </div>
 </div>
+<script>
+if (typeof window.toggleLeanAi !== 'function') {
+    window.toggleLeanAi = function(mode) {
+        var box = document.getElementById('lnAiBox_' + mode);
+        var ph  = document.getElementById('lnAiPlaceholder_' + mode);
+        var btn = document.getElementById('lnAiBtn_' + mode);
+        if (!box) return;
+        var open = (box.style.display === 'none' || box.style.display === '');
+        box.style.display = open ? 'block' : 'none';
+        if (ph) ph.style.display = open ? 'none' : 'block';
+        if (!btn) return;
+        if (!btn.getAttribute('data-orig')) btn.setAttribute('data-orig', btn.textContent.trim());
+        btn.textContent = open ? 'Hide AI Suggestions' : btn.getAttribute('data-orig');
+    };
+}
+</script>

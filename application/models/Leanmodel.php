@@ -48,7 +48,7 @@ class Leanmodel extends CI_Model
                        COALESCE(scrap_qty, 0) AS scrap_kg,
                        COALESCE(shift_hours, 11.5) AS shift_hrs,
                        COALESCE(down_time, 0) AS down_min,
-                       COALESCE(eff_pct, 0) AS eff_pct
+                       COALESCE(eff_per, 0) AS eff_pct
                 FROM production_entry
                 WHERE entry_date >= ? AND COALESCE(total_qty, 0) > 0
                 ORDER BY entry_date DESC
