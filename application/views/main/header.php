@@ -270,25 +270,45 @@
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul li ul li a {
-    padding: 4px 12px !important;
-    font-size: 11.5px !important;
+    padding: 5px 14px !important;
+    font-size: 12px !important;
     font-weight: 600 !important;
-    line-height: 1.3 !important;
+    line-height: 1.35 !important;
     min-height: 0 !important;
     height: auto !important;
-    color: #e0e0e0 !important;
+    color: #e2e8f0 !important;
+    border-radius: 5px !important;
+    margin: 1px 4px !important;
+    white-space: nowrap !important;
+    transition: background-color 0.12s ease, color 0.12s ease !important;
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul ul {
     top: 38px !important;
-    border: 1px solid #444444 !important;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28) !important;
-    border-radius: 6px !important;
-    background-color: #2d2d2d !important;
-    padding: 3px 0 !important;
-    max-height: 76vh !important;
-    overflow-y: auto !important;
-    overflow-x: visible !important;
+    border: 1px solid #3f3f46 !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32) !important;
+    border-radius: 8px !important;
+    background-color: #242426 !important;
+    padding: 5px 0 !important;
+    overflow: visible !important;
+    max-height: none !important;
+    min-width: 195px !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul {
+    background-color: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li a {
+    color: #1e293b !important;
+}
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a {
+    color: #e37209 !important;
+    background-color: rgba(227, 114, 9, 0.08) !important;
+}
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul li:hover > a {
+    color: #fb923c !important;
+    background-color: rgba(227, 114, 9, 0.14) !important;
 }
 
 /* 3rd level submenu flyout rules */
