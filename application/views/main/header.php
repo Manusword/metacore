@@ -311,22 +311,49 @@ html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul l
     background-color: rgba(227, 114, 9, 0.14) !important;
 }
 
-/* 3rd level submenu flyout rules */
+/* 3rd level submenu flyout rules — EXACT match with 2nd level submenu */
 .layout-horizontal-bar .header-topnav .topnav ul ul ul {
     opacity: 0 !important;
     visibility: hidden !important;
     position: absolute !important;
-    top: 0 !important;
+    top: -5px !important;
     left: 100% !important;
-    transform: translateX(10px) !important;
-    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease !important;
+    transform: translateX(6px) !important;
+    transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease !important;
     z-index: 1000 !important;
-    background: #2d2d2d !important;
-    border: 1px solid #444444 !important;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25) !important;
-    border-radius: 6px !important;
+    background-color: #242426 !important;
+    border: 1px solid #3f3f46 !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32) !important;
+    border-radius: 8px !important;
     padding: 5px 0 !important;
+    min-width: 195px !important;
     list-style: none !important;
+}
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li {
+    background-color: #242426 !important;
+    color: #e2e8f0 !important;
+}
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li a .item-name,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li > a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li > a .item-name {
+    padding: 5px 14px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
+    color: #e2e8f0 !important;
+    background-color: transparent !important;
+    border-radius: 5px !important;
+    margin: 1px 4px !important;
+}
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li:hover > a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li:hover > a .item-name,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li:hover > a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li:hover > a .item-name {
+    color: #fb923c !important;
+    background-color: rgba(227, 114, 9, 0.14) !important;
 }
 
 .layout-horizontal-bar .header-topnav .topnav ul ul li {
