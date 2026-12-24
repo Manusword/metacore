@@ -396,13 +396,23 @@ html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul l
 }
 
 
-/* Align logo and elements to 60px height */
+/* Align logo nicely inside existing header height with matching popup curve */
 .layout-horizontal-bar .main-header .logo {
-    height: 44px !important;
+    height: 52px !important;
+    padding: 3px 8px !important;
+    border-radius: 10px !important;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.16);
+    overflow: hidden;
+    display: flex !important;
+    align-items: center !important;
 }
 .layout-horizontal-bar .main-header .logo img {
     height: 100% !important;
     width: auto !important;
+    max-height: 46px !important;
+    border-radius: 8px !important;
+    object-fit: contain !important;
     margin: 0 !important;
 }
 
@@ -597,9 +607,9 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 <body class="text-left">
     <div class="app-admin-wrap layout-horizontal-bar">
          <div class="main-header" style="background-color:<?php if(isset($design[0]['design1_bg_color'])){echo $design[0]['design1_bg_color'];}else{echo "red";}?>; color:<?php if(isset($design[0]['design1_ft_color'])){echo $design[0]['design1_ft_color'];}else{echo "white";}?>;">
-            <div class="logo" style="width:auto; padding:0; margin:0 6px 0 0; flex-shrink:0; display:flex; align-items:center;">
-            <a href="<?php echo base_url();?>index.php/Welcome/home" style="display:flex; align-items:center;">
-            <img src="<?php echo base_url(); if(isset($company[0]['logo'])){echo $company[0]['logo'];}?>" alt="company logo" style="max-height:42px; width:auto; max-width:120px; object-fit:contain;"> </a> </div>
+            <div class="logo" style="width:auto; padding:3px 8px; margin:0 8px 0 0; flex-shrink:0; display:flex; align-items:center; border-radius:10px; background:#ffffff; box-shadow:0 2px 8px rgba(0,0,0,0.16); overflow:hidden;">
+            <a href="<?php echo base_url();?>index.php/Welcome/home" style="display:flex; align-items:center; height:100%;">
+            <img src="<?php echo base_url(); if(isset($company[0]['logo'])){echo $company[0]['logo'];}?>" alt="company logo" style="max-height:46px; width:auto; max-width:145px; object-fit:contain; border-radius:8px;"> </a> </div>
             <div class="menu-toggle">
                 <div></div>
                 <div></div>
