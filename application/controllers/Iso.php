@@ -1204,4 +1204,51 @@ class Iso extends CI_Controller
         ));
         echo json_encode(array('status' => 'success', 'indent_no' => $ino, 'message' => "PO Indent {$ino} created for {$mat} {$dia} mm ({$qty} Kg)!"));
     }
+
+    public function qms_machine_programme()
+    {
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
+            : array();
+        $mc_id = intval($this->input->get('mc_id'));
+        $sel_mc = null; $latest_plan = array();
+        if ($mc_id > 0) {
+            foreach ($machines as $m) { if (intval($m['mc_id']) === $mc_id) { $sel_mc = $m; break; } }
+            if ($this->db->table_exists('production_plan')) {
+                $latest_plan = $this->db->query("SELECT * FROM production_plan WHERE mc_id = ? ORDER BY plan_id DESC LIMIT 1", array($mc_id))->row_array() ?: array();
+            }
+        }
+        $this->load->view('iso/print_machine_programme', array(
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-MPS-02'),
+            'machines'    => $machines,
+            'sel_mc'      => $sel_mc,
+            'latest_plan' => $latest_plan,
+        ));
+    }
+
+    public function qms_daily_line_audit()
+    {
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
+            : array();
+        $this->load->view('iso/print_daily_line_audit', array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
+            'machines' => $machines,
+            'month'    => trim((string)$this->input->get('month')) ?: date('Y-m'),
+            'mc_name'  => trim((string)$this->input->get('mc_name')),
+        ));
+    }
+
+    public function qms_machine_labels()
+    {
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
+            : array();
+        $this->load->view('iso/print_machine_labels', array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'machines' => $machines,
+        ));
+    }
 }

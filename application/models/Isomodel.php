@@ -472,6 +472,9 @@ class Isomodel extends CI_Model
             array('MCI-QMS-NCR-02', 'Rope Finish Material N.C. Sheet',                'Record',           '8.7',   'Quality',    '00', 'Iso/qms_rope_finish_nc'),
             array('MCI-QMS-PFC-02', 'Process Flow Chart — Detailed Matrix (Op 10-90)','Chart',            '4.4',   'Production', '00', 'Iso/qms_pfc_matrix'),
             array('MCI-PROD-RMR-01','Month Wise & Daily Wise RM Requirement Plan',    'Report',           '8.1',   'Planning',   '00', 'Iso/qms_daily_rm_req'),
+            array('MCI-PROD-MPS-02','Machine Programme Sheet (Parameter Card)',       'Form',             '8.5',   'Production', '00', 'Iso/qms_machine_programme'),
+            array('MCI-PROD-LAC-01','Daily Line Audit Check Sheet (Hindi/Eng)',       'Form',             '9.2',   'Production', '00', 'Iso/qms_daily_line_audit'),
+            array('MCI-MNT-LBL-01', 'Machine Number Identification Placards',         'Chart',            '7.1.3', 'Maintenance','00', 'Iso/qms_machine_labels'),
         );
         foreach ($pol_docs as $pd) {
             $pol_ex = $this->db->get_where('iso_documents', array('company_id' => $cid, 'doc_no' => $pd[0]))->row_array();
