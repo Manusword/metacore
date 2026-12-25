@@ -1260,6 +1260,25 @@ class Iso extends CI_Controller
         $this->load->view('iso/print_daily_prod_report', $data);
     }
 
+    public function qms_daily_prod_entry()
+    {
+        $prod_date = trim((string)$this->input->get('prod_date')) ?: date('Y-m-d');
+        $shift     = trim((string)$this->input->get('shift'));
+        $mode      = trim((string)$this->input->get('mode')) ?: 'machines';
+        $machines  = $this->db->table_exists('machine_list')
+            ? $this->db->query("SELECT mc_id, name, process_stage FROM machine_list WHERE hide_status = 0 ORDER BY order_list ASC, name ASC")->result_array()
+            : array();
+        $data = array(
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-PROD-DPE-05'),
+            'prod_date' => $prod_date,
+            'shift'     => $shift,
+            'mode'      => $mode,
+            'machines'  => $machines,
+        );
+        $this->load->view('iso/print_daily_prod_entry', $data);
+    }
+
     public function rewinding_production()
     {
         $this->ensure_spa('Iso/rewinding_production');
