@@ -23,9 +23,9 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = 26;
     .toolbar input[type="date"], .toolbar select { padding: 3px 7px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 11px; }
     .toolbar button { background: #e37209; color: #fff; border: none; border-radius: 5px; padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 11px; }
     .page {
-        width: 297mm; height: 210mm; margin: 8px auto; background: #fff;
-        padding: 4.5mm 5.5mm 4.5mm; box-shadow: 0 4px 16px rgba(0,0,0,0.22);
-        display: flex; flex-direction: column; overflow: hidden;
+        width: 210mm; min-height: 297mm; margin: 10px auto; background: #fff;
+        padding: 6mm 5.5mm 6mm; box-shadow: 0 4px 16px rgba(0,0,0,0.22);
+        display: flex; flex-direction: column;
     }
     .hdr { display: flex; align-items: center; justify-content: space-between; border: 1px solid #1e293b; padding: 3px 7px; margin-bottom: 3px; gap: 10px; }
     .hdr-left { display: flex; align-items: center; gap: 7px; }
@@ -39,20 +39,20 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = 26;
         font-size: 8.6px; font-weight: 700;
     }
     .meta-bar .ln { display: inline-block; min-width: 95px; border-bottom: 1px dotted #475569; height: 10px; }
-    table.tbl { width: 100%; border-collapse: collapse; font-size: 7.8px; flex: 1; }
-    table.tbl th, table.tbl td { border: 1px solid #334155; padding: 1px 2px; text-align: center; vertical-align: middle; }
-    table.tbl th { background: #e2e8f0; color: #0f172a; font-weight: 800; line-height: 1.12; font-size: 7.4px; height: 22px; }
-    table.tbl tbody tr td { height: 19px; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 7.4px; flex: 1; }
+    table.tbl th, table.tbl td { border: 1px solid #334155; padding: 2px 1.5px; text-align: center; vertical-align: middle; }
+    table.tbl th { background: #e2e8f0; color: #0f172a; font-weight: 800; line-height: 1.15; font-size: 7px; height: 28px; }
+    table.tbl tbody tr td { height: 29px; }
     table.tbl tbody tr:nth-child(even) td { background: #f8fafc; }
-    .pdf-cell { font-size: 7px; color: #64748b; letter-spacing: 0.4px; font-weight: 700; white-space: nowrap; }
-    .ftr { margin-top: 4px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 8.4px; font-weight: 700; color: #0f172a; gap: 12px; }
-    .ftr-note { font-weight: 500; font-size: 7.4px; color: #475569; flex: 1.5; }
-    .sig-box { width: 19%; border-top: 1px solid #334155; padding-top: 2px; text-align: center; }
-    @page { size: A4 landscape; margin: 2.5mm; }
+    .pdf-cell { font-size: 6.6px; color: #64748b; letter-spacing: 0.2px; font-weight: 700; white-space: nowrap; }
+    .ftr { margin-top: 8px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 8.6px; font-weight: 700; color: #0f172a; gap: 10px; }
+    .ftr-note { font-weight: 500; font-size: 7.4px; color: #475569; flex: 1.4; }
+    .sig-box { width: 20%; border-top: 1px solid #334155; padding-top: 3px; text-align: center; }
+    @page { size: A4 portrait; margin: 3mm; }
     @media print {
         body { background: #fff; }
         .toolbar { display: none !important; }
-        .page { margin: 0; box-shadow: none; width: 292mm; height: 204mm; padding: 1mm 1.5mm; }
+        .page { margin: 0; box-shadow: none; width: 204mm; min-height: 290mm; padding: 2mm 2mm; }
     }
 </style>
 </head>
