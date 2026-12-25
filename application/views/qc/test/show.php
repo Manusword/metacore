@@ -92,6 +92,7 @@ $flt = isset($filters) ? $filters : array('from_date'=>date('Y-m-01'),'to_date'=
             <p>Internal &amp; customer standard comparison</p>
         </div>
         <div class="d-flex flex-wrap" style="gap:8px;">
+            <a href="<?php echo base_url('index.php/Iso/qms_spool_qc_entry'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Spool QC Testing Entry Sheet">&#128424; Spool QC Sheet</a>
             <a href="<?php echo base_url('index.php/Iso/qms_fg_testing_sheet'); ?>" target="_blank" class="iso-link-btn" title="Open Printable FG Testing Sheet">&#128424; FG Testing Sheet</a>
             <a href="<?php echo base_url('index.php/Iso/qms_rope_defect_sheet'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Rope Defect Sheet">&#128424; Rope Defect Sheet</a>
             <a href="<?php echo base_url('index.php/Iso/qms_rope_finish_nc'); ?>" target="_blank" class="iso-link-btn" title="Open Printable Finish Material NC Record">&#128424; Finish NC Record</a>

@@ -103,7 +103,7 @@ $priority_map = array(
     'MCI-QMS-FRM-08'  => 5, 'MCI-QMS-RMS-01'  => 6, 'MCI-QMS-RMS-02' => 7, 'MCI-QMS-QCF-01' => 8, 'MCI-QMS-NCR-01' => 9,
     'MCI-PUR-PLN-01'  => 1, 'MCI-PROD-RMR-01' => 2, 'MCI-PROD-PLN-01' => 3, 'MCI-PROD-SUA-03' => 4,
     'MCI-PROD-DPR-01' => 5, 'MCI-PROD-DPE-05' => 6, 'MCI-PROD-WR-02'  => 7, 'MCI-PROD-RWP-01' => 8,
-    'MCI-PROD-CHK-01' => 1, 'MCI-QMS-QCF-02'  => 2, 'MCI-QMS-QA-09'  => 3, 'MCI-QMS-NCR-02' => 4,
+    'MCI-PROD-CHK-01' => 1, 'MCI-QMS-QCF-02'  => 2, 'MCI-QC-SPT-04'   => 3, 'MCI-QMS-QA-09'  => 4, 'MCI-QMS-NCR-02' => 5,
 );
 foreach ($groups as &$g) {
     usort($g['docs'], function($a, $b) use ($priority_map) {

@@ -1293,6 +1293,19 @@ class Iso extends CI_Controller
         $this->load->view('iso/print_daily_prod_entry', $data);
     }
 
+    public function qms_spool_qc_entry()
+    {
+        $test_date = trim((string)$this->input->get('test_date')) ?: date('Y-m-d');
+        $shift     = trim((string)$this->input->get('shift'));
+        $data = array(
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-QC-SPT-04'),
+            'test_date' => $test_date,
+            'shift'     => $shift,
+        );
+        $this->load->view('iso/print_spool_qc_entry', $data);
+    }
+
     public function rewinding_production()
     {
         $this->ensure_spa('Iso/rewinding_production');
