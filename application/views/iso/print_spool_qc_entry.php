@@ -9,7 +9,7 @@ $sel_dt  = trim((string)($test_date ?? date('Y-m-d')));
 $sel_sh  = trim((string)($shift ?? ''));
 $qc_list = (isset($qc_rows) && is_array($qc_rows)) ? $qc_rows : array();
 $row_cnt = intval($this->input->get('rows'));
-if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = max(26, count($qc_list));
+if ($row_cnt < 10 || $row_cnt > 30) $row_cnt = max(18, count($qc_list));
 ?>
 <!DOCTYPE html>
 <html lang="hi">
@@ -31,23 +31,23 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = max(26, count($qc_list));
     .hdr { display: flex; align-items: center; justify-content: space-between; border: 1px solid #1e293b; padding: 3px 7px; margin-bottom: 3px; gap: 10px; }
     .hdr-left { display: flex; align-items: center; gap: 7px; }
     .hdr-mid { text-align: center; flex: 1; }
-    .hdr-mid h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: 0.4px; color: #0f172a; }
-    .hdr-mid div { font-size: 8.8px; color: #475569; margin-top: 1px; }
-    .hdr-right { font-size: 7.8px; line-height: 1.3; text-align: right; white-space: nowrap; }
+    .hdr-mid h1 { margin: 0; font-size: 16.5px; font-weight: 800; letter-spacing: 0.4px; color: #0f172a; }
+    .hdr-mid div { font-size: 9.8px; color: #475569; margin-top: 2px; }
+    .hdr-right { font-size: 9px; line-height: 1.4; text-align: right; white-space: nowrap; }
     .meta-bar {
         display: flex; justify-content: space-between; align-items: center; gap: 10px;
-        border: 1px solid #334155; background: #f8fafc; padding: 3px 8px; margin-bottom: 3px;
-        font-size: 8.6px; font-weight: 700;
+        border: 1px solid #334155; background: #f8fafc; padding: 5px 10px; margin-bottom: 5px;
+        font-size: 10.5px; font-weight: 700;
     }
-    .meta-bar .ln { display: inline-block; min-width: 95px; border-bottom: 1px dotted #475569; height: 10px; }
-    table.tbl { width: 100%; border-collapse: collapse; font-size: 7.4px; flex: 1; }
-    table.tbl th, table.tbl td { border: 1px solid #334155; padding: 2px 1.5px; text-align: center; vertical-align: middle; }
-    table.tbl th { background: #e2e8f0; color: #0f172a; font-weight: 800; line-height: 1.15; font-size: 7px; height: 28px; }
-    table.tbl tbody tr td { height: 29px; }
+    .meta-bar .ln { display: inline-block; min-width: 95px; border-bottom: 1px dotted #475569; height: 12px; }
+    table.tbl { width: 100%; border-collapse: collapse; font-size: 9.5px; flex: 1; }
+    table.tbl th, table.tbl td { border: 1px solid #334155; padding: 3px 2.5px; text-align: center; vertical-align: middle; }
+    table.tbl th { background: #e2e8f0; color: #0f172a; font-weight: 800; line-height: 1.2; font-size: 8.6px; height: 34px; }
+    table.tbl tbody tr td { height: 38px; font-size: 9.5px; }
     table.tbl tbody tr:nth-child(even) td { background: #f8fafc; }
-    .pdf-cell { font-size: 6.6px; color: #64748b; letter-spacing: 0.2px; font-weight: 700; white-space: nowrap; }
-    .ftr { margin-top: 8px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 8.6px; font-weight: 700; color: #0f172a; gap: 10px; }
-    .ftr-note { font-weight: 500; font-size: 7.4px; color: #475569; flex: 1.4; }
+    .pdf-cell { font-size: 8.5px; color: #475569; letter-spacing: 0.4px; font-weight: 700; white-space: nowrap; }
+    .ftr { margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; font-weight: 700; color: #0f172a; gap: 10px; }
+    .ftr-note { font-weight: 500; font-size: 8.8px; color: #475569; flex: 1.4; }
     .sig-box { width: 20%; border-top: 1px solid #334155; padding-top: 3px; text-align: center; }
     @page { size: A4 portrait; margin: 3mm; }
     @media print {
@@ -69,9 +69,9 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = max(26, count($qc_list));
             <option value="B" <?php if ($sel_sh === 'B') echo 'selected'; ?>>Shift B</option>
         </select>
         <select name="rows" onchange="this.form.submit()" title="Rows per page">
-            <option value="22" <?php if ($row_cnt === 22) echo 'selected'; ?>>22 Rows (Big Writing)</option>
-            <option value="26" <?php if ($row_cnt === 26) echo 'selected'; ?>>26 Rows (Standard)</option>
-            <option value="30" <?php if ($row_cnt === 30) echo 'selected'; ?>>30 Rows (Max Saver)</option>
+            <option value="16" <?php if ($row_cnt === 16) echo 'selected'; ?>>16 Rows (Extra Clear)</option>
+            <option value="18" <?php if ($row_cnt === 18) echo 'selected'; ?>>18 Rows (Standard)</option>
+            <option value="22" <?php if ($row_cnt === 22) echo 'selected'; ?>>22 Rows (More Rows)</option>
         </select>
         <button type="submit">Apply</button>
         <button type="button" onclick="window.print()">&#128424; Print A4 (1 Page)</button>
@@ -145,7 +145,7 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = max(26, count($qc_list));
                 <td><?php echo ($qr && (intval($qr['torsion_test'] ?? 0) > 0 || intval($qr['bend_test'] ?? 0) > 0)) ? htmlspecialchars(intval($qr['torsion_test'] ?? 0) . '/' . intval($qr['bend_test'] ?? 0)) : ''; ?></td>
                 <td><?php echo $qr ? htmlspecialchars(trim((floatval($qr['zinc_coating'] ?? 0) > 0 ? $qr['zinc_coating'] . ' ' : '') . (string)($qr['surface_check'] ?? ''))) : ''; ?></td>
                 <td class="pdf-cell"><?php if ($dec !== ''): ?><strong style="color:<?php echo $dec === 'P' ? '#15803d' : ($dec === 'F' ? '#b91c1c' : '#b45309'); ?>;font-size:8px;"><?php echo $dec === 'P' ? 'PASS' : ($dec === 'F' ? 'FAIL' : 'DEV'); ?></strong><?php else: ?>P &nbsp; D &nbsp; F<?php endif; ?></td>
-                <td style="text-align:left;font-size:7px;padding-left:3px;"><?php echo $qr ? htmlspecialchars(trim((string)($qr['nc_reason'] ?: $qr['remarks']))) : ''; ?></td>
+                <td style="text-align:left;font-size:8.6px;padding-left:3px;"><?php echo $qr ? htmlspecialchars(trim((string)($qr['nc_reason'] ?: $qr['remarks']))) : ''; ?></td>
             </tr>
         <?php endfor; ?>
         </tbody>
