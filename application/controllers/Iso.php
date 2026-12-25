@@ -1266,7 +1266,21 @@ class Iso extends CI_Controller
         $shift     = trim((string)$this->input->get('shift'));
         $mode      = trim((string)$this->input->get('mode')) ?: 'machines';
         $machines  = $this->db->table_exists('machine_list')
-            ? $this->db->query("SELECT mc_id, name, process_stage FROM machine_list WHERE hide_status = 0 ORDER BY order_list ASC, name ASC")->result_array()
+            ? $this->db->query("
+                SELECT mc_id, name, process_stage
+                FROM machine_list
+                WHERE hide_status = 0
+                  AND LOWER(name) NOT LIKE '%compressor%'
+                  AND LOWER(name) NOT LIKE '%ttm%'
+                ORDER BY
+                    CASE
+                        WHEN LOWER(name) LIKE '%rewinding%' THEN 2
+                        WHEN LOWER(name) LIKE '%spooling%'  THEN 3
+                        ELSE 1
+                    END ASC,
+                    order_list ASC,
+                    name ASC
+            ")->result_array()
             : array();
         $data = array(
             'company'   => $this->Isomodel->get_company_info(),

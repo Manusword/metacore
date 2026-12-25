@@ -79,7 +79,6 @@ if ($mode === 'machines' && !empty($mc_list)) {
             <option value="" <?php if ($sel_sh === '') echo 'selected'; ?>>All / Blank</option>
             <option value="A" <?php if ($sel_sh === 'A') echo 'selected'; ?>>Shift A</option>
             <option value="B" <?php if ($sel_sh === 'B') echo 'selected'; ?>>Shift B</option>
-            <option value="C" <?php if ($sel_sh === 'C') echo 'selected'; ?>>Shift C</option>
         </select>
         <select name="mode" onchange="this.form.submit()">
             <option value="machines" <?php if ($mode === 'machines') echo 'selected'; ?>>Pre-fill Machines (<?php echo count($mc_list); ?>)</option>
@@ -117,7 +116,7 @@ if ($mode === 'machines' && !empty($mc_list)) {
 
     <div class="meta-strip">
         <div>Date (दिनांक): <strong><?php echo $sel_dt !== '' ? date('d-m-Y', strtotime($sel_dt)) : '__________'; ?></strong></div>
-        <div>Shift (शिफ्ट): <?php echo $sel_sh !== '' ? ('<strong>' . htmlspecialchars($sel_sh) . '</strong>') : '&#9744; A &nbsp; &#9744; B &nbsp; &#9744; C'; ?></div>
+        <div>Shift (शिफ्ट): <?php echo $sel_sh !== '' ? ('<strong>' . htmlspecialchars($sel_sh) . '</strong>') : '&#9744; A &nbsp; &#9744; B'; ?></div>
         <div>Supervisor Name: <span class="line" style="min-width:130px;"></span></div>
         <div>Prod. Incharge: <span class="line" style="min-width:110px;"></span></div>
     </div>
