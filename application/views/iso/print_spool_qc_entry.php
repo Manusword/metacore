@@ -47,8 +47,7 @@ if ($row_cnt < 10 || $row_cnt > 30) $row_cnt = max(18, count($qc_list));
     table.tbl tbody tr:nth-child(even) td { background: #f8fafc; }
     .pdf-cell { font-size: 8.5px; color: #475569; letter-spacing: 0.4px; font-weight: 700; white-space: nowrap; }
     .ftr { margin-top: 10px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; font-weight: 700; color: #0f172a; gap: 10px; }
-    .ftr-note { font-weight: 500; font-size: 8.8px; color: #475569; flex: 1.4; }
-    .sig-box { width: 20%; border-top: 1px solid #334155; padding-top: 3px; text-align: center; }
+    .sig-box { width: 28%; border-top: 1px solid #334155; padding-top: 3px; text-align: center; }
     @page { size: A4 portrait; margin: 3mm; }
     @media print {
         body { background: #fff; }
@@ -152,7 +151,6 @@ if ($row_cnt < 10 || $row_cnt > 30) $row_cnt = max(18, count($qc_list));
     </table>
 
     <div class="ftr">
-        <div class="ftr-note"><strong>Note:</strong> Ek hi page par sabhi machines &amp; sizes likhein (circle P / D / F). Both side print karke 1 paper me <strong><?php echo $row_cnt * 2; ?> spools</strong> record ho jayenge!</div>
         <div class="sig-box">QC Inspector Sign.</div>
         <div class="sig-box">QA Head / Verified</div>
         <div class="sig-box">ERP Entry By &amp; Date</div>
