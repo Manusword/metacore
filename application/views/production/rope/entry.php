@@ -145,15 +145,16 @@ if (!empty($active_plans)) {
     <div class="rpe-head">
         <div>
             <h1 class="rpe-title">
-                <span><?php echo $is_edit ? 'Edit Rope Production Entry' : 'Rope &amp; Strand Shift Production Entry'; ?></span>
-                <span class="rpe-pill"><?php echo $is_edit ? 'ENTRY #' . htmlspecialchars($entry_id) : 'LIVE PLAN + STOCK SYNC'; ?></span>
+                <span><?php echo $is_edit ? 'Edit Production Entry' : 'Production Entry'; ?></span>
+                <?php if ($is_edit): ?><span class="rpe-pill">#<?php echo htmlspecialchars($entry_id); ?></span><?php endif; ?>
             </h1>
-            <div style="font-size:12px; color: var(--erp-text-muted); margin-top:2px;">
-                Select Machine &rarr; Pick Active Plan (1-click auto-fill) &rarr; Enter Output &rarr; Auto-updates Plan, Efficiency &amp; WIP/FG Stock
+            <div style="font-size:11.5px; color: var(--erp-text-muted); margin-top:2px;">
+                BOM-driven shift entry &bull; Auto-syncs Plan, Efficiency &amp; RM/FG Stock
             </div>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px;">
-            <a class="rpe-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan Board</a>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+            <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_daily_prod_entry'; ?>" target="_blank" title="Open Printable Daily Machine-Wise Entry Sheet">&#128424; Daily Entry Sheet</a>
+            <a class="rpe-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan</a>
             <a class="rpe-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Production/list'; ?>"><i class="i-Receipt-4"></i> Production Report</a>
         </div>
     </div>
@@ -335,12 +336,12 @@ if (!empty($active_plans)) {
         </div>
     </div>
 
-    <!-- STEP 2: Technical Specs & Machine Parameters -->
-    <div class="rpe-card">
-        <div class="rpe-sec-title">
-            <span>2. Rope / Strand Technical Parameters (Auto-Filled From Plan)</span>
-            <span class="rpe-sub">Editable if actual machine RPM or pitch differed during shift</span>
-        </div>
+    <!-- STEP 2: Technical Specs & Machine Parameters (Collapsible when BOM auto-fills) -->
+    <details class="rpe-card" id="rpe_tech_details" open style="padding:12px 16px;">
+        <summary class="rpe-sec-title" style="cursor:pointer; margin-bottom:10px; list-style:none;">
+            <span>2. Technical Parameters <small style="font-weight:600;color:var(--erp-text-muted);text-transform:none;">(Auto-filled from BOM / Plan — click to expand/collapse)</small></span>
+            <span class="rpe-sub">Editable if actual RPM or pitch differed &#9662;</span>
+        </summary>
 
         <div class="form-row">
             <div class="col-md-2 col-sm-6 mb-3">
@@ -437,7 +438,7 @@ if (!empty($active_plans)) {
                 <input type="number" step="1" class="form-control" id="rpe_target_mtrs" readonly value="<?php echo htmlspecialchars($cur_tmtrs); ?>">
             </div>
         </div>
-    </div>
+    </details>
 
     <!-- STEP 3: Shift Hours, Downtime, Output & Live Efficiency -->
     <div class="rpe-card">
