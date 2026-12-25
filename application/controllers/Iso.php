@@ -1282,13 +1282,38 @@ class Iso extends CI_Controller
                     name ASC
             ")->result_array()
             : array();
+
+        // Fetch existing production entries for selected date & shift
+        $entries_by_mc = array();
+        if ($mode !== 'blank' && $this->db->table_exists('production_entry')) {
+            $params = array($prod_date);
+            $sh_sql = '';
+            if ($shift !== '') {
+                $sh_sql = " AND UPPER(TRIM(COALESCE(P.shift,''))) = ? ";
+                $params[] = strtoupper($shift);
+            }
+            $emp_join = $this->db->table_exists('employee') ? "LEFT JOIN employee E ON (E.emp_code = P.operator_id OR CAST(E.id AS CHAR) = P.operator_id)" : "";
+            $emp_sel  = $this->db->table_exists('employee') ? "COALESCE(NULLIF(CONCAT_WS(' ', E.first_name, E.last_name),''), P.operator_id, '')" : "COALESCE(P.operator_id, '')";
+            $prows = $this->db->query("
+                SELECT P.*, {$emp_sel} AS operator_name
+                FROM production_entry P
+                {$emp_join}
+                WHERE P.entry_date = ? {$sh_sql}
+                ORDER BY P.entry_id ASC
+            ", $params)->result_array();
+            foreach ($prows as $pr) {
+                $entries_by_mc[intval($pr['mc_id'])][] = $pr;
+            }
+        }
+
         $data = array(
-            'company'   => $this->Isomodel->get_company_info(),
-            'doc'       => $this->Isomodel->get_doc_meta('MCI-PROD-DPE-05'),
-            'prod_date' => $prod_date,
-            'shift'     => $shift,
-            'mode'      => $mode,
-            'machines'  => $machines,
+            'company'       => $this->Isomodel->get_company_info(),
+            'doc'           => $this->Isomodel->get_doc_meta('MCI-PROD-DPE-05'),
+            'prod_date'     => $prod_date,
+            'shift'         => $shift,
+            'mode'          => $mode,
+            'machines'      => $machines,
+            'entries_by_mc' => $entries_by_mc,
         );
         $this->load->view('iso/print_daily_prod_entry', $data);
     }
@@ -1297,11 +1322,37 @@ class Iso extends CI_Controller
     {
         $test_date = trim((string)$this->input->get('test_date')) ?: date('Y-m-d');
         $shift     = trim((string)$this->input->get('shift'));
+        $qc_rows   = array();
+        if ($this->db->table_exists('qc_test1') && $this->db->table_exists('qc_log_test')) {
+            $params = array($test_date);
+            $sh_sql = '';
+            if ($shift !== '') {
+                $sh_sql = " AND UPPER(TRIM(COALESCE(L.shift,''))) = ? ";
+                $params[] = strtoupper($shift);
+            }
+            $m_join = $this->db->table_exists('machine_list') ? "LEFT JOIN machine_list M ON M.mc_id = L.mc_no" : "";
+            $m_sel  = $this->db->table_exists('machine_list') ? "COALESCE(M.name, '')" : "''";
+            $g_join = $this->db->table_exists('product_grade') ? "LEFT JOIN product_grade G ON G.id = L.product_grade" : "";
+            $g_sel  = $this->db->table_exists('product_grade') ? "COALESCE(G.name, '')" : "''";
+            $qc_rows = $this->db->query("
+                SELECT T.*, L.entry_date, L.shift, L.construction, L.finish_size AS hdr_size,
+                       L.inspector_name, L.qc_batch_no,
+                       {$m_sel} AS mc_name,
+                       {$g_sel} AS grade_name
+                FROM qc_test1 T
+                INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+                {$m_join}
+                {$g_join}
+                WHERE L.entry_date = ? {$sh_sql}
+                ORDER BY T.id ASC
+            ", $params)->result_array();
+        }
         $data = array(
             'company'   => $this->Isomodel->get_company_info(),
             'doc'       => $this->Isomodel->get_doc_meta('MCI-QC-SPT-04'),
             'test_date' => $test_date,
             'shift'     => $shift,
+            'qc_rows'   => $qc_rows,
         );
         $this->load->view('iso/print_spool_qc_entry', $data);
     }

@@ -10,18 +10,45 @@ $sel_dt  = trim((string)($prod_date ?? date('Y-m-d')));
 $sel_sh  = trim((string)($shift ?? ''));
 $mode    = trim((string)($mode ?? 'machines')); // 'machines' | 'blank'
 $mc_list = (isset($machines) && is_array($machines)) ? $machines : array();
+$by_mc   = (isset($entries_by_mc) && is_array($entries_by_mc)) ? $entries_by_mc : array();
 
 $rows = array();
+$tot_tgt_mtr = 0; $tot_act_mtr = 0; $tot_act_kg = 0; $tot_bob = 0; $tot_scr = 0;
+$used_mc_ids = array();
 if ($mode === 'machines' && !empty($mc_list)) {
     foreach ($mc_list as $m) {
-        $rows[] = array('mc_name' => (string)($m['name'] ?? ''), 'stage' => (string)($m['process_stage'] ?? ''));
+        $mid = intval($m['mc_id']);
+        $used_mc_ids[$mid] = true;
+        if (!empty($by_mc[$mid])) {
+            foreach ($by_mc[$mid] as $e) {
+                $tot_tgt_mtr += floatval($e['target_mtrs'] ?? 0);
+                $tot_act_mtr += floatval($e['qty_in_meter'] ?? 0);
+                $tot_act_kg  += floatval($e['total_qty'] ?? 0);
+                $tot_bob     += intval($e['no_of_spools'] ?? 0);
+                $tot_scr     += floatval($e['scrap_qty'] ?? 0);
+                $rows[] = array('mc_name' => (string)($m['name'] ?? ''), 'entry' => $e);
+            }
+        } else {
+            $rows[] = array('mc_name' => (string)($m['name'] ?? ''), 'entry' => null);
+        }
     }
-    // Add 2 extra blank rows for backup / manual machine entry
-    $rows[] = array('mc_name' => '', 'stage' => '');
-    $rows[] = array('mc_name' => '', 'stage' => '');
+    // Any entries for machines not in filtered list
+    foreach ($by_mc as $mid => $elist) {
+        if (!empty($used_mc_ids[$mid])) continue;
+        foreach ($elist as $e) {
+            $tot_tgt_mtr += floatval($e['target_mtrs'] ?? 0);
+            $tot_act_mtr += floatval($e['qty_in_meter'] ?? 0);
+            $tot_act_kg  += floatval($e['total_qty'] ?? 0);
+            $tot_bob     += intval($e['no_of_spools'] ?? 0);
+            $tot_scr     += floatval($e['scrap_qty'] ?? 0);
+            $rows[] = array('mc_name' => 'M/C #' . $mid, 'entry' => $e);
+        }
+    }
+    $rows[] = array('mc_name' => '', 'entry' => null);
+    $rows[] = array('mc_name' => '', 'entry' => null);
 } else {
     for ($k = 0; $k < 18; $k++) {
-        $rows[] = array('mc_name' => '', 'stage' => '');
+        $rows[] = array('mc_name' => '', 'entry' => null);
     }
 }
 ?>
@@ -142,34 +169,34 @@ if ($mode === 'machines' && !empty($mc_list)) {
             </tr>
         </thead>
         <tbody>
-        <?php $sn = 1; foreach ($rows as $r): ?>
+        <?php $sn = 1; foreach ($rows as $r): $e = $r['entry'] ?? null; ?>
             <tr>
                 <td><?php echo $sn++; ?></td>
                 <td class="mc-cell"><?php echo htmlspecialchars($r['mc_name']); ?></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
+                <td><?php echo $e ? htmlspecialchars((string)($e['operator_name'] ?? '')) : ''; ?></td>
+                <td><?php echo $e ? htmlspecialchars((string)($e['size'] ?? '')) : ''; ?></td>
+                <td><?php echo $e ? htmlspecialchars((string)($e['construction'] ?? '')) : ''; ?></td>
+                <td><?php echo $e ? htmlspecialchars((string)($e['material_grade'] ?? '')) : ''; ?></td>
+                <td><?php echo $e ? htmlspecialchars((string)($e['input_wire_dia'] ?? '')) : ''; ?></td>
+                <td><?php echo ($e && (floatval($e['mc_speed'] ?? 0) > 0 || floatval($e['pitch'] ?? 0) > 0)) ? htmlspecialchars(round(floatval($e['mc_speed'] ?? 0)) . ' / ' . floatval($e['pitch'] ?? 0)) : ''; ?></td>
+                <td><?php echo ($e && floatval($e['target_mtrs'] ?? 0) > 0) ? number_format(floatval($e['target_mtrs'])) : ''; ?></td>
+                <td><strong><?php echo ($e && floatval($e['qty_in_meter'] ?? 0) > 0) ? number_format(floatval($e['qty_in_meter'])) : ''; ?></strong></td>
+                <td><strong><?php echo ($e && floatval($e['total_qty'] ?? 0) > 0) ? number_format(floatval($e['total_qty']), 2) : ''; ?></strong></td>
+                <td><?php echo ($e && intval($e['no_of_spools'] ?? 0) > 0) ? intval($e['no_of_spools']) : ''; ?></td>
+                <td><?php echo ($e && floatval($e['scrap_qty'] ?? 0) > 0) ? number_format(floatval($e['scrap_qty']), 2) : ''; ?></td>
+                <td style="text-align:left;font-size:7.6px;"><?php echo $e ? htmlspecialchars(trim((floatval($e['down_time'] ?? 0) > 0 ? ($e['down_time'] . 'm ') : '') . (string)($e['down_reason'] ?? ''))) : ''; ?></td>
+                <td style="text-align:left;font-size:7.6px;"><?php echo $e ? htmlspecialchars((string)($e['remarks'] ?? '')) : ''; ?></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
         <tfoot>
             <tr>
                 <td colspan="8" style="text-align:right;padding-right:8px;">SHIFT TOTAL (कुल योग) :</td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
-                <td></td>
+                <td><?php echo $tot_tgt_mtr > 0 ? number_format($tot_tgt_mtr) : ''; ?></td>
+                <td><?php echo $tot_act_mtr > 0 ? number_format($tot_act_mtr) : ''; ?></td>
+                <td><?php echo $tot_act_kg > 0 ? number_format($tot_act_kg, 2) : ''; ?></td>
+                <td><?php echo $tot_bob > 0 ? $tot_bob : ''; ?></td>
+                <td><?php echo $tot_scr > 0 ? number_format($tot_scr, 2) : ''; ?></td>
                 <td colspan="2"></td>
             </tr>
         </tfoot>

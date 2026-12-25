@@ -7,8 +7,9 @@ $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00
 $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
 $sel_dt  = trim((string)($test_date ?? date('Y-m-d')));
 $sel_sh  = trim((string)($shift ?? ''));
+$qc_list = (isset($qc_rows) && is_array($qc_rows)) ? $qc_rows : array();
 $row_cnt = intval($this->input->get('rows'));
-if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = 26;
+if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = max(26, count($qc_list));
 ?>
 <!DOCTYPE html>
 <html lang="hi">
@@ -30,8 +31,8 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = 26;
     .hdr { display: flex; align-items: center; justify-content: space-between; border: 1px solid #1e293b; padding: 3px 7px; margin-bottom: 3px; gap: 10px; }
     .hdr-left { display: flex; align-items: center; gap: 7px; }
     .hdr-mid { text-align: center; flex: 1; }
-    .hdr-mid h1 { margin: 0; font-size: 12.5px; font-weight: 800; letter-spacing: 0.3px; }
-    .hdr-mid div { font-size: 7.8px; color: #475569; }
+    .hdr-mid h1 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: 0.4px; color: #0f172a; }
+    .hdr-mid div { font-size: 8.8px; color: #475569; margin-top: 1px; }
     .hdr-right { font-size: 7.8px; line-height: 1.3; text-align: right; white-space: nowrap; }
     .meta-bar {
         display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -82,7 +83,7 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = 26;
     <div class="hdr">
         <div class="hdr-left">
             <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:28px;max-width:52px;object-fit:contain;border-radius:4px;" onerror="this.style.display='none'"><?php endif; ?>
-            <strong style="font-size:9.8px;"><?php echo htmlspecialchars($comp_name); ?></strong>
+            <strong style="font-size:10.8px;"><?php echo htmlspecialchars($comp_name); ?></strong>
         </div>
         <div class="hdr-mid">
             <h1>DAILY SPOOL QC TESTING LOG (ALL MACHINES &amp; SIZES)</h1>
@@ -123,13 +124,28 @@ if ($row_cnt < 10 || $row_cnt > 40) $row_cnt = 26;
             </tr>
         </thead>
         <tbody>
-        <?php for ($k = 1; $k <= $row_cnt; $k++): ?>
+        <?php for ($k = 1; $k <= $row_cnt; $k++):
+            $qr = isset($qc_list[$k - 1]) ? $qc_list[$k - 1] : null;
+            $sc = $qr ? trim(((floatval($qr['finish_size'] ?? 0) ?: floatval($qr['hdr_size'] ?? 0)) ?: '') . (!empty($qr['construction']) ? ' ' . $qr['construction'] : '')) : '';
+            $dec = $qr ? strtoupper(substr(trim((string)($qr['qc_decision'] ?? '')), 0, 1)) : '';
+        ?>
             <tr>
                 <td style="color:#64748b;font-weight:700;"><?php echo $k; ?></td>
-                <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
-                <td></td><td></td><td></td><td></td><td></td><td></td>
-                <td class="pdf-cell">P &nbsp; D &nbsp; F</td>
-                <td></td>
+                <td style="font-weight:600;"><?php echo $qr ? htmlspecialchars((string)($qr['mc_name'] ?? '')) : ''; ?></td>
+                <td style="font-weight:700;"><?php echo $qr ? htmlspecialchars((string)($qr['coil_no'] ?? '')) : ''; ?></td>
+                <td><?php echo htmlspecialchars($sc); ?></td>
+                <td><?php echo $qr ? htmlspecialchars((string)($qr['grade_name'] ?? '')) : ''; ?></td>
+                <td><?php echo ($qr && floatval($qr['coil_weight'] ?? 0) > 0) ? number_format(floatval($qr['coil_weight']), 1) : ''; ?></td>
+                <td><?php echo ($qr && floatval($qr['length_mtr'] ?? 0) > 0) ? number_format(floatval($qr['length_mtr'])) : ''; ?></td>
+                <td><?php echo ($qr && intval($qr['no_of_joints'] ?? 0) > 0) ? intval($qr['no_of_joints']) : ''; ?></td>
+                <td><?php echo ($qr && floatval($qr['finish_size'] ?? 0) > 0) ? number_format(floatval($qr['finish_size']), 2) : ''; ?></td>
+                <td><?php echo ($qr && floatval($qr['lay_length'] ?? 0) > 0) ? number_format(floatval($qr['lay_length']), 1) : ''; ?></td>
+                <td><strong><?php echo ($qr && floatval($qr['breaking_load'] ?? 0) > 0) ? number_format(floatval($qr['breaking_load']), 1) : ''; ?></strong></td>
+                <td><?php echo ($qr && (floatval($qr['uts'] ?? 0) > 0 || floatval($qr['elongation_pct'] ?? 0) > 0)) ? htmlspecialchars(round(floatval($qr['uts'] ?? 0)) . '/' . floatval($qr['elongation_pct'] ?? 0)) : ''; ?></td>
+                <td><?php echo ($qr && (intval($qr['torsion_test'] ?? 0) > 0 || intval($qr['bend_test'] ?? 0) > 0)) ? htmlspecialchars(intval($qr['torsion_test'] ?? 0) . '/' . intval($qr['bend_test'] ?? 0)) : ''; ?></td>
+                <td><?php echo $qr ? htmlspecialchars(trim((floatval($qr['zinc_coating'] ?? 0) > 0 ? $qr['zinc_coating'] . ' ' : '') . (string)($qr['surface_check'] ?? ''))) : ''; ?></td>
+                <td class="pdf-cell"><?php if ($dec !== ''): ?><strong style="color:<?php echo $dec === 'P' ? '#15803d' : ($dec === 'F' ? '#b91c1c' : '#b45309'); ?>;font-size:8px;"><?php echo $dec === 'P' ? 'PASS' : ($dec === 'F' ? 'FAIL' : 'DEV'); ?></strong><?php else: ?>P &nbsp; D &nbsp; F<?php endif; ?></td>
+                <td style="text-align:left;font-size:7px;padding-left:3px;"><?php echo $qr ? htmlspecialchars(trim((string)($qr['nc_reason'] ?: $qr['remarks']))) : ''; ?></td>
             </tr>
         <?php endfor; ?>
         </tbody>
