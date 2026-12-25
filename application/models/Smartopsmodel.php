@@ -58,27 +58,6 @@ class Smartopsmodel extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
 
-        // Seed starter tooling items if empty
-        $cid = $this->cid();
-        if (intval($this->db->where('company_id', $cid)->count_all_results('erp_tooling_life')) === 0) {
-            $seeds = array(
-                array('DIE-CL-150', 'Closing Die 1.50 mm (TC)',   '250/6 TS-01', 600000, 145000),
-                array('KPL-165-01', 'Killing Plate 165/6',         '165/6 TS-01', 400000, 290000),
-                array('ROL-STR-01', 'Straightening Roller Set',    '165/6 TS-02', 800000, 740000),
-            );
-            foreach ($seeds as $s) {
-                $this->db->insert('erp_tooling_life', array(
-                    'company_id'     => $cid,
-                    'tool_code'      => $s[0],
-                    'tool_name'      => $s[1],
-                    'machine_name'   => $s[2],
-                    'rated_life_mtr' => $s[3],
-                    'used_mtr'       => $s[4],
-                    'installed_date' => date('Y-m-d', strtotime('-45 days')),
-                    'status'         => 'Active',
-                ));
-            }
-        }
         return true;
     }
 

@@ -72,35 +72,6 @@ class Plantopsmodel extends CI_Model
     {
         $cid = $this->cid();
         $rows = $this->db->query("SELECT * FROM erp_reel_master WHERE company_id = ? ORDER BY id ASC", array($cid))->result_array();
-        // Auto-seed standard Wire Rope & Strand Returnable Bobbins / Drums if empty
-        if (empty($rows)) {
-            $defaults = array(
-                array('SB-400',  '400mm Returnable Steel Bobbin',      'Steel Bobbin', '400 mm', 8.5,  150, 1200, 100),
-                array('SB-500',  '500mm Returnable Steel Bobbin',      'Steel Bobbin', '500 mm', 14.0, 250, 1800, 80),
-                array('SB-630',  '630mm Heavy Returnable Steel Bobbin','Steel Bobbin', '630 mm', 24.0, 450, 2800, 60),
-                array('WD-800',  '800mm Returnable Wooden Drum',       'Wooden Drum',  '800 mm', 22.0, 500, 2200, 50),
-                array('WD-1000', '1000mm Heavy Returnable Wooden Drum','Wooden Drum',  '1000 mm',38.0, 1000,3500, 30),
-                array('SD-800',  '800mm Returnable Steel Flange Drum', 'Steel Drum',   '800 mm', 32.0, 750, 4500, 40),
-            );
-            foreach ($defaults as $d) {
-                $this->db->insert('erp_reel_master', array(
-                    'company_id'        => $cid,
-                    'reel_code'         => $d[0],
-                    'reel_name'         => $d[1],
-                    'reel_type'         => $d[2],
-                    'flange_dia_mm'     => $d[3],
-                    'tare_wt_kg'        => $d[4],
-                    'capacity_kg'       => $d[5],
-                    'deposit_value'     => $d[6],
-                    'total_owned'       => $d[7],
-                    'in_plant_qty'      => $d[7],
-                    'with_customer_qty' => 0,
-                    'damaged_qty'       => 0,
-                    'status'            => 'Active',
-                ));
-            }
-            $rows = $this->db->query("SELECT * FROM erp_reel_master WHERE company_id = ? ORDER BY id ASC", array($cid))->result_array();
-        }
         return $rows;
     }
 

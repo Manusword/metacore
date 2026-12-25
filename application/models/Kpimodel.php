@@ -163,7 +163,7 @@ class Kpimodel extends CI_Model
             $plan_done_kg = floatval($pl['done'] ?? 0);
         }
         $plan_vs_actual = ($plan_tgt_kg > 0) ? round(($plan_done_kg / $plan_tgt_kg) * 100, 1) : 0.0;
-        $qual_pct = ($prod_kg + $scrap_kg) > 0 ? round(($prod_kg / ($prod_kg + $scrap_kg)) * 100, 1) : 100.0;
+        $qual_pct = ($prod_kg + $scrap_kg) > 0 ? round(($prod_kg / ($prod_kg + $scrap_kg)) * 100, 1) : 0.0;
         $avail_pct = ($prod_entries > 0) ? max(0, min(100, round(100 - (($down_min_prod / max(1, $prod_entries * 690)) * 100), 1))) : 0.0;
         $perf_pct = $avg_eff > 0 ? min(100, $avg_eff) : ($plan_vs_actual > 0 ? min(100, $plan_vs_actual) : 0.0);
         $oee_pct = ($prod_entries > 0) ? round(($avail_pct / 100) * ($perf_pct / 100) * ($qual_pct / 100) * 100, 1) : 0.0;
@@ -186,18 +186,18 @@ class Kpimodel extends CI_Model
             $aud_total = intval($au['tot'] ?? 0);
             $aud_closed = intval($au['cls'] ?? 0);
         }
-        $aud_closure_pct = ($aud_total > 0) ? round(($aud_closed / $aud_total) * 100, 1) : 100.0;
+        $aud_closure_pct = ($aud_total > 0) ? round(($aud_closed / $aud_total) * 100, 1) : 0.0;
 
         // ---- 3. PURCHASE & STORE ----
-        $pr_po_tat = 1.5; // realistic default if no timestamps
-        $stock_acc = 98.5;
+        $pr_po_tat = 0.0;
+        $stock_acc = 0.0;
         if ($this->db->table_exists('erp_stock_audits')) {
             $sa = $this->db->query("SELECT COUNT(*) c, COALESCE(SUM(total_items),0) ti, COALESCE(SUM(ABS(total_variance_kg)),0) vk FROM erp_stock_audits")->row_array();
             if ($sa && intval($sa['c']) > 0 && floatval($sa['ti']) > 0) {
                 $stock_acc = max(0, min(100, round(100 - (floatval($sa['vk']) / max(1, floatval($sa['ti']) * 100) * 100), 1)));
             }
         }
-        $sup_rating = 88.0;
+        $sup_rating = 0.0;
         if ($this->db->table_exists('qc_rm_inspection')) {
             $sr = $this->db->query("
                 SELECT COUNT(*) tot, SUM(CASE WHEN UPPER(COALESCE(overall_status,'OK')) IN ('OK','PASS','ACCEPTED','APPROVED') THEN 1 ELSE 0 END) okc
@@ -236,7 +236,7 @@ class Kpimodel extends CI_Model
         }
         $bd_hrs = round($bd_min / 60.0, 2);
         $mttr_hrs = ($bd_cnt > 0) ? round($bd_hrs / $bd_cnt, 2) : 0.0;
-        $pm_comp = 100.0;
+        $pm_comp = 0.0;
         if ($this->db->table_exists('erp_pm_schedules')) {
             $pm = $this->db->query("
                 SELECT COUNT(*) tot, SUM(CASE WHEN next_due_date >= CURDATE() THEN 1 ELSE 0 END) okc
@@ -260,7 +260,7 @@ class Kpimodel extends CI_Model
             $disp_tot = intval($ds['tot'] ?? 0);
             $late_cases = intval($ds['latec'] ?? 0);
         }
-        $otd_pct = ($disp_tot > 0) ? round((($disp_tot - $late_cases) / $disp_tot) * 100, 1) : 100.0;
+        $otd_pct = ($disp_tot > 0) ? round((($disp_tot - $late_cases) / $disp_tot) * 100, 1) : 0.0;
         $pack_err = 0;
 
         $actuals = array(
