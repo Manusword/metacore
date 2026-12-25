@@ -280,7 +280,28 @@ class Multibotmodel extends CI_Model
             return $this->_handle_dispatch_bot_message($chat_id, $text, $sender, $token, $cid);
         }
 
-        // Route Purchase / Production / QC Bots -> Photo/PDF AI Scan
+        // Route Production & QC Bots -> Handwritten Multi-Row Sheet Vision + Clarification + Table Approval
+        if ($role === 'production' || $role === 'qc') {
+            $this->load->model('Sheetbotmodel');
+            $file_id = '';
+            if (!empty($msg['photo']) && is_array($msg['photo'])) {
+                $last = end($msg['photo']);
+                $file_id = $last['file_id'] ?? '';
+            } elseif (!empty($msg['document']['file_id'])) {
+                $file_id = $msg['document']['file_id'];
+            }
+            if ($file_id === '') {
+                return $this->Sheetbotmodel->handle_text($role, $chat_id, $text, $sender, $msg_id, $token, $cid);
+            }
+            $dl = $this->Telegrammodel->download_tg_file($token, $file_id);
+            if (empty($dl['ok'])) {
+                $this->Telegrammodel->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => '⚠️ File download error: ' . ($dl['error'] ?? 'Unknown')));
+                return array('handled' => true);
+            }
+            return $this->Sheetbotmodel->handle_photo($role, $chat_id, $dl, $text, $sender, $msg_id, $token, $cid);
+        }
+
+        // Route Purchase Bot -> Photo/PDF AI Scan
         $action_map = array(
             'purchase'   => 'create_purchase_invoice',
             'production' => 'create_production_entry',
@@ -558,6 +579,11 @@ class Multibotmodel extends CI_Model
         $chat_id = (string)($cb['message']['chat']['id'] ?? '');
         $msg_id  = intval($cb['message']['message_id'] ?? 0);
         $user    = trim(($cb['from']['first_name'] ?? '') . ' ' . ($cb['from']['last_name'] ?? '')) ?: 'Telegram User';
+
+        if (strpos($data, 'sb_ok:') === 0 || strpos($data, 'sb_no:') === 0) {
+            $this->load->model('Sheetbotmodel');
+            return $this->Sheetbotmodel->handle_callback($role, $cb, $token, $cid);
+        }
 
         if (strpos($data, 'mb_ok:') === 0) {
             $iid = intval(substr($data, 6));
