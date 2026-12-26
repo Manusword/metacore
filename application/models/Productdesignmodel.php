@@ -311,6 +311,92 @@ class Productdesignmodel extends CI_Model
     }
 
     /**
+     * Resolve a BOM RM layer (even when product_design_items.rm_product_id = 0)
+     * to the real RM Master row in `product` using (material_type, wire_dia_mm, grade_name).
+     */
+    public function resolve_rm_product($rm_product_id, $material_type = '', $wire_dia_mm = 0, $grade_name = '', $component_label = '', $grade_id = 0)
+    {
+        static $rm_cache = null;
+        if ($rm_cache === null) {
+            $rm_cache = $this->get_rm_wires();
+        }
+
+        $rm_product_id = (int)$rm_product_id;
+        if ($rm_product_id > 0) {
+            foreach ($rm_cache as $rm) {
+                if ((int)$rm['product_id'] === $rm_product_id) {
+                    return $rm;
+                }
+            }
+            $row = $this->db->select('product_id, name, size')->get_where('product', array('product_id' => $rm_product_id))->row_array();
+            if (!empty($row)) return $row;
+        }
+
+        $mat = strtoupper(trim((string)$material_type));
+        $lbl = trim((string)$component_label);
+        if ($mat === '' || ($mat !== 'SS' && $mat !== 'GI')) {
+            $mat = (stripos($lbl, 'SS') !== false || stripos($lbl, 'Stainless') !== false) ? 'SS' : 'GI';
+        }
+
+        $dia = (float)$wire_dia_mm;
+        if ($dia <= 0 && preg_match('/(\d+\.\d+)/', $lbl, $dm)) {
+            $dia = (float)$dm[1];
+        }
+        if ($dia <= 0) return null;
+
+        $gname = strtoupper(trim((string)$grade_name));
+        if ($gname === '' && (int)$grade_id > 0) {
+            $gr = $this->db->select('name')->get_where('product_grade', array('id' => (int)$grade_id))->row_array();
+            if (!empty($gr['name'])) $gname = strtoupper(trim((string)$gr['name']));
+        }
+        // Extract grade token like 62A / 62B / 52B / 51A / 38B / G304 if composite string passed
+        if ($gname !== '' && preg_match('/(G304|38B|51A|52A|52B|62A|62B)/i', $gname, $gm)) {
+            $gname = strtoupper($gm[1]);
+        } elseif ($lbl !== '' && preg_match('/(G304|38B|51A|52A|52B|62A|62B)/i', $lbl, $gm)) {
+            $gname = strtoupper($gm[1]);
+        }
+
+        // 1. Exact match: material + dia (<= 0.006mm tol) + grade
+        if ($gname !== '') {
+            foreach ($rm_cache as $rm) {
+                if (strtoupper($rm['material_type']) === $mat
+                    && abs((float)$rm['dia_mm'] - $dia) <= 0.006
+                    && strtoupper(trim((string)$rm['grade_name'])) === $gname) {
+                    return $rm;
+                }
+            }
+        }
+
+        // 2. Fallback: exact (material + dia) if there is an unambiguous WIP stock row > 0
+        $mat_dia_matches = array();
+        foreach ($rm_cache as $rm) {
+            if (strtoupper($rm['material_type']) === $mat && abs((float)$rm['dia_mm'] - $dia) <= 0.006) {
+                $mat_dia_matches[] = $rm;
+            }
+        }
+        if (count($mat_dia_matches) === 1) {
+            return $mat_dia_matches[0];
+        }
+        if (count($mat_dia_matches) > 1 && $this->db->table_exists('stock')) {
+            $cand_ids = array();
+            $cand_by_id = array();
+            foreach ($mat_dia_matches as $cm) {
+                $cid = (int)$cm['product_id'];
+                $cand_ids[] = $cid;
+                $cand_by_id[$cid] = $cm;
+            }
+            $inSql = implode(',', $cand_ids);
+            $wrows = $this->db->query("SELECT product_id FROM stock WHERE stock_dept = 'WIP' AND weight > 0 AND product_id IN ($inSql) GROUP BY product_id")->result_array();
+            if (count($wrows) === 1) {
+                $wid = (int)$wrows[0]['product_id'];
+                if (isset($cand_by_id[$wid])) return $cand_by_id[$wid];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Find best matching Active Product Design for an FG Product + Grade
      */
     public function find_best_design_for_fg($fg_product_id, $grade_id = 0, $material_type = '')

@@ -755,8 +755,8 @@ class Production extends CI_Controller {
 			if ($spec_label !== '' && empty($existing['spec_label'])) $upd['spec_label'] = $spec_label;
 			if ($grade_id > 0 && intval($existing['grade_id']) === 0) $upd['grade_id'] = $grade_id;
 			$this->db->update('stock', $upd, array('stock_id' => $existing['stock_id']));
-		} else {
-			// Never insert negative stock — clamp at 0 when deducting unavailable stock
+		} elseif ($action === 'ADD') {
+			// Only insert new stock row on ADD (never create phantom 0-Kg rows on SUB!)
 			$init_wt = max(0, round($delta_wt, 2));
 			$init_sp = max(0, $delta_sp);
 			$this->db->insert('stock', array(
@@ -1096,9 +1096,16 @@ class Production extends CI_Controller {
 		$posted_moves = array();
 
 		if (!empty($design_exploded['design'])) {
+			$this->load->model('Productdesignmodel');
 			$d_hdr = $design_exploded['design'];
 			$d_code = $d_hdr['design_code'];
+			$d_mat  = !empty($d_hdr['material_type']) ? $d_hdr['material_type'] : '';
 			$d_tot_wt = max(0.0001, (float)$d_hdr['calc_wt_per_mtr_gm']);
+			$entry_grade_name = $material_grade;
+			if ($grade_id > 0) {
+				$gr_row = $this->db->select('name')->get_where('product_grade', array('id' => $grade_id))->row_array();
+				if (!empty($gr_row['name'])) $entry_grade_name = trim((string)$gr_row['name']);
+			}
 
 			if ($bom_stock_mode === 'STAGE_BY_STAGE' && intval($d_hdr['stage_no']) > 1 && !empty($d_hdr['items'])) {
 				// Deduct each direct layer (Sub-Stage Strands from WIP + Direct RM wires from WIP)
@@ -1109,6 +1116,11 @@ class Production extends CI_Controller {
 					if ($ly['component_source'] === 'RM') {
 						$rm_pid = intval($ly['rm_product_id']);
 						$rm_lbl = !empty($ly['rm_product_name']) ? $ly['rm_product_name'] : $ly['component_label'];
+						$resolved_rm = $this->Productdesignmodel->resolve_rm_product($rm_pid, $d_mat, $ly['wire_dia_mm'], $entry_grade_name, $ly['component_label'], $grade_id);
+						if (!empty($resolved_rm['product_id'])) {
+							$rm_pid = (int)$resolved_rm['product_id'];
+							$rm_lbl = $resolved_rm['name'];
+						}
 						$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
 						$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$ly['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
 						$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
@@ -1125,6 +1137,11 @@ class Production extends CI_Controller {
 					if ($ded_kg <= 0) continue;
 					$rm_pid = intval($rm['rm_product_id']);
 					$rm_lbl = $rm['rm_name'];
+					$resolved_rm = $this->Productdesignmodel->resolve_rm_product($rm_pid, $d_mat, $rm['wire_dia_mm'], $entry_grade_name, $rm_lbl, $grade_id);
+					if (!empty($resolved_rm['product_id'])) {
+						$rm_pid = (int)$resolved_rm['product_id'];
+						$rm_lbl = $resolved_rm['name'];
+					}
 					$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
 					$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$rm['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed (" . $rm['pct_share'] . "%) M/C #$mc_no Entry #$entry_id ($plan_code)");
 					$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$rm['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
