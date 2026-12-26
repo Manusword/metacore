@@ -1393,40 +1393,56 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 })();
 </script>
 <style>
-.header-topnav ul.menu > li.erp-menu-active > div > div > a,
-.header-topnav ul.menu > li.erp-menu-active > div > div > label {
+/* Top-level active menu tab: bottom border + font color only */
+.layout-horizontal-bar .header-topnav .topnav ul.menu > li.erp-menu-active > div > div > a,
+.layout-horizontal-bar .header-topnav .topnav ul.menu > li.erp-menu-active > div > div > label {
     background: transparent !important;
     color: #e37209 !important;
     font-weight: 800 !important;
     box-shadow: inset 0 -2px 0 #e37209 !important;
 }
-.header-topnav ul.menu ul li.erp-menu-active > a,
-.header-topnav ul.menu ul li a.erp-menu-active,
-.header-topnav ul.menu ul li.has-submenu.erp-menu-active > a,
-.header-topnav ul.menu ul li.has-submenu ul li.erp-menu-active > a,
-.header-topnav ul.menu ul li.has-submenu ul li a.erp-menu-active {
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li.erp-menu-active > div > div > a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul.menu > li.erp-menu-active > div > div > label {
+    background: transparent !important;
+    color: #fb923c !important;
+    font-weight: 800 !important;
+    box-shadow: inset 0 -2px 0 #fb923c !important;
+}
+
+/* Submenu & Submenu2 (including HR): soft orange bg + bold font color */
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li.erp-menu-active > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li > a.erp-menu-active,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li.erp-menu-active > a,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li.erp-menu-active > a {
     background: rgba(227, 114, 9, 0.14) !important;
     color: #c25e00 !important;
     font-weight: 800 !important;
     box-shadow: none !important;
     border-radius: 5px !important;
 }
-html[data-theme="dark"] .header-topnav ul.menu > li.erp-menu-active > div > div > a,
-html[data-theme="dark"] .header-topnav ul.menu > li.erp-menu-active > div > div > label {
-    background: transparent !important;
-    color: #fb923c !important;
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li.erp-menu-active > a .item-name,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul li ul li > a.erp-menu-active .item-name,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li.erp-menu-active > a .item-name,
+html[data-theme="light"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li.erp-menu-active > a .item-name {
+    color: #c25e00 !important;
     font-weight: 800 !important;
-    box-shadow: inset 0 -2px 0 #fb923c !important;
 }
-html[data-theme="dark"] .header-topnav ul.menu ul li.erp-menu-active > a,
-html[data-theme="dark"] .header-topnav ul.menu ul li a.erp-menu-active,
-html[data-theme="dark"] .header-topnav ul.menu ul li.has-submenu.erp-menu-active > a,
-html[data-theme="dark"] .header-topnav ul.menu ul li.has-submenu ul li.erp-menu-active > a,
-html[data-theme="dark"] .header-topnav ul.menu ul li.has-submenu ul li a.erp-menu-active {
+
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul li.erp-menu-active > a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul li > a.erp-menu-active,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li.erp-menu-active > a,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li.erp-menu-active > a {
     background: rgba(251, 146, 60, 0.22) !important;
     color: #fb923c !important;
     font-weight: 800 !important;
     box-shadow: none !important;
     border-radius: 5px !important;
+}
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul li.erp-menu-active > a .item-name,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul li ul li > a.erp-menu-active .item-name,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul ul li.erp-menu-active > a .item-name,
+html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.has-submenu > ul > li.erp-menu-active > a .item-name {
+    color: #fb923c !important;
+    font-weight: 800 !important;
 }
 </style>
