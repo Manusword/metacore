@@ -422,6 +422,7 @@ class Dispatch extends CI_Controller {
 		$rate = isset($_REQUEST['rate']) ? explode('~', $_REQUEST['rate']) : array();
 		$grade = isset($_REQUEST['grade']) ? explode('~', $_REQUEST['grade']) : array();
 		$order = isset($_REQUEST['order']) ? explode('~', $_REQUEST['order']) : array();
+		$order_mtr = isset($_REQUEST['order_mtr']) ? explode('~', $_REQUEST['order_mtr']) : array();
 		$unit = isset($_REQUEST['unit']) ? explode('~', $_REQUEST['unit']) : array();
 		$forecast = isset($_REQUEST['forecast']) ? explode('~', $_REQUEST['forecast']) : array();
 		$cost = isset($_REQUEST['cost']) ? explode('~', $_REQUEST['cost']) : array();
@@ -451,6 +452,10 @@ class Dispatch extends CI_Controller {
 		if ($valid_rows === 0) {
 			echo "Please add at least one Rope / Strand product with Order Qty > 0.";
 			return;
+		}
+
+		if (!$this->db->field_exists('order_mtr', 'customer_schedule_details')) {
+			$this->db->query("ALTER TABLE customer_schedule_details ADD COLUMN order_mtr DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER order_qty");
 		}
 
 		//----------------------------------------------------------------------insert
@@ -503,6 +508,7 @@ class Dispatch extends CI_Controller {
 							'product_grade' => $r_grade,
 							'forecast_qty' => isset($forecast[$i]) ? $forecast[$i] : '',
 							'order_qty' => $oqty,
+							'order_mtr' => isset($order_mtr[$i]) ? floatval($order_mtr[$i]) : 0,
 							'unit' => !empty($unit[$i]) ? trim($unit[$i]) : 'Kgs',
 							'amt' => $r_amt,
 							'from_date' => $fromdate1,
@@ -574,6 +580,7 @@ class Dispatch extends CI_Controller {
 							'product_grade' => $r_grade,
 							'forecast_qty' => isset($forecast[$i]) ? $forecast[$i] : '',
 							'order_qty' => $oqty,
+							'order_mtr' => isset($order_mtr[$i]) ? floatval($order_mtr[$i]) : 0,
 							'unit' => !empty($unit[$i]) ? trim($unit[$i]) : 'Kgs',
 							'amt' => $r_amt,
 							'from_date' => $fromdate1,
@@ -595,6 +602,7 @@ class Dispatch extends CI_Controller {
 							'product_grade' => $r_grade,
 							'forecast_qty' => isset($forecast[$i]) ? $forecast[$i] : '',
 							'order_qty' => $oqty,
+							'order_mtr' => isset($order_mtr[$i]) ? floatval($order_mtr[$i]) : 0,
 							'unit' => !empty($unit[$i]) ? trim($unit[$i]) : 'Kgs',
 							'amt' => $r_amt,
 							'from_date' => $fromdate1,
@@ -1876,6 +1884,10 @@ class Dispatch extends CI_Controller {
 		
 		
 		
+		if (!$this->db->field_exists('order_mtr', 'customer_schedule_details')) {
+			$this->db->query("ALTER TABLE customer_schedule_details ADD COLUMN order_mtr DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER order_qty");
+		}
+
 		//----------------------------------------------------------------------insert
 		if(empty($_REQUEST['id']) and !empty($_REQUEST['customer_id']))
 		{ 

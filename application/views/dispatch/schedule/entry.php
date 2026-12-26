@@ -185,6 +185,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 $r_pack = !empty($w['packing_type']) ? $w['packing_type'] : (!empty($w['oil']) ? $w['oil'] : 'Wooden Reel');
                 $r_rate = isset($w['rate']) ? $w['rate'] : '';
                 $r_qty = isset($w['order_qty']) ? $w['order_qty'] : '';
+                $r_mtr = isset($w['order_mtr']) && floatval($w['order_mtr']) > 0 ? $w['order_mtr'] : '';
                 $r_amt = isset($w['amt']) ? $w['amt'] : '';
                 $r_due = !empty($w['to_date']) ? $this->Base->change_date_dmy($w['to_date']) : $default_due_dmy;
                 $r_prio = !empty($w['priority']) ? $w['priority'] : $cur_priority;
@@ -235,7 +236,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                     </div>
                     <div>
                         <label class="ord-flbl">Order Mtr</label>
-                        <input type="number" step="any" min="0" class="form-control ord-mtr" placeholder="Auto" oninput="recalcOrdRow(this, 'mtr');">
+                        <input type="number" step="any" min="0" class="form-control ord-mtr" placeholder="Auto" value="<?php echo htmlspecialchars($r_mtr); ?>" oninput="recalcOrdRow(this, 'mtr');">
                     </div>
                     <div>
                         <label class="ord-flbl">Rate (₹/Kg)</label>
@@ -520,7 +521,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
         if (!customer) { alert('Please select a Customer.'); $('#ord_customer').focus(); return; }
         if (!poNo) { alert('Please enter Customer PO / Order No.'); $('#ord_po_no').focus(); return; }
 
-        var detIds = [], goods = [], grades = [], packs = [], rates = [], orders = [], units = [], costs = [], froms = [], tos = [], rprios = [], rems = [];
+        var detIds = [], goods = [], grades = [], packs = [], rates = [], orders = [], orderMtrs = [], units = [], costs = [], froms = [], tos = [], rprios = [], rems = [];
         var valid = 0;
         $('#ord_rows_wrap .ord-row-card').each(function() {
             var pid = $(this).find('.ord-prod').val();
@@ -534,6 +535,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 var rt = parseFloat($(this).find('.ord-rate').val()) || 0;
                 rates.push(rt);
                 orders.push(qty);
+                orderMtrs.push(parseFloat($(this).find('.ord-mtr').val()) || 0);
                 units.push('Kgs');
                 costs.push((qty * rt).toFixed(2));
                 froms.push(poDate || "<?php echo date('d-m-Y'); ?>");
@@ -567,6 +569,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
             oil: packs.join('~'),
             rate: rates.join('~'),
             order: orders.join('~'),
+            order_mtr: orderMtrs.join('~'),
             unit: units.join('~'),
             cost: costs.join('~'),
             fromdate: froms.join('~'),

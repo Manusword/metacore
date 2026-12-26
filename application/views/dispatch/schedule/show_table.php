@@ -610,10 +610,11 @@ ksort($grade_summary);
                                 $i_due = (!empty($it['to_date']) && $it['to_date'] !== '0000-00-00') ? date('d M Y', strtotime($it['to_date'])) : '-';
                                 $i_over = ($ir > 0 && !empty($it['to_date']) && $it['to_date'] < $today_ymd);
                                 $i_des = isset($qinf['design_info']) ? $qinf['design_info'] : (isset($design_by_prod[intval($it['product_id'])]) ? $design_by_prod[intval($it['product_id'])] : null);
-                                $i_wt = !empty($i_des) ? floatval($i_des['calc_wt_per_mtr_gm'] ?? 0) : 0;
-                                $io_m = ($i_wt > 0 && $io > 0) ? (($io * 1000.0) / $i_wt) : 0;
-                                $is_m = ($i_wt > 0 && $is > 0) ? (($is * 1000.0) / $i_wt) : 0;
-                                $ir_m = ($i_wt > 0 && $ir > 0) ? (($ir * 1000.0) / $i_wt) : 0;
+                                // Prefer EXACT saved order_mtr from schedule entry (proportional for sent/rem)
+                                $saved_mtr = floatval($it['order_mtr'] ?? 0);
+                                $io_m = $saved_mtr;
+                                $is_m = ($saved_mtr > 0 && $io > 0) ? ($saved_mtr * ($is / $io)) : 0;
+                                $ir_m = ($saved_mtr > 0) ? max(0, $saved_mtr - $is_m) : 0;
                                 $po_ord_mtr += $io_m; $po_snd_mtr += $is_m; $po_rem_mtr += $ir_m;
                         ?>
                             <tr>
@@ -976,14 +977,16 @@ ksort($grade_summary);
                         <td class="text-right" style="white-space:nowrap;">
                             <?php
                                 $line_pct = ($ord > 0) ? min(100, round(($sent / $ord) * 100, 1)) : 0;
-                                $row_wt_gm = !empty($row_des) ? floatval($row_des['calc_wt_per_mtr_gm'] ?? 0) : 0;
+                                $line_mtr = floatval($r['order_mtr'] ?? 0);
+                                $line_sm = ($line_mtr > 0 && $ord > 0) ? ($line_mtr * ($sent / $ord)) : 0;
+                                $line_rm = ($line_mtr > 0) ? max(0, $line_mtr - $line_sm) : 0;
                             ?>
                             <b><?php echo number_format($ord, 1); ?></b> /
                             <span style="color:var(--erp-green);"><?php echo number_format($sent, 1); ?></span> /
                             <b style="color:<?php echo ($pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($pend, 1); ?></b>
-                            <?php if ($row_wt_gm > 0): ?>
+                            <?php if ($line_mtr > 0): ?>
                                 <div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">
-                                    <?php echo number_format(($ord * 1000.0) / $row_wt_gm); ?> / <?php echo number_format(($sent * 1000.0) / $row_wt_gm); ?> / <?php echo number_format(($pend * 1000.0) / $row_wt_gm); ?> mtr
+                                    <?php echo number_format($line_mtr); ?> / <?php echo number_format($line_sm); ?> / <?php echo number_format($line_rm); ?> mtr
                                 </div>
                             <?php endif; ?>
                             <div style="margin-top:3px;">
