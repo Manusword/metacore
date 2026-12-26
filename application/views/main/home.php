@@ -64,6 +64,7 @@
 								window.history.pushState('page2', 'Title', url);
 								$('#page_show').html(data);
 								$('.loader').hide();
+								if (window.erpHighlightActiveMenu) window.erpHighlightActiveMenu(name);
 							});
 				});
 	}//function close
