@@ -370,13 +370,13 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
             Include PDIR
         </label>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_packing" checked onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_packing" onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
             Include Packing List
         </label>
         <?php } ?>
         <?php if (!$packing_only_mode && !$tc_only_mode && $has_tc_sheet) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_tc" checked onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_tc" onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
             Include Test Certificate (TC)
         </label>
         <?php } ?>
@@ -881,7 +881,7 @@ if ($show_packing_block) {
     }
 ?>
 <!-- Ink-Friendly Pure White A4 Sheet: Detailed Packing List (Weight & Spool Slip — No Commercial Rates) -->
-<div class="inv-sheet" id="packing_list_sheet">
+<div class="inv-sheet" id="packing_list_sheet"<?php echo (!$packing_only_mode && !$is_email_mode) ? ' style="display:none;"' : ''; ?>>
     <div class="inv-top-bar">
         <span style="font-size:10px; color:#475569; font-weight:600;">Annexure to Invoice #<?php echo htmlspecialchars($inv_no_disp); ?> (Date: <?php echo htmlspecialchars($pk_dt_fmt); ?>)</span>
         <span class="inv-top-title">PACKING LIST</span>
@@ -1199,7 +1199,7 @@ if ($show_tc_block) {
     }
 ?>
 <!-- Ink-Friendly Pure White A4 Sheet: Auto-Generated Customer Mill Test Certificate (MTC / TC) -->
-<div class="inv-sheet" id="tc_certificate_sheet">
+<div class="inv-sheet" id="tc_certificate_sheet"<?php echo (!$tc_only_mode && !$is_email_mode) ? ' style="display:none;"' : ''; ?>>
     <div class="inv-top-bar">
         <span style="font-size:10px; color:#475569; font-weight:600;">EN 10204 3.1 / IS Standard Inspection Certificate</span>
         <span class="inv-top-title">MILL TEST CERTIFICATE (TC)</span>
