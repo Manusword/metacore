@@ -1528,26 +1528,31 @@ if ($show_pdir_block) {
     $pdir_inv_no    = trim((string)($inv_no_disp ?? ($inv['invoice_no'] ?? '')));
     $pdir_inv_dt    = !empty($inv['invoice_date']) ? date('d-m-Y', strtotime($inv['invoice_date'])) : date('d-m-Y');
 
-    // Match FG standard from qc_spec1 by size of dispatched item(s)
+    // Match FG standard from qc_spec1 by exact product_id first, then material_type + size
     $pdir_rows = !empty($rows) ? $rows : array();
     $pdir_first = !empty($pdir_rows[0]) ? $pdir_rows[0] : array();
+    $pdir_pid   = intval($pdir_first['product_id'] ?? 0);
     $pdir_pname = trim((string)($pdir_first['product_name'] ?? ''));
+    $pdir_gname = trim((string)($pdir_first['grade_name'] ?? ''));
+    $pdir_item_mat = (stripos($pdir_pname, 'SS') !== false || strtoupper($pdir_gname) === 'G304') ? 'SS' : 'GI';
     $pdir_size  = 0.0;
     if (preg_match('/(\d+\.\d+)/', $pdir_pname, $sm)) $pdir_size = floatval($sm[1]);
+    $pdir_item_cons = '';
+    if (preg_match('/\(([^)]+)\)/', $pdir_pname, $cm)) $pdir_item_cons = str_replace(array(' ', '*'), array('', 'x'), trim($cm[1]));
     $pdir_spec = array();
     if ($CI->db->table_exists('qc_spec1')) {
-        if ($pdir_size > 0) {
-            $pdir_spec = $CI->db->query("SELECT * FROM qc_spec1 WHERE product_type='FG' AND ABS(size - ?) < 0.05 ORDER BY (spec_code LIKE 'FG-PDIR-%') DESC, id ASC LIMIT 1", array($pdir_size))->row_array() ?: array();
+        if ($pdir_pid > 0) {
+            $pdir_spec = $CI->db->query("SELECT * FROM qc_spec1 WHERE product_type='FG' AND product_id = ? AND status = 'Active' ORDER BY id ASC LIMIT 1", array($pdir_pid))->row_array() ?: array();
         }
-        if (empty($pdir_spec)) {
-            $pdir_spec = $CI->db->query("SELECT * FROM qc_spec1 WHERE product_type='FG' AND spec_code LIKE 'FG-PDIR-%' ORDER BY id ASC LIMIT 1")->row_array() ?: array();
+        if (empty($pdir_spec) && $pdir_size > 0) {
+            $pdir_spec = $CI->db->query("SELECT * FROM qc_spec1 WHERE product_type='FG' AND UPPER(material_type) = ? AND ABS(size - ?) < 0.05 AND status = 'Active' ORDER BY (spec_code LIKE 'FG-PDIR-%') DESC, id ASC LIMIT 1", array($pdir_item_mat, $pdir_size))->row_array() ?: array();
         }
     }
-    $pdir_sp_od = !empty($pdir_spec['size']) ? number_format(floatval($pdir_spec['size']), 2) . ' mm (-' . number_format(floatval($pdir_spec['min_tole'] ?? 0), 2) . '/+' . number_format(floatval($pdir_spec['max_tole'] ?? 0), 2) . ')' : ($pdir_pname ?: 'As per Order');
+    $pdir_sp_od = !empty($pdir_spec['size']) ? number_format(floatval($pdir_spec['size']), 2) . ' mm (-' . number_format(floatval($pdir_spec['min_tole'] ?? 0), 2) . '/+' . number_format(floatval($pdir_spec['max_tole'] ?? 0), 2) . ')' : ($pdir_size > 0 ? number_format($pdir_size, 2) . ' mm (As per Order)' : ($pdir_pname ?: 'As per Order'));
     $pdir_bl    = !empty($pdir_spec['bl_min_kgf']) && floatval($pdir_spec['bl_min_kgf']) > 0 ? number_format(floatval($pdir_spec['bl_min_kgf']), 0) . ' kgf Min.' : 'As per Std.';
-    $pdir_cons  = !empty($pdir_spec['construction']) ? $pdir_spec['construction'] : '—';
+    $pdir_cons  = !empty($pdir_spec['construction']) ? $pdir_spec['construction'] : ($pdir_item_cons ?: '—');
     $pdir_lay   = !empty($pdir_spec['lay_direction']) ? $pdir_spec['lay_direction'] : 'RH (Z)';
-    $pdir_mat   = !empty($pdir_spec['material_type']) ? $pdir_spec['material_type'] : 'GI / SS';
+    $pdir_mat   = $pdir_item_mat . ($pdir_gname !== '' ? ' / ' . $pdir_gname : '');
     $pdir_rem   = !empty($pdir_spec['remarks']) ? $pdir_spec['remarks'] : '1 Bend OK / 2 Bend NG';
 ?>
 <div class="inv-sheet" id="pdir_report_sheet" style="page-break-before:always; color:#111; font-family:'Segoe UI',Arial,sans-serif;<?php echo (!$pdir_only_mode && !$is_email_mode) ? ' display:none;' : ''; ?>">
