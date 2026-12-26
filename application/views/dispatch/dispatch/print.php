@@ -366,7 +366,7 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
     <div class="pt-group">
         <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && !$pdir_only_mode) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_pdir" checked onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_pdir" onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
             Include PDIR
         </label>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
@@ -1550,7 +1550,7 @@ if ($show_pdir_block) {
     $pdir_mat   = !empty($pdir_spec['material_type']) ? $pdir_spec['material_type'] : 'GI / SS';
     $pdir_rem   = !empty($pdir_spec['remarks']) ? $pdir_spec['remarks'] : '1 Bend OK / 2 Bend NG';
 ?>
-<div class="inv-sheet" id="pdir_report_sheet" style="page-break-before:always; color:#111; font-family:'Segoe UI',Arial,sans-serif;">
+<div class="inv-sheet" id="pdir_report_sheet" style="page-break-before:always; color:#111; font-family:'Segoe UI',Arial,sans-serif;<?php echo (!$pdir_only_mode && !$is_email_mode) ? ' display:none;' : ''; ?>">
     <div style="flex:1; display:flex; flex-direction:column;">
     <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
         <tr>
