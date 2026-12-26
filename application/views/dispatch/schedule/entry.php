@@ -69,8 +69,8 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
     }
     .ord-row-grid {
         display: grid;
-        grid-template-columns: minmax(190px, 2.2fr) 105px 120px 92px 88px 98px 115px 100px minmax(110px, 1.1fr) 34px;
-        gap: 8px; align-items: end;
+        grid-template-columns: minmax(175px, 2fr) 100px 110px 84px 92px 80px 92px 104px 90px minmax(95px, 1fr) 34px;
+        gap: 7px; align-items: end;
     }
     @media (max-width: 1280px) { .ord-row-grid { grid-template-columns: repeat(4, minmax(120px, 1fr)); } }
     .ord-flbl { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--erp-text-muted); margin-bottom: 3px; }
@@ -231,11 +231,15 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                     </div>
                     <div>
                         <label class="ord-flbl">Order Qty (Kg) *</label>
-                        <input type="number" step="any" min="0" class="form-control ord-qty" placeholder="500" value="<?php echo htmlspecialchars($r_qty); ?>" oninput="recalcOrdRow(this);">
+                        <input type="number" step="any" min="0" class="form-control ord-qty" placeholder="500" value="<?php echo htmlspecialchars($r_qty); ?>" oninput="recalcOrdRow(this, 'kg');">
+                    </div>
+                    <div>
+                        <label class="ord-flbl">Order Mtr</label>
+                        <input type="number" step="any" min="0" class="form-control ord-mtr" placeholder="Auto" oninput="recalcOrdRow(this, 'mtr');">
                     </div>
                     <div>
                         <label class="ord-flbl">Rate (₹/Kg)</label>
-                        <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" value="<?php echo htmlspecialchars($r_rate); ?>" oninput="recalcOrdRow(this);">
+                        <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" value="<?php echo htmlspecialchars($r_rate); ?>" oninput="recalcOrdRow(this, 'rate');">
                     </div>
                     <div>
                         <label class="ord-flbl">Amount (₹)</label>
@@ -276,6 +280,10 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 <div>
                     <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Total Order Qty</div>
                     <div style="font-size:16px; font-weight:800; color:var(--erp-accent-text);" id="ord_sum_qty">0.00 Kg</div>
+                </div>
+                <div>
+                    <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Total Order Mtr</div>
+                    <div style="font-size:16px; font-weight:800; color:var(--erp-cyan);" id="ord_sum_mtr">0 mtr</div>
                 </div>
                 <div>
                     <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Total Order Value</div>
@@ -340,11 +348,15 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
             </div>
             <div>
                 <label class="ord-flbl">Order Qty (Kg) *</label>
-                <input type="number" step="any" min="0" class="form-control ord-qty" placeholder="500" oninput="recalcOrdRow(this);">
+                <input type="number" step="any" min="0" class="form-control ord-qty" placeholder="500" oninput="recalcOrdRow(this, 'kg');">
+            </div>
+            <div>
+                <label class="ord-flbl">Order Mtr</label>
+                <input type="number" step="any" min="0" class="form-control ord-mtr" placeholder="Auto" oninput="recalcOrdRow(this, 'mtr');">
             </div>
             <div>
                 <label class="ord-flbl">Rate (₹/Kg)</label>
-                <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" oninput="recalcOrdRow(this);">
+                <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" oninput="recalcOrdRow(this, 'rate');">
             </div>
             <div>
                 <label class="ord-flbl">Amount (₹)</label>
@@ -376,6 +388,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
 
 <script>
     var ordGradeIdByName = <?php echo json_encode($g_id_by_name); ?>;
+    var ordFgWtGmMap = <?php echo json_encode(isset($fg_wt_gm_map) && is_array($fg_wt_gm_map) ? $fg_wt_gm_map : new stdClass()); ?>;
     var ordCustomerOptionsHtml = '';
 
     function initOrdDatepickers() {
@@ -460,9 +473,22 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
         recalcOrdTotals();
     }
 
-    function recalcOrdRow(el) {
+    function recalcOrdRow(el, src) {
         var $row = $(el).closest('.ord-row-card');
+        var pid = String($row.find('.ord-prod').val() || '');
+        var wtGm = parseFloat(ordFgWtGmMap[pid] || 0) || 0;
         var qty = parseFloat($row.find('.ord-qty').val()) || 0;
+        var mtr = parseFloat($row.find('.ord-mtr').val()) || 0;
+
+        if (src === 'mtr' && wtGm > 0) {
+            qty = mtr > 0 ? Math.round(((mtr * wtGm) / 1000.0) * 100) / 100 : 0;
+            $row.find('.ord-qty').val(qty > 0 ? qty : '');
+        } else if (wtGm > 0) {
+            mtr = qty > 0 ? Math.round((qty * 1000.0) / wtGm) : 0;
+            $row.find('.ord-mtr').val(mtr > 0 ? mtr : '');
+        }
+        $row.find('.ord-mtr').attr('title', wtGm > 0 ? ('BOM Wt: ' + wtGm.toFixed(2) + ' g/m') : 'No BOM weight linked');
+
         var rate = parseFloat($row.find('.ord-rate').val()) || 0;
         var amt = (qty > 0 && rate > 0) ? (qty * rate).toFixed(2) : '0.00';
         $row.find('.ord-amt').val(amt);
@@ -470,17 +496,20 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
     }
 
     function recalcOrdTotals() {
-        var cnt = 0, totQty = 0, totAmt = 0;
+        var cnt = 0, totQty = 0, totMtr = 0, totAmt = 0;
         $('#ord_rows_wrap .ord-row-card').each(function() {
             var pid = $(this).find('.ord-prod').val();
             var q = parseFloat($(this).find('.ord-qty').val()) || 0;
+            var m = parseFloat($(this).find('.ord-mtr').val()) || 0;
             var a = parseFloat($(this).find('.ord-amt').val()) || 0;
             if (pid || q > 0) cnt++;
             totQty += q;
+            totMtr += m;
             totAmt += a;
         });
         $('#ord_sum_cnt').text(cnt);
         $('#ord_sum_qty').text(totQty.toFixed(2) + ' Kg');
+        $('#ord_sum_mtr').text(Math.round(totMtr).toLocaleString('en-IN') + ' mtr');
         $('#ord_sum_amt').text('₹' + totAmt.toFixed(2));
     }
 

@@ -321,6 +321,21 @@ class Dispatch extends CI_Controller {
 			WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods')
 			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
 		")->result_array();
+		$fg_wt_gm_map = array();
+		if ($this->db->table_exists('product_design')) {
+			$drows = $this->db->query("
+				SELECT fg_product_id, calc_wt_per_mtr_gm
+				FROM product_design
+				WHERE status = 'Active' AND fg_product_id > 0 AND calc_wt_per_mtr_gm > 0
+				ORDER BY stage_no DESC, id DESC
+			")->result_array();
+			foreach ($drows as $dr) {
+				$fpid = intval($dr['fg_product_id']);
+				if (!isset($fg_wt_gm_map[$fpid])) $fg_wt_gm_map[$fpid] = floatval($dr['calc_wt_per_mtr_gm']);
+			}
+		}
+		$result['fg_wt_gm_map'] = $fg_wt_gm_map;
+
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = intval($this->uri->segment(3));
@@ -741,6 +756,21 @@ class Dispatch extends CI_Controller {
 		$result['reels_master'] = $this->Plantopsmodel->get_reels();
 		$result['linked_reel'] = array();
 		$result['next_invoice_no'] = $this->Dispatchmodel->get_next_bill_no(date('Y-m-d'));
+		$fg_wt_gm_map = array();
+		if ($this->db->table_exists('product_design')) {
+			$drows = $this->db->query("
+				SELECT fg_product_id, calc_wt_per_mtr_gm
+				FROM product_design
+				WHERE status = 'Active' AND fg_product_id > 0 AND calc_wt_per_mtr_gm > 0
+				ORDER BY stage_no DESC, id DESC
+			")->result_array();
+			foreach ($drows as $dr) {
+				$fpid = intval($dr['fg_product_id']);
+				if (!isset($fg_wt_gm_map[$fpid])) $fg_wt_gm_map[$fpid] = floatval($dr['calc_wt_per_mtr_gm']);
+			}
+		}
+		$result['fg_wt_gm_map'] = $fg_wt_gm_map;
+
 		if(strlen($this->uri->segment(3))>0)
 		{
 			$id = intval($this->uri->segment(3));
