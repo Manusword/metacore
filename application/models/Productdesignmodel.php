@@ -380,16 +380,21 @@ class Productdesignmodel extends CI_Model
         foreach ($rmAgg as $rm) {
             $totalWt += $rm['wt_per_mtr_gm'];
         }
-        $rmIds = array_keys($rmAgg);
-        $stockMap = $this->get_rm_store_stock_map($rmIds);
-        $wipMap   = $this->get_rm_wip_stock_map($rmIds);
+        $rmIds = array();
+        foreach ($rmAgg as $rm) {
+            if (intval($rm['rm_product_id']) > 0) $rmIds[] = intval($rm['rm_product_id']);
+        }
+        $rmIds = array_values(array_unique($rmIds));
+        $stockMap = !empty($rmIds) ? $this->get_rm_store_stock_map($rmIds) : array();
+        $wipMap   = !empty($rmIds) ? $this->get_rm_wip_stock_map($rmIds) : array();
 
         $rmList = [];
-        foreach ($rmAgg as $pid => $rm) {
+        foreach ($rmAgg as $rm) {
+            $realPid = intval($rm['rm_product_id']);
             $rm['pct_share']    = ($totalWt > 0) ? round(($rm['wt_per_mtr_gm'] / $totalWt) * 100, 2) : 0;
             $rm['kg_per_1000m'] = round($rm['wt_per_mtr_gm'], 3); // 1 gm/m == 1 kg/1000m
-            $rm['store_stock']  = $stockMap[$pid] ?? 0.0;
-            $rm['wip_stock']    = $wipMap[$pid] ?? 0.0;
+            $rm['store_stock']  = ($realPid > 0) ? ($stockMap[$realPid] ?? 0.0) : 0.0;
+            $rm['wip_stock']    = ($realPid > 0) ? ($wipMap[$realPid] ?? 0.0) : 0.0;
             $rmList[] = $rm;
         }
 
@@ -467,9 +472,13 @@ class Productdesignmodel extends CI_Model
                 $unitWt     = (float)$item['unit_wt_per_mtr_gm'];
                 $lineWt     = $unitWt * $totalQty * ($lf * $cum_lay_factor);
                 $label      = !empty($item['rm_product_name']) ? $item['rm_product_name'] : $item['component_label'];
+                // Group by real rm_product_id when mapped, otherwise by exact wire diameter + label (NEVER merge distinct diameters into key 0!)
+                $aggKey     = ($pid > 0)
+                    ? ('P_' . $pid)
+                    : ('D_' . number_format((float)$item['wire_dia_mm'], 3, '.', '') . '_' . strtoupper(preg_replace('/\s+/', ' ', trim((string)$label))));
 
-                if (!isset($rmAgg[$pid])) {
-                    $rmAgg[$pid] = [
+                if (!isset($rmAgg[$aggKey])) {
+                    $rmAgg[$aggKey] = [
                         'rm_product_id'    => $pid,
                         'rm_name'          => $label,
                         'wire_dia_mm'      => (float)$item['wire_dia_mm'],
@@ -477,8 +486,8 @@ class Productdesignmodel extends CI_Model
                         'wt_per_mtr_gm'    => 0.0,
                     ];
                 }
-                $rmAgg[$pid]['total_wire_count'] += $totalQty;
-                $rmAgg[$pid]['wt_per_mtr_gm']    += $lineWt;
+                $rmAgg[$aggKey]['total_wire_count'] += $totalQty;
+                $rmAgg[$aggKey]['wt_per_mtr_gm']    += $lineWt;
 
                 $node['children'][] = [
                     'type'          => 'RM',

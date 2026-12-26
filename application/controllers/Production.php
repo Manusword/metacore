@@ -1979,7 +1979,7 @@ class Production extends CI_Controller {
 							$rm_name = $rm_by_mat_dia_grade[$lookup_k]['name'];
 						} elseif (stripos($rm_name, $plan_grade_name) === false) {
 							$rm_pid  = 0; // No exact RM master entry for this grade yet
-							$rm_name = $rm_mat . ' ' . number_format($rm_dia, 2) . ' ' . $plan_grade_name . ' (Not in RM Master)';
+							$rm_name = $rm_mat . ' ' . number_format($rm_dia, 3) . ' ' . $plan_grade_name . ' (Not in RM Master)';
 						}
 					}
 
