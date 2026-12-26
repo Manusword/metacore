@@ -101,7 +101,7 @@ class Dispatchmodel extends CI_Model
         $sql="
                 SELECT 
                             
-                A.details_id,A.product_id,A.product_grade,A.rate,A.order_qty,A.unit,A.forecast_qty,A.amt,A.send_qty,A.send_amt,A.plan_remarks as detail_plan_remarks,A.stage,A.from_date,A.to_date,A.oil,A.proremarks,
+                A.details_id,A.product_id,A.product_grade,A.rate,A.order_qty,A.order_mtr,A.unit,A.forecast_qty,A.amt,A.send_qty,A.send_amt,A.plan_remarks as detail_plan_remarks,A.stage,A.from_date,A.to_date,A.oil,A.proremarks,
                 COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')) AS priority,
                 COALESCE(NULLIF(A.packing_type,''), COALESCE(NULLIF(A.oil,''), 'Wooden Reel')) AS packing_type,
                 B.schedule_id,B.customer_po,B.customer_po_date,B.plan_remarks as header_plan_remarks,B.customer_id,B.schedule_save_date,B.actual_month,B.type_of_bill,
@@ -132,6 +132,7 @@ class Dispatchmodel extends CI_Model
         $rows = $this->db->query("
             SELECT A.details_id, A.schedule_id, A.product_id, A.product_grade,
                    CAST(COALESCE(NULLIF(A.order_qty,''),'0') AS DECIMAL(12,2)) AS order_qty,
+                   CAST(COALESCE(A.order_mtr, 0) AS DECIMAL(14,2)) AS order_mtr,
                    CAST(COALESCE(NULLIF(A.send_qty,''),'0') AS DECIMAL(12,2)) AS send_qty,
                    A.rate, A.unit, A.from_date, A.to_date, A.proremarks, A.stage,
                    COALESCE(NULLIF(A.priority,''), COALESCE(NULLIF(B.priority,''), 'Normal')) AS priority,
