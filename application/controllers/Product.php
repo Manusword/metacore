@@ -759,4 +759,64 @@ class Product extends CI_Controller {
 	
 	
 
+	// Quick-create a missing RM wire product from Production Plan MRP using an existing RM row as template
+	public function quick_add_rm()
+	{
+		header('Content-Type: application/json');
+		$raw_name = trim((string)$this->input->post('name'));
+		$clean_name = trim(preg_replace('/\s*\(Not in RM Master\)\s*$/i', '', $raw_name));
+		$dia = floatval($this->input->post('dia_mm'));
+		$material = trim((string)$this->input->post('material'));
+		if ($clean_name === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'RM name is required.'));
+			return;
+		}
+		$ex = $this->db->query("SELECT product_id, name FROM product WHERE UPPER(TRIM(name)) = UPPER(?) LIMIT 1", array($clean_name))->row_array();
+		if (!empty($ex)) {
+			echo json_encode(array('status' => 'exists', 'product_id' => intval($ex['product_id']), 'name' => $ex['name'], 'message' => 'Already exists in RM Master!'));
+			return;
+		}
+		$is_ss = (stripos($clean_name, 'SS') === 0 || stripos($material, 'SS') === 0);
+		$prefix = $is_ss ? 'SS %' : 'GI %';
+		$ref = $this->db->query("SELECT * FROM product WHERE UPPER(TRIM(COALESCE(product_type,'')))='RM' AND UPPER(name) LIKE ? ORDER BY product_id ASC LIMIT 1", array($prefix))->row_array();
+		if (empty($ref)) {
+			$ref = $this->db->query("SELECT * FROM product WHERE UPPER(TRIM(COALESCE(product_type,'')))='RM' ORDER BY product_id ASC LIMIT 1")->row_array();
+		}
+		$size_str = $dia > 0 ? rtrim(rtrim(number_format($dia, 3, '.', ''), '0'), '.') : '';
+		if ($dia > 0 && strlen(substr(strrchr($size_str, '.'), 1)) < 2) $size_str = number_format($dia, 2, '.', '');
+		$hsn = $is_ss ? '7223' : '7217';
+		$data = array(
+			'category_id'   => intval($ref['category_id'] ?? 111),
+			'name'          => $clean_name,
+			'product_code2' => '',
+			'details'       => ($is_ss ? 'SS' : 'GI') . ' Fine Wire ' . ($size_str ? ($size_str . ' mm ') : '') . ($material !== '' ? ('Grade ' . $material) : ''),
+			'unit_id'       => intval($ref['unit_id'] ?? 1),
+			'no_of_days'    => intval($ref['no_of_days'] ?? 7),
+			'reorder'       => $ref['reorder'] ?? '200',
+			'economic'      => $ref['economic'] ?? '100',
+			'max_level'     => $ref['max_level'] ?? '1000',
+			'size'          => $size_str,
+			'row_mat_puc'   => 1,
+			'con_mat_puc'   => 0,
+			'repeated'      => 1,
+			'save_by'       => (string)($this->session->userdata('login_emp_id') ?: '1'),
+			'save_date'     => date('Y-m-d H:i:s'),
+			'update_by'     => '',
+			'update_date'   => '0000-00-00 00:00:00',
+			'status'        => 'Active',
+			'save_in_store' => 0,
+			'product_type'  => 'RM',
+			'hsn_code'      => !empty($ref['hsn_code']) ? $ref['hsn_code'] : $hsn,
+			'sgst'          => $ref['sgst'] ?? '9.00',
+			'cgst'          => $ref['cgst'] ?? '9.00',
+			'igst'          => $ref['igst'] ?? '18.00',
+			'brand'         => '',
+			'purchase_rate' => '0.00',
+			'sales_rate'    => '0.00',
+		);
+		$this->db->insert('product', $data);
+		$new_id = intval($this->db->insert_id());
+		echo json_encode(array('status' => 'success', 'product_id' => $new_id, 'name' => $clean_name, 'message' => "Added '{$clean_name}' to RM Master (#{$new_id})!"));
+	}
+
 }//close class

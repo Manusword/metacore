@@ -1326,8 +1326,22 @@ if (!function_exists('rp_due_badge')) {
                         ?>
                             <tr>
                                 <td>
-                                    <div style="font-weight:800; color: var(--erp-cyan);"><?php echo htmlspecialchars($rmp['rm_name']); ?></div>
-                                    <div class="rp-muted"><?php echo htmlspecialchars($rmp['material']); ?><?php echo $rmp['dia_mm'] > 0 ? (' • ' . number_format($rmp['dia_mm'], 2) . ' mm') : ''; ?></div>
+                                    <?php
+                                        $is_missing_rm = (intval($rmp['rm_product_id'] ?? 0) <= 0 && stripos((string)$rmp['rm_name'], 'Not in RM Master') !== false);
+                                        $clean_rm_nm = trim(preg_replace('/\s*\(Not in RM Master\)\s*$/i', '', (string)$rmp['rm_name']));
+                                    ?>
+                                    <div style="font-weight:800; color: var(--erp-cyan); display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                                        <span><?php echo htmlspecialchars($rmp['rm_name']); ?></span>
+                                        <?php if ($is_missing_rm): ?>
+                                            <button type="button"
+                                                    class="rp-mini-act"
+                                                    style="background:rgba(2,132,199,0.14); color:#0284c7 !important; border:1px solid rgba(2,132,199,0.45); padding:2px 7px; font-size:10px; font-weight:700;"
+                                                    onclick="quickAddRmMaster(this, '<?php echo htmlspecialchars(addslashes($clean_rm_nm)); ?>', <?php echo floatval($rmp['dia_mm']); ?>, '<?php echo htmlspecialchars(addslashes($rmp['material'])); ?>');">
+                                                + Add RM
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="rp-muted"><?php echo htmlspecialchars($rmp['material']); ?><?php echo $rmp['dia_mm'] > 0 ? (' • ' . number_format($rmp['dia_mm'], 3) . ' mm') : ''; ?></div>
                                 </td>
                                 <td style="font-size:11px; color:var(--erp-text-muted); max-width:260px;">
                                     <?php echo htmlspecialchars(implode(', ', $rmp['plan_tags'])); ?>
@@ -1680,6 +1694,27 @@ if (!function_exists('rp_due_badge')) {
         $('#rp_tab_orders, #rp_tab_fg, #rp_tab_kanban, #rp_tab_tracker, #rp_tab_mrp, #rp_tab_lean').removeClass('active');
         $('#rp_pane_' + tab).show();
         $('#rp_tab_' + tab).addClass('active');
+    }
+
+    function quickAddRmMaster(btn, rmName, diaMm, material) {
+        if (!confirm('Add "' + rmName + '" to RM Master using existing RM settings (category, unit, GST, HSN)?')) return;
+        var $b = $(btn);
+        $b.prop('disabled', true).text('Adding...');
+        jQuery.post("<?php echo base_url('index.php/Product/quick_add_rm'); ?>", {
+            name: rmName, dia_mm: diaMm, material: material
+        }, function(res) {
+            if (res && (res.status === 'success' || res.status === 'exists')) {
+                if (typeof fun_message === 'function') fun_message('success', 'RM Master', res.message || 'Added!', 'toast-bottom-right');
+                else alert(res.message || 'Added!');
+                showPage('Production/plan');
+            } else {
+                alert((res && res.message) ? res.message : 'Failed to add RM');
+                $b.prop('disabled', false).text('+ Add RM');
+            }
+        }, 'json').fail(function() {
+            alert('Network error adding RM product.');
+            $b.prop('disabled', false).text('+ Add RM');
+        });
     }
 
     function switchOrdSubView(sub) {
