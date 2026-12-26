@@ -1310,20 +1310,23 @@ if (!function_exists('rp_due_badge')) {
                             <th class="text-right">Gross (+Scrap)</th>
                             <th class="text-right">Store (Kg)</th>
                             <th class="text-right">WIP (Kg)</th>
+                            <th class="text-right">QC Pending</th>
                             <th class="text-right">Open PO</th>
                             <th class="text-right">Buy Qty (Kg)</th>
                         </tr>
                     </thead>
                     <tbody>
                         <?php if (empty($mrp_rm_list)) { ?>
-                            <tr><td colspan="9" class="text-center rp-muted py-4">No active production plans requiring raw material right now.</td></tr>
+                            <tr><td colspan="10" class="text-center rp-muted py-4">No active production plans requiring raw material right now.</td></tr>
                         <?php } else {
-                            $tot_net = 0; $tot_gr = 0; $tot_st = 0; $tot_wp = 0; $tot_po = 0; $tot_buy = 0;
+                            $tot_net = 0; $tot_gr = 0; $tot_st = 0; $tot_wp = 0; $tot_qcp = 0; $tot_po = 0; $tot_buy = 0;
                             foreach ($mrp_rm_list as $rmp) {
+                                $qcp_kg = floatval($rmp['qc_pending_kg'] ?? 0);
                                 $tot_net += $rmp['net_kg'];
                                 $tot_gr  += $rmp['gross_kg'];
                                 $tot_st  += $rmp['store_kg'];
                                 $tot_wp  += $rmp['wip_kg'];
+                                $tot_qcp += $qcp_kg;
                                 $tot_po  += $rmp['open_po_kg'];
                                 $tot_buy += $rmp['to_buy_kg'];
                                 $is_missing_rm = (intval($rmp['rm_product_id'] ?? 0) <= 0 && stripos((string)$rmp['rm_name'], 'Not in RM Master') !== false);
@@ -1362,6 +1365,13 @@ if (!function_exists('rp_due_badge')) {
                                 <td class="text-right" style="font-weight:800; color: var(--erp-amber);"><?php echo number_format($rmp['gross_kg'], 2); ?></td>
                                 <td class="text-right" style="font-weight:700; color: var(--erp-green);"><?php echo number_format($rmp['store_kg'], 2); ?></td>
                                 <td class="text-right" style="font-weight:700; color: var(--erp-cyan);"><?php echo number_format($rmp['wip_kg'], 2); ?></td>
+                                <td class="text-right" style="font-weight:700; color: #d97706;">
+                                    <?php if ($qcp_kg > 0): ?>
+                                        <a href="javascript:void(0)" onclick="showPage('Qc/rm_qc_add')" title="Invoiced &amp; arrived — click to enter Incoming RM QC" style="color:#d97706; text-decoration:underline;"><?php echo number_format($qcp_kg, 2); ?></a>
+                                    <?php else: ?>
+                                        0.00
+                                    <?php endif; ?>
+                                </td>
                                 <td class="text-right" style="font-weight:700; color: #8b5cf6;"><?php echo number_format($rmp['open_po_kg'], 2); ?></td>
                                 <td class="text-right" style="font-weight:800; font-size:13px; color:<?php echo ($rmp['to_buy_kg'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
                                     <?php echo ($rmp['to_buy_kg'] > 0) ? (number_format($rmp['to_buy_kg'], 2) . ' Kg BUY') : 'Sufficient ✓'; ?>
@@ -1375,6 +1385,7 @@ if (!function_exists('rp_due_badge')) {
                                     <td class="text-right" style="color: var(--erp-amber) !important;"><?php echo number_format($tot_gr, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-green) !important;"><?php echo number_format($tot_st, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-cyan) !important;"><?php echo number_format($tot_wp, 2); ?></td>
+                                    <td class="text-right" style="color: #d97706 !important;"><?php echo number_format($tot_qcp, 2); ?></td>
                                     <td class="text-right" style="color: #8b5cf6 !important;"><?php echo number_format($tot_po, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-red) !important; font-size:13px;"><?php echo number_format($tot_buy, 2); ?> Kg</td>
                                 </tr>

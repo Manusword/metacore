@@ -1893,6 +1893,26 @@ class Production extends CI_Controller {
 			}
 		}
 
+		// 2b. Preload Incoming RM QC Pending Qty (already invoiced/arrived, awaiting qc_rm_inspection)
+		$qc_pending_map = array();
+		if ($this->db->table_exists('product_invoice_entry_details') && $this->db->table_exists('product_invoice_entry') && $this->db->table_exists('qc_rm_inspection')) {
+			$qcp_rows = $this->db->query("
+				SELECT D.product_id,
+				       SUM(CAST(COALESCE(NULLIF(D.net,''),'0') AS DECIMAL(12,2))) AS qc_pend_qty
+				FROM product_invoice_entry_details D
+				INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+				INNER JOIN product P ON P.product_id = D.product_id
+				LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+				WHERE I.status = 'Active'
+				  AND P.product_type IN ('RM', 'Raw Material')
+				  AND Q.id IS NULL
+				GROUP BY D.product_id
+			")->result_array();
+			foreach ($qcp_rows as $qr) {
+				$qc_pending_map[(int)$qr['product_id']] = round((float)$qr['qc_pend_qty'], 2);
+			}
+		}
+
 		$plan_breakdowns = array();
 		$rm_purchase_agg = array();
 		$sub_strand_agg  = array();
@@ -2061,13 +2081,15 @@ class Production extends CI_Controller {
 			$pid = (int)$row['rm_product_id'];
 			$st  = ($pid > 0 && isset($store_map[$pid])) ? max(0, (float)$store_map[$pid]) : 0.0;
 			$wp  = ($pid > 0 && isset($wip_map[$pid])) ? max(0, (float)$wip_map[$pid]) : 0.0;
+			$qcp = ($pid > 0 && isset($qc_pending_map[$pid])) ? max(0, (float)$qc_pending_map[$pid]) : 0.0;
 			$po  = ($pid > 0 && isset($open_po_map[$pid])) ? max(0, (float)$open_po_map[$pid]) : 0.0;
-			$buy = max(0, round($row['gross_kg'] - $st - $wp - $po, 2));
+			$buy = max(0, round($row['gross_kg'] - $st - $wp - $qcp - $po, 2));
 
-			$row['store_kg']   = round($st, 2);
-			$row['wip_kg']     = round($wp, 2);
-			$row['open_po_kg'] = round($po, 2);
-			$row['to_buy_kg']  = $buy;
+			$row['store_kg']      = round($st, 2);
+			$row['wip_kg']        = round($wp, 2);
+			$row['qc_pending_kg'] = round($qcp, 2);
+			$row['open_po_kg']    = round($po, 2);
+			$row['to_buy_kg']     = $buy;
 			$rm_purchase_list[] = $row;
 		}
 
