@@ -130,8 +130,15 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                 Incoming Raw Material (RM) QC Inspection
                 <?php if ($is_edit): ?>
                     <span class="rmqc-pill rmqc-pill-org">Editing: <?php echo htmlspecialchars($hdr['rm_qc_no']); ?></span>
-                <?php else: ?>
-                    <span class="rmqc-pill rmqc-pill-grn"><?php echo count($pending_invoices); ?> Pending Invoice(s)</span>
+                <?php else:
+                    $rmqc_inv_ids = array();
+                    foreach ($pending_invoices as $_pi) {
+                        if (!empty($_pi['invoice_id'])) $rmqc_inv_ids[intval($_pi['invoice_id'])] = true;
+                    }
+                    $rmqc_inv_cnt = count($rmqc_inv_ids);
+                    $rmqc_item_cnt = count($pending_invoices);
+                ?>
+                    <span class="rmqc-pill rmqc-pill-grn"><?php echo $rmqc_inv_cnt; ?> Pending Invoice(s)<?php if ($rmqc_item_cnt > $rmqc_inv_cnt): ?> (<?php echo $rmqc_item_cnt; ?> items)<?php endif; ?></span>
                 <?php endif; ?>
             </h2>
             <p class="rmqc-sub">Supplier TC Chemical Composition + Coil-Wise Physical &amp; Mechanical Testing &bull; <strong>Pass &amp; Deviation &rarr; Store Stock</strong> &bull; <strong>Reject &rarr; Material Return (Held Out of Store)</strong></p>

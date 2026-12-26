@@ -76,7 +76,10 @@ class Digestmodel extends CI_Model
             'open_breakdowns'   => 0,
             'due_calibrations'  => 0,
             'expiring_licenses' => 0,
-            'due_tasks_today'   => 0,
+            'due_tasks_today'        => 0,
+            'pending_rm_qc_invoices' => 0,
+            'pending_rm_qc_items'    => 0,
+            'pending_rm_qc_list'     => array(),
         );
 
         // 1. Production today
@@ -176,6 +179,34 @@ class Digestmodel extends CI_Model
             $d['due_tasks_today'] = intval($tk['cnt'] ?? 0);
         }
 
+        // 13. Pending Incoming RM QC Invoices (persistent until entered in qc_rm_inspection)
+        if ($this->db->table_exists('product_invoice_entry_details') && $this->db->table_exists('product_invoice_entry') && $this->db->table_exists('qc_rm_inspection')) {
+            $rmq_rows = $this->db->query("
+                SELECT I.product_invoice_entry_id AS invoice_id,
+                       COALESCE(NULLIF(I.invoice_no,''), CONCAT('INV #', I.product_invoice_entry_id)) AS invoice_no,
+                       I.invoice_date,
+                       COALESCE(S.name, 'Supplier') AS supplier_name,
+                       COUNT(D.details_id) AS item_cnt
+                FROM product_invoice_entry_details D
+                INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+                INNER JOIN product P ON P.product_id = D.product_id
+                LEFT JOIN supplier S ON S.id = I.supplier_id
+                LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+                WHERE I.status = 'Active'
+                  AND P.product_type IN ('RM', 'Raw Material')
+                  AND Q.id IS NULL
+                GROUP BY I.product_invoice_entry_id, I.invoice_no, I.invoice_date, S.name
+                ORDER BY I.invoice_date DESC, I.product_invoice_entry_id DESC
+            ")->result_array();
+            $d['pending_rm_qc_invoices'] = count($rmq_rows);
+            $item_total = 0;
+            foreach ($rmq_rows as $rr) {
+                $item_total += intval($rr['item_cnt'] ?? 0);
+            }
+            $d['pending_rm_qc_items'] = $item_total;
+            $d['pending_rm_qc_list']  = $rmq_rows;
+        }
+
         return $d;
     }
 
@@ -193,6 +224,7 @@ class Digestmodel extends CI_Model
             "📦 *Pending Orders:* " . number_format($d['pending_order_kg'], 1) . " Kg ({$d['pending_orders']} lines)",
             "━━━━━━━━━━━━━━━━━━━━",
             "🚨 *Action Alerts:*",
+            "• Pending Incoming RM QC: *{$d['pending_rm_qc_invoices']} inv" . ($d['pending_rm_qc_items'] > 0 ? " ({$d['pending_rm_qc_items']} items)" : "") . "*",
             "• Pending PO Approvals: *{$d['pending_pos']}*",
             "• Low-Stock RM Wires: *" . count($d['low_stock_items']) . "*",
             "• Open Machine Breakdowns: *{$d['open_breakdowns']}*",
@@ -201,6 +233,17 @@ class Digestmodel extends CI_Model
             "• Licenses Expiring (30d): *{$d['expiring_licenses']}*",
             "• Today's Tasks / Reminders: *{$d['due_tasks_today']}*",
         );
+
+        if (!empty($d['pending_rm_qc_list'])) {
+            $lines[] = "";
+            $lines[] = "🧪 *Pending Incoming RM QC Invoices:*";
+            $c = 0;
+            foreach ($d['pending_rm_qc_list'] as $pq) {
+                $pdt = !empty($pq['invoice_date']) ? date('d M', strtotime($pq['invoice_date'])) : '';
+                $lines[] = "  - *{$pq['invoice_no']}* ({$pq['supplier_name']}" . ($pdt ? ", {$pdt}" : "") . ") — {$pq['item_cnt']} item(s)";
+                if (++$c >= 8) break;
+            }
+        }
 
         if (!empty($d['low_stock_items'])) {
             $lines[] = "";
@@ -328,6 +371,27 @@ class Digestmodel extends CI_Model
         $d = $this->build_factory_digest($cid);
         $items = array();
 
+        if (!empty($d['pending_rm_qc_invoices']) && $d['pending_rm_qc_invoices'] > 0) {
+            $inv_labels = array();
+            $c = 0;
+            foreach ($d['pending_rm_qc_list'] as $pq) {
+                $inv_labels[] = $pq['invoice_no'];
+                if (++$c >= 3) break;
+            }
+            $inv_sub = $d['pending_rm_qc_items'] . ' item(s) awaiting QC';
+            if (!empty($inv_labels)) {
+                $inv_sub .= ' — Inv: ' . implode(', ', $inv_labels);
+                if ($d['pending_rm_qc_invoices'] > 3) $inv_sub .= '...';
+            }
+            $items[] = array(
+                'type'  => 'red', 'icon' => '🧪',
+                'title' => "{$d['pending_rm_qc_invoices']} RM Invoice(s) Pending Incoming QC",
+                'sub'   => $inv_sub,
+                'route' => 'Qc/rm_qc_add',
+                'count' => $d['pending_rm_qc_invoices'],
+            );
+        }
+
         if ($d['pending_pos'] > 0) {
             $items[] = array(
                 'type' => 'amber', 'icon' => '📝',
@@ -337,6 +401,17 @@ class Digestmodel extends CI_Model
                 'count' => $d['pending_pos'],
             );
         }
+        if (!empty($d['pending_rm_qc_list'])) {
+            $lines[] = "";
+            $lines[] = "🧪 *Pending Incoming RM QC Invoices:*";
+            $c = 0;
+            foreach ($d['pending_rm_qc_list'] as $pq) {
+                $pdt = !empty($pq['invoice_date']) ? date('d M', strtotime($pq['invoice_date'])) : '';
+                $lines[] = "  - *{$pq['invoice_no']}* ({$pq['supplier_name']}" . ($pdt ? ", {$pdt}" : "") . ") — {$pq['item_cnt']} item(s)";
+                if (++$c >= 8) break;
+            }
+        }
+
         if (!empty($d['low_stock_items'])) {
             $cnt = count($d['low_stock_items']);
             $first = $d['low_stock_items'][0]['name'];

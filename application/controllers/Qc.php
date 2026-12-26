@@ -1062,7 +1062,12 @@ class Qc extends CI_Controller
 		} else {
 			$result['suppliers'] = $this->db->query("SELECT id, name FROM supplier WHERE status='Active' ORDER BY name ASC")->result_array();
 			$result['rm_products'] = $this->db->query("SELECT product_id, name FROM product WHERE status='Active' AND product_type IN ('RM','Raw Material') ORDER BY name ASC")->result_array();
-			$result['pending_cnt'] = count($this->Qcmodel->get_pending_rm_invoices_for_qc(0));
+			$pending_rows = $this->Qcmodel->get_pending_rm_invoices_for_qc(0);
+			$pending_inv_ids = array();
+			foreach ($pending_rows as $_pr) {
+				if (!empty($_pr['invoice_id'])) $pending_inv_ids[intval($_pr['invoice_id'])] = true;
+			}
+			$result['pending_cnt'] = count($pending_inv_ids);
 			$this->load->view('qc/rm/show', $result);
 		}
 	}
