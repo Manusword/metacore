@@ -338,6 +338,35 @@ function get_supplier_basic_details(str)
 				$('#po_type').val(out[11]);
 			}
 
+			// Auto-apply Supplier GST Type (CGST+SGST vs IGST) to any already-filled PO item rows
+			var taxType = String(out[0] || '').toUpperCase();
+			var isIgst = (taxType.indexOf('IGST') !== -1 || taxType.indexOf('INTER') !== -1);
+			var isSgst = (taxType.indexOf('SGST') !== -1 || taxType.indexOf('CGST') !== -1 || taxType.indexOf('INTRA') !== -1 || taxType.indexOf('LOCAL') !== -1);
+			if (isIgst || isSgst) {
+				$('.po-item-row').each(function() {
+					var pidVal = $(this).find('.goods').val();
+					if (!pidVal || pidVal === '0') return;
+					var $sg = $(this).find('.itemsgst');
+					var $cg = $(this).find('.itemcgst');
+					var $ig = $(this).find('.itemigst');
+					var curSum = (parseFloat($sg.val()) || 0) + (parseFloat($cg.val()) || 0) + (parseFloat($ig.val()) || 0);
+					var totGst = curSum > 0 ? curSum : 18;
+					if (isIgst) {
+						$sg.val(0);
+						$cg.val(0);
+						$ig.val(totGst);
+					} else {
+						var half = +(totGst / 2).toFixed(2);
+						$sg.val(half);
+						$cg.val(half);
+						$ig.val(0);
+					}
+					if ($sg.attr('id') && typeof fun_gst === 'function') {
+						fun_gst($sg.attr('id'));
+					}
+				});
+			}
+
 			$('.loader').hide();
 		});
 	});//loader
