@@ -1385,10 +1385,56 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
             curLi = parentUl.closest('li');
         }
     };
+    // Global Indian Number System Formatter (11,015,000 -> 1,10,15,000 | 567,344.00 -> 5,67,344.00)
+    function erpFormatIndianStr(numStr) {
+        var neg = numStr.charAt(0) === '-';
+        var clean = numStr.replace(/[, -]/g, '');
+        var parts = clean.split('.');
+        var intP = parts[0] || '0';
+        var decP = parts.length > 1 ? '.' + parts[1] : '';
+        if (intP.length > 3) {
+            var last3 = intP.slice(-3);
+            var rest = intP.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+            intP = rest + ',' + last3;
+        }
+        return (neg ? '-' : '') + intP + decP;
+    }
+    var erpWestRe = /\b(?:\d{3},\d{3}(?:,\d{3})*|\d{1,2}(?:,\d{3}){2,})(?:\.\d+)?\b/g;
+    window.erpApplyIndianNumbers = function(root) {
+        root = root || document.body;
+        if (!root || !document.createTreeWalker) return;
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+        var node;
+        while ((node = walker.nextNode())) {
+            var p = node.parentNode;
+            if (!p || p.nodeType !== 1) continue;
+            var tag = p.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || tag === 'CODE' || tag === 'PRE') continue;
+            if (p.isContentEditable) continue;
+            var v = node.nodeValue;
+            if (v && v.indexOf(',') !== -1 && erpWestRe.test(v)) {
+                erpWestRe.lastIndex = 0;
+                node.nodeValue = v.replace(erpWestRe, erpFormatIndianStr);
+            }
+            erpWestRe.lastIndex = 0;
+        }
+    };
+    if (typeof jQuery !== 'undefined') {
+        jQuery(document).ajaxComplete(function() {
+            setTimeout(function() {
+                window.erpApplyIndianNumbers(document.getElementById('page_show') || document.body);
+            }, 30);
+        });
+    }
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function() { window.erpHighlightActiveMenu(); });
+        document.addEventListener('DOMContentLoaded', function() {
+            window.erpHighlightActiveMenu();
+            window.erpApplyIndianNumbers(document.body);
+        });
     } else {
         window.erpHighlightActiveMenu();
+        window.erpApplyIndianNumbers(document.body);
     }
 })();
 </script>

@@ -65,6 +65,7 @@
 								$('#page_show').html(data);
 								$('.loader').hide();
 								if (window.erpHighlightActiveMenu) window.erpHighlightActiveMenu(name);
+								if (window.erpApplyIndianNumbers) window.erpApplyIndianNumbers(document.getElementById('page_show'));
 							});
 				});
 	}//function close

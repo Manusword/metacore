@@ -303,9 +303,44 @@ $_pv_server_issues = (isset($pv_issues) && is_array($pv_issues)) ? array_values(
         });
     }
 
+    function erpFormatIndianStr(numStr) {
+        var neg = numStr.charAt(0) === '-';
+        var clean = numStr.replace(/[, -]/g, '');
+        var parts = clean.split('.');
+        var intP = parts[0] || '0';
+        var decP = parts.length > 1 ? '.' + parts[1] : '';
+        if (intP.length > 3) {
+            var last3 = intP.slice(-3);
+            var rest = intP.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+            intP = rest + ',' + last3;
+        }
+        return (neg ? '-' : '') + intP + decP;
+    }
+    var erpWestRe = /\b(?:\d{3},\d{3}(?:,\d{3})*|\d{1,2}(?:,\d{3}){2,})(?:\.\d+)?\b/g;
+    function erpApplyIndianNumbers(root) {
+        if (!root || !document.createTreeWalker) return;
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null, false);
+        var node;
+        while ((node = walker.nextNode())) {
+            var p = node.parentNode;
+            if (!p || p.nodeType !== 1) continue;
+            var tag = p.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || tag === 'CODE' || tag === 'PRE') continue;
+            if (p.isContentEditable) continue;
+            var v = node.nodeValue;
+            if (v && v.indexOf(',') !== -1 && erpWestRe.test(v)) {
+                erpWestRe.lastIndex = 0;
+                node.nodeValue = v.replace(erpWestRe, erpFormatIndianStr);
+            }
+            erpWestRe.lastIndex = 0;
+        }
+    }
+    window.erpApplyIndianNumbers = erpApplyIndianNumbers;
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', runPrintValidation);
+        document.addEventListener('DOMContentLoaded', function() { erpApplyIndianNumbers(document.body); runPrintValidation(); });
     } else {
+        erpApplyIndianNumbers(document.body);
         runPrintValidation();
     }
     window.erpRunPrintValidation = runPrintValidation;

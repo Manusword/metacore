@@ -49,3 +49,37 @@ if (!function_exists('ind_money_format')) {
         return $result;
     }
 }
+
+if (!function_exists('ind_num')) {
+    /**
+     * Format any number using the Indian numbering system (Lakhs/Crores grouping).
+     * Examples:
+     *   ind_num(11015000)       -> "1,10,15,000"
+     *   ind_num(567344, 2)      -> "5,67,344.00"
+     *   ind_num(-1234567.5, 2)  -> "-12,34,567.50"
+     *
+     * @param float|int|string $number
+     * @param int $decimals
+     * @return string
+     */
+    function ind_num($number, $decimals = 0) {
+        $n = (float)$number;
+        $neg = ($n < 0);
+        if ($neg) $n = abs($n);
+        $dec = max(0, (int)$decimals);
+        $formatted = number_format($n, $dec, '.', '');
+        $parts = explode('.', $formatted);
+        $intPart = $parts[0];
+        $decPart = isset($parts[1]) ? $parts[1] : '';
+
+        if (strlen($intPart) > 3) {
+            $lastThree = substr($intPart, -3);
+            $rest = substr($intPart, 0, -3);
+            $rest = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest);
+            $intPart = $rest . ',' . $lastThree;
+        }
+
+        $out = ($dec > 0) ? ($intPart . '.' . $decPart) : $intPart;
+        return $neg ? ('-' . $out) : $out;
+    }
+}

@@ -41,31 +41,31 @@ foreach ($rows as $r) {
 <div class="dl-kpi-grid">
     <div class="dl-kpi">
         <div class="dl-kpi-lbl">Total Invoices</div>
-        <div class="dl-kpi-val"><?php echo number_format($kpi_active_bills); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Active</span></div>
+        <div class="dl-kpi-val"><?php echo ind_num($kpi_active_bills); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Active</span></div>
         <div class="dl-kpi-sub">
             <?php echo $kpi_total_bills; ?> total<?php if ($kpi_cancel_bills > 0) echo ' &bull; <span style="color:var(--erp-red);">' . $kpi_cancel_bills . ' Cancelled/Ret</span>'; ?>
         </div>
     </div>
     <div class="dl-kpi cyan">
         <div class="dl-kpi-lbl">Total Dispatched Weight</div>
-        <div class="dl-kpi-val"><?php echo number_format($kpi_net_kg, 1); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Kg Net</span></div>
+        <div class="dl-kpi-val"><?php echo ind_num($kpi_net_kg, 1); ?> <span style="font-size:12px; color:var(--erp-text-muted);">Kg Net</span></div>
         <div class="dl-kpi-sub">
-            Gross: <?php echo number_format($kpi_gross_kg, 1); ?> Kg &bull; <?php echo number_format($kpi_reels); ?> Reel(s)/Pkg
+            Gross: <?php echo ind_num($kpi_gross_kg, 1); ?> Kg &bull; <?php echo ind_num($kpi_reels); ?> Reel(s)/Pkg
         </div>
     </div>
     <div class="dl-kpi amber">
         <div class="dl-kpi-lbl">Taxable Value</div>
-        <div class="dl-kpi-val">₹<?php echo number_format($kpi_taxable, 2); ?></div>
+        <div class="dl-kpi-val">₹<?php echo ind_num($kpi_taxable, 2); ?></div>
         <div class="dl-kpi-sub">Excluding cancelled bills</div>
     </div>
     <div class="dl-kpi purple">
         <div class="dl-kpi-lbl">Total GST + TCS</div>
-        <div class="dl-kpi-val">₹<?php echo number_format($kpi_gst_tcs, 2); ?></div>
+        <div class="dl-kpi-val">₹<?php echo ind_num($kpi_gst_tcs, 2); ?></div>
         <div class="dl-kpi-sub">CGST + SGST + IGST + TCS</div>
     </div>
     <div class="dl-kpi green">
         <div class="dl-kpi-lbl">Grand Invoice Value</div>
-        <div class="dl-kpi-val" style="color:var(--erp-green);">₹<?php echo number_format($kpi_grand, 2); ?></div>
+        <div class="dl-kpi-val" style="color:var(--erp-green);">₹<?php echo ind_num($kpi_grand, 2); ?></div>
         <div class="dl-kpi-sub">Net billed receivable</div>
     </div>
 </div>
@@ -217,45 +217,45 @@ foreach ($rows as $r) {
                             <span class="dl-chev">&#9662;</span>
                         </button>
                         <div style="font-size:11.5px; font-weight:700; color:var(--erp-text-strong); margin-top:4px;">
-                            <?php echo number_format($row_net, 2); ?> Kg Net
+                            <?php echo ind_num($row_net, 2); ?> Kg Net
                         </div>
                         <div style="font-size:10.5px; color:var(--erp-text-muted);">
-                            <?php if ($row_gross > 0) echo 'Gross: ' . number_format($row_gross, 1) . ' Kg &bull; '; ?>
+                            <?php if ($row_gross > 0) echo 'Gross: ' . ind_num($row_gross, 1) . ' Kg &bull; '; ?>
                             <?php echo $row_reels; ?> Reel/Pkg
                         </div>
                         <?php if ($ret_qty_v > 0) { ?>
                             <div style="margin-top:3px;">
                                 <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_list'; ?>" style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;background:rgba(220,38,38,0.14);color:#dc2626;border:1px solid rgba(220,38,38,0.35);text-decoration:none;" title="<?php echo htmlspecialchars($row_ret['srn_nos']); ?>">
-                                    Returned: <?php echo number_format($ret_qty_v, 1); ?> Kg
+                                    Returned: <?php echo ind_num($ret_qty_v, 1); ?> Kg
                                 </a>
                             </div>
                         <?php } ?>
                     </td>
                     <td class="text-right" style="white-space:nowrap;">
-                        <div style="font-weight:700; color:var(--erp-text-strong);">₹<?php echo number_format(floatval($r['total']), 2); ?></div>
+                        <div style="font-weight:700; color:var(--erp-text-strong);">₹<?php echo ind_num(floatval($r['total']), 2); ?></div>
                         <?php if (!empty($r['other_discount_per']) && floatval($r['other_discount_per']) > 0) { ?>
                             <div style="font-size:10px; color:var(--erp-amber);">Disc: <?php echo htmlspecialchars($r['other_discount_per']); ?>%</div>
                         <?php } ?>
                     </td>
                     <td class="text-right" style="white-space:nowrap;">
-                        <div style="font-weight:700; color:var(--erp-cyan);">₹<?php echo number_format($tot_tax, 2); ?></div>
+                        <div style="font-weight:700; color:var(--erp-cyan);">₹<?php echo ind_num($tot_tax, 2); ?></div>
                         <div style="font-size:10px; color:var(--erp-text-muted);">
                             <?php if ($igst_v > 0) { ?>
-                                IGST: ₹<?php echo number_format($igst_v, 2); ?>
+                                IGST: ₹<?php echo ind_num($igst_v, 2); ?>
                             <?php } elseif ($cgst_v > 0 || $sgst_v > 0) { ?>
-                                C+S: ₹<?php echo number_format($cgst_v + $sgst_v, 2); ?>
+                                C+S: ₹<?php echo ind_num($cgst_v + $sgst_v, 2); ?>
                             <?php } else { ?>
                                 <?php echo (!empty($r['isexport']) && $r['isexport'] === 'Yes') ? 'Export 0%' : '0.00'; ?>
                             <?php } ?>
-                            <?php if ($tcs_v > 0) echo '<br>TCS: ₹' . number_format($tcs_v, 2); ?>
+                            <?php if ($tcs_v > 0) echo '<br>TCS: ₹' . ind_num($tcs_v, 2); ?>
                         </div>
                     </td>
                     <td class="text-right" style="white-space:nowrap;">
                         <div style="font-size:13.5px; font-weight:800; color:<?php echo $is_cancel ? 'var(--erp-red)' : 'var(--erp-green)'; ?>; <?php echo $is_cancel ? 'text-decoration:line-through;' : ''; ?>">
-                            ₹<?php echo number_format(floatval($r['grandtotal2']), 2); ?>
+                            ₹<?php echo ind_num(floatval($r['grandtotal2']), 2); ?>
                         </div>
                         <?php if ($ret_amt_v > 0) { ?>
-                            <div style="font-size:10.5px; font-weight:800; color:#dc2626;">Ret: -₹<?php echo number_format($ret_amt_v, 0); ?></div>
+                            <div style="font-size:10.5px; font-weight:800; color:#dc2626;">Ret: -₹<?php echo ind_num($ret_amt_v, 0); ?></div>
                         <?php } ?>
                     </td>
                     <td class="text-center" style="white-space:nowrap;">
@@ -271,8 +271,8 @@ foreach ($rows as $r) {
                                 "Material dispatched from MetalCore Industries:",
                                 "Invoice No: #" . ($r['dispatch_no'] ?? $did),
                                 "Date: " . $this->Base->change_date_dmy($r['entry_date']),
-                                "Qty: " . number_format($row_net, 2) . " Kg (" . $row_reels . " Reel/Pkg)",
-                                "Amount: Rs. " . number_format(floatval($r['grandtotal2']), 2),
+                                "Qty: " . ind_num($row_net, 2) . " Kg (" . $row_reels . " Reel/Pkg)",
+                                "Amount: Rs. " . ind_num(floatval($r['grandtotal2']), 2),
                             );
                             if ($vno !== '') $wa_lines[] = "Vehicle: " . $vno;
                             if ($lr !== '')  $wa_lines[] = "LR No: " . $lr;
@@ -354,18 +354,18 @@ foreach ($rows as $r) {
                                                     <span style="color:var(--erp-cyan); font-weight:700; margin-left:4px;">(<?php echo htmlspecialchars($o['grade_name']); ?>)</span>
                                                 <?php } ?>
                                             </td>
-                                            <td class="text-right" style="font-weight:700;"><?php echo number_format(floatval($o['qty']), 2); ?> <?php echo htmlspecialchars($o['unit_name'] ?: 'Kgs'); ?></td>
-                                            <td class="text-right"><?php echo floatval($o['gross_weight']) > 0 ? (number_format(floatval($o['gross_weight']), 2) . ' Kg') : '-'; ?></td>
+                                            <td class="text-right" style="font-weight:700;"><?php echo ind_num(floatval($o['qty']), 2); ?> <?php echo htmlspecialchars($o['unit_name'] ?: 'Kgs'); ?></td>
+                                            <td class="text-right"><?php echo floatval($o['gross_weight']) > 0 ? (ind_num(floatval($o['gross_weight']), 2) . ' Kg') : '-'; ?></td>
                                             <td><?php echo intval($o['package_no']); ?> &bull; <?php echo htmlspecialchars(!empty($o['packing_type']) ? $o['packing_type'] : 'Wooden Reel'); ?></td>
                                             <td><?php echo !empty($o['spool_batch_no']) ? htmlspecialchars($o['spool_batch_no']) : '<span style="color:var(--erp-text-muted);">-</span>'; ?></td>
                                             <td><?php echo htmlspecialchars($o['hsn'] ?: '7312'); ?></td>
                                             <td class="text-right">
-                                                ₹<?php echo number_format($cur_r, 2); ?>
+                                                ₹<?php echo ind_num($cur_r, 2); ?>
                                                 <?php if ($rdiff != 0) { ?>
-                                                    <div style="font-size:10px; color:var(--erp-red);">Ord: ₹<?php echo number_format($sch_r, 2); ?> (<?php echo ($rdiff > 0 ? '+' : '') . $rdiff; ?>)</div>
+                                                    <div style="font-size:10px; color:var(--erp-red);">Ord: ₹<?php echo ind_num($sch_r, 2); ?> (<?php echo ($rdiff > 0 ? '+' : '') . $rdiff; ?>)</div>
                                                 <?php } ?>
                                             </td>
-                                            <td class="text-right" style="font-weight:700; color:var(--erp-green);">₹<?php echo number_format(floatval($o['total_amt']), 2); ?></td>
+                                            <td class="text-right" style="font-weight:700; color:var(--erp-green);">₹<?php echo ind_num(floatval($o['total_amt']), 2); ?></td>
                                         </tr>
                                         <?php $j++; } ?>
                                     </tbody>
@@ -386,13 +386,13 @@ foreach ($rows as $r) {
                 <tr>
                     <td colspan="4">ACTIVE BILLS TOTAL (Cancelled &amp; Returned bills excluded)</td>
                     <td>
-                        <?php echo number_format($kpi_net_kg, 2); ?> Kg Net
-                        <?php if ($kpi_gross_kg > 0) echo ' / ' . number_format($kpi_gross_kg, 1) . ' Kg Gross'; ?>
+                        <?php echo ind_num($kpi_net_kg, 2); ?> Kg Net
+                        <?php if ($kpi_gross_kg > 0) echo ' / ' . ind_num($kpi_gross_kg, 1) . ' Kg Gross'; ?>
                         &bull; <?php echo $kpi_reels; ?> Reels
                     </td>
-                    <td class="text-right">₹<?php echo number_format($kpi_taxable, 2); ?></td>
-                    <td class="text-right" style="color:var(--erp-cyan);">₹<?php echo number_format($kpi_gst_tcs, 2); ?></td>
-                    <td class="text-right" style="color:var(--erp-green);">₹<?php echo number_format($kpi_grand, 2); ?></td>
+                    <td class="text-right">₹<?php echo ind_num($kpi_taxable, 2); ?></td>
+                    <td class="text-right" style="color:var(--erp-cyan);">₹<?php echo ind_num($kpi_gst_tcs, 2); ?></td>
+                    <td class="text-right" style="color:var(--erp-green);">₹<?php echo ind_num($kpi_grand, 2); ?></td>
                     <td></td>
                 </tr>
             </tfoot>
