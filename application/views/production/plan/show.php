@@ -363,26 +363,44 @@ if (!function_exists('rp_due_badge')) {
         </div>
     </div>
 
+    <?php
+        $is_fg_plan_fn = function($p) {
+            if (intval($p['design_stage'] ?? 0) === 3) return true;
+            $op = strtolower(trim((string)($p['operation'] ?? '')));
+            if ($op === 'finish') return true;
+            $cat = strtolower(trim((string)($p['item_category'] ?? '')));
+            if ($cat === 'rope' || $cat === 'fg') return true;
+            if (!empty($p['customer_id']) && intval($p['customer_id']) > 0) return true;
+            return false;
+        };
+        $fg_plans_only = array();
+        foreach ($active_plans as $ap_fg) {
+            if ($is_fg_plan_fn($ap_fg)) $fg_plans_only[] = $ap_fg;
+        }
+    ?>
     <!-- Mode Tabs -->
     <div class="rp-main-tabs">
         <div class="rp-tab-group">
             <button type="button" class="rp-tab-btn active" id="rp_tab_orders" onclick="switchRpTab('orders')">
-                1. Customer Orders &amp; Shortage Queue (<?php echo count($ord_cust_queue); ?>)
+                1. Customer Orders (<?php echo count($ord_cust_queue); ?>)
                 <?php if ($shortage_items_cnt > 0) { ?>
                     <span style="background:#dc2626; color:#fff; padding:1px 6px; border-radius:999px; font-size:10px; margin-left:4px;"><?php echo $shortage_items_cnt; ?> Need Plan</span>
                 <?php } ?>
             </button>
-            <button type="button" class="rp-tab-btn" id="rp_tab_kanban" onclick="switchRpTab('kanban')">
-                2. Machine Board (Kanban)
+            <button type="button" class="rp-tab-btn" id="rp_tab_fg" onclick="switchRpTab('fg')" style="border-color:rgba(22,163,74,0.45);">
+                &#9733; FG Plans (<?php echo count($fg_plans_only); ?>)
             </button>
             <button type="button" class="rp-tab-btn" id="rp_tab_tracker" onclick="switchRpTab('tracker')">
-                3. Plan &amp; Stage Tracker (<?php echo $kpi_active; ?>)
+                2. All Plans Tracker (<?php echo $kpi_active; ?>)
+            </button>
+            <button type="button" class="rp-tab-btn" id="rp_tab_kanban" onclick="switchRpTab('kanban')">
+                3. Assign Machines (Kanban)
             </button>
             <button type="button" class="rp-tab-btn" id="rp_tab_mrp" onclick="switchRpTab('mrp')">
-                4. Raw Wire MRP &amp; History (<?php echo count($history_plans); ?>)
+                4. RM MRP &amp; History (<?php echo count($history_plans); ?>)
             </button>
             <button type="button" class="rp-tab-btn" id="rp_tab_lean" onclick="switchRpTab('lean')">
-                5. Takt / CT / LT &amp; AI Balancing
+                5. Takt / CT / LT &amp; AI
                 <?php if (!empty($lean_data['kpis']['bottlenecks']) && intval($lean_data['kpis']['bottlenecks']) > 0) { ?>
                     <span style="background:#dc2626; color:#fff; padding:1px 6px; border-radius:999px; font-size:10px; margin-left:4px;"><?php echo intval($lean_data['kpis']['bottlenecks']); ?> BN</span>
                 <?php } ?>
@@ -391,6 +409,78 @@ if (!function_exists('rp_due_badge')) {
         <div style="display:flex; gap:8px; align-items:center;">
             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>" class="rp-mini-act" style="background:var(--erp-cyan-soft); color:var(--erp-cyan) !important; border:1px solid rgba(2,132,199,0.4); text-decoration:none !important; padding:5px 10px;">+ New Customer Order</a>
             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" class="rp-mini-act" style="background:var(--erp-green-soft); color:var(--erp-green) !important; border:1px solid rgba(34,197,94,0.4); text-decoration:none !important; padding:5px 10px;">Dispatch Entry</a>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- DEDICATED TAB: FG PLANS ONLY                              -->
+    <!-- ========================================================= -->
+    <div id="rp_pane_fg" style="display:none;">
+        <div class="rp-tbl-card">
+            <div style="padding:12px 16px; background:rgba(22,163,74,0.08); border-bottom:1px solid rgba(22,163,74,0.3); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <div style="font-weight:800; color:var(--erp-green); font-size:13px;">&#9733; Finish Goods (FG) Production Plans (<?php echo count($fg_plans_only); ?>)</div>
+                <span style="font-size:11px; color:var(--erp-text-muted);">Customer / Final FG Rope &amp; Strand plans — assign machines anytime from Edit</span>
+            </div>
+            <div class="table-responsive">
+                <table class="rp-tbl" style="width:100%;">
+                    <thead>
+                        <tr>
+                            <th>Plan / PO</th>
+                            <th>Customer &amp; Due</th>
+                            <th>FG Product / Spec</th>
+                            <th class="text-right">Target (Kg / Mtr)</th>
+                            <th class="text-right">Done (Kg)</th>
+                            <th class="text-right">Balance (Kg)</th>
+                            <th>Machine</th>
+                            <th class="text-center">Status</th>
+                            <th class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (empty($fg_plans_only)): ?>
+                        <tr><td colspan="9" class="text-center rp-muted py-4">No active FG plans yet.</td></tr>
+                    <?php else: foreach ($fg_plans_only as $fp):
+                        $ft = floatval($fp['target_qty']); $fd = floatval($fp['produced_qty']); $fr = max(0, $ft - $fd);
+                        $fm_ids = array_filter(explode(',', (string)$fp['mc_id']));
+                        $fm_names = array();
+                        foreach ($fm_ids as $fmid) { if (isset($mc_name_map[$fmid])) $fm_names[] = $mc_name_map[$fmid]; }
+                    ?>
+                        <tr style="border-left:3.5px solid #16a34a; background:rgba(22,163,74,0.04);">
+                            <td>
+                                <span style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:9.5px;font-weight:800;background:rgba(22,163,74,0.16);color:#15803d;margin-right:4px;">&#9733; FG</span>
+                                <span class="rp-code"><?php echo htmlspecialchars($fp['plan_code'] ?: ('P' . $fp['plan_id'])); ?></span>
+                                <?php if (!empty($fp['order_ref'])): ?><div class="rp-muted mt-1">PO: <?php echo htmlspecialchars($fp['order_ref']); ?></div><?php endif; ?>
+                            </td>
+                            <td>
+                                <div style="font-weight:700;color:var(--erp-text-strong);"><?php echo htmlspecialchars($fp['customer_name'] ?: 'Stock / General'); ?></div>
+                                <div class="mt-1"><?php echo rp_due_badge($fp['due_date']); ?></div>
+                            </td>
+                            <td>
+                                <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars(rp_plan_title($fp)); ?></strong>
+                                <?php if (!empty($fp['spool_coil'])): ?><div class="rp-muted"><?php echo htmlspecialchars($fp['spool_coil']); ?></div><?php endif; ?>
+                            </td>
+                            <td class="text-right font-weight-bold">
+                                <?php echo number_format($ft, 1); ?> Kg
+                                <?php if (floatval($fp['target_mtrs'] ?? 0) > 0): ?><div style="font-size:10px;color:var(--erp-text-muted);"><?php echo number_format(floatval($fp['target_mtrs'])); ?> mtr</div><?php endif; ?>
+                            </td>
+                            <td class="text-right" style="color:var(--erp-green);font-weight:700;"><?php echo number_format($fd, 1); ?></td>
+                            <td class="text-right" style="color:<?php echo $fr > 0 ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;font-weight:700;"><?php echo number_format($fr, 1); ?></td>
+                            <td>
+                                <?php if (!empty($fm_names)): ?>
+                                    <span style="font-weight:700;color:var(--erp-cyan);"><?php echo htmlspecialchars(implode(', ', $fm_names)); ?></span>
+                                <?php else: ?>
+                                    <span style="font-size:10.5px;color:var(--erp-amber);font-weight:700;">Not Assigned</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-center"><span class="rp-code"><?php echo htmlspecialchars($fp['status']); ?></span></td>
+                            <td class="text-center">
+                                <button type="button" class="rp-mini-act" data-toggle="modal" data-target=".plan-modal-lg" onclick="loadPlanModal(<?php echo intval($fp['plan_id']); ?>);">Edit / M/C</button>
+                            </td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -1093,13 +1183,16 @@ if (!function_exists('rp_due_badge')) {
                                 $m_ids = array_filter(explode(',', (string)$p['mc_id']));
                                 $mnames = array();
                                 foreach ($m_ids as $mid) { if (isset($mc_name_map[$mid])) $mnames[] = $mc_name_map[$mid]; }
+                                $is_fg_row = $is_fg_plan_fn($p);
                                 $search_blob = strtolower($p['plan_code'] . ' ' . $p['order_ref'] . ' ' . $p['customer_name'] . ' ' . rp_plan_title($p) . ' ' . $p['construction']);
                         ?>
                             <tr class="tr-order-row"
+                                <?php if ($is_fg_row): ?>style="border-left:3.5px solid #16a34a; background:rgba(22,163,74,0.045);"<?php endif; ?>
                                 data-search="<?php echo htmlspecialchars($search_blob); ?>"
                                 data-mat="<?php echo htmlspecialchars($p['material_grade']); ?>"
                                 data-prio="<?php echo htmlspecialchars($p['priority']); ?>">
                                 <td>
+                                    <?php if ($is_fg_row): ?><span style="display:inline-block;padding:1px 5px;border-radius:4px;font-size:9px;font-weight:800;background:rgba(22,163,74,0.16);color:#15803d;margin-right:3px;">&#9733; FG</span><?php endif; ?>
                                     <span class="rp-code"><?php echo htmlspecialchars($p['plan_code'] ? $p['plan_code'] : 'P' . $p['plan_id']); ?></span>
                                     <?php if (!empty($p['order_ref'])) { ?><div class="rp-muted mt-1">PO: <?php echo htmlspecialchars($p['order_ref']); ?></div><?php } ?>
                                     <div class="mt-1"><span class="rp-prio-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo htmlspecialchars($p['priority']); ?></span></div>
@@ -1583,8 +1676,8 @@ if (!function_exists('rp_due_badge')) {
 
 <script>
     function switchRpTab(tab) {
-        $('#rp_pane_orders, #rp_pane_kanban, #rp_pane_tracker, #rp_pane_mrp, #rp_pane_lean').hide();
-        $('#rp_tab_orders, #rp_tab_kanban, #rp_tab_tracker, #rp_tab_mrp, #rp_tab_lean').removeClass('active');
+        $('#rp_pane_orders, #rp_pane_fg, #rp_pane_kanban, #rp_pane_tracker, #rp_pane_mrp, #rp_pane_lean').hide();
+        $('#rp_tab_orders, #rp_tab_fg, #rp_tab_kanban, #rp_tab_tracker, #rp_tab_mrp, #rp_tab_lean').removeClass('active');
         $('#rp_pane_' + tab).show();
         $('#rp_tab_' + tab).addClass('active');
     }

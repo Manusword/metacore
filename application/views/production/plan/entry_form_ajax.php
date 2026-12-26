@@ -530,17 +530,18 @@ if (!$is_edit && !empty($pf_data)) {
             </div>
         </div>
 
-        <!-- 4. Assign Stranding / Closing Machines -->
-        <div class="pf-sec">
-            <div class="pf-sec-title">
-                <span>4. Assign Tubular Stranding / Closing Machine(s)</span>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <span style="font-size:10px; color: var(--erp-text-muted); text-transform:none;">Machine Stage:</span>
-                    <select class="form-control" id="form_process_stage" style="width:140px; height:26px !important; font-size:11px !important;" onchange="highlightMatchingMachines();">
-                        <option value="Stranding" <?php if ($process_stage === 'Stranding') echo 'selected'; ?>>Stranding (165/6, 165/12)</option>
-                        <option value="Rope Closing" <?php if ($process_stage === 'Rope Closing') echo 'selected'; ?>>Rope Closing (250/6)</option>
-                    </select>
-                </div>
+        <!-- 4. Assign Stranding / Closing Machines (Optional — can be assigned later after planning) -->
+        <details class="pf-sec" <?php echo !empty($selected_mcs) ? 'open' : ''; ?>>
+            <summary class="pf-sec-title" style="cursor:pointer;list-style:none;">
+                <span>4. Assign Machine(s) <small style="font-weight:600;color:var(--erp-text-muted);text-transform:none;">(Optional — assign later after planning)</small></span>
+                <span style="font-size:10.5px;color:var(--erp-accent-text);text-transform:none;"><?php echo !empty($selected_mcs) ? (count($selected_mcs) . ' selected') : 'Click to expand &#9662;'; ?></span>
+            </summary>
+            <div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:8px;">
+                <span style="font-size:10px; color: var(--erp-text-muted);">Machine Stage:</span>
+                <select class="form-control" id="form_process_stage" style="width:160px; height:26px !important; font-size:11px !important;" onchange="highlightMatchingMachines();">
+                    <option value="Stranding" <?php if ($process_stage === 'Stranding') echo 'selected'; ?>>Stranding (165/6, 165/12)</option>
+                    <option value="Rope Closing" <?php if ($process_stage === 'Rope Closing') echo 'selected'; ?>>Rope Closing (250/6)</option>
+                </select>
             </div>
             <div class="pf-mc-grid" id="pf_mc_grid">
                 <?php foreach ($machines as $mac) {
@@ -558,7 +559,7 @@ if (!$is_edit && !empty($pf_data)) {
                     </label>
                 <?php } ?>
             </div>
-        </div>
+        </details>
 
         <!-- 5. QC & Packing -->
         <div class="pf-sec" style="margin-bottom:0;">
