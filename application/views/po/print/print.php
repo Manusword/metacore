@@ -389,7 +389,7 @@ foreach ($rows as $rchk) {
                         <?php if (strlen($pro_det) > 1) { ?>
                             <div style="font-size:9.5px; color:#475569;"><?php echo htmlspecialchars($pro_det); ?></div>
                         <?php } ?>
-                        <?php if ($gdet !== '') { ?>
+                        <?php if ($gdet !== '' && strcasecmp($gdet, $pro_det) !== 0 && strcasecmp($gdet, trim($pro_name)) !== 0) { ?>
                             <div style="font-size:9.5px; color:#0369a1;"><?php echo htmlspecialchars($gdet); ?></div>
                         <?php } ?>
                     </td>
