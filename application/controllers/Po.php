@@ -448,9 +448,9 @@ class Po extends CI_Controller {
 						'disc'         => 0,
 						'net'          => floatval($p['purchase_rate'] ?? 0),
 						'amount'       => round($qty * floatval($p['purchase_rate'] ?? 0), 2),
-						'itemsgst'     => floatval($p['sgst'] ?? 9),
-						'itemcgst'     => floatval($p['cgst'] ?? 9),
-						'itemigst'     => floatval($p['igst'] ?? 18),
+						'itemsgst'     => 0,
+						'itemcgst'     => 0,
+						'itemigst'     => 0,
 						'itemgstrs'    => 0,
 					);
 				}
