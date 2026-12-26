@@ -82,7 +82,7 @@ class Dashboardmodel extends CI_Model
                    COALESCE(
                        NULLIF(P.purchase_rate, 0),
                        (SELECT CAST(NULLIF(D.price,'') AS DECIMAL(12,2)) FROM product_invoice_entry_details D INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id WHERE D.product_id = P.product_id AND I.status = 'Active' AND CAST(COALESCE(NULLIF(D.price,''),'0') AS DECIMAL(12,2)) > 0 ORDER BY I.invoice_date DESC, D.details_id DESC LIMIT 1),
-                       (SELECT CAST(NULLIF(PD.price,'') AS DECIMAL(12,2)) FROM po_entry_details PD INNER JOIN po_entry PE ON PE.po_id = PD.po_entry_id WHERE PD.product_id = P.product_id AND PE.status = 'Active' AND CAST(COALESCE(NULLIF(PD.price,''),'0') AS DECIMAL(12,2)) > 0 ORDER BY PE.po_date DESC, PD.po_entry_details_id DESC LIMIT 1),
+                       (SELECT CAST(NULLIF(PD.rate,'') AS DECIMAL(12,2)) FROM po_entry_details PD INNER JOIN po_entry PE ON PE.po_id = PD.po_entry_id WHERE PD.product_id = P.product_id AND PE.status = 'Active' AND CAST(COALESCE(NULLIF(PD.rate,''),'0') AS DECIMAL(12,2)) > 0 ORDER BY PE.po_date DESC, PD.po_entry_details_id DESC LIMIT 1),
                        0
                    ) AS purchase_rate,
                    COALESCE(U.name, 'Kgs') AS unit_name,

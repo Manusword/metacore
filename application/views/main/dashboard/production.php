@@ -271,9 +271,11 @@ function reloadPrdDash() {
     var byMc    = <?php echo json_encode($by_mc); ?>;
     var sReason = <?php echo json_encode($scrap_by_reason); ?>;
 
-    // 1. Daily Production vs Scrap & Efficiency Combo
+    // 1. Daily Production vs Scrap & Efficiency Combo (shared left Y-axis scale for FG, WIP & Scrap)
     var el1 = document.querySelector('#prdDailyChart');
     if (el1 && daily && daily.length) {
+        var kgMax = Math.max(10, Math.max.apply(null, daily.map(function(r){ return Math.max(parseFloat(r.fg_kg || 0), parseFloat(r.wip_kg || 0), parseFloat(r.scrap_kg || 0)); }))) * 1.15;
+        kgMax = Math.ceil(kgMax / 10) * 10;
         new ApexCharts(el1, {
             chart: { type: 'line', height: 330, toolbar: { show: true }, background: 'transparent' },
             theme: { mode: isLight ? 'light' : 'dark' },
@@ -290,9 +292,9 @@ function reloadPrdDash() {
             dataLabels: { enabled: false },
             xaxis: { categories: daily.map(function(r){ return r.label; }), labels: { rotate: -45, style: { fontSize: '10px' } } },
             yaxis: [
-                { title: { text: 'Output & Scrap (Kg)' }, min: 0 },
-                { show: false, min: 0 },
-                { show: false, min: 0 },
+                { title: { text: 'Output & Scrap (Kg)' }, min: 0, max: kgMax },
+                { show: false, min: 0, max: kgMax },
+                { show: false, min: 0, max: kgMax },
                 { opposite: true, title: { text: 'Efficiency (%)' }, min: 0, max: 120 }
             ],
             grid: { borderColor: gridClr },
