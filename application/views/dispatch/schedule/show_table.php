@@ -596,6 +596,7 @@ ksort($grade_summary);
                         <tbody>
                         <?php
                             $pi = 1;
+                            $po_ord_mtr = 0.0; $po_snd_mtr = 0.0; $po_rem_mtr = 0.0;
                             foreach ($pnode['items'] as $it) {
                                 $id_det = intval($it['details_id']);
                                 $io = floatval($it['order_qty']);
@@ -609,6 +610,11 @@ ksort($grade_summary);
                                 $i_due = (!empty($it['to_date']) && $it['to_date'] !== '0000-00-00') ? date('d M Y', strtotime($it['to_date'])) : '-';
                                 $i_over = ($ir > 0 && !empty($it['to_date']) && $it['to_date'] < $today_ymd);
                                 $i_des = isset($qinf['design_info']) ? $qinf['design_info'] : (isset($design_by_prod[intval($it['product_id'])]) ? $design_by_prod[intval($it['product_id'])] : null);
+                                $i_wt = !empty($i_des) ? floatval($i_des['calc_wt_per_mtr_gm'] ?? 0) : 0;
+                                $io_m = ($i_wt > 0 && $io > 0) ? (($io * 1000.0) / $i_wt) : 0;
+                                $is_m = ($i_wt > 0 && $is > 0) ? (($is * 1000.0) / $i_wt) : 0;
+                                $ir_m = ($i_wt > 0 && $ir > 0) ? (($ir * 1000.0) / $i_wt) : 0;
+                                $po_ord_mtr += $io_m; $po_snd_mtr += $is_m; $po_rem_mtr += $ir_m;
                         ?>
                             <tr>
                                 <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $pi++; ?></td>
@@ -627,9 +633,9 @@ ksort($grade_summary);
                                     <span style="font-weight:700; color:<?php echo $i_over ? 'var(--erp-red)' : 'var(--erp-text-strong)'; ?>;"><?php echo $i_due; ?></span>
                                     <?php if ($i_over) echo '<div style="font-size:9.5px;color:var(--erp-red);font-weight:800;">OVERDUE</div>'; ?>
                                 </td>
-                                <td class="text-right font-weight-bold"><?php echo number_format($io, 2); ?></td>
-                                <td class="text-right font-weight-bold" style="color:var(--erp-green) !important;"><?php echo number_format($is, 2); ?></td>
-                                <td class="text-right font-weight-bold" style="color:<?php echo ($ir > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($ir, 2); ?></td>
+                                <td class="text-right font-weight-bold"><?php echo number_format($io, 2); ?><?php if ($io_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($io_m) . ' mtr</div>'; ?></td>
+                                <td class="text-right font-weight-bold" style="color:var(--erp-green) !important;"><?php echo number_format($is, 2); ?><?php if ($is_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($is_m) . ' mtr</div>'; ?></td>
+                                <td class="text-right font-weight-bold" style="color:<?php echo ($ir > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($ir, 2); ?><?php if ($ir_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($ir_m) . ' mtr</div>'; ?></td>
                                 <td class="text-center" style="white-space:nowrap;">
                                     <div class="scht-bar-bg" style="width:76px; height:7px;"><div class="scht-bar-fill" style="width:<?php echo $ipct; ?>%;"></div></div>
                                     <span class="scht-pct-pill <?php echo $ipcls; ?>" style="margin-left:4px; padding:1px 6px; font-size:10.5px;"><?php echo $ipct; ?>%</span>
@@ -643,9 +649,9 @@ ksort($grade_summary);
                         <tfoot>
                             <tr>
                                 <td colspan="4" class="text-right">PO #<?php echo htmlspecialchars($pnode['po_no']); ?> Total:</td>
-                                <td class="text-right"><?php echo number_format($pnode['order_qty'], 2); ?></td>
-                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($pnode['send_qty'], 2); ?></td>
-                                <td class="text-right" style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($pnode['rem_qty'], 2); ?></td>
+                                <td class="text-right"><?php echo number_format($pnode['order_qty'], 2); ?><?php if ($po_ord_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($po_ord_mtr) . ' mtr</div>'; ?></td>
+                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($pnode['send_qty'], 2); ?><?php if ($po_snd_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($po_snd_mtr) . ' mtr</div>'; ?></td>
+                                <td class="text-right" style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($pnode['rem_qty'], 2); ?><?php if ($po_rem_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($po_rem_mtr) . ' mtr</div>'; ?></td>
                                 <td class="text-center"><span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>% Supplied</span></td>
                                 <td></td>
                             </tr>
