@@ -284,9 +284,11 @@ function switchPsTab(btn, key) {
     var trend   = <?php echo json_encode($daily_trend); ?>;
     var sups    = <?php echo json_encode($top_sups); ?>;
 
-    // 1. Daily PO vs GRN vs Issue Combo
+    // 1. Daily PO vs GRN vs Issue Combo (shared left Y-axis scale for PO & GRN)
     var el1 = document.querySelector('#psTrendChart');
     if (el1 && trend && trend.length) {
+        var amtMax = Math.max(100, Math.max.apply(null, trend.map(function(r){ return Math.max(parseFloat(r.po_amt || 0), parseFloat(r.grn_amt || 0)); }))) * 1.15;
+        amtMax = Math.ceil(amtMax / 100) * 100;
         new ApexCharts(el1, {
             chart: { type: 'line', height: 320, toolbar: { show: true }, background: 'transparent' },
             theme: { mode: isLight ? 'light' : 'dark' },
@@ -302,8 +304,8 @@ function switchPsTab(btn, key) {
             dataLabels: { enabled: false },
             xaxis: { categories: trend.map(function(r){ return r.label; }), labels: { rotate: -45, style: { fontSize: '10px' } } },
             yaxis: [
-                { title: { text: 'PO / GRN Value (₹)' }, min: 0 },
-                { show: false, min: 0 },
+                { title: { text: 'PO / GRN Value (₹)' }, min: 0, max: amtMax },
+                { show: false, min: 0, max: amtMax },
                 { opposite: true, title: { text: 'Issued Qty (Kg)' }, min: 0 }
             ],
             grid: { borderColor: gridClr },

@@ -198,6 +198,20 @@ $monthStart = date('Y-m-01');
             $fm_kamai = floatval($cbr['inc'] ?? 0);
             $fm_karcha = floatval($cbr['exp'] ?? 0);
         }
+        // Include today's actual Dispatch Sales & Purchase Invoices + period totals
+        $fm_p_kamai = 0.0; $fm_p_karcha = 0.0;
+        if ($this->db->table_exists('dispatch')) {
+            $sdr = $this->db->query("SELECT COALESCE(SUM(grandtotal2),0) AS amt FROM dispatch WHERE DATE(entry_date) = ? AND COALESCE(is_it_cancel,0) = 0", array($fm_today))->row_array();
+            $fm_kamai += floatval($sdr['amt'] ?? 0);
+            $sdpr = $this->db->query("SELECT COALESCE(SUM(grandtotal2),0) AS amt FROM dispatch WHERE DATE(entry_date) BETWEEN ? AND ? AND COALESCE(is_it_cancel,0) = 0", array($from_date, $to_date))->row_array();
+            $fm_p_kamai += floatval($sdpr['amt'] ?? 0);
+        }
+        if ($this->db->table_exists('product_invoice_entry')) {
+            $pir = $this->db->query("SELECT COALESCE(SUM(CAST(COALESCE(NULLIF(grandtotal,''),'0') AS DECIMAL(15,2))),0) AS amt FROM product_invoice_entry WHERE invoice_date = ? AND status = 'Active'", array($fm_today))->row_array();
+            $fm_karcha += floatval($pir['amt'] ?? 0);
+            $pipr = $this->db->query("SELECT COALESCE(SUM(CAST(COALESCE(NULLIF(grandtotal,''),'0') AS DECIMAL(15,2))),0) AS amt FROM product_invoice_entry WHERE invoice_date BETWEEN ? AND ? AND status = 'Active'", array($from_date, $to_date))->row_array();
+            $fm_p_karcha += floatval($pipr['amt'] ?? 0);
+        }
         $fm_scr_rec = 0.0;
         if ($this->db->table_exists('erp_scrap_recoveries')) {
             $srr = $this->db->query("SELECT COALESCE(SUM(total_amount),0) AS amt FROM erp_scrap_recoveries WHERE company_id = ? AND sale_date BETWEEN ? AND ?", array($fm_cid, $from_date, $to_date))->row_array();
@@ -216,7 +230,7 @@ $monthStart = date('Y-m-01');
                 <span style="color:var(--erp-text-muted);font-weight:400;"> / </span>
                 <span style="color:var(--erp-red);">-₹<?php echo number_format($fm_karcha, 0); ?></span>
             </div>
-            <div class="ks">30d Cash Flow &amp; Daily Book &rarr;</div>
+            <div class="ks">Period: +₹<?php echo number_format($fm_p_kamai, 0); ?> / -₹<?php echo number_format($fm_p_karcha, 0); ?> &rarr;</div>
         </a>
         <a href="javascript:void(0)" onclick="showPage('Insights/approvals')" class="fmd-kpi <?php echo $fm_apv_tot > 0 ? 'red' : 'green'; ?>" style="text-decoration:none; padding:10px 13px;">
             <div class="kl">✅ Pending Approvals</div>
@@ -403,9 +417,11 @@ function reloadFmDash() {
     var gridClr = isLight ? '#e2e8f0' : 'rgba(255,255,255,0.08)';
     var pulse   = <?php echo json_encode($daily_pulse); ?>;
 
-    // 1. Hero Factory Pulse Combo Chart
+    // 1. Hero Factory Pulse Combo Chart (shared left Y-axis scale for Production & Dispatch)
     var el1 = document.querySelector('#fmPulseChart');
     if (el1 && pulse && pulse.length) {
+        var kgMax = Math.max(10, Math.max.apply(null, pulse.map(function(r){ return Math.max(parseFloat(r.prod_kg || 0), parseFloat(r.dispatch_kg || 0)); }))) * 1.15;
+        kgMax = Math.ceil(kgMax / 10) * 10;
         new ApexCharts(el1, {
             chart: { type: 'line', height: 330, toolbar: { show: true }, background: 'transparent' },
             theme: { mode: isLight ? 'light' : 'dark' },
@@ -421,8 +437,8 @@ function reloadFmDash() {
             dataLabels: { enabled: false },
             xaxis: { categories: pulse.map(function(r){ return r.label; }), labels: { rotate: -45, style: { fontSize: '10px' } } },
             yaxis: [
-                { title: { text: 'Production / Dispatch (Kg)' }, min: 0 },
-                { show: false, min: 0 },
+                { title: { text: 'Production / Dispatch (Kg)' }, min: 0, max: kgMax },
+                { show: false, min: 0, max: kgMax },
                 { opposite: true, title: { text: 'Energy (kWh)' }, min: 0 }
             ],
             tooltip: {

@@ -76,8 +76,15 @@ class Dashboardmodel extends CI_Model
         ")->result_array();
 
         // Store Stock grouped by product_type: RM, Consumable, Other (excluding FG)
+        // Use product.purchase_rate if > 0, else fallback to latest Purchase Invoice price, else latest PO price
         $prod_rows = $this->db->query("
-            SELECT P.product_id, P.name, P.size, P.hsn_code, P.product_type, P.reorder, P.purchase_rate,
+            SELECT P.product_id, P.name, P.size, P.hsn_code, P.product_type, P.reorder,
+                   COALESCE(
+                       NULLIF(P.purchase_rate, 0),
+                       (SELECT CAST(NULLIF(D.price,'') AS DECIMAL(12,2)) FROM product_invoice_entry_details D INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id WHERE D.product_id = P.product_id AND I.status = 'Active' AND CAST(COALESCE(NULLIF(D.price,''),'0') AS DECIMAL(12,2)) > 0 ORDER BY I.invoice_date DESC, D.details_id DESC LIMIT 1),
+                       (SELECT CAST(NULLIF(PD.price,'') AS DECIMAL(12,2)) FROM po_entry_details PD INNER JOIN po_entry PE ON PE.po_id = PD.po_entry_id WHERE PD.product_id = P.product_id AND PE.status = 'Active' AND CAST(COALESCE(NULLIF(PD.price,''),'0') AS DECIMAL(12,2)) > 0 ORDER BY PE.po_date DESC, PD.po_entry_details_id DESC LIMIT 1),
+                       0
+                   ) AS purchase_rate,
                    COALESCE(U.name, 'Kgs') AS unit_name,
                    COALESCE((SELECT SUM(PS.recive_stock_level) FROM product_stock PS WHERE PS.product_id = P.product_id), 0) AS store_qty,
                    COALESCE((SELECT SUM(S.weight) FROM stock S WHERE S.stock_dept = 'WIP' AND S.product_id = P.product_id), 0) AS wip_qty
