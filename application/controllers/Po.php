@@ -419,8 +419,59 @@ class Po extends CI_Controller {
 				}
 			}
 		}
+		elseif (empty($result['res3']) && $this->session->userdata('po_prefill_rm'))
+		{
+			$rm_items = $this->session->userdata('po_prefill_rm');
+			$this->session->unset_userdata('po_prefill_rm');
+			if (is_array($rm_items) && !empty($rm_items)) {
+				$built = array();
+				$names = array();
+				foreach ($rm_items as $ri) {
+					$pid = intval($ri['product_id'] ?? 0);
+					$qty = round(floatval($ri['qty'] ?? 0), 2);
+					$nm  = trim((string)($ri['name'] ?? ''));
+					if ($qty <= 0) continue;
+					$p = ($pid > 0) ? $this->db->get_where('product', array('product_id' => $pid))->row_array() : null;
+					if (empty($p) && $nm !== '') {
+						$clean_nm = trim(preg_replace('/\s*\(Not in RM Master\)\s*$/i', '', $nm));
+						$p = $this->db->query("SELECT * FROM product WHERE UPPER(TRIM(name)) = UPPER(?) LIMIT 1", array($clean_nm))->row_array();
+						if (!empty($p)) $pid = intval($p['product_id']);
+					}
+					$names[] = !empty($p['name']) ? $p['name'] : $nm;
+					$built[] = array(
+						'product_id'   => $pid,
+						'goodsdetails' => $p['details'] ?? $nm,
+						'hsn_code'     => $p['hsn_code'] ?? '7217',
+						'unit_id'      => intval($p['unit_id'] ?? 1),
+						'qty'          => $qty,
+						'rate'         => floatval($p['purchase_rate'] ?? 0),
+						'sgst'         => floatval($p['sgst'] ?? 9),
+						'cgst'         => floatval($p['cgst'] ?? 9),
+						'igst'         => floatval($p['igst'] ?? 18),
+					);
+				}
+				if (!empty($built)) {
+					$result['res3'] = $built;
+					$result['prefill_notice'] = 'Pre-filled ' . count($built) . ' RM wire(s) from Production Plan MRP: ' . implode(', ', $names);
+				}
+			}
+		}
 		$this->load->view('po/new_po',$result);
 	}//function close
+
+	// Store selected MRP RM rows in session so Welcome/home?Po/add opens pre-filled cleanly in a new tab
+	public function set_prefill_rm()
+	{
+		header('Content-Type: application/json');
+		$raw = (string)$this->input->post('items');
+		$items = json_decode($raw, true);
+		if (!is_array($items) || empty($items)) {
+			echo json_encode(array('status' => 'error', 'message' => 'No RM items selected.'));
+			return;
+		}
+		$this->session->set_userdata('po_prefill_rm', $items);
+		echo json_encode(array('status' => 'success', 'count' => count($items)));
+	}
 
 
 	//Po Save

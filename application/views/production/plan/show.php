@@ -1287,28 +1287,31 @@ if (!function_exists('rp_due_badge')) {
 
         <!-- A. CONSOLIDATED BASE RM WIRE PURCHASE PLANNER (EXACT QTY TO BUY) -->
         <div class="rp-tbl-card">
-            <div style="padding:12px 16px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="padding:11px 16px; background: var(--erp-surface-2); border-bottom: 1px solid var(--erp-border); display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
                 <div>
                     <div style="font-weight:800; color: var(--erp-accent-text); font-size:13.5px;">
-                        🛒 Base Raw Material (RM) Purchase Requirement Planner (Exploded From Product Design)
+                        🛒 RM Purchase Requirement
                     </div>
-                    <div class="rp-muted">Stage-by-stage calculated Base RM Single Wires (0.30–0.60 mm SS/GI) needed across all open plans — compared with Store, WIP &amp; Pending POs.</div>
+                    <div class="rp-muted">Consolidated base wires across all active plans</div>
                 </div>
-                <a href="<?php echo base_url() . 'index.php/Welcome/home?Po/add'; ?>" class="rp-btn primary" style="padding:5px 12px; font-size:11.5px;">+ Create Purchase Order (PO)</a>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span id="mrp_sel_info" style="font-size:11px;color:var(--erp-text-muted);font-weight:600;">Select RM rows below</span>
+                    <button type="button" id="mrp_create_po_btn" class="rp-btn primary" style="padding:5px 13px; font-size:11.5px;" onclick="createPoFromSelectedMrp();">+ Create PO (0)</button>
+                </div>
             </div>
             <div class="table-responsive">
                 <table class="rp-tbl">
                     <thead>
                         <tr>
-                            <th>Base RM Wire (Grade &amp; Dia)</th>
-                            <th>Required By Active Plans</th>
-                            <th class="text-right">Net BOM Req (Kg)</th>
-                            <th class="text-right">Gross Req (+Scrap)</th>
-                            <th class="text-right">Store Stock (Kg)</th>
-                            <th class="text-right">Floor WIP (Kg)</th>
-                            <th class="text-right">Pending Open PO</th>
-                            <th class="text-right">Exact Qty to Purchase</th>
-                            <th class="text-center">Action</th>
+                            <th class="text-center" style="width:36px;"><input type="checkbox" id="mrp_chk_all" title="Select All BUY Rows" onchange="toggleAllMrpChecks(this.checked);"></th>
+                            <th>Base RM Wire</th>
+                            <th>Plans</th>
+                            <th class="text-right">Net Req (Kg)</th>
+                            <th class="text-right">Gross (+Scrap)</th>
+                            <th class="text-right">Store (Kg)</th>
+                            <th class="text-right">WIP (Kg)</th>
+                            <th class="text-right">Open PO</th>
+                            <th class="text-right">Buy Qty (Kg)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1323,13 +1326,22 @@ if (!function_exists('rp_due_badge')) {
                                 $tot_wp  += $rmp['wip_kg'];
                                 $tot_po  += $rmp['open_po_kg'];
                                 $tot_buy += $rmp['to_buy_kg'];
+                                $is_missing_rm = (intval($rmp['rm_product_id'] ?? 0) <= 0 && stripos((string)$rmp['rm_name'], 'Not in RM Master') !== false);
+                                $clean_rm_nm = trim(preg_replace('/\s*\(Not in RM Master\)\s*$/i', '', (string)$rmp['rm_name']));
                         ?>
                             <tr>
+                                <td class="text-center">
+                                    <?php if ($rmp['to_buy_kg'] > 0) { ?>
+                                        <input type="checkbox" class="mrp-rm-chk"
+                                               data-pid="<?php echo intval($rmp['rm_product_id'] ?? 0); ?>"
+                                               data-name="<?php echo htmlspecialchars($clean_rm_nm); ?>"
+                                               data-qty="<?php echo round(floatval($rmp['to_buy_kg']), 2); ?>"
+                                               onchange="updateMrpSelectedCount();">
+                                    <?php } else { ?>
+                                        <span style="color:var(--erp-green);font-weight:800;">✓</span>
+                                    <?php } ?>
+                                </td>
                                 <td>
-                                    <?php
-                                        $is_missing_rm = (intval($rmp['rm_product_id'] ?? 0) <= 0 && stripos((string)$rmp['rm_name'], 'Not in RM Master') !== false);
-                                        $clean_rm_nm = trim(preg_replace('/\s*\(Not in RM Master\)\s*$/i', '', (string)$rmp['rm_name']));
-                                    ?>
                                     <div style="font-weight:800; color: var(--erp-cyan); display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                                         <span><?php echo htmlspecialchars($rmp['rm_name']); ?></span>
                                         <?php if ($is_missing_rm): ?>
@@ -1354,25 +1366,17 @@ if (!function_exists('rp_due_badge')) {
                                 <td class="text-right" style="font-weight:800; font-size:13px; color:<?php echo ($rmp['to_buy_kg'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
                                     <?php echo ($rmp['to_buy_kg'] > 0) ? (number_format($rmp['to_buy_kg'], 2) . ' Kg BUY') : 'Sufficient ✓'; ?>
                                 </td>
-                                <td class="text-center" style="white-space:nowrap;">
-                                    <?php if ($rmp['to_buy_kg'] > 0) { ?>
-                                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Po/add'; ?>" class="rp-mini-act" style="background:#e37209; color:#fff !important; text-decoration:none !important; padding:4px 9px;">+ Order PO</a>
-                                    <?php } else { ?>
-                                        <span style="color:var(--erp-green); font-weight:700; font-size:11px;">OK ✓</span>
-                                    <?php } ?>
-                                </td>
                             </tr>
                         <?php } ?>
                             <tfoot>
                                 <tr>
-                                    <td colspan="2" class="text-right">TOTAL RM REQUIREMENT:</td>
+                                    <td colspan="3" class="text-right">TOTAL RM REQUIREMENT:</td>
                                     <td class="text-right"><?php echo number_format($tot_net, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-amber) !important;"><?php echo number_format($tot_gr, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-green) !important;"><?php echo number_format($tot_st, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-cyan) !important;"><?php echo number_format($tot_wp, 2); ?></td>
                                     <td class="text-right" style="color: #8b5cf6 !important;"><?php echo number_format($tot_po, 2); ?></td>
                                     <td class="text-right" style="color: var(--erp-red) !important; font-size:13px;"><?php echo number_format($tot_buy, 2); ?> Kg</td>
-                                    <td></td>
                                 </tr>
                             </tfoot>
                         <?php } ?>
@@ -1714,6 +1718,54 @@ if (!function_exists('rp_due_badge')) {
         }, 'json').fail(function() {
             alert('Network error adding RM product.');
             $b.prop('disabled', false).text('+ Add RM');
+        });
+    }
+
+    function toggleAllMrpChecks(checked) {
+        $('.mrp-rm-chk').prop('checked', !!checked);
+        updateMrpSelectedCount();
+    }
+
+    function updateMrpSelectedCount() {
+        var cnt = 0, kg = 0;
+        $('.mrp-rm-chk:checked').each(function() {
+            cnt++;
+            kg += parseFloat($(this).attr('data-qty') || 0) || 0;
+        });
+        $('#mrp_create_po_btn').text('+ Create PO (' + cnt + ')');
+        $('#mrp_sel_info').text(cnt > 0 ? (cnt + ' RM selected • ' + kg.toFixed(2) + ' Kg') : 'Select RM rows below');
+    }
+
+    function createPoFromSelectedMrp() {
+        var items = [];
+        $('.mrp-rm-chk:checked').each(function() {
+            var $c = $(this);
+            items.push({
+                product_id: parseInt($c.attr('data-pid') || '0', 10) || 0,
+                name: $c.attr('data-name') || '',
+                qty: parseFloat($c.attr('data-qty') || '0') || 0
+            });
+        });
+        if (items.length === 0) {
+            alert('Please select at least one RM row using the checkbox first.');
+            return;
+        }
+        var $btn = $('#mrp_create_po_btn');
+        $btn.prop('disabled', true).text('Opening PO...');
+        jQuery.post("<?php echo base_url('index.php/Po/set_prefill_rm'); ?>", {
+            items: JSON.stringify(items)
+        }, function(res) {
+            $btn.prop('disabled', false);
+            updateMrpSelectedCount();
+            if (res && res.status === 'success') {
+                window.open("<?php echo base_url('index.php/Welcome/home?Po/add'); ?>", '_blank');
+            } else {
+                alert((res && res.message) ? res.message : 'Could not prepare PO items.');
+            }
+        }, 'json').fail(function() {
+            $btn.prop('disabled', false);
+            updateMrpSelectedCount();
+            alert('Network error preparing PO.');
         });
     }
 
