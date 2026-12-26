@@ -361,7 +361,7 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         <a class="pt-btn <?php echo ($active_copy_mode === '4') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=4">Extra Copy</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'packing') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=packing">Packing List</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'tc') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=tc">Test Certificate (TC)</a>
-        <a class="pt-btn <?php echo ($active_copy_mode === 'pdir') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=pdir" style="background:<?php echo ($active_copy_mode==='pdir')?'#e37209':'#0f766e'; ?>;">PDIR Report</a>
+        <a class="pt-btn <?php echo ($active_copy_mode === 'pdir') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=pdir">PDIR Report</a>
     </div>
     <div class="pt-group">
         <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && !$pdir_only_mode) { ?>
@@ -1511,8 +1511,8 @@ window.generateDispatchPdfsBase64 = function(safeInvNo, flags) {
 <?php } ?>
 <?php
 // ===== PRE-DESPATCH INSPECTION REPORT (PDIR — MCI-QMS-PDIR-01) =====
-// Shows on ?copy=pdir, on default ?page_no=1 (with toggle), and in dispatch email mode!
-$show_pdir_block = $is_email_mode ? true : (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode);
+// Shows ONLY on ?copy=pdir, on default ?page_no=1 (All Copies), and in dispatch email mode!
+$show_pdir_block = $is_email_mode ? true : ($active_copy_mode === 'all' || $pdir_only_mode);
 if ($show_pdir_block) {
     $CI =& get_instance();
     $pdir_logo = '';
