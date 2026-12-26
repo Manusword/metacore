@@ -441,13 +441,17 @@ class Po extends CI_Controller {
 					$built[] = array(
 						'product_id'   => $pid,
 						'goodsdetails' => $p['details'] ?? $nm,
-						'hsn_code'     => $p['hsn_code'] ?? '7217',
-						'unit_id'      => intval($p['unit_id'] ?? 1),
-						'qty'          => $qty,
+						'hsn'          => $p['hsn_code'] ?? '7217',
+						'unitname_id'  => intval($p['unit_id'] ?? 1),
+						'qunt'         => $qty,
 						'rate'         => floatval($p['purchase_rate'] ?? 0),
-						'sgst'         => floatval($p['sgst'] ?? 9),
-						'cgst'         => floatval($p['cgst'] ?? 9),
-						'igst'         => floatval($p['igst'] ?? 18),
+						'disc'         => 0,
+						'net'          => floatval($p['purchase_rate'] ?? 0),
+						'amount'       => round($qty * floatval($p['purchase_rate'] ?? 0), 2),
+						'itemsgst'     => floatval($p['sgst'] ?? 9),
+						'itemcgst'     => floatval($p['cgst'] ?? 9),
+						'itemigst'     => floatval($p['igst'] ?? 18),
+						'itemgstrs'    => 0,
 					);
 				}
 				if (!empty($built)) {
