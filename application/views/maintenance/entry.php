@@ -361,13 +361,13 @@ $existing_parts = (isset($parts_rows) && is_array($parts_rows)) ? $parts_rows : 
                     <label class="mbd-lbl">Start Time</label>
                     <input type="time" class="form-control" id="mbd_rs_time" value="<?php echo htmlspecialchars($rs_time); ?>">
                 </div>
-                <div class="col-md-2 col-sm-6 mb-2">
+                <div class="col-md-2 col-sm-6 mb-2 mbd-comp-field"<?php echo ($cur_status === 'Completed') ? '' : ' style="display:none;"'; ?>>
                     <label class="mbd-lbl">Resolved / Comp. Date</label>
-                    <input type="text" class="form-control" id="mbd_comp_date" placeholder="DD-MM-YYYY" value="<?php echo htmlspecialchars($comp_date); ?>" autocomplete="off" onchange="recalcMbdDowntime();">
+                    <input type="text" class="form-control" id="mbd_comp_date" placeholder="DD-MM-YYYY" value="<?php echo ($cur_status === 'Completed') ? htmlspecialchars($comp_date) : ''; ?>" autocomplete="off" onchange="recalcMbdDowntime();">
                 </div>
-                <div class="col-md-1 col-sm-6 mb-2">
+                <div class="col-md-1 col-sm-6 mb-2 mbd-comp-field"<?php echo ($cur_status === 'Completed') ? '' : ' style="display:none;"'; ?>>
                     <label class="mbd-lbl">Comp. Time</label>
-                    <input type="time" class="form-control" id="mbd_comp_time" value="<?php echo htmlspecialchars($comp_time); ?>" onchange="recalcMbdDowntime();">
+                    <input type="time" class="form-control" id="mbd_comp_time" value="<?php echo ($cur_status === 'Completed') ? htmlspecialchars($comp_time) : ''; ?>" onchange="recalcMbdDowntime();">
                 </div>
 
                 <div class="col-md-6 col-sm-12 mb-2">
@@ -594,8 +594,12 @@ $existing_parts = (isset($parts_rows) && is_array($parts_rows)) ? $parts_rows : 
         $('.mbd-st-btn[data-st="' + st + '"]').addClass(clsMap[st] || 'act-open');
 
         if (st === 'Completed') {
+            $('.mbd-comp-field').show();
             $('#mbd_rating_hint').css('color', 'var(--erp-green)').html('&#10003; Breakdown Resolved — Please enter Handover &amp; Repair Rating (1–5 Stars)');
         } else {
+            $('.mbd-comp-field').hide();
+            $('#mbd_comp_date').val('');
+            $('#mbd_comp_time').val('');
             $('#mbd_rating_hint').css('color', 'var(--erp-text-muted)').html('Fill handover &amp; give 1–5 Star Rating once Breakdown Status is set to <b>Resolved / Completed</b>');
         }
     }
@@ -605,6 +609,7 @@ $existing_parts = (isset($parts_rows) && is_array($parts_rows)) ? $parts_rows : 
         var dispLbl = (st === 'Completed') ? 'Resolved / Completed' : ((st === 'Under Process') ? 'Running / Repairing' : st);
         $('#mbd_head_status_pill').text(dispLbl).toggleClass('ok', st === 'Completed');
         if (st === 'Completed') {
+            $('.mbd-comp-field').show();
             var now = new Date();
             if (!$('#mbd_comp_date').val()) {
                 $('#mbd_comp_date').val(String(now.getDate()).padStart(2,'0') + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + now.getFullYear());
@@ -612,6 +617,10 @@ $existing_parts = (isset($parts_rows) && is_array($parts_rows)) ? $parts_rows : 
             if (!$('#mbd_comp_time').val()) {
                 $('#mbd_comp_time').val(String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0'));
             }
+        } else {
+            $('.mbd-comp-field').hide();
+            $('#mbd_comp_date').val('');
+            $('#mbd_comp_time').val('');
         }
         syncMbdStatusPills();
         updateMbdImpactBanner();
