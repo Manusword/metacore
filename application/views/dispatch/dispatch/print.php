@@ -226,6 +226,13 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         .inv-sheet {
             width: 210mm; min-height: 282mm; margin: 14px auto; background: #ffffff;
             padding: 9mm 10mm; box-shadow: 0 8px 28px rgba(15,23,42,0.18); position: relative;
+            display: flex; flex-direction: column;
+        }
+        .inv-sheet .inv-box {
+            display: flex; flex-direction: column; flex: 1;
+        }
+        .inv-sheet .inv-box > .foot-grid {
+            margin-top: auto;
         }
         .inv-watermark {
             position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%) rotate(-32deg);
@@ -353,30 +360,23 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         <a class="pt-btn <?php echo ($active_copy_mode === '3') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=3">Triplicate</a>
         <a class="pt-btn <?php echo ($active_copy_mode === '4') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=4">Extra Copy</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'packing') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=packing">Packing List</a>
-        <a class="pt-btn <?php echo ($active_copy_mode === 'spools') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=spools">Spool QC + TC (<?php echo count($dispatched_spools); ?>)</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'tc') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=tc">Test Certificate (TC)</a>
         <a class="pt-btn <?php echo ($active_copy_mode === 'pdir') ? 'active' : ''; ?>" href="<?php echo $base_print_url; ?>?copy=pdir" style="background:<?php echo ($active_copy_mode==='pdir')?'#e37209':'#0f766e'; ?>;">PDIR Report</a>
     </div>
     <div class="pt-group">
         <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && !$pdir_only_mode) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_pdir" checked onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_pdir" checked onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
             Include PDIR
         </label>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_packing" checked onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_packing" checked onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
             Include Packing List
-        </label>
-        <?php } ?>
-        <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && $has_spool_sheet) { ?>
-        <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_spools" checked onchange="document.getElementById('spool_annexure_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
-            Include Spool Sheet
         </label>
         <?php } ?>
         <?php if (!$packing_only_mode && !$tc_only_mode && $has_tc_sheet) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_tc" checked onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'block' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_tc" checked onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
             Include Test Certificate (TC)
         </label>
         <?php } ?>
@@ -1050,7 +1050,7 @@ if ($show_packing_block) {
 <?php } ?>
 
 <?php
-$show_spool_block = $is_email_mode ? !empty($inc_bobbins) : (!$packing_only_mode && !$tc_only_mode && ($has_spool_sheet || $spools_only_mode));
+$show_spool_block = $is_email_mode ? false : $spools_only_mode;
 if ($show_spool_block) {
     $sp_tot_wt = 0.0;
     $sp_tot_len = 0.0;
@@ -1437,6 +1437,7 @@ if ($show_tc_block) {
         <?php } ?>
 
         <!-- Certification Declaration & 3-Column Signatory -->
+        <div style="margin-top:auto;">
         <div style="padding:7px 10px; border-top:1.4px solid #0f172a; font-size:9.8px; line-height:1.4; color:#1e293b;">
             <strong>Quality Conformance Certification:</strong>
             We hereby certify that the finished Wire Rope / Strand material covered by this Test Certificate (<strong><?php echo htmlspecialchars($tc_cert_no); ?></strong>) against Invoice <strong>#<?php echo htmlspecialchars($inv_no_disp); ?></strong> has been manufactured from verified raw material, inspected, and tested on calibrated laboratory equipment and meets all chemical, dimensional, and mechanical requirements of the applicable specification.
@@ -1451,6 +1452,7 @@ if ($show_tc_block) {
             <div style="display:table-cell; width:33.34%; padding:28px 8px 6px; text-align:center; font-size:10px; font-weight:700;">
                 Authorised Signatory<br><span style="font-weight:600; color:#475569;">For <?php echo htmlspecialchars(!empty($comp['full_name']) ? $comp['full_name'] : 'MetalCore Industries'); ?></span>
             </div>
+        </div>
         </div>
     </div>
 </div>
@@ -1548,7 +1550,8 @@ if ($show_pdir_block) {
     $pdir_mat   = !empty($pdir_spec['material_type']) ? $pdir_spec['material_type'] : 'GI / SS';
     $pdir_rem   = !empty($pdir_spec['remarks']) ? $pdir_spec['remarks'] : '1 Bend OK / 2 Bend NG';
 ?>
-<div id="pdir_report_sheet" style="page-break-before:always; background:#fff; color:#111; font-family:'Segoe UI',Arial,sans-serif; max-width:210mm; margin:16px auto; padding:12mm; border:1px solid #cbd5e1; box-sizing:border-box;">
+<div class="inv-sheet" id="pdir_report_sheet" style="page-break-before:always; color:#111; font-family:'Segoe UI',Arial,sans-serif;">
+    <div style="flex:1; display:flex; flex-direction:column;">
     <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
         <tr>
             <td style="border:1px solid #111; padding:6px 8px; width:32%; vertical-align:middle;">
@@ -1611,12 +1614,14 @@ if ($show_pdir_block) {
             <tr><td style="border:1px solid #222;padding:5px;text-align:center;">7</td><td style="border:1px solid #222;padding:5px;"><strong>Core / Outer Details</strong></td><td colspan="7" style="border:1px solid #222;padding:5px;font-size:9px;"><?php echo htmlspecialchars($pdir_rem); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
         </tbody>
     </table>
-    <table style="width:100%; border-collapse:collapse; margin-top:26px; font-size:10px; font-weight:700;">
+    <table style="width:100%; border-collapse:collapse; margin-top:auto; font-size:10px; font-weight:700;">
         <tr>
-            <td style="border:1px solid #222; padding:8px; width:50%; height:52px; vertical-align:top;">Checked By (QA / QC Inspector)</td>
-            <td style="border:1px solid #222; padding:8px; width:50%; height:52px; vertical-align:top;">Approved By (For <?php echo htmlspecialchars($pdir_comp_name); ?>)</td>
+            <td style="border:1px solid #222; padding:8px; width:50%; height:58px; vertical-align:top;">Checked By (QA / QC Inspector)</td>
+            <td style="border:1px solid #222; padding:8px; width:50%; height:58px; vertical-align:top;">Approved By (For <?php echo htmlspecialchars($pdir_comp_name); ?>)</td>
         </tr>
     </table>
+    </div>
+    <div class="last-note">This is a Computer Generated Pre-Despatch Inspection Report &bull; <?php echo htmlspecialchars($pdir_comp_name); ?></div>
 </div>
 <?php } ?>
 </body>
