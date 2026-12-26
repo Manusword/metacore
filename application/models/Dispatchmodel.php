@@ -1336,7 +1336,7 @@ class Dispatchmodel extends CI_Model
             $rm_chem = null;
             if ($gid > 0) {
                 $rm_chem = $this->db->query("
-                    SELECT rm_qc_no, tc_no, tc_date, heat_no, chem_status, inspection_date,
+                    SELECT id, rm_qc_no, tc_no, tc_date, heat_no, chem_status, inspection_date,
                            c_min, c_max, c_obs, mn_min, mn_max, mn_obs, si_min, si_max, si_obs,
                            p_min, p_max, p_obs, s_min, s_max, s_obs, cr_min, cr_max, cr_obs, ni_min, ni_max, ni_obs
                     FROM qc_rm_inspection
@@ -1348,6 +1348,18 @@ class Dispatchmodel extends CI_Model
             $chem_source = 'Incoming RM QC Lab Verified';
             $chem_data = array();
             if (!empty($rm_chem)) {
+                if (trim((string)$rm_chem['heat_no']) === '' && $this->db->table_exists('qc_rm_inspection_coils')) {
+                    $ch_rows = $this->db->query("
+                        SELECT DISTINCT TRIM(heat_no) AS heat_no
+                        FROM qc_rm_inspection_coils
+                        WHERE rm_qc_id = ? AND heat_no IS NOT NULL AND TRIM(heat_no) != ''
+                        ORDER BY id ASC
+                        LIMIT 4
+                    ", array(intval($rm_chem['id'])))->result_array();
+                    $ch_list = array();
+                    foreach ($ch_rows as $cr) $ch_list[] = $cr['heat_no'];
+                    if (!empty($ch_list)) $rm_chem['heat_no'] = implode(', ', $ch_list);
+                }
                 $chem_data = $rm_chem;
                 $chem_source = 'Verified via RM QC ' . $rm_chem['rm_qc_no'] . (!empty($rm_chem['heat_no']) ? (' • Heat: ' . $rm_chem['heat_no']) : '');
             } else {
