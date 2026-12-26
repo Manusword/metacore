@@ -2999,4 +2999,88 @@ class Dispatch extends CI_Controller {
 		));
 	}
 
+	/**
+	 * Inline Type-to-Save endpoint for Packing List, Test Certificate (TC), and PDIR print pages.
+	 * Strictly whitelisted to real tables & columns.
+	 */
+	public function save_print_inline_edit()
+	{
+		header('Content-Type: application/json');
+		if (!$this->session->userdata('login_emp_id')) {
+			echo json_encode(array('status' => 'error', 'message' => 'Session expired. Please login again.'));
+			return;
+		}
+		$table = trim((string)$this->input->post('table'));
+		$id    = intval($this->input->post('id'));
+		$field = trim((string)$this->input->post('field'));
+		$raw   = trim((string)$this->input->post('value'));
+
+		if ($id <= 0 || $table === '' || $field === '') {
+			echo json_encode(array('status' => 'error', 'message' => 'Invalid target record.'));
+			return;
+		}
+
+		$schema = array(
+			'qc_rm_inspection' => array(
+				'pk' => 'id',
+				'numeric' => array('c_obs', 'mn_obs', 'si_obs', 'p_obs', 's_obs', 'cr_obs', 'ni_obs'),
+				'text'    => array('tc_no', 'heat_no', 'chem_status'),
+				'audit'   => true,
+			),
+			'qc_test1' => array(
+				'pk' => 'id',
+				'numeric' => array('coil_weight', 'length_mtr', 'no_of_joints', 'finish_size', 'breaking_load_kn', 'breaking_load', 'uts', 'elongation_pct', 'lay_length', 'torsion_test', 'bend_test', 'zinc_coating'),
+				'text'    => array('surface_check', 'qc_decision', 'coil_no'),
+				'audit'   => true,
+			),
+			'dispatch_details' => array(
+				'pk' => 'dispatch_details_id',
+				'numeric' => array('package_no', 'qty', 'gross_weight'),
+				'text'    => array('packing_type', 'spool_nos'),
+				'audit'   => false,
+			),
+			'qc_spec1' => array(
+				'pk' => 'id',
+				'numeric' => array('bl_min_kgf', 'bl_min_kn'),
+				'text'    => array('construction', 'lay_direction', 'remarks'),
+				'audit'   => false,
+			),
+		);
+
+		if (!isset($schema[$table])) {
+			echo json_encode(array('status' => 'error', 'message' => 'Table not allowed.'));
+			return;
+		}
+		$cfg = $schema[$table];
+		$is_num = in_array($field, $cfg['numeric'], true);
+		$is_txt = in_array($field, $cfg['text'], true);
+		if (!$is_num && !$is_txt) {
+			echo json_encode(array('status' => 'error', 'message' => 'Field not editable.'));
+			return;
+		}
+
+		$clean_val = $raw;
+		if ($is_num) {
+			$stripped = str_replace(array(',', '%', 'mm', 'Mm', 'kg', 'Kg', 'kN', 'kgf', ' '), '', $raw);
+			if ($stripped === '' || $stripped === '-') {
+				$clean_val = ($table === 'qc_rm_inspection') ? null : 0;
+			} elseif (is_numeric($stripped)) {
+				$clean_val = (float)$stripped;
+			} else {
+				echo json_encode(array('status' => 'error', 'message' => 'Please enter a valid number.'));
+				return;
+			}
+		}
+
+		$upd = array($field => $clean_val);
+		if (!empty($cfg['audit'])) {
+			$uid = (string)$this->session->userdata('login_emp_id');
+			if ($this->db->field_exists('update_by', $table)) $upd['update_by'] = $uid;
+			if ($this->db->field_exists('update_date', $table)) $upd['update_date'] = date('Y-m-d H:i:s');
+		}
+
+		$this->db->where($cfg['pk'], $id)->update($table, $upd);
+		echo json_encode(array('status' => 'ok', 'value' => $clean_val));
+	}
+
 }//close class

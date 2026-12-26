@@ -222,6 +222,42 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
         .pt-btn.print-now { background: #16a34a; border-color: #16a34a; color: #ffffff; padding: 7px 18px; }
         .pt-btn.print-now:hover { background: #15803d; }
 
+        /* Screen-only inline Type-to-Save styling for Packing, TC & PDIR */
+        @media screen {
+            [data-inline-tbl] {
+                cursor: text;
+                border-bottom: 1px dashed rgba(37, 99, 235, 0.55);
+                transition: background 0.15s, outline 0.15s;
+            }
+            [data-inline-tbl]:hover {
+                background: rgba(59, 130, 246, 0.08);
+            }
+            [data-inline-tbl]:focus {
+                background: #eff6ff !important;
+                outline: 1.5px solid #2563eb !important;
+                outline-offset: -1px;
+                color: #0f172a !important;
+            }
+            .erp-inline-toast {
+                position: fixed;
+                bottom: 14px;
+                left: 16px;
+                z-index: 99999;
+                background: #0f172a;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 700;
+                padding: 7px 14px;
+                border-radius: 8px;
+                box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+                display: none;
+            }
+        }
+        @media print {
+            .erp-inline-toast { display: none !important; }
+            [data-inline-tbl] { border-bottom: none !important; background: transparent !important; outline: none !important; }
+        }
+
         /* A4 Invoice Sheet */
         .inv-sheet {
             width: 210mm; min-height: 282mm; margin: 14px auto; background: #ffffff;
@@ -961,6 +997,7 @@ if ($show_packing_block) {
                     $p_gr = !empty($pr['grade_name']) ? $pr['grade_name'] : (!empty($pr['gname']) ? $pr['gname'] : '-');
                     $p_pack = !empty($pr['packing_type']) ? $pr['packing_type'] : 'Wooden Reel';
                     $p_lot = !empty($pr['spool_nos']) ? $pr['spool_nos'] : (!empty($pr['spool_batch_no']) ? $pr['spool_batch_no'] : '-');
+                    $pk_did = intval($pr['dispatch_details_id'] ?? 0);
                 ?>
                 <tr>
                     <td class="c"><?php echo $pk_i++; ?></td>
@@ -968,9 +1005,9 @@ if ($show_packing_block) {
                     <td class="c"><?php echo htmlspecialchars($p_gr); ?></td>
                     <td class="c"><?php echo htmlspecialchars(!empty($pr['hsn']) ? $pr['hsn'] : '7312'); ?></td>
                     <td class="c"><?php echo ($ppk > 0 ? $ppk . ' ' : '') . htmlspecialchars($p_pack); ?></td>
-                    <td class="r"><strong><?php echo number_format($pnw, 2); ?></strong></td>
-                    <td class="r"><?php echo number_format($pgw, 2); ?></td>
-                    <td style="font-size:9.5px; word-break:break-word;"><?php echo htmlspecialchars($p_lot); ?></td>
+                    <td class="r"><strong<?php if ($pk_did > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="dispatch_details" data-inline-id="' . $pk_did . '" data-inline-field="qty" title="Click to edit Net Wt (auto-saves)"'; ?>><?php echo number_format($pnw, 2); ?></strong></td>
+                    <td class="r"<?php if ($pk_did > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="dispatch_details" data-inline-id="' . $pk_did . '" data-inline-field="gross_weight" title="Click to edit Gross Wt (auto-saves)"'; ?>><?php echo number_format($pgw, 2); ?></td>
+                    <td style="font-size:9.5px; word-break:break-word;"<?php if ($pk_did > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="dispatch_details" data-inline-id="' . $pk_did . '" data-inline-field="spool_nos" title="Click to edit Spool Nos (auto-saves)"'; ?>><?php echo htmlspecialchars($p_lot); ?></td>
                 </tr>
                 <?php } ?>
                 <tr class="tot-row">
@@ -1004,16 +1041,17 @@ if ($show_packing_block) {
                 <?php $sk = 1; $s_wt = 0.0; $s_ln = 0.0; foreach ($dispatched_spools as $sp_row) {
                     $s_wt += floatval($sp_row['coil_weight']);
                     $s_ln += floatval(isset($sp_row['length_mtr']) ? $sp_row['length_mtr'] : 0);
+                    $sp_pk_id = intval($sp_row['id'] ?? 0);
                 ?>
                 <tr>
                     <td class="c"><?php echo $sk++; ?></td>
-                    <td><strong><?php echo htmlspecialchars($sp_row['coil_no']); ?></strong></td>
+                    <td><strong<?php if ($sp_pk_id > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $sp_pk_id . '" data-inline-field="coil_no" title="Click to edit Spool No (auto-saves)"'; ?>><?php echo htmlspecialchars($sp_row['coil_no']); ?></strong></td>
                     <td><?php echo htmlspecialchars($sp_row['qc_batch_no'] ?? '-'); ?></td>
                     <td><?php echo htmlspecialchars($sp_row['product_name'] ?? '-'); ?><?php if (!empty($sp_row['grade_name'])) echo ' (' . htmlspecialchars($sp_row['grade_name']) . ')'; ?></td>
-                    <td class="r"><?php echo number_format(floatval($sp_row['finish_size']), 3); ?></td>
-                    <td class="r"><?php echo number_format(floatval(isset($sp_row['length_mtr']) ? $sp_row['length_mtr'] : 0), 0); ?></td>
-                    <td class="r"><strong><?php echo number_format(floatval($sp_row['coil_weight']), 2); ?></strong></td>
-                    <td class="c"><?php echo intval(isset($sp_row['no_of_joints']) ? $sp_row['no_of_joints'] : 0); ?></td>
+                    <td class="r"<?php if ($sp_pk_id > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $sp_pk_id . '" data-inline-field="finish_size" title="Click to edit Dia (auto-saves)"'; ?>><?php echo number_format(floatval($sp_row['finish_size']), 3); ?></td>
+                    <td class="r"<?php if ($sp_pk_id > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $sp_pk_id . '" data-inline-field="length_mtr" title="Click to edit Length m (auto-saves)"'; ?>><?php echo number_format(floatval(isset($sp_row['length_mtr']) ? $sp_row['length_mtr'] : 0), 0); ?></td>
+                    <td class="r"><strong<?php if ($sp_pk_id > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $sp_pk_id . '" data-inline-field="coil_weight" title="Click to edit Net Wt (auto-saves)"'; ?>><?php echo number_format(floatval($sp_row['coil_weight']), 2); ?></strong></td>
+                    <td class="c"<?php if ($sp_pk_id > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $sp_pk_id . '" data-inline-field="no_of_joints" title="Click to edit Joints (auto-saves)"'; ?>><?php echo intval(isset($sp_row['no_of_joints']) ? $sp_row['no_of_joints'] : 0); ?></td>
                 </tr>
                 <?php } ?>
                 <tr class="tot-row">
@@ -1305,7 +1343,7 @@ if ($show_tc_block) {
                     <td class="c"><?php echo isset($chem['cr_min']) && $chem['cr_min'] !== null ? number_format(floatval($chem['cr_min']), 2) : '-'; ?></td>
                     <td class="c"><?php echo isset($chem['ni_min']) && $chem['ni_min'] !== null ? number_format(floatval($chem['ni_min']), 2) : '-'; ?></td>
                     <?php } ?>
-                    <td class="c" rowspan="3" style="vertical-align:middle; font-weight:800;"><?php echo htmlspecialchars($heat_lbl); ?></td>
+                    <td class="c" rowspan="3" style="vertical-align:middle; font-weight:800;"<?php if (!empty($chem['id']) && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_rm_inspection" data-inline-id="' . intval($chem['id']) . '" data-inline-field="heat_no" title="Click to edit Heat No (auto-saves)"'; ?>><?php echo htmlspecialchars($heat_lbl); ?></td>
                     <td class="c" rowspan="3" style="vertical-align:middle; font-weight:800;"><?php echo strtoupper(htmlspecialchars(!empty($chem['chem_status']) ? $chem['chem_status'] : 'PASS')); ?></td>
                 </tr>
                 <tr>
@@ -1322,17 +1360,16 @@ if ($show_tc_block) {
                 </tr>
                 <tr>
                     <td style="font-weight:800;">Observed Value</td>
-                    <?php if ($has_obs_chem) { ?>
-                    <td class="c" style="font-weight:700;"><?php echo number_format(floatval($chem['c_obs']), 3); ?></td>
-                    <td class="c" style="font-weight:700;"><?php echo $chem['mn_obs'] !== null ? number_format(floatval($chem['mn_obs']), 3) : '-'; ?></td>
-                    <td class="c" style="font-weight:700;"><?php echo $chem['si_obs'] !== null ? number_format(floatval($chem['si_obs']), 3) : '-'; ?></td>
-                    <td class="c" style="font-weight:700;"><?php echo $chem['p_obs'] !== null ? number_format(floatval($chem['p_obs']), 3) : '-'; ?></td>
-                    <td class="c" style="font-weight:700;"><?php echo $chem['s_obs'] !== null ? number_format(floatval($chem['s_obs']), 3) : '-'; ?></td>
-                    <?php if ($is_ss) { ?>
-                    <td class="c" style="font-weight:700;"><?php echo $chem['cr_obs'] !== null ? number_format(floatval($chem['cr_obs']), 2) : '-'; ?></td>
-                    <td class="c" style="font-weight:700;"><?php echo $chem['ni_obs'] !== null ? number_format(floatval($chem['ni_obs']), 2) : '-'; ?></td>
-                    <?php } ?>
-                    <?php } else { ?>
+                    <?php $rm_qc_id_ed = intval($chem['id'] ?? 0); if ($has_obs_chem || ($rm_qc_id_ed > 0 && !$is_email_mode)) {
+                        $ed_ch = function($fld, $dec) use ($rm_qc_id_ed, $chem, $is_email_mode) {
+                            $v = (isset($chem[$fld]) && $chem[$fld] !== null) ? number_format(floatval($chem[$fld]), $dec) : '';
+                            $miss = ($v === '') ? ' data-pv-sec="TC" data-pv-err="Missing ' . strtoupper(str_replace('_obs','',$fld)) . ' % (type value to save)"' : '';
+                            $ed = ($rm_qc_id_ed > 0 && !$is_email_mode) ? ' contenteditable="true" data-inline-tbl="qc_rm_inspection" data-inline-id="' . $rm_qc_id_ed . '" data-inline-field="' . $fld . '" title="Type to save to RM QC"' : '';
+                            return '<td class="c" style="font-weight:700;"' . $miss . $ed . '>' . ($v !== '' ? $v : '-') . '</td>';
+                        };
+                        echo $ed_ch('c_obs', 3) . $ed_ch('mn_obs', 3) . $ed_ch('si_obs', 3) . $ed_ch('p_obs', 3) . $ed_ch('s_obs', 3);
+                        if ($is_ss) echo $ed_ch('cr_obs', 2) . $ed_ch('ni_obs', 2);
+                    } else { ?>
                     <td colspan="<?php echo $is_ss ? 7 : 5; ?>" class="c" style="font-style:italic; color:#334155;" data-pv-sec="TC" data-pv-err="Observed RM Chemical Composition missing (enter C/Mn/Si/P/S in Incoming RM QC)">Conforms to Grade <?php echo htmlspecialchars($ti['grade_name'] ?: $mat); ?> Specification (As per Raw Material Mill TC)</td>
                     <?php } ?>
                 </tr>
@@ -1404,21 +1441,22 @@ if ($show_tc_block) {
                         if ($bl_v > 0) { if ($b_min === null || $bl_v < $b_min) $b_min = $bl_v; if ($b_max === null || $bl_v > $b_max) $b_max = $bl_v; }
                         if ($ut_v > 0) { $u_sum += $ut_v; $u_cnt++; }
                 ?>
+                <?php $sp_tc_id = intval($sp['id'] ?? 0); $ed_sp = function($fld) use ($sp_tc_id, $is_email_mode) { return ($sp_tc_id > 0 && !$is_email_mode) ? ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $sp_tc_id . '" data-inline-field="' . $fld . '" title="Type to save to FG QC"' : ''; }; ?>
                 <tr>
                     <td class="c"><?php echo $sp_i++; ?></td>
-                    <td style="font-weight:800;"><?php echo htmlspecialchars($sp['coil_no']); ?></td>
-                    <td class="r"><?php echo number_format($wt_v, 2); ?></td>
-                    <td class="r"><?php echo $ln_v > 0 ? number_format($ln_v, 0) : '-'; ?></td>
-                    <td class="c"><?php echo $jn_v; ?></td>
-                    <td class="r" style="font-weight:700;"<?php echo ($di_v <= 0) ? ' data-pv-sec="TC" data-pv-err="Spool ' . htmlspecialchars($sp['coil_no']) . ': Finish Dia missing"' : ''; ?>><?php echo $di_v > 0 ? number_format($di_v, 3) : '-'; ?></td>
-                    <td class="r" style="font-weight:800;"<?php echo ($bl_v <= 0) ? ' data-pv-sec="TC" data-pv-err="Spool ' . htmlspecialchars($sp['coil_no']) . ': Breaking Load (kN) missing"' : ''; ?>><?php echo $bl_v > 0 ? number_format($bl_v, 3) : '-'; ?></td>
-                    <td class="r"<?php echo ($ut_v <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': UTS (MPa) missing"' : ''; ?>><?php echo $ut_v > 0 ? number_format($ut_v, 0) : '-'; ?></td>
-                    <td class="c"<?php echo (floatval($sp['elongation_pct']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Elongation % missing"' : ''; ?>><?php echo floatval($sp['elongation_pct']) > 0 ? number_format(floatval($sp['elongation_pct']), 1) . '%' : '-'; ?></td>
-                    <td class="c"<?php echo (floatval($sp['lay_length']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Lay Length missing"' : ''; ?>><?php echo floatval($sp['lay_length']) > 0 ? number_format(floatval($sp['lay_length']), 1) : '-'; ?></td>
-                    <td class="c"<?php echo (intval($sp['torsion_test']) <= 0 && intval($sp['bend_test']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Torsion/Bend missing"' : ''; ?>><?php echo (intval($sp['torsion_test']) > 0 || intval($sp['bend_test']) > 0) ? (intval($sp['torsion_test']) . '/' . intval($sp['bend_test'])) : '-'; ?></td>
-                    <?php if (!$is_ss) { ?><td class="c"<?php echo (floatval($sp['zinc_coating']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Zinc coating missing"' : ''; ?>><?php echo floatval($sp['zinc_coating']) > 0 ? number_format(floatval($sp['zinc_coating']), 0) : '-'; ?></td><?php } ?>
-                    <td class="c"><?php echo htmlspecialchars($sp['surface_check'] ?: 'OK'); ?></td>
-                    <td class="c" style="font-weight:800;"><?php echo strtoupper(htmlspecialchars($sp['qc_decision'] ?: 'PASS')); ?></td>
+                    <td style="font-weight:800;"<?php echo $ed_sp('coil_no'); ?>><?php echo htmlspecialchars($sp['coil_no']); ?></td>
+                    <td class="r"<?php echo $ed_sp('coil_weight'); ?>><?php echo number_format($wt_v, 2); ?></td>
+                    <td class="r"<?php echo $ed_sp('length_mtr'); ?>><?php echo $ln_v > 0 ? number_format($ln_v, 0) : '-'; ?></td>
+                    <td class="c"<?php echo $ed_sp('no_of_joints'); ?>><?php echo $jn_v; ?></td>
+                    <td class="r" style="font-weight:700;"<?php echo ($di_v <= 0) ? ' data-pv-sec="TC" data-pv-err="Spool ' . htmlspecialchars($sp['coil_no']) . ': Finish Dia missing"' : ''; ?><?php echo $ed_sp('finish_size'); ?>><?php echo $di_v > 0 ? number_format($di_v, 3) : '-'; ?></td>
+                    <td class="r" style="font-weight:800;"<?php echo ($bl_v <= 0) ? ' data-pv-sec="TC" data-pv-err="Spool ' . htmlspecialchars($sp['coil_no']) . ': Breaking Load (kN) missing"' : ''; ?><?php echo $ed_sp('breaking_load_kn'); ?>><?php echo $bl_v > 0 ? number_format($bl_v, 3) : '-'; ?></td>
+                    <td class="r"<?php echo ($ut_v <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': UTS (MPa) missing"' : ''; ?><?php echo $ed_sp('uts'); ?>><?php echo $ut_v > 0 ? number_format($ut_v, 0) : '-'; ?></td>
+                    <td class="c"<?php echo (floatval($sp['elongation_pct']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Elongation % missing"' : ''; ?><?php echo $ed_sp('elongation_pct'); ?>><?php echo floatval($sp['elongation_pct']) > 0 ? number_format(floatval($sp['elongation_pct']), 1) . '%' : '-'; ?></td>
+                    <td class="c"<?php echo (floatval($sp['lay_length']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Lay Length missing"' : ''; ?><?php echo $ed_sp('lay_length'); ?>><?php echo floatval($sp['lay_length']) > 0 ? number_format(floatval($sp['lay_length']), 1) : '-'; ?></td>
+                    <td class="c"<?php echo (intval($sp['torsion_test']) <= 0 && intval($sp['bend_test']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Torsion/Bend missing"' : ''; ?>><?php if ($sp_tc_id > 0 && !$is_email_mode): ?><span<?php echo $ed_sp('torsion_test'); ?>><?php echo intval($sp['torsion_test']); ?></span>/<span<?php echo $ed_sp('bend_test'); ?>><?php echo intval($sp['bend_test']); ?></span><?php else: ?><?php echo (intval($sp['torsion_test']) > 0 || intval($sp['bend_test']) > 0) ? (intval($sp['torsion_test']) . '/' . intval($sp['bend_test'])) : '-'; ?><?php endif; ?></td>
+                    <?php if (!$is_ss) { ?><td class="c"<?php echo (floatval($sp['zinc_coating']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Zinc coating missing"' : ''; ?><?php echo $ed_sp('zinc_coating'); ?>><?php echo floatval($sp['zinc_coating']) > 0 ? number_format(floatval($sp['zinc_coating']), 0) : '-'; ?></td><?php } ?>
+                    <td class="c"<?php echo $ed_sp('surface_check'); ?>><?php echo htmlspecialchars($sp['surface_check'] ?: 'OK'); ?></td>
+                    <td class="c" style="font-weight:800;"<?php echo $ed_sp('qc_decision'); ?>><?php echo strtoupper(htmlspecialchars($sp['qc_decision'] ?: 'PASS')); ?></td>
                 </tr>
                 <?php } ?>
                 <tr class="tot-row" style="font-size:9.5px;">
@@ -1603,20 +1641,20 @@ if ($show_pdir_block) {
         </thead>
         <tbody>
             <tr><td style="border:1px solid #222;padding:5px;text-align:center;">1</td><td style="border:1px solid #222;padding:5px;"><strong>Final Diameter (O.D.)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_sp_od); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Micrometer</td>
-                <?php for ($k=0;$k<5;$k++): $v = isset($dispatched_spools[$k]['finish_size']) ? $dispatched_spools[$k]['finish_size'] : ''; ?><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
+                <?php for ($k=0;$k<5;$k++): $sp_p = isset($dispatched_spools[$k]) ? $dispatched_spools[$k] : null; $v = $sp_p ? ($sp_p['finish_size'] ?? '') : ''; $p_sid = $sp_p ? intval($sp_p['id'] ?? 0) : 0; ?><td style="border:1px solid #222;padding:5px;text-align:center;"<?php if ($p_sid > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $p_sid . '" data-inline-field="finish_size" title="Type to save Dia"'; ?>><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
                 <td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
             <tr><td style="border:1px solid #222;padding:5px;text-align:center;">2</td><td style="border:1px solid #222;padding:5px;"><strong>Material / Grade</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_mat); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">As Per TC</td>
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;">Conforms to Standard</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
-            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">3</td><td style="border:1px solid #222;padding:5px;"><strong>Construction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_cons); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Count</td>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">3</td><td style="border:1px solid #222;padding:5px;"><strong>Construction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"<?php if (!empty($pdir_spec['id']) && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_spec1" data-inline-id="' . intval($pdir_spec['id']) . '" data-inline-field="construction" title="Type to save Construction"'; ?>><?php echo htmlspecialchars($pdir_cons); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Count</td>
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_cons); ?> Verified</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
-            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">4</td><td style="border:1px solid #222;padding:5px;"><strong>Lay Direction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_lay); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Visual</td>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">4</td><td style="border:1px solid #222;padding:5px;"><strong>Lay Direction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"<?php if (!empty($pdir_spec['id']) && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_spec1" data-inline-id="' . intval($pdir_spec['id']) . '" data-inline-field="lay_direction" title="Type to save Lay Direction"'; ?>><?php echo htmlspecialchars($pdir_lay); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Visual</td>
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_lay); ?> Verified</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
-            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">5</td><td style="border:1px solid #222;padding:5px;"><strong>Breaking Load (kgf)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"<?php echo (empty($pdir_spec) || empty($pdir_spec['bl_min_kgf']) || floatval($pdir_spec['bl_min_kgf']) <= 0) ? ' data-pv-sec="PDIR" data-pv-warn="FG spec BL Min missing in qc_spec1 for ' . htmlspecialchars($pdir_item_mat . ' ' . $pdir_size) . 'mm"' : ''; ?>><?php echo htmlspecialchars($pdir_bl); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">T.T.M.</td>
-                <?php for ($k=0;$k<5;$k++): $v = isset($dispatched_spools[$k]['breaking_load']) ? $dispatched_spools[$k]['breaking_load'] : ''; $bl_miss = (isset($dispatched_spools[$k]) && floatval($v) <= 0); ?><td style="border:1px solid #222;padding:5px;text-align:center;"<?php echo $bl_miss ? ' data-pv-sec="PDIR" data-pv-err="Spool #' . ($k+1) . ': Breaking Load reading is 0 / missing"' : ''; ?>><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">5</td><td style="border:1px solid #222;padding:5px;"><strong>Breaking Load (kgf)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"<?php echo (empty($pdir_spec) || empty($pdir_spec['bl_min_kgf']) || floatval($pdir_spec['bl_min_kgf']) <= 0) ? ' data-pv-sec="PDIR" data-pv-warn="FG spec BL Min missing in qc_spec1 for ' . htmlspecialchars($pdir_item_mat . ' ' . $pdir_size) . 'mm"' : ''; ?><?php if (!empty($pdir_spec['id']) && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_spec1" data-inline-id="' . intval($pdir_spec['id']) . '" data-inline-field="bl_min_kgf" title="Type to save BL Min (kgf)"'; ?>><?php echo htmlspecialchars($pdir_bl); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">T.T.M.</td>
+                <?php for ($k=0;$k<5;$k++): $sp_p = isset($dispatched_spools[$k]) ? $dispatched_spools[$k] : null; $v = $sp_p ? ($sp_p['breaking_load'] ?? '') : ''; $p_sid = $sp_p ? intval($sp_p['id'] ?? 0) : 0; $bl_miss = ($sp_p && floatval($v) <= 0); ?><td style="border:1px solid #222;padding:5px;text-align:center;"<?php echo $bl_miss ? ' data-pv-sec="PDIR" data-pv-err="Spool #' . ($k+1) . ': Breaking Load reading is 0 / missing"' : ''; ?><?php if ($p_sid > 0 && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_test1" data-inline-id="' . $p_sid . '" data-inline-field="breaking_load" title="Type to save Breaking Load (kgf)"'; ?>><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
                 <td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
             <tr><td style="border:1px solid #222;padding:5px;text-align:center;">6</td><td style="border:1px solid #222;padding:5px;"><strong>Waviness &amp; Appearance</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;">1 Bend OK / 2 Bend NG • Smooth</td><td style="border:1px solid #222;padding:5px;text-align:center;">Gauge / Visual</td>
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;">No Crack / Damage / Burr</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
-            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">7</td><td style="border:1px solid #222;padding:5px;"><strong>Core / Outer Details</strong></td><td colspan="7" style="border:1px solid #222;padding:5px;font-size:9px;"><?php echo htmlspecialchars($pdir_rem); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">7</td><td style="border:1px solid #222;padding:5px;"><strong>Core / Outer Details</strong></td><td colspan="7" style="border:1px solid #222;padding:5px;font-size:9px;"<?php if (!empty($pdir_spec['id']) && !$is_email_mode) echo ' contenteditable="true" data-inline-tbl="qc_spec1" data-inline-id="' . intval($pdir_spec['id']) . '" data-inline-field="remarks" title="Type to save Remarks"'; ?>><?php echo htmlspecialchars($pdir_rem); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
         </tbody>
     </table>
     <table style="width:100%; border-collapse:collapse; margin-top:auto; font-size:10px; font-weight:700;">
@@ -1629,6 +1667,68 @@ if ($show_pdir_block) {
     <div class="last-note">This is a Computer Generated Pre-Despatch Inspection Report &bull; <?php echo htmlspecialchars($pdir_comp_name); ?></div>
 </div>
 <?php } ?>
-<?php if (!$is_email_mode) { $this->load->view('main/print_validator'); } ?>
+<?php if (!$is_email_mode) { ?>
+<div class="erp-inline-toast" id="erpInlineToast"></div>
+<script>
+(function() {
+    var toastTimer = null;
+    function showToast(msg, ok) {
+        var t = document.getElementById('erpInlineToast');
+        if (!t) return;
+        t.style.background = ok ? '#15803d' : '#b91c1c';
+        t.textContent = msg;
+        t.style.display = 'block';
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function() { t.style.display = 'none'; }, 1800);
+    }
+
+    var saveUrl = '<?php echo base_url("index.php/Dispatch/save_print_inline_edit"); ?>';
+    var timers = {};
+    function saveCell(el) {
+        var tbl = el.getAttribute('data-inline-tbl');
+        var id  = el.getAttribute('data-inline-id');
+        var fld = el.getAttribute('data-inline-field');
+        var val = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        var fd = new FormData();
+        fd.append('table', tbl);
+        fd.append('id', id);
+        fd.append('field', fld);
+        fd.append('value', val);
+        fetch(saveUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                if (res && res.status === 'ok') {
+                    showToast('✓ Saved', true);
+                    var numV = parseFloat((val || '').replace(/[^0-9.\-]/g, ''));
+                    if ((val !== '' && val !== '-') && (!isNaN(numV) ? numV > 0 : true)) {
+                        el.removeAttribute('data-pv-err');
+                        el.removeAttribute('data-pv-warn');
+                        el.classList.remove('erp-pv-err', 'erp-pv-warn');
+                    }
+                    if (window.erpRunPrintValidation) window.erpRunPrintValidation();
+                } else {
+                    showToast((res && res.message) ? res.message : 'Save failed', false);
+                }
+            })
+            .catch(function() { showToast('Network error', false); });
+    }
+
+    document.querySelectorAll('[data-inline-tbl]').forEach(function(el) {
+        var key = el.getAttribute('data-inline-tbl') + '_' + el.getAttribute('data-inline-id') + '_' + el.getAttribute('data-inline-field');
+        el.addEventListener('input', function() {
+            if (timers[key]) clearTimeout(timers[key]);
+            timers[key] = setTimeout(function() { saveCell(el); }, 650);
+        });
+        el.addEventListener('blur', function() {
+            if (timers[key]) { clearTimeout(timers[key]); delete timers[key]; }
+            saveCell(el);
+        });
+        el.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+        });
+    });
+})();
+</script>
+<?php $this->load->view('main/print_validator'); } ?>
 </body>
 </html>
