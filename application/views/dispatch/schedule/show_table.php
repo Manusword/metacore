@@ -726,20 +726,27 @@ ksort($grade_summary);
                             </div>
                             <div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo htmlspecialchars(implode(', ', $pg['customers'])); ?></div>
                         </td>
-                        <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($pg['order_qty'], 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-green); font-weight:600;"><?php echo number_format($pg['send_qty'], 2); ?></td>
+                        <?php
+                            $pg_wt_gm = !empty($pg_des) ? floatval($pg_des['calc_wt_per_mtr_gm'] ?? 0) : 0;
+                            $pg_mtr = function($kg) use ($pg_wt_gm) {
+                                if ($pg_wt_gm <= 0 || floatval($kg) <= 0) return '';
+                                return '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format((floatval($kg) * 1000.0) / $pg_wt_gm) . ' mtr</div>';
+                            };
+                        ?>
+                        <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($pg['order_qty'], 2); ?><?php echo $pg_mtr($pg['order_qty']); ?></td>
+                        <td class="text-right" style="color:var(--erp-green); font-weight:600;"><?php echo number_format($pg['send_qty'], 2); ?><?php echo $pg_mtr($pg['send_qty']); ?></td>
                         <td class="text-right" style="font-weight:800; color:<?php echo ($pg['rem_qty'] > 0) ? 'var(--erp-accent-text)' : 'var(--erp-green)'; ?>;">
-                            <?php echo number_format($pg['rem_qty'], 2); ?>
+                            <?php echo number_format($pg['rem_qty'], 2); ?><?php echo $pg_mtr($pg['rem_qty']); ?>
                         </td>
-                        <td class="text-right" style="color:var(--erp-green); font-weight:700;"><?php echo number_format($pg['fg_stock'], 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-green); font-weight:700;"><?php echo number_format($pg['fg_stock'], 2); ?><?php echo $pg_mtr($pg['fg_stock']); ?></td>
                         <td class="text-right" style="color:var(--erp-cyan); font-weight:700;">
-                            <?php echo number_format($pg['plan_rem'], 2); ?>
+                            <?php echo number_format($pg['plan_rem'], 2); ?><?php echo $pg_mtr($pg['plan_rem']); ?>
                             <?php if (!empty($pg['plan_codes'])) { ?>
                                 <div style="font-size:10px; color:var(--erp-text-muted); font-weight:500;"><?php echo htmlspecialchars(implode(', ', $pg['plan_codes'])); ?></div>
                             <?php } ?>
                         </td>
                         <td class="text-right" style="font-weight:800; color:<?php echo ($pg['net_shortage'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
-                            <?php echo ($pg['net_shortage'] > 0) ? (number_format($pg['net_shortage'], 2) . ' Kg') : 'Covered ✓'; ?>
+                            <?php echo ($pg['net_shortage'] > 0) ? (number_format($pg['net_shortage'], 2) . ' Kg' . $pg_mtr($pg['net_shortage'])) : 'Covered ✓'; ?>
                         </td>
                         <td class="text-right" style="font-weight:600;">₹<?php echo number_format($pg['amt'], 0); ?></td>
                         <td class="text-center">
@@ -961,10 +968,18 @@ ksort($grade_summary);
                             <?php if ($is_over) { ?><div style="font-size:10px; color:var(--erp-red); font-weight:700;">OVERDUE</div><?php } ?>
                         </td>
                         <td class="text-right" style="white-space:nowrap;">
-                            <?php $line_pct = ($ord > 0) ? min(100, round(($sent / $ord) * 100, 1)) : 0; ?>
+                            <?php
+                                $line_pct = ($ord > 0) ? min(100, round(($sent / $ord) * 100, 1)) : 0;
+                                $row_wt_gm = !empty($row_des) ? floatval($row_des['calc_wt_per_mtr_gm'] ?? 0) : 0;
+                            ?>
                             <b><?php echo number_format($ord, 1); ?></b> /
                             <span style="color:var(--erp-green);"><?php echo number_format($sent, 1); ?></span> /
                             <b style="color:<?php echo ($pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($pend, 1); ?></b>
+                            <?php if ($row_wt_gm > 0): ?>
+                                <div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">
+                                    <?php echo number_format(($ord * 1000.0) / $row_wt_gm); ?> / <?php echo number_format(($sent * 1000.0) / $row_wt_gm); ?> / <?php echo number_format(($pend * 1000.0) / $row_wt_gm); ?> mtr
+                                </div>
+                            <?php endif; ?>
                             <div style="margin-top:3px;">
                                 <div class="scht-bar-bg" style="width:65px; height:5px;"><div class="scht-bar-fill" style="width:<?php echo $line_pct; ?>%;"></div></div>
                                 <span style="font-size:10.5px; font-weight:800; margin-left:3px; color:<?php echo ($line_pct >= 80) ? 'var(--erp-green)' : (($line_pct >= 40) ? 'var(--erp-amber)' : 'var(--erp-red)'); ?>;"><?php echo $line_pct; ?>%</span>
