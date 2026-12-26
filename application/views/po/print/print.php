@@ -560,5 +560,6 @@ window.generatePoPdfBase64 = function(filename) {
 };
 </script>
 <?php endif; ?>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

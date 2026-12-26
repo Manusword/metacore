@@ -52,5 +52,6 @@ th { background:#fff; font-weight:700; }
         <div><b>For <?php echo htmlspecialchars($company['full_name'] ?? 'METALCORE INDUSTRIES'); ?></b><br><br>Authorised Signatory</div>
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

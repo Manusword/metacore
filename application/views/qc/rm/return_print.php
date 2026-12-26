@@ -359,5 +359,6 @@ $has_chem = ($r['c_obs'] !== null || $r['mn_obs'] !== null || $r['si_obs'] !== n
     </table>
 </div>
 
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

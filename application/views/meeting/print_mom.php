@@ -131,5 +131,6 @@ $comp_addr = !empty($c['full_address']) ? $c['full_address'] : '';
         <div style="border-top:1px solid #64748b; padding-top:4px; min-width:150px; text-align:center;">Reviewed / Approved By</div>
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

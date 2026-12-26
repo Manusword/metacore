@@ -103,5 +103,6 @@ $depts = $k['depts'] ?? array();
         <div class="sig-box">Approved By (GM / Director)</div>
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

@@ -116,5 +116,6 @@
         <div class="sign-box">Machine Operator Sign</div>
         <div class="sign-box">QC Inspector (TTM) Sign</div>
     </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

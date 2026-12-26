@@ -44,5 +44,6 @@ body { font-family:'Segoe UI', Arial, sans-serif; color:#111; background:#fff; p
         <div style="text-align:right;"><b>Verified & Closed Date:</b> <?php echo htmlspecialchars($c['actual_close_date'] ?: 'Open'); ?><br><br>Quality Assurance Head</div>
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

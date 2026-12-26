@@ -139,5 +139,6 @@ $a = isset($amc) && is_array($amc) ? $amc : null;
         </div>
     <?php endif; ?>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

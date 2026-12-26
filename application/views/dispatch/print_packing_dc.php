@@ -162,5 +162,6 @@ td { padding:7px 8px; border:1px solid #cbd5e1; }
         <div><div class="sig-line">For <?php echo htmlspecialchars($comp_name); ?></div></div>
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

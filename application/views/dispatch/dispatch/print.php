@@ -366,17 +366,17 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
     <div class="pt-group">
         <?php if (!$packing_only_mode && !$spools_only_mode && !$tc_only_mode && !$pdir_only_mode) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_pdir" onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_pdir" onchange="var p=document.getElementById('pdir_report_sheet'); if(p) p.style.display = this.checked ? 'flex' : 'none'; if(window.erpRunPrintValidation) window.erpRunPrintValidation();" style="accent-color:#e37209;">
             Include PDIR
         </label>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_packing" onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_packing" onchange="document.getElementById('packing_list_sheet').style.display = this.checked ? 'flex' : 'none'; if(window.erpRunPrintValidation) window.erpRunPrintValidation();" style="accent-color:#e37209;">
             Include Packing List
         </label>
         <?php } ?>
         <?php if (!$packing_only_mode && !$tc_only_mode && $has_tc_sheet) { ?>
         <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:#e2e8f0; cursor:pointer; margin-right:6px;">
-            <input type="checkbox" id="chk_inc_tc" onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'flex' : 'none';" style="accent-color:#e37209;">
+            <input type="checkbox" id="chk_inc_tc" onchange="document.getElementById('tc_certificate_sheet').style.display = this.checked ? 'flex' : 'none'; if(window.erpRunPrintValidation) window.erpRunPrintValidation();" style="accent-color:#e37209;">
             Include Test Certificate (TC)
         </label>
         <?php } ?>
@@ -561,15 +561,15 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                             <?php echo htmlspecialchars($desc); ?>
                         </div>
                     </td>
-                    <td class="c"><?php echo htmlspecialchars(!empty($d['hsn']) ? $d['hsn'] : '7312'); ?></td>
+                    <td class="c"<?php echo empty($d['hsn']) ? ' data-pv-sec="INVOICE" data-pv-warn="HSN code missing (defaulted to 7312)"' : ''; ?>><?php echo htmlspecialchars(!empty($d['hsn']) ? $d['hsn'] : '7312'); ?></td>
                     <td class="c"><?php echo ($pkg_v > 0 ? $pkg_v . ' ' : '') . htmlspecialchars($pack_txt); ?></td>
-                    <td class="r" style="font-weight:700;"><?php echo number_format($net_v, 2); ?></td>
+                    <td class="r" style="font-weight:700;"<?php echo ($net_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Dispatch quantity is 0 or negative"' : ''; ?>><?php echo number_format($net_v, 2); ?></td>
                     <?php if ($has_gross_wt) { ?>
                     <td class="r"><?php echo $grs_v > 0 ? number_format($grs_v, 2) : '-'; ?></td>
                     <?php } ?>
                     <td class="c"><?php echo htmlspecialchars(!empty($d['unit_name']) ? $d['unit_name'] : 'Kgs'); ?></td>
-                    <td class="r"><?php echo number_format($rt_v, 2); ?></td>
-                    <td class="r" style="font-weight:700;"><?php echo number_format($amt_v, 2); ?></td>
+                    <td class="r"<?php echo ($rt_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Item rate is 0.00"' : ''; ?>><?php echo number_format($rt_v, 2); ?></td>
+                    <td class="r" style="font-weight:700;"<?php echo ($amt_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Line amount is 0.00"' : ''; ?>><?php echo number_format($amt_v, 2); ?></td>
                 </tr>
                 <?php } ?>
 
@@ -1333,7 +1333,7 @@ if ($show_tc_block) {
                     <td class="c" style="font-weight:700;"><?php echo $chem['ni_obs'] !== null ? number_format(floatval($chem['ni_obs']), 2) : '-'; ?></td>
                     <?php } ?>
                     <?php } else { ?>
-                    <td colspan="<?php echo $is_ss ? 7 : 5; ?>" class="c" style="font-style:italic; color:#334155;">Conforms to Grade <?php echo htmlspecialchars($ti['grade_name'] ?: $mat); ?> Specification (As per Raw Material Mill TC)</td>
+                    <td colspan="<?php echo $is_ss ? 7 : 5; ?>" class="c" style="font-style:italic; color:#334155;" data-pv-sec="TC" data-pv-err="Observed RM Chemical Composition missing (enter C/Mn/Si/P/S in Incoming RM QC)">Conforms to Grade <?php echo htmlspecialchars($ti['grade_name'] ?: $mat); ?> Specification (As per Raw Material Mill TC)</td>
                     <?php } ?>
                 </tr>
             </tbody>
@@ -1410,13 +1410,13 @@ if ($show_tc_block) {
                     <td class="r"><?php echo number_format($wt_v, 2); ?></td>
                     <td class="r"><?php echo $ln_v > 0 ? number_format($ln_v, 0) : '-'; ?></td>
                     <td class="c"><?php echo $jn_v; ?></td>
-                    <td class="r" style="font-weight:700;"><?php echo $di_v > 0 ? number_format($di_v, 3) : '-'; ?></td>
-                    <td class="r" style="font-weight:800;"><?php echo $bl_v > 0 ? number_format($bl_v, 3) : '-'; ?></td>
-                    <td class="r"><?php echo $ut_v > 0 ? number_format($ut_v, 0) : '-'; ?></td>
-                    <td class="c"><?php echo floatval($sp['elongation_pct']) > 0 ? number_format(floatval($sp['elongation_pct']), 1) . '%' : '-'; ?></td>
-                    <td class="c"><?php echo floatval($sp['lay_length']) > 0 ? number_format(floatval($sp['lay_length']), 1) : '-'; ?></td>
-                    <td class="c"><?php echo (intval($sp['torsion_test']) > 0 || intval($sp['bend_test']) > 0) ? (intval($sp['torsion_test']) . '/' . intval($sp['bend_test'])) : '-'; ?></td>
-                    <?php if (!$is_ss) { ?><td class="c"><?php echo floatval($sp['zinc_coating']) > 0 ? number_format(floatval($sp['zinc_coating']), 0) : '-'; ?></td><?php } ?>
+                    <td class="r" style="font-weight:700;"<?php echo ($di_v <= 0) ? ' data-pv-sec="TC" data-pv-err="Spool ' . htmlspecialchars($sp['coil_no']) . ': Finish Dia missing"' : ''; ?>><?php echo $di_v > 0 ? number_format($di_v, 3) : '-'; ?></td>
+                    <td class="r" style="font-weight:800;"<?php echo ($bl_v <= 0) ? ' data-pv-sec="TC" data-pv-err="Spool ' . htmlspecialchars($sp['coil_no']) . ': Breaking Load (kN) missing"' : ''; ?>><?php echo $bl_v > 0 ? number_format($bl_v, 3) : '-'; ?></td>
+                    <td class="r"<?php echo ($ut_v <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': UTS (MPa) missing"' : ''; ?>><?php echo $ut_v > 0 ? number_format($ut_v, 0) : '-'; ?></td>
+                    <td class="c"<?php echo (floatval($sp['elongation_pct']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Elongation % missing"' : ''; ?>><?php echo floatval($sp['elongation_pct']) > 0 ? number_format(floatval($sp['elongation_pct']), 1) . '%' : '-'; ?></td>
+                    <td class="c"<?php echo (floatval($sp['lay_length']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Lay Length missing"' : ''; ?>><?php echo floatval($sp['lay_length']) > 0 ? number_format(floatval($sp['lay_length']), 1) : '-'; ?></td>
+                    <td class="c"<?php echo (intval($sp['torsion_test']) <= 0 && intval($sp['bend_test']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Torsion/Bend missing"' : ''; ?>><?php echo (intval($sp['torsion_test']) > 0 || intval($sp['bend_test']) > 0) ? (intval($sp['torsion_test']) . '/' . intval($sp['bend_test'])) : '-'; ?></td>
+                    <?php if (!$is_ss) { ?><td class="c"<?php echo (floatval($sp['zinc_coating']) <= 0) ? ' data-pv-sec="TC" data-pv-warn="Spool ' . htmlspecialchars($sp['coil_no']) . ': Zinc coating missing"' : ''; ?>><?php echo floatval($sp['zinc_coating']) > 0 ? number_format(floatval($sp['zinc_coating']), 0) : '-'; ?></td><?php } ?>
                     <td class="c"><?php echo htmlspecialchars($sp['surface_check'] ?: 'OK'); ?></td>
                     <td class="c" style="font-weight:800;"><?php echo strtoupper(htmlspecialchars($sp['qc_decision'] ?: 'PASS')); ?></td>
                 </tr>
@@ -1611,8 +1611,8 @@ if ($show_pdir_block) {
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_cons); ?> Verified</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
             <tr><td style="border:1px solid #222;padding:5px;text-align:center;">4</td><td style="border:1px solid #222;padding:5px;"><strong>Lay Direction</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_lay); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">Visual</td>
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_lay); ?> Verified</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
-            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">5</td><td style="border:1px solid #222;padding:5px;"><strong>Breaking Load (kgf)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars($pdir_bl); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">T.T.M.</td>
-                <?php for ($k=0;$k<5;$k++): $v = isset($dispatched_spools[$k]['breaking_load']) ? $dispatched_spools[$k]['breaking_load'] : ''; ?><td style="border:1px solid #222;padding:5px;text-align:center;"><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
+            <tr><td style="border:1px solid #222;padding:5px;text-align:center;">5</td><td style="border:1px solid #222;padding:5px;"><strong>Breaking Load (kgf)</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;"<?php echo (empty($pdir_spec) || empty($pdir_spec['bl_min_kgf']) || floatval($pdir_spec['bl_min_kgf']) <= 0) ? ' data-pv-sec="PDIR" data-pv-warn="FG spec BL Min missing in qc_spec1 for ' . htmlspecialchars($pdir_item_mat . ' ' . $pdir_size) . 'mm"' : ''; ?>><?php echo htmlspecialchars($pdir_bl); ?></td><td style="border:1px solid #222;padding:5px;text-align:center;">T.T.M.</td>
+                <?php for ($k=0;$k<5;$k++): $v = isset($dispatched_spools[$k]['breaking_load']) ? $dispatched_spools[$k]['breaking_load'] : ''; $bl_miss = (isset($dispatched_spools[$k]) && floatval($v) <= 0); ?><td style="border:1px solid #222;padding:5px;text-align:center;"<?php echo $bl_miss ? ' data-pv-sec="PDIR" data-pv-err="Spool #' . ($k+1) . ': Breaking Load reading is 0 / missing"' : ''; ?>><?php echo htmlspecialchars((string)$v); ?></td><?php endfor; ?>
                 <td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
             <tr><td style="border:1px solid #222;padding:5px;text-align:center;">6</td><td style="border:1px solid #222;padding:5px;"><strong>Waviness &amp; Appearance</strong></td><td style="border:1px solid #222;padding:5px;text-align:center;">1 Bend OK / 2 Bend NG • Smooth</td><td style="border:1px solid #222;padding:5px;text-align:center;">Gauge / Visual</td>
                 <td colspan="5" style="border:1px solid #222;padding:5px;text-align:center;">No Crack / Damage / Burr</td><td style="border:1px solid #222;padding:5px;text-align:center;font-weight:700;color:#15803d;">OK</td></tr>
@@ -1629,5 +1629,6 @@ if ($show_pdir_block) {
     <div class="last-note">This is a Computer Generated Pre-Despatch Inspection Report &bull; <?php echo htmlspecialchars($pdir_comp_name); ?></div>
 </div>
 <?php } ?>
+<?php if (!$is_email_mode) { $this->load->view('main/print_validator'); } ?>
 </body>
 </html>

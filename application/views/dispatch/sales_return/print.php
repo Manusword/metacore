@@ -203,5 +203,6 @@ $doc_title = $is_cn ? 'SALES RETURN / GST CREDIT NOTE' : 'CUSTOMER SALES RETURN 
         </tr>
     </table>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

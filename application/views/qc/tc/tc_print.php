@@ -222,5 +222,6 @@ $fmt_c = function($v) {
         <?php echo htmlspecialchars($comp_name); ?> • Format No.: MCI-QMS-TC-01 • Rev: 00 • System Generated Quality Test Certificate
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

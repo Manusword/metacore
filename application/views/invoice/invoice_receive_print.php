@@ -359,5 +359,6 @@ $ret_refs = !empty($inv_qc['return_refs']) ? $inv_qc['return_refs'] : '';
     </table>
 </div>
 
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>

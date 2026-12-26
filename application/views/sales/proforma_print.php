@@ -246,5 +246,6 @@ if (!function_exists('mc_inr_words')) {
         </div>
     </div>
 </div>
+<?php $this->load->view('main/print_validator'); ?>
 </body>
 </html>
