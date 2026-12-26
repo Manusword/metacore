@@ -499,11 +499,18 @@ if (!function_exists('rp_due_badge')) {
                                     <span class="rp-code"><?php echo intval($ps['order_count']); ?> Order(s)</span>
                                     <div class="rp-muted mt-1"><?php echo htmlspecialchars(implode(' + ', $cb_parts)); ?></div>
                                 </td>
-                                <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($ps['total_pending_qty'], 1); ?></td>
-                                <td class="text-right" style="font-weight:700; color:var(--erp-green);"><?php echo number_format($ps['fg_stock_kg'], 1); ?></td>
-                                <td class="text-right" style="font-weight:800; color:var(--erp-accent-text);"><?php echo number_format($need_make, 1); ?></td>
+                                <?php
+                                    $wt_gm_ps = floatval($ps['design_info']['calc_wt_per_mtr_gm'] ?? 0);
+                                    $to_mtr_html = function($kg) use ($wt_gm_ps) {
+                                        if ($wt_gm_ps <= 0 || floatval($kg) <= 0) return '';
+                                        return '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format((floatval($kg) * 1000.0) / $wt_gm_ps) . ' mtr</div>';
+                                    };
+                                ?>
+                                <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($ps['total_pending_qty'], 1); ?><?php echo $to_mtr_html($ps['total_pending_qty']); ?></td>
+                                <td class="text-right" style="font-weight:700; color:var(--erp-green);"><?php echo number_format($ps['fg_stock_kg'], 1); ?><?php echo $to_mtr_html($ps['fg_stock_kg']); ?></td>
+                                <td class="text-right" style="font-weight:800; color:var(--erp-accent-text);"><?php echo number_format($need_make, 1); ?><?php echo $to_mtr_html($need_make); ?></td>
                                 <td class="text-right" style="font-weight:700; color:var(--erp-cyan);">
-                                    <?php echo number_format($ps['active_plan_rem_kg'], 1); ?>
+                                    <?php echo number_format($ps['active_plan_rem_kg'], 1); ?><?php echo $to_mtr_html($ps['active_plan_rem_kg']); ?>
                                     <?php if (!empty($ps['active_plans'])) {
                                         $pc_l = array();
                                         foreach ($ps['active_plans'] as $apl) $pc_l[] = $apl['plan_code'] . ' [' . $apl['status'] . ']';
@@ -511,7 +518,7 @@ if (!function_exists('rp_due_badge')) {
                                     } ?>
                                 </td>
                                 <td class="text-right" style="font-weight:800; font-size:13px; color:<?php echo ($shortage > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
-                                    <?php echo ($shortage > 0) ? (number_format($shortage, 1) . ' Kg') : 'Covered ✓'; ?>
+                                    <?php echo ($shortage > 0) ? (number_format($shortage, 1) . ' Kg' . $to_mtr_html($shortage)) : 'Covered ✓'; ?>
                                 </td>
                                 <td><?php echo rp_due_badge($ps['earliest_due']); ?></td>
                                 <td class="text-center" style="white-space:nowrap;">

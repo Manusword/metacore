@@ -255,8 +255,32 @@ if (!$is_edit && !empty($pf_data)) {
                 </div>
                 <div class="col-md-2 mb-2">
                     <label>Client PO / Ref</label>
-                    <input type="text" class="form-control" id="form_order_ref" placeholder="SO-2026-01" value="<?php echo htmlspecialchars($order_ref); ?>">
+                    <input type="text" class="form-control" id="form_order_ref" list="form_po_ref_list" placeholder="e.g. Dec-01" value="<?php echo htmlspecialchars($order_ref); ?>">
+                    <datalist id="form_po_ref_list"></datalist>
                 </div>
+                <script>
+                (function(){
+                    var cPoMap = <?php echo json_encode(isset($customer_pos_map) && is_array($customer_pos_map) ? $customer_pos_map : new stdClass()); ?>;
+                    function syncClientPos(autoFill) {
+                        var cid = String($('#form_customer_id').val() || '0');
+                        var list = cPoMap[cid] || [];
+                        var dl = document.getElementById('form_po_ref_list');
+                        if (dl) {
+                            dl.innerHTML = '';
+                            list.forEach(function(po){
+                                var o = document.createElement('option');
+                                o.value = po;
+                                dl.appendChild(o);
+                            });
+                        }
+                        if (autoFill && list.length > 0) {
+                            $('#form_order_ref').val(list[0]);
+                        }
+                    }
+                    $('#form_customer_id').off('change.poSync').on('change.poSync', function(){ syncClientPos(true); });
+                    syncClientPos(false);
+                })();
+                </script>
                 <div class="col-md-3 mb-2">
                     <label>Start Date &amp; Time *</label>
                     <input type="datetime-local" class="form-control" id="form_start_date_time" value="<?php echo htmlspecialchars($start_date_time); ?>">

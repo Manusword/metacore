@@ -2153,6 +2153,24 @@ class Production extends CI_Controller {
 			);
 		}
 		
+		$customer_pos_map = array();
+		if ($this->db->table_exists('customer_schedule')) {
+			$po_rows = $this->db->query("
+				SELECT customer_id, TRIM(customer_po) AS customer_po
+				FROM customer_schedule
+				WHERE status = 'Active' AND TRIM(COALESCE(customer_po,'')) <> ''
+				ORDER BY schedule_id DESC
+			")->result_array();
+			foreach ($po_rows as $pr) {
+				$pcid = intval($pr['customer_id']);
+				if (!isset($customer_pos_map[$pcid])) $customer_pos_map[$pcid] = array();
+				if (!in_array($pr['customer_po'], $customer_pos_map[$pcid], true)) {
+					$customer_pos_map[$pcid][] = $pr['customer_po'];
+				}
+			}
+		}
+		$result['customer_pos_map'] = $customer_pos_map;
+
 		$this->load->view('production/plan/entry_form_ajax', $result);
 	}
 

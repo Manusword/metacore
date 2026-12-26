@@ -338,6 +338,25 @@ class Dispatchmodel extends CI_Model
             if (!$is_fully_planned && $pend > 0) {
                 $product_groups[$k]['unplanned_detail_ids'][] = $did;
             }
+            // Merge explicitly mapped plans (plan_order_map) even if grade_id differs from schedule detail
+            if (!empty($explicit_plans)) {
+                $seen_pids = array();
+                foreach ($product_groups[$k]['active_plans'] as $ap_ex) {
+                    $seen_pids[intval($ap_ex['plan_id'] ?? 0)] = true;
+                }
+                foreach ($explicit_plans as $ep_m) {
+                    $ep_id = intval($ep_m['plan_id'] ?? 0);
+                    if ($ep_id <= 0 || isset($seen_pids[$ep_id])) continue;
+                    $seen_pids[$ep_id] = true;
+                    $product_groups[$k]['active_plans'][] = array(
+                        'plan_id'   => $ep_id,
+                        'plan_code' => $ep_m['plan_code'] ?? ('P' . $ep_id),
+                        'status'    => $ep_m['status'] ?? 'Planned',
+                    );
+                    $ep_rem = max(0, floatval($ep_m['target_qty'] ?? 0) - floatval($ep_m['produced_qty'] ?? 0));
+                    $product_groups[$k]['active_plan_rem_kg'] = round($product_groups[$k]['active_plan_rem_kg'] + $ep_rem, 2);
+                }
+            }
             $product_groups[$k]['total_order_qty'] += $ord;
             $product_groups[$k]['total_sent_qty'] += $sent;
             $product_groups[$k]['total_pending_qty'] += $pend;
