@@ -536,7 +536,6 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                         $desc = trim($cust_alias[0]['custname']);
                     } else {
                         $desc = !empty($d['product_name']) ? trim($d['product_name']) : ('Product #' . $pid_i);
-                        if (!empty($d['product_details'])) $desc .= ' (' . trim($d['product_details']) . ')';
                     }
                     $grade_txt = !empty($d['grade_name']) ? trim($d['grade_name']) : '';
                     $pack_txt  = !empty($d['packing_type']) ? trim($d['packing_type']) : 'Wooden Reel';
@@ -560,15 +559,7 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                     <td>
                         <div style="font-weight:700; color:#0f172a;">
                             <?php echo htmlspecialchars($desc); ?>
-                            <?php if ($grade_txt !== '') echo ' &mdash; Grade: ' . htmlspecialchars($grade_txt); ?>
                         </div>
-                        <?php if ($display_spools !== '' || !empty($d['customer_po'])) { ?>
-                            <div style="font-size:9.5px; color:#334155; margin-top:2px;">
-                                <?php if ($display_spools !== '') echo '<b>Spool / Reel Nos:</b> ' . htmlspecialchars($display_spools); ?>
-                                <?php if ($display_spools !== '' && !empty($d['customer_po'])) echo ' &nbsp;|&nbsp; '; ?>
-                                <?php if (!empty($d['customer_po'])) echo '<b>PO:</b> ' . htmlspecialchars($d['customer_po']); ?>
-                            </div>
-                        <?php } ?>
                     </td>
                     <td class="c"><?php echo htmlspecialchars(!empty($d['hsn']) ? $d['hsn'] : '7312'); ?></td>
                     <td class="c"><?php echo ($pkg_v > 0 ? $pkg_v . ' ' : '') . htmlspecialchars($pack_txt); ?></td>
