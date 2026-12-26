@@ -1405,10 +1405,11 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 .header-topnav ul.menu ul li.has-submenu.erp-menu-active > a,
 .header-topnav ul.menu ul li.has-submenu ul li.erp-menu-active > a,
 .header-topnav ul.menu ul li.has-submenu ul li a.erp-menu-active {
-    background: transparent !important;
-    color: #e37209 !important;
+    background: rgba(227, 114, 9, 0.14) !important;
+    color: #c25e00 !important;
     font-weight: 800 !important;
-    box-shadow: inset 0 -1px 0 rgba(227, 114, 9, 0.35) !important;
+    box-shadow: none !important;
+    border-radius: 5px !important;
 }
 html[data-theme="dark"] .header-topnav ul.menu > li.erp-menu-active > div > div > a,
 html[data-theme="dark"] .header-topnav ul.menu > li.erp-menu-active > div > div > label {
@@ -1422,9 +1423,10 @@ html[data-theme="dark"] .header-topnav ul.menu ul li a.erp-menu-active,
 html[data-theme="dark"] .header-topnav ul.menu ul li.has-submenu.erp-menu-active > a,
 html[data-theme="dark"] .header-topnav ul.menu ul li.has-submenu ul li.erp-menu-active > a,
 html[data-theme="dark"] .header-topnav ul.menu ul li.has-submenu ul li a.erp-menu-active {
-    background: transparent !important;
+    background: rgba(251, 146, 60, 0.22) !important;
     color: #fb923c !important;
     font-weight: 800 !important;
-    box-shadow: inset 0 -1px 0 rgba(251, 146, 60, 0.40) !important;
+    box-shadow: none !important;
+    border-radius: 5px !important;
 }
 </style>
