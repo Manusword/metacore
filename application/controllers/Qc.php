@@ -1027,6 +1027,25 @@ class Qc extends CI_Controller
 			}
 			$this->db->insert('qc_rm_inspection_coils', $cs);
 		}
+
+		// Auto-sync Heat No. (header or distinct coil heat_nos) to qc_rm_inspection.heat_no & GRN product_invoice_entry_details.lotno
+		$sync_heat = trim((string)($hdr['heat_no'] ?? ''));
+		if ($sync_heat === '') {
+			$c_heats = array();
+			foreach ($coils_save as $cs) {
+				$ch = trim((string)($cs['heat_no'] ?? ''));
+				if ($ch !== '' && !in_array($ch, $c_heats, true)) $c_heats[] = $ch;
+			}
+			if (!empty($c_heats)) {
+				$sync_heat = substr(implode(', ', $c_heats), 0, 100);
+				$this->db->where('id', $rm_qc_id)->update('qc_rm_inspection', array('heat_no' => $sync_heat));
+			}
+		}
+		$inv_det_id = intval($hdr['invoice_details_id'] ?? 0);
+		if ($sync_heat !== '' && $inv_det_id > 0 && $this->db->table_exists('product_invoice_entry_details')) {
+			$this->db->where('details_id', $inv_det_id)->update('product_invoice_entry_details', array('lotno' => $sync_heat));
+		}
+
 		$this->Qcmodel->sync_rm_qc_to_store($rm_qc_id);
 		$this->db->trans_complete();
 
