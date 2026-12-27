@@ -49,12 +49,12 @@ class Owneraimodel extends CI_Model
     {
         $s = intval($score);
         if ($s >= 75) {
-            return array('tone' => 'green', 'label' => 'Sab Theek');
+            return array('tone' => 'green', 'label' => 'सब ठीक है');
         }
         if ($s >= 50) {
-            return array('tone' => 'amber', 'label' => 'Dhyan Dein');
+            return array('tone' => 'amber', 'label' => 'ध्यान दें');
         }
-        return array('tone' => 'red', 'label' => 'Turant Action');
+        return array('tone' => 'red', 'label' => 'तुरंत एक्शन लें');
     }
 
     private function clamp_score($val)
@@ -864,10 +864,10 @@ class Owneraimodel extends CI_Model
                     'FG Ready: ' . ind_num($ord['fg_stock_kg'], 0) . ' Kg | Overdue: ' . ind_num($ord['overdue_lines']),
                 ),
                 'plain_summary' => $ord['overdue_lines'] > 0
-                    ? $ord['overdue_lines'] . ' order due date paar ho chuki hai — turant dispatch/plan check karein.'
+                    ? $ord['overdue_lines'] . ' ऑर्डर की ड्यू डेट निकल चुकी है — तुरंत डिस्पैच/प्लान चेक करें।'
                     : ($ord['unplanned_lines'] > 0
-                        ? $ord['unplanned_lines'] . ' pending order lines ke liye production plan/shortage check karein.'
-                        : 'Customer orders aur dispatch pipeline control me hai.'),
+                        ? $ord['unplanned_lines'] . ' पेंडिंग ऑर्डर लाइन के लिए प्रोडक्शन प्लान और शॉर्टेज चेक करें।'
+                        : 'कस्टमर ऑर्डर और डिस्पैच पाइपलाइन नियंत्रण में हैं।'),
                 'route'         => 'Welcome/dispatch_dashboard',
                 'cta_label'     => 'Dispatch Board',
             ),
@@ -886,10 +886,10 @@ class Owneraimodel extends CI_Model
                     'Active Plans: ' . ind_num($prod['active_plans']) . ' (' . ind_num($prod['plan_pct'], 1) . '% done)',
                 ),
                 'plain_summary' => $prod['today_entries'] === 0
-                    ? 'Aaj ki production entry abhi tak register nahi hui — shift supervisor se update lein.'
+                    ? 'आज की प्रोडक्शन एंट्री अभी तक दर्ज नहीं हुई है — शिफ्ट सुपरवाइज़र से अपडेट लें।'
                     : ($prod['avg_eff'] > 0 && $prod['avg_eff'] < 70
-                        ? 'Machine efficiency ' . $prod['avg_eff'] . '% hai (target 75%+). Idle time aur bobbin changeover check karein.'
-                        : 'Production floor steady chal raha hai — ' . ind_num($prod['month_spools']) . ' spools bana chuke hain.'),
+                        ? 'मशीन एफिशिएंसी ' . $prod['avg_eff'] . '% है (टारगेट 75%+)। आइडल टाइम और बॉबिन चेंजओवर चेक करें।'
+                        : 'प्रोडक्शन फ्लोर सुचारू चल रहा है — अब तक ' . ind_num($prod['month_spools']) . ' स्पूल बन चुके हैं।'),
                 'route'         => 'Welcome/production_dashboard',
                 'cta_label'     => 'Production Board',
             ),
@@ -908,10 +908,10 @@ class Owneraimodel extends CI_Model
                     'PO Approval Pending: ' . ind_num($rm['pending_po_cnt']) . ' (₹' . ind_num($rm['pending_po_val'], 0) . ')',
                 ),
                 'plain_summary' => $rm['pending_po_cnt'] > 0
-                    ? $rm['pending_po_cnt'] . ' PO approval ke liye ruka hua hai — approve karke RM delivery fast karein.'
+                    ? $rm['pending_po_cnt'] . ' PO अप्रूवल के लिए रुका हुआ है — अप्रूव करके RM डिलीवरी तेज़ करें।'
                     : ($rm['low_stock_cnt'] > 0
-                        ? $rm['low_stock_cnt'] . ' RM wire sizes reorder level par/neeche hain — running sizes ka PO check karein.'
-                        : 'Store aur WIP wire stock running production ke liye available hai.'),
+                        ? $rm['low_stock_cnt'] . ' RM वायर साइज़ रीऑर्डर लेवल पर/नीचे हैं — रनिंग साइज़ का PO चेक करें।'
+                        : 'स्टोर और WIP वायर स्टॉक मौजूदा प्रोडक्शन के लिए उपलब्ध है।'),
                 'route'         => 'Welcome/po_store_dashboard',
                 'cta_label'     => 'Store & PO',
             ),
@@ -930,10 +930,10 @@ class Owneraimodel extends CI_Model
                     'Month Scrap: ' . ind_num($qc['effective_scrap_kg'], 1) . ' Kg (~₹' . ind_num($qc['effective_scrap_val'], 0) . ')',
                 ),
                 'plain_summary' => $qc['pending_rm_qc_inv'] > 0
-                    ? $qc['pending_rm_qc_inv'] . ' RM bill QC Hold par hai — QC pass hone tak Store me stock nahi dikhega.'
+                    ? $qc['pending_rm_qc_inv'] . ' RM बिल QC होल्ड पर है — QC पास होने तक स्टोर में स्टॉक नहीं दिखेगा।'
                     : ($qc['scrap_pct'] > 3.0
-                        ? 'Scrap ' . $qc['scrap_pct'] . '% hai (ideal < 2.5%). Wire breakage aur tension check karwayein.'
-                        : 'RM QC aur FG Spool quality parameters clean chal rahe hain.'),
+                        ? 'स्क्रैप ' . $qc['scrap_pct'] . '% है (आदर्श < 2.5%)। वायर ब्रेकेज और टेंशन की जाँच करवाएँ।'
+                        : 'RM QC और FG स्पूल क्वालिटी पैरामीटर सही चल रहे हैं।'),
                 'route'         => 'Qc/rm_qc_list',
                 'cta_label'     => 'QC Reports',
             ),
@@ -952,10 +952,10 @@ class Owneraimodel extends CI_Model
                     'Today Meter: ' . ($mc['energy_today_logged'] ? 'Logged ✅' : 'Pending ⏳') . ' | Overdue RGP: ' . ind_num($mc['overdue_rgp']),
                 ),
                 'plain_summary' => $mc['open_breakdowns'] > 0
-                    ? $mc['open_breakdowns'] . ' machine breakdown me band hai — maintenance team ko priority dein.'
+                    ? $mc['open_breakdowns'] . ' मशीन ब्रेकडाउन के कारण बंद है — मेंटेनेंस टीम को प्राथमिकता दें।'
                     : (!$mc['energy_today_logged']
-                        ? 'Sab machines running hain, sirf aaj ki morning Energy Meter reading entry baaki hai.'
-                        : 'Zero open breakdowns aur daily energy tracking up-to-date hai.'),
+                        ? 'सभी मशीनें चल रही हैं, केवल आज सुबह की एनर्जी मीटर रीडिंग एंट्री बाकी है।'
+                        : 'कोई ओपन ब्रेकडाउन नहीं है और डेली एनर्जी ट्रैकिंग अप-टू-डेट है।'),
                 'route'         => 'Welcome/machine_dashboard',
                 'cta_label'     => 'Machine Health',
             ),
@@ -971,18 +971,18 @@ class Owneraimodel extends CI_Model
                 'sub_metrics'   => array(
                     'Purchase (GRN): ₹' . ind_num($fin['month_purchase'], 0) . ' | Spread: ₹' . ind_num($fin['gross_spread'], 0),
                     'Cash+Bank: ₹' . ind_num($fin['cash_bank'], 0) . ' | AR: ₹' . ind_num($fin['receivables'], 0),
-                    'Daily Karcha: ₹' . ind_num($fin['cashbook_out'], 0) . ' | Scrap Loss: ₹' . ind_num($qc['effective_scrap_val'], 0),
+                    'दैनिक खर्च: ₹' . ind_num($fin['cashbook_out'], 0) . ' | स्क्रैप लॉस: ₹' . ind_num($qc['effective_scrap_val'], 0),
                 ),
                 'plain_summary' => $fin['gross_spread'] >= 0
-                    ? 'Is mahine Sales, Purchase se ₹' . ind_num($fin['gross_spread'], 0) . ' aage hai — receivables collection track karein.'
-                    : 'Is mahine Purchase billing Sales se zyada hai — WIP/FG dispatch fast karke cash rotate karein.',
+                    ? 'इस महीने सेल्स, परचेज़ से ₹' . ind_num($fin['gross_spread'], 0) . ' आगे है — रिसीवेबल्स कलेक्शन ट्रैक करें।'
+                    : 'इस महीने परचेज़ बिलिंग सेल्स से ज़्यादा है — WIP/FG डिस्पैच तेज़ करके कैश रोटेट करें।',
                 'route'         => 'Insights/cashflow_daily',
                 'cta_label'     => 'Cashflow Desk',
             ),
         );
 
         /* ===============================================================
-         * 8. AUTO-RANKED "AAJ SABSE PEHLE KYA KAREIN?" ACTION CARDS
+         * 8. AUTO-RANKED "आज सबसे पहले क्या करें?" ACTION CARDS
          * =============================================================== */
         $actions = array();
 
@@ -992,11 +992,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 95,
                 'priority'     => 'critical',
-                'badge'        => 'TURANT ACTION',
+                'badge'        => 'तुरंत एक्शन',
                 'icon'         => '🧪',
-                'title'        => 'Incoming RM Wire QC Pending (' . ind_num($qc['pending_rm_qc_inv']) . ' Invoice)',
-                'detail'       => 'Supplier bill (' . ($first_inv['invoice_no'] ?? 'GRN') . ' — ' . ($first_inv['supplier_name'] ?? 'Supplier') . ') QC Hold me ruka hai. Jab tak RM QC pass nahi hoga, wire Store stock me nahi aayega.',
-                'impact_label' => ind_num($qc['pending_rm_qc_kg'], 0) . ' Kg Held | ₹' . ind_num($qc['pending_rm_qc_val'], 0),
+                'title'        => 'इनकमिंग RM वायर QC पेंडिंग (' . ind_num($qc['pending_rm_qc_inv']) . ' इनवॉइस)',
+                'detail'       => 'सप्लायर बिल (' . ($first_inv['invoice_no'] ?? 'GRN') . ' — ' . ($first_inv['supplier_name'] ?? 'Supplier') . ') QC होल्ड पर रुका है। जब तक RM QC पास नहीं होगा, वायर स्टोर स्टॉक में नहीं आएगा।',
+                'impact_label' => ind_num($qc['pending_rm_qc_kg'], 0) . ' Kg होल्ड | ₹' . ind_num($qc['pending_rm_qc_val'], 0),
                 'route'        => 'Qc/rm_qc_add',
                 'btn_text'     => 'Inspect RM QC →',
             );
@@ -1011,11 +1011,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 92,
                 'priority'     => 'critical',
-                'badge'        => 'TURANT ACTION',
+                'badge'        => 'तुरंत एक्शन',
                 'icon'         => '🔧',
-                'title'        => ind_num($mc['open_breakdowns']) . ' Machine Breakdown Open Hai',
-                'detail'       => 'Band machines: ' . implode(', ', $bd_names) . '. Har ghante ke breakdown se stranding/closing output aur delivery dono delay hote hain.',
-                'impact_label' => ind_num($mc['month_bd_hrs'], 1) . ' Hrs Downtime | ₹' . ind_num($mc['month_bd_cost'], 0),
+                'title'        => ind_num($mc['open_breakdowns']) . ' मशीन ब्रेकडाउन ओपन है',
+                'detail'       => 'बंद मशीनें: ' . implode(', ', $bd_names) . '। हर घंटे के ब्रेकडाउन से स्ट्रैंडिंग/क्लोज़िंग आउटपुट और डिलीवरी दोनों में देरी होती है।',
+                'impact_label' => ind_num($mc['month_bd_hrs'], 1) . ' Hrs डाउनटाइम | ₹' . ind_num($mc['month_bd_cost'], 0),
                 'route'        => 'Maintenance/list_breakdown',
                 'btn_text'     => 'Open Breakdowns →',
             );
@@ -1027,11 +1027,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 90,
                 'priority'     => 'critical',
-                'badge'        => 'TURANT ACTION',
+                'badge'        => 'तुरंत एक्शन',
                 'icon'         => '🚨',
-                'title'        => ind_num($ord['overdue_lines']) . ' Customer Order Overdue Hai',
-                'detail'       => ($ov['customer'] ?? 'Customer') . ' ka ' . ($ov['product'] ?? 'Wire Rope/Strand') . ' due date (' . ($ov['due_date'] ?? '') . ') se late chal raha hai. Dispatch ya priority production turant schedule karein.',
-                'impact_label' => ind_num($ord['overdue_kg'], 0) . ' Kg | ₹' . ind_num($ord['overdue_val'], 0) . ' At Risk',
+                'title'        => ind_num($ord['overdue_lines']) . ' कस्टमर ऑर्डर ओवरड्यू है',
+                'detail'       => ($ov['customer'] ?? 'Customer') . ' का ' . ($ov['product'] ?? 'Wire Rope/Strand') . ' ड्यू डेट (' . ($ov['due_date'] ?? '') . ') से लेट चल रहा है। डिस्पैच या प्रायोरिटी प्रोडक्शन तुरंत शेड्यूल करें।',
+                'impact_label' => ind_num($ord['overdue_kg'], 0) . ' Kg | ₹' . ind_num($ord['overdue_val'], 0) . ' जोखिम पर',
                 'route'        => 'Dispatch/schedule_list',
                 'btn_text'     => 'Open Orders →',
             );
@@ -1043,11 +1043,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 84,
                 'priority'     => 'high',
-                'badge'        => 'AAJ KAREIN',
+                'badge'        => 'आज करें',
                 'icon'         => '🛒',
-                'title'        => ind_num($rm['pending_po_cnt']) . ' Purchase Order Approval Pending',
-                'detail'       => 'PO #' . ($pp['po_no'] ?? '') . ' (' . ($pp['supplier'] ?? 'Supplier') . ') approval ke liye pending hai. GM Stage 2 approve hote hi seedha Final Approved (Stage 4) ho jayega.',
-                'impact_label' => '₹' . ind_num($rm['pending_po_val'], 0) . ' Value Waiting',
+                'title'        => ind_num($rm['pending_po_cnt']) . ' PO अप्रूवल पेंडिंग है',
+                'detail'       => 'PO #' . ($pp['po_no'] ?? '') . ' (' . ($pp['supplier'] ?? 'Supplier') . ') अप्रूवल के लिए पेंडिंग है। GM Stage 2 अप्रूव होते ही सीधा फाइनल अप्रूव्ड (Stage 4) हो जाएगा।',
+                'impact_label' => '₹' . ind_num($rm['pending_po_val'], 0) . ' वैल्यू प्रतीक्षारत',
                 'route'        => 'Po/new_po_list',
                 'btn_text'     => 'Approve PO →',
             );
@@ -1059,11 +1059,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 82,
                 'priority'     => 'high',
-                'badge'        => 'AAJ KAREIN',
+                'badge'        => 'आज करें',
                 'icon'         => '📋',
-                'title'        => ind_num($ord['unplanned_lines']) . ' Pending Order ka Production Plan Short Hai',
-                'detail'       => ($up['customer'] ?? 'Customer') . ' ke liye ' . ($up['product'] ?? 'Strand/Rope') . ' me FG stock + active plan demand se kam hai. Naya Production Plan banakar machine assign karein.',
-                'impact_label' => ind_num($ord['unplanned_kg'], 0) . ' Kg Short | ₹' . ind_num($ord['unplanned_val'], 0),
+                'title'        => ind_num($ord['unplanned_lines']) . ' पेंडिंग ऑर्डर का प्रोडक्शन प्लान कम है',
+                'detail'       => ($up['customer'] ?? 'Customer') . ' के लिए ' . ($up['product'] ?? 'Strand/Rope') . ' में FG स्टॉक + एक्टिव प्लान डिमांड से कम है। नया प्रोडक्शन प्लान बनाकर मशीन असाइन करें।',
+                'impact_label' => ind_num($ord['unplanned_kg'], 0) . ' Kg कम | ₹' . ind_num($ord['unplanned_val'], 0),
                 'route'        => 'Production/plan',
                 'btn_text'     => 'Create Plan →',
             );
@@ -1074,11 +1074,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 78,
                 'priority'     => ($qc['scrap_pct'] >= 5.0 ? 'critical' : 'high'),
-                'badge'        => ($qc['scrap_pct'] >= 5.0 ? 'TURANT ACTION' : 'AAJ KAREIN'),
+                'badge'        => ($qc['scrap_pct'] >= 5.0 ? 'तुरंत एक्शन' : 'आज करें'),
                 'icon'         => '💸',
-                'title'        => 'Scrap Leakage Alert (' . ind_num($qc['scrap_pct'], 1) . '% Scrap Rate)',
-                'detail'       => 'Is mahine ' . ind_num($qc['effective_scrap_kg'], 1) . ' Kg wire scrap record hua hai (' . ind_num($prod['high_scrap_runs']) . ' high-scrap runs >=5%). Wire breakage, bobbin tension aur die/guide check karwayein.',
-                'impact_label' => ind_num($qc['effective_scrap_kg'], 1) . ' Kg | ~₹' . ind_num($qc['effective_scrap_val'], 0) . ' Loss',
+                'title'        => 'स्क्रैप लीकेज अलर्ट (' . ind_num($qc['scrap_pct'], 1) . '% स्क्रैप रेट)',
+                'detail'       => 'इस महीने ' . ind_num($qc['effective_scrap_kg'], 1) . ' Kg वायर स्क्रैप दर्ज हुआ है (' . ind_num($prod['high_scrap_runs']) . ' हाई-स्क्रैप रन >=5%)। वायर ब्रेकेज, बॉबिन टेंशन और डाई/गाइड की जाँच करवाएँ।',
+                'impact_label' => ind_num($qc['effective_scrap_kg'], 1) . ' Kg | ~₹' . ind_num($qc['effective_scrap_val'], 0) . ' लॉस',
                 'route'        => 'Insights/scrap_pareto',
                 'btn_text'     => 'Inspect Scrap →',
             );
@@ -1093,11 +1093,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 72,
                 'priority'     => 'high',
-                'badge'        => 'AAJ KAREIN',
+                'badge'        => 'आज करें',
                 'icon'         => '📉',
-                'title'        => ind_num($rm['low_stock_cnt']) . ' RM Wire Sizes Reorder Level Se Neeche Hain',
-                'detail'       => 'Examples: ' . implode(', ', $top_low) . '. Jo sizes current orders ke BOM me lag rahe hain unka Supplier PO time se daal dein.',
-                'impact_label' => ind_num($rm['low_stock_deficit'], 0) . ' Kg Deficit | ~₹' . ind_num($rm['low_stock_est_val'], 0),
+                'title'        => ind_num($rm['low_stock_cnt']) . ' RM वायर साइज़ रीऑर्डर लेवल से नीचे हैं',
+                'detail'       => 'उदाहरण: ' . implode(', ', $top_low) . '। जो साइज़ मौजूदा ऑर्डर के BOM में लग रहे हैं, उनका सप्लायर PO समय से डाल दें।',
+                'impact_label' => ind_num($rm['low_stock_deficit'], 0) . ' Kg कमी | ~₹' . ind_num($rm['low_stock_est_val'], 0),
                 'route'        => 'Store/raw_material_stock',
                 'btn_text'     => 'Check RM Stock →',
             );
@@ -1108,11 +1108,11 @@ class Owneraimodel extends CI_Model
             $actions[] = array(
                 'rank'         => 66,
                 'priority'     => 'medium',
-                'badge'        => 'DHYAN DEIN',
+                'badge'        => 'ध्यान दें',
                 'icon'         => '⚙️',
-                'title'        => 'Machine Efficiency Low Hai (' . ind_num($prod['avg_eff'], 1) . '% Avg)',
-                'detail'       => 'Target efficiency 75–85% honi chahiye. Shift-wise speed, bobbin loading time aur operator log check karein taaki per-Kg conversion cost kam ho.',
-                'impact_label' => ind_num($prod['month_kg'], 0) . ' Kg Output | ' . ind_num($prod['active_plans']) . ' Active Plan(s)',
+                'title'        => 'मशीन एफिशिएंसी कम है (' . ind_num($prod['avg_eff'], 1) . '% औसत)',
+                'detail'       => 'टारगेट एफिशिएंसी 75–85% होनी चाहिए। शिफ्ट-वाइज़ स्पीड, बॉबिन लोडिंग टाइम और ऑपरेटर लॉग चेक करें ताकि प्रति Kg कन्वर्ज़न कॉस्ट कम हो।',
+                'impact_label' => ind_num($prod['month_kg'], 0) . ' Kg आउटपुट | ' . ind_num($prod['active_plans']) . ' एक्टिव प्लान',
                 'route'        => 'Production/list4',
                 'btn_text'     => 'Check M/C Eff →',
             );
@@ -1121,16 +1121,16 @@ class Owneraimodel extends CI_Model
         // Trigger 9: Today's Missing Production / Energy Meter Entry
         if ($prod['today_entries'] === 0 || !$mc['energy_today_logged']) {
             $missing_parts = array();
-            if ($prod['today_entries'] === 0) $missing_parts[] = 'Aaj ki Production Entry';
-            if (!$mc['energy_today_logged'])  $missing_parts[] = 'Morning Energy Meter Reading';
+            if ($prod['today_entries'] === 0) $missing_parts[] = 'आज की प्रोडक्शन एंट्री';
+            if (!$mc['energy_today_logged'])  $missing_parts[] = 'सुबह की एनर्जी मीटर रीडिंग';
             $actions[] = array(
                 'rank'         => 60,
                 'priority'     => 'medium',
-                'badge'        => 'DAILY HABIT',
+                'badge'        => 'दैनिक नियम',
                 'icon'         => '📝',
-                'title'        => 'Aaj Ki Daily Entry Pending: ' . implode(' & ', $missing_parts),
-                'detail'       => 'Roz ki entry time par hone se aapka profit, electricity cost/Kg aur stock balance 100% accurate rehta hai.',
-                'impact_label' => count($missing_parts) . ' Daily Log(s) Missing',
+                'title'        => 'आज की डेली एंट्री पेंडिंग: ' . implode(' और ', $missing_parts),
+                'detail'       => 'रोज़ की एंट्री समय पर होने से आपका प्रॉफिट, बिजली खर्च/Kg और स्टॉक बैलेंस 100% सटीक रहता है।',
+                'impact_label' => count($missing_parts) . ' डेली लॉग बाकी',
                 'route'        => ($prod['today_entries'] === 0 ? 'Production/rope_pro_add' : 'Maintenance/add_meter_reading'),
                 'btn_text'     => ($prod['today_entries'] === 0 ? 'Add Production →' : 'Log Meter →'),
             );
@@ -1139,17 +1139,17 @@ class Owneraimodel extends CI_Model
         // Trigger 10: Customer Complaints / Sales Returns / Overdue RGP
         if ($qc['open_capa'] > 0 || $qc['open_returns_cnt'] > 0 || $mc['overdue_rgp'] > 0) {
             $parts = array();
-            if ($qc['open_capa'] > 0)        $parts[] = $qc['open_capa'] . ' Open CAPA';
-            if ($qc['open_returns_cnt'] > 0) $parts[] = $qc['open_returns_cnt'] . ' Sales Return (₹' . ind_num($qc['open_returns_val'], 0) . ')';
-            if ($mc['overdue_rgp'] > 0)      $parts[] = $mc['overdue_rgp'] . ' Overdue RGP (₹' . ind_num($mc['overdue_rgp_val'], 0) . ')';
+            if ($qc['open_capa'] > 0)        $parts[] = $qc['open_capa'] . ' ओपन CAPA';
+            if ($qc['open_returns_cnt'] > 0) $parts[] = $qc['open_returns_cnt'] . ' सेल्स रिटर्न (₹' . ind_num($qc['open_returns_val'], 0) . ')';
+            if ($mc['overdue_rgp'] > 0)      $parts[] = $mc['overdue_rgp'] . ' ओवरड्यू RGP (₹' . ind_num($mc['overdue_rgp_val'], 0) . ')';
             $actions[] = array(
                 'rank'         => 68,
                 'priority'     => 'high',
-                'badge'        => 'DHYAN DEIN',
+                'badge'        => 'ध्यान दें',
                 'icon'         => '🛡️',
-                'title'        => 'Customer Risk / Gate Return Follow-up',
-                'detail'       => implode(' • ', $parts) . '. Inko close karne se customer trust aur bahar gaya maal dono safe rehte hain.',
-                'impact_label' => '₹' . ind_num($qc['open_returns_val'] + $mc['overdue_rgp_val'], 0) . ' Exposure',
+                'title'        => 'कस्टमर रिस्क / गेट रिटर्न फॉलो-अप',
+                'detail'       => implode(' • ', $parts) . '। इन्हें समय पर क्लोज़ करने से कस्टमर का भरोसा और बाहर गया माल दोनों सुरक्षित रहते हैं।',
+                'impact_label' => '₹' . ind_num($qc['open_returns_val'] + $mc['overdue_rgp_val'], 0) . ' एक्सपोज़र',
                 'route'        => ($qc['open_capa'] > 0 ? 'Governance/capa' : ($qc['open_returns_cnt'] > 0 ? 'Dispatch/sales_return_list' : 'Gatepass/list_all')),
                 'btn_text'     => 'Review Now →',
             );
@@ -1168,26 +1168,26 @@ class Owneraimodel extends CI_Model
                 'time'     => 'Morning 9:00 AM',
                 'title'    => 'Factory Opening & Health Check',
                 'icon'     => '🌅',
-                'goal'     => '10 minute me dekhein kaunsi machine chal rahi hai, kya urgent order hai, aur koi data/stock gap toh nahi.',
+                'goal'     => '10 मिनट में देखें कि कौन-सी मशीन चल रही है, कौन-सा अर्जेंट ऑर्डर है, और कोई डेटा/स्टॉक गैप तो नहीं है।',
                 'steps'    => array(
                     array(
                         'id'    => 'm1',
-                        'title' => 'Master Factory Dashboard par kal ka Output & Dispatch dekhein',
-                        'hint'  => 'Month Output: ' . ind_num($prod['month_kg'], 0) . ' Kg | Sales: ₹' . ind_num($ord['month_disp_amt'], 0),
+                        'title' => 'मास्टर फैक्ट्री डैशबोर्ड पर कल का आउटपुट और डिस्पैच देखें',
+                        'hint'  => 'मासिक आउटपुट: ' . ind_num($prod['month_kg'], 0) . ' Kg | सेल्स: ₹' . ind_num($ord['month_disp_amt'], 0),
                         'route' => 'Welcome/factory_dashboard',
                         'label' => 'Factory Dashboard',
                     ),
                     array(
                         'id'    => 'm2',
-                        'title' => 'Data Health check karein — koi missing entry ya zero rate toh nahi',
-                        'hint'  => 'Missing logs, QC gaps aur rate mismatch 1 click me pakdein',
+                        'title' => 'डेटा हेल्थ चेक करें — कोई मिसिंग एंट्री या ज़ीरो रेट तो नहीं है',
+                        'hint'  => 'मिसिंग लॉग, QC गैप और रेट मिसमैच 1 क्लिक में पकड़ें',
                         'route' => 'Datahealth/index',
                         'label' => 'Data Health',
                     ),
                     array(
                         'id'    => 'm3',
-                        'title' => 'Morning Gate Energy Meter Reading aur Open Breakdowns check karein',
-                        'hint'  => 'Today Meter: ' . ($mc['energy_today_logged'] ? 'Logged' : 'Pending') . ' | Breakdowns: ' . ind_num($mc['open_breakdowns']),
+                        'title' => 'सुबह की गेट एनर्जी मीटर रीडिंग और ओपन ब्रेकडाउन चेक करें',
+                        'hint'  => 'आज का मीटर: ' . ($mc['energy_today_logged'] ? 'दर्ज' : 'पेंडिंग') . ' | ब्रेकडाउन: ' . ind_num($mc['open_breakdowns']),
                         'route' => 'Maintenance/add_meter_reading',
                         'label' => 'Energy Meter',
                     ),
@@ -1198,26 +1198,26 @@ class Owneraimodel extends CI_Model
                 'time'     => 'Afternoon 2:00 PM',
                 'title'    => 'Production, RM QC & Order Push',
                 'icon'     => '☀️',
-                'goal'     => 'Dopahar me confirm karein ki bobbins/strands time par chal rahe hain aur RM QC ya PO approval ruka nahi hai.',
+                'goal'     => 'दोपहर में कन्फर्म करें कि बॉबिन/स्ट्रैंड समय पर चल रहे हैं और कोई RM QC या PO अप्रूवल रुका नहीं है।',
                 'steps'    => array(
                     array(
                         'id'    => 'a1',
-                        'title' => 'Running Production Plans aur Machine Loading verify karein',
-                        'hint'  => ind_num($prod['active_plans']) . ' Active Plan(s) | ' . ind_num($ord['pending_kg'], 0) . ' Kg Pending Orders',
+                        'title' => 'रनिंग प्रोडक्शन प्लान और मशीन लोडिंग वेरिफाई करें',
+                        'hint'  => ind_num($prod['active_plans']) . ' एक्टिव प्लान | ' . ind_num($ord['pending_kg'], 0) . ' Kg पेंडिंग ऑर्डर',
                         'route' => 'Production/plan',
                         'label' => 'Production Plan',
                     ),
                     array(
                         'id'    => 'a2',
-                        'title' => 'Incoming RM Wire QC & FG Spool QC pending items clear karein',
-                        'hint'  => 'Pending RM QC: ' . ind_num($qc['pending_rm_qc_inv']) . ' inv | FG Yield: ' . ind_num($qc['fg_yield_pct'], 1) . '%',
+                        'title' => 'इनकमिंग RM वायर QC और FG स्पूल QC के पेंडिंग आइटम क्लियर करें',
+                        'hint'  => 'पेंडिंग RM QC: ' . ind_num($qc['pending_rm_qc_inv']) . ' इनवॉइस | FG यील्ड: ' . ind_num($qc['fg_yield_pct'], 1) . '%',
                         'route' => 'Qc/rm_qc_add',
                         'label' => 'Incoming RM QC',
                     ),
                     array(
                         'id'    => 'a3',
-                        'title' => 'End-to-End Traceability se urgent order ki Heat-to-Spool chain dekhein',
-                        'hint'  => 'Order -> Plan -> RM Heat No -> Spool QC -> Dispatch ek screen par',
+                        'title' => 'एंड-टू-एंड ट्रेसेबिलिटी से अर्जेंट ऑर्डर की Heat-to-Spool चेन देखें',
+                        'hint'  => 'ऑर्डर -> प्लान -> RM Heat No -> स्पूल QC -> डिस्पैच एक ही स्क्रीन पर',
                         'route' => 'Traceability/index',
                         'label' => 'Traceability',
                     ),
@@ -1228,26 +1228,26 @@ class Owneraimodel extends CI_Model
                 'time'     => 'Evening 7:00 PM',
                 'title'    => 'Dispatch, Scrap & Cash Closing',
                 'icon'     => '🌇',
-                'goal'     => 'Shaam ko confirm karein ki gaadi dispatch ho gayi, scrap weigh ho gaya, aur din ka karcha-kamai likh diya gaya.',
+                'goal'     => 'शाम को कन्फर्म करें कि गाड़ी डिस्पैच हो गई, स्क्रैप का वज़न हो गया, और दिन का खर्च-कमाई दर्ज हो गया।',
                 'steps'    => array(
                     array(
                         'id'    => 'e1',
-                        'title' => 'Ready FG Spools ka Dispatch Invoice aur LR/E-Way Bill verify karein',
-                        'hint'  => 'Today Dispatches: ' . ind_num($ord['today_disp_cnt']) . ' | FG Ready: ' . ind_num($ord['fg_stock_kg'], 0) . ' Kg',
+                        'title' => 'रेडी FG स्पूल का डिस्पैच इनवॉइस और LR/E-Way Bill वेरिफाई करें',
+                        'hint'  => 'आज के डिस्पैच: ' . ind_num($ord['today_disp_cnt']) . ' | FG रेडी: ' . ind_num($ord['fg_stock_kg'], 0) . ' Kg',
                         'route' => 'Dispatch/add_dispatch',
                         'label' => 'Dispatch Invoice',
                     ),
                     array(
                         'id'    => 'e2',
-                        'title' => 'Shift Scrap Weight & Reason review karein (target < 2.5%)',
-                        'hint'  => 'Month Scrap: ' . ind_num($qc['effective_scrap_kg'], 1) . ' Kg (' . ind_num($qc['scrap_pct'], 1) . '%)',
+                        'title' => 'शिफ्ट स्क्रैप वज़न और कारण रिव्यू करें (टारगेट < 2.5%)',
+                        'hint'  => 'मासिक स्क्रैप: ' . ind_num($qc['effective_scrap_kg'], 1) . ' Kg (' . ind_num($qc['scrap_pct'], 1) . '%)',
                         'route' => 'Insights/scrap_pareto',
                         'label' => 'Scrap Pareto',
                     ),
                     array(
                         'id'    => 'e3',
-                        'title' => 'Daily Karcha / Kamai & Cashflow close karein',
-                        'hint'  => 'Month Sales: ₹' . ind_num($fin['month_sales'], 0) . ' | Karcha: ₹' . ind_num($fin['cashbook_out'], 0),
+                        'title' => 'दैनिक खर्च / कमाई और कैशफ्लो क्लोज़ करें',
+                        'hint'  => 'मासिक सेल्स: ₹' . ind_num($fin['month_sales'], 0) . ' | खर्च: ₹' . ind_num($fin['cashbook_out'], 0),
                         'route' => 'Insights/cashflow_daily',
                         'label' => 'Cashflow Desk',
                     ),
@@ -1398,28 +1398,28 @@ class Owneraimodel extends CI_Model
     {
         return array(
             'action_plan' => array(
-                'label'  => '📋 Aaj ka Full Owner Action Plan',
-                'prompt' => 'Mujhe aaj ke liye step-by-step Owner Action Plan do (Morning, Afternoon, Evening) — sabse urgent kaam, exact Kg/₹ impact aur kis department ko kya bolna hai, bilkul simple Hinglish me.',
+                'label'  => '📋 आज का पूरा ओनर एक्शन प्लान',
+                'prompt' => 'मुझे आज के लिए स्टेप-बाय-स्टेप ओनर एक्शन प्लान दें (सुबह, दोपहर, शाम) — सबसे अर्जेंट काम, सटीक Kg/₹ इम्पैक्ट और किस डिपार्टमेंट को क्या निर्देश देना है, सरल देवनागरी हिंदी में बताएँ।',
             ),
             'machine_plan' => array(
-                'label'  => '⚙️ Kaunsi Machine par Kya Chalau?',
-                'prompt' => 'Pending customer orders, active production plans, aur machine list/efficiency dekh kar batao aaj kaunsi machine (Bobbin Winding, Tubular Strander, Rope Closer) par kya chalana chahiye aur efficiency kaise sudharein.',
+                'label'  => '⚙️ कौन-सी मशीन पर क्या चलाऊँ?',
+                'prompt' => 'पेंडिंग कस्टमर ऑर्डर, एक्टिव प्रोडक्शन प्लान और मशीन लिस्ट/एफिशिएंसी देखकर बताएँ कि आज कौन-सी मशीन (Bobbin Winding, Tubular Strander, Rope Closer) पर क्या चलाना चाहिए और OEE एफिशिएंसी कैसे सुधारें।',
             ),
             'rm_purchase' => array(
-                'label'  => '🛒 Kaunsa RM Turant Mangwana Hai?',
-                'prompt' => 'Store RM wire stock, WIP wire, pending orders, aur open/pending POs dekh kar batao kaunsa SS (G304) ya GI (38B/51A/52B/62A/62B) wire size turant mangwana hai, kitna Kg aur kis PO ko approve karna hai.',
+                'label'  => '🛒 कौन-सा RM तुरंत मँगवाना है?',
+                'prompt' => 'स्टोर RM वायर स्टॉक, WIP वायर, पेंडिंग ऑर्डर और ओपन/पेंडिंग PO देखकर बताएँ कि कौन-सा SS (G304) या GI (38B/51A/52B/62A/62B) वायर साइज़ तुरंत मँगवाना है, कितना Kg मँगवाना है और किस PO को अप्रूव करना है।',
             ),
             'money_scrap_leak' => array(
-                'label'  => '💸 Kaha Paisa / Scrap Loss Ho Raha Hai?',
-                'prompt' => 'Scrap data, low machine efficiency, downtime, energy cost, receivables/payables aur cashflow dekh kar batao factory me paisa aur wire kaha leak ho raha hai aur turant kaise rokein.',
+                'label'  => '💸 कहाँ पैसा / स्क्रैप लॉस हो रहा है?',
+                'prompt' => 'स्क्रैप डेटा, कम मशीन एफिशिएंसी, डाउनटाइम, एनर्जी कॉस्ट, रिसीवेबल्स/पेएबल्स और कैशफ्लो देखकर बताएँ कि फैक्ट्री में पैसा और वायर कहाँ लीक हो रहा है और इसे तुरंत कैसे रोकें।',
             ),
             'quality_risk' => array(
-                'label'  => '🧪 Quality & Customer Risk Check',
-                'prompt' => 'Pending Incoming RM QC, FG Spool QC pass/fail/deviation, open CAPA complaints, sales returns aur overdue customer orders dekh kar batao sabse bada quality ya customer risk kya hai aur kya action lein.',
+                'label'  => '🧪 क्वालिटी और कस्टमर रिस्क चेक',
+                'prompt' => 'पेंडिंग इनकमिंग RM QC, FG स्पूल QC पास/फेल/डेविएशन, ओपन CAPA कम्प्लेंट्स, सेल्स रिटर्न और ओवरड्यू कस्टमर ऑर्डर देखकर बताएँ कि सबसे बड़ा क्वालिटी या कस्टमर रिस्क क्या है और क्या एक्शन लें।',
             ),
             'profit_boost' => array(
-                'label'  => '📈 Is Mahine Profit Kaise Badhayein?',
-                'prompt' => 'Is mahine ke sales, purchase, scrap %, OEE efficiency, pending orders aur cashflow dekh kar ek first-time Wire Rope & Strand factory owner ko 5 practical tarike batao jisse is mahine net profit badhe.',
+                'label'  => '📈 इस महीने प्रॉफिट कैसे बढ़ाएँ?',
+                'prompt' => 'इस महीने की सेल्स, परचेज़, स्क्रैप %, OEE एफिशिएंसी, पेंडिंग ऑर्डर और कैशफ्लो देखकर एक फर्स्ट-टाइम Wire Rope & Strand फैक्ट्री ओनर को 5 व्यावहारिक तरीके बताएँ जिनसे इस महीने नेट प्रॉफिट बढ़े।',
             ),
         );
     }
@@ -1438,11 +1438,11 @@ class Owneraimodel extends CI_Model
             $question_title = $presets[$pkey]['label'];
             $user_question  = $presets[$pkey]['prompt'];
         } elseif ($q_custom !== '') {
-            $question_title = '💬 Owner Question';
+            $question_title = '💬 ओनर का सवाल';
             $user_question  = $q_custom;
             $pkey           = 'custom';
         } else {
-            return array('ok' => false, 'error' => 'Kripya koi button dabayein ya apna sawaal likhein.');
+            return array('ok' => false, 'error' => 'कृपया कोई बटन दबाएँ या अपना सवाल लिखें।');
         }
 
         $cmd_data = $this->get_owner_command_data($cid);
@@ -1461,22 +1461,22 @@ class Owneraimodel extends CI_Model
             return array(
                 'ok'            => true,
                 'mode'          => 'offline_fallback',
-                'mode_badge'    => '⚡ Live-Data Smart Brief (API Key Not Set)',
+                'mode_badge'    => '⚡ लाइव-डेटा स्मार्ट ब्रीफ (API Key सेट नहीं)',
                 'question'      => $question_title,
                 'provider'      => 'offline',
                 'model'         => 'rule-engine',
                 'markdown'      => $fb,
-                'fallback_note' => 'AI API Key abhi set nahi hai, isliye live ERP data se instant smart summary bana di gayi hai. Full AI advice ke liye AI Hub me Gemini/OpenAI/Claude key save karein.',
+                'fallback_note' => 'AI API Key अभी सेट नहीं है, इसलिए लाइव ERP डेटा से तुरंत स्मार्ट सारांश बना दिया गया है। पूरी AI सलाह के लिए AI Hub में Gemini/OpenAI/Claude Key सेव करें।',
             );
         }
 
         // System prompt explicitly asks for JSON object so Gemini (application/json) & OpenAI (json_object) succeed cleanly!
         $sys_prompt = "You are the dedicated AI Co-Pilot & Chief Operating Advisor for a FIRST-TIME FACTORY OWNER running a Wire Rope & Strand Manufacturing Factory (" . $snapshot['company'] . ").\n"
             . "Domain context: Purchased RM is fine wire 0.30-0.60 mm (SS G304 HSN 7223, GI grades 38B/51A/52B/62A/62B HSN 7217). Production stages: Bobbin Winding -> Stranding (1x7/1x19/3x9) -> Rope Closing (7x7) -> Rewinding/Spooling -> QC (Dia, Lay Length, Breaking Load/UTS) -> FG Dispatch.\n"
-            . "Tone & Language: Clear, encouraging, practical Hinglish (Hindi written in English script + clear English business/factory terms). Avoid jargon; explain WHY each action matters to profit, cash, or customer trust.\n"
+            . "Tone & Language: Respond ONLY in clean, natural, encouraging Hindi written in Devanagari script (देवनागरी हिंदी). NEVER write Romanized Hindi/Hinglish. Keep standard English ERP/technical words, units, and codes intact where natural (PO, RM, FG, WIP, QC, BOM, OEE, TC, PDIR, Kg, Mtr, ₹, AI, ERP, Shift A/B, HSN, GST, RPM, kWh, SS G304, GI 38B/51A/52B/62A/62B). Avoid unnecessary jargon; clearly explain WHY each action matters to profit, cashflow, or customer trust.\n"
             . "Use ONLY numbers from the provided Live Factory JSON Snapshot — NEVER invent fake orders, machines, or rupees. Use Indian number formatting (e.g. ₹1,10,000 or 1,250 Kg).\n"
             . "IMPORTANT OUTPUT FORMAT: Return ONLY a valid JSON object with this exact structure (no code fences around JSON):\n"
-            . "{\"title\":\"Short Hinglish headline\",\"markdown\":\"Clean Markdown response with ### headings, bullet points, **bold** numbers/names, and a numbered 'Next 3 Steps' checklist at the end.\"}";
+            . "{\"title\":\"Short Devanagari Hindi headline\",\"markdown\":\"Clean Markdown response in Devanagari Hindi with ### headings, bullet points, **bold** numbers/names, and a numbered 'अगले 3 कदम' checklist at the end.\"}";
 
         $user_text = "Owner Question: {$user_question}\n\n"
             . "Live Factory JSON Snapshot (Real-Time DB Data):\n"
@@ -1538,17 +1538,17 @@ class Owneraimodel extends CI_Model
         return array(
             'ok'            => true,
             'mode'          => 'offline_fallback',
-            'mode_badge'    => '⚡ Instant Live-Data Fallback (AI Offline)',
+            'mode_badge'    => '⚡ तुरंत लाइव-डेटा फ़ॉलबैक (AI ऑफलाइन)',
             'question'      => $question_title,
             'provider'      => $provider,
             'model'         => $model,
             'markdown'      => $fb,
-            'fallback_note' => 'Live AI provider se connect nahi ho paya (' . $err_msg . '), isliye aapke live ERP database se instant decision brief generate kar diya gaya hai.',
+            'fallback_note' => 'लाइव AI प्रोवाइडर से कनेक्ट नहीं हो पाया (' . $err_msg . '), इसलिए आपके लाइव ERP डेटाबेस से तुरंत डिसिज़न ब्रीफ तैयार कर दिया गया है।',
         );
     }
 
     /**
-     * Deterministic live-data Hinglish brief generator used when LLM key is absent or offline.
+     * Deterministic live-data Devanagari Hindi brief generator used when LLM key is absent or offline.
      */
     private function build_offline_fallback_markdown($pkey, $user_question, $d)
     {
@@ -1565,107 +1565,107 @@ class Owneraimodel extends CI_Model
 
         switch ($pkey) {
             case 'machine_plan':
-                $lines[] = "### ⚙️ Aaj Ka Machine & Production Loading Guide ({$comp})";
-                $lines[] = "- **Active Production Plans:** **" . ind_num($prod['active_plans']) . "** (Total Target: **" . ind_num($prod['plan_target_kg'], 0) . " Kg**, Produced: **" . ind_num($prod['plan_prod_kg'], 0) . " Kg** — **" . ind_num($prod['plan_pct'], 1) . "%** complete).";
-                $lines[] = "- **Pending Customer Demand:** **" . ind_num($ord['pending_kg'], 0) . " Kg** (Value: **₹" . ind_num($ord['pending_val'], 0) . "**) vs FG Ready Stock: **" . ind_num($ord['fg_stock_kg'], 0) . " Kg**.";
-                $lines[] = "- **Active Machines:** **" . ind_num($mc['total_machines']) . "** total, **" . ind_num($prod['machines_active_7d']) . "** running in last 7 days, **" . ind_num($mc['open_breakdowns']) . "** open breakdowns.";
+                $lines[] = "### ⚙️ आज का मशीन और प्रोडक्शन लोडिंग गाइड ({$comp})";
+                $lines[] = "- **एक्टिव प्रोडक्शन प्लान:** **" . ind_num($prod['active_plans']) . "** (कुल टारगेट: **" . ind_num($prod['plan_target_kg'], 0) . " Kg**, प्रोडक्शन पूर्ण: **" . ind_num($prod['plan_prod_kg'], 0) . " Kg** — **" . ind_num($prod['plan_pct'], 1) . "%** पूरा)।";
+                $lines[] = "- **पेंडिंग कस्टमर डिमांड:** **" . ind_num($ord['pending_kg'], 0) . " Kg** (वैल्यू: **₹" . ind_num($ord['pending_val'], 0) . "**) बनाम FG रेडी स्टॉक: **" . ind_num($ord['fg_stock_kg'], 0) . " Kg**।";
+                $lines[] = "- **एक्टिव मशीनें:** कुल **" . ind_num($mc['total_machines']) . "**, पिछले 7 दिनों में चलीं: **" . ind_num($prod['machines_active_7d']) . "**, ओपन ब्रेकडाउन: **" . ind_num($mc['open_breakdowns']) . "**।";
                 if (!empty($prod['plans_sample'])) {
-                    $lines[] = "\n### 📌 Priority Plans To Run First";
+                    $lines[] = "\n### 📌 पहले चलाने वाले प्रायोरिटी प्लान";
                     foreach (array_slice($prod['plans_sample'], 0, 5) as $pl) {
-                        $lines[] = "- **{$pl['plan_code']}** — {$pl['spec']} (" . ($pl['customer'] ?: 'Stock') . "): Remaining **" . ind_num($pl['rem_kg'], 0) . " Kg** | Status: {$pl['status']} | Due: " . ($pl['due_date'] ?: 'TBD');
+                        $lines[] = "- **{$pl['plan_code']}** — {$pl['spec']} (" . ($pl['customer'] ?: 'स्टॉक') . "): शेष **" . ind_num($pl['rem_kg'], 0) . " Kg** | स्टेटस: {$pl['status']} | ड्यू डेट: " . ($pl['due_date'] ?: 'TBD');
                     }
                 }
-                $lines[] = "\n### ✅ Next 3 Steps";
-                $lines[] = "1. Average efficiency abhi **" . ind_num($prod['avg_eff'], 1) . "%** hai — Tubular Strander aur Rope Closer par bobbin changeover time kam karein (target 75%+).";
-                $lines[] = "2. Pehle **overdue/nearest due date** customer orders ke liye Stranding → Closing sequence lock karein.";
-                $lines[] = "3. Har shift end par **Production Entry** me exact Kg, Meter aur Scrap record karwayein.";
+                $lines[] = "\n### ✅ अगले 3 कदम";
+                $lines[] = "1. औसत एफिशिएंसी अभी **" . ind_num($prod['avg_eff'], 1) . "%** है — Tubular Strander और Rope Closer पर बॉबिन चेंजओवर टाइम कम करें (टारगेट 75%+)।";
+                $lines[] = "2. पहले **ओवरड्यू / नज़दीकी ड्यू डेट** वाले कस्टमर ऑर्डर के लिए Stranding → Closing सीक्वेंस लॉक करें।";
+                $lines[] = "3. हर शिफ्ट के अंत में **Production Entry** में सटीक Kg, Mtr और स्क्रैप दर्ज करवाएँ।";
                 break;
 
             case 'rm_purchase':
-                $lines[] = "### 🛒 RM Wire Purchase & Store Stock Action Brief";
-                $lines[] = "- **Store RM Wire Stock:** **" . ind_num($rm['store_rm_kg'], 0) . " Kg** | **Shop Floor WIP Wire:** **" . ind_num($rm['wip_kg'], 0) . " Kg**.";
-                $lines[] = "- **Pending PO Approvals:** **" . ind_num($rm['pending_po_cnt']) . "** POs (**₹" . ind_num($rm['pending_po_val'], 0) . "**) | **Open Approved POs:** **" . ind_num($rm['open_po_cnt']) . "**.";
-                $lines[] = "- **Low-Stock RM Sizes (<= Reorder):** **" . ind_num($rm['low_stock_cnt']) . " SKUs** (Total Deficit: **" . ind_num($rm['low_stock_deficit'], 0) . " Kg**).";
+                $lines[] = "### 🛒 RM वायर परचेज़ और स्टोर स्टॉक एक्शन ब्रीफ";
+                $lines[] = "- **स्टोर RM वायर स्टॉक:** **" . ind_num($rm['store_rm_kg'], 0) . " Kg** | **शॉप फ्लोर WIP वायर:** **" . ind_num($rm['wip_kg'], 0) . " Kg**।";
+                $lines[] = "- **पेंडिंग PO अप्रूवल:** **" . ind_num($rm['pending_po_cnt']) . "** PO (**₹" . ind_num($rm['pending_po_val'], 0) . "**) | **ओपन अप्रूव्ड PO:** **" . ind_num($rm['open_po_cnt']) . "**।";
+                $lines[] = "- **लो-स्टॉक RM साइज़ (<= रीऑर्डर):** **" . ind_num($rm['low_stock_cnt']) . " SKUs** (कुल कमी: **" . ind_num($rm['low_stock_deficit'], 0) . " Kg**)।";
                 if (!empty($rm['in_stock_rm_list'])) {
-                    $lines[] = "\n### 📦 Available RM Wire in Store Right Now";
+                    $lines[] = "\n### 📦 अभी स्टोर में उपलब्ध RM वायर";
                     foreach (array_slice($rm['in_stock_rm_list'], 0, 5) as $st) {
-                        $lines[] = "- **{$st['name']}**: **" . ind_num($st['store_kg'], 0) . " Kg** available (Reorder: " . ind_num($st['reorder'], 0) . " Kg)";
+                        $lines[] = "- **{$st['name']}**: **" . ind_num($st['store_kg'], 0) . " Kg** उपलब्ध (रीऑर्डर: " . ind_num($st['reorder'], 0) . " Kg)";
                     }
                 }
                 if (!empty($rm['low_stock_list'])) {
-                    $lines[] = "\n### 🚨 Top Low-Stock RM Wires to Review";
+                    $lines[] = "\n### 🚨 रिव्यू के लिए प्रमुख लो-स्टॉक RM वायर";
                     foreach (array_slice($rm['low_stock_list'], 0, 6) as $ls) {
-                        $lines[] = "- **{$ls['name']}**: Current **" . ind_num($ls['store_kg'], 0) . " Kg** vs Reorder **" . ind_num($ls['reorder'], 0) . " Kg** (Short: " . ind_num($ls['deficit'], 0) . " Kg)";
+                        $lines[] = "- **{$ls['name']}**: मौजूदा **" . ind_num($ls['store_kg'], 0) . " Kg** बनाम रीऑर्डर **" . ind_num($ls['reorder'], 0) . " Kg** (कमी: " . ind_num($ls['deficit'], 0) . " Kg)";
                     }
                 }
-                $lines[] = "\n### ✅ Next 3 Steps";
-                $lines[] = "1. Pehle **Running Orders ke BOM** me lagne wale GI (38B/51A/52B/62A/62B) aur SS (G304) wire sizes ka hi PO raise karein — dead stock mat badhayein.";
-                $lines[] = "2. Agar koi RM bill **Incoming RM QC Hold** (" . ind_num($qc['pending_rm_qc_inv']) . " inv) me hai, use aaj pass karke Store stock me laayein.";
-                $lines[] = "3. Pending POs (" . ind_num($rm['pending_po_cnt']) . ") approve karein taaki supplier dispatch delay na ho.";
+                $lines[] = "\n### ✅ अगले 3 कदम";
+                $lines[] = "1. पहले **रनिंग ऑर्डर के BOM** में लगने वाले GI (38B/51A/52B/62A/62B) और SS (G304) वायर साइज़ का ही PO जारी करें — डेड स्टॉक न बढ़ाएँ।";
+                $lines[] = "2. यदि कोई RM बिल **इनकमिंग RM QC होल्ड** (" . ind_num($qc['pending_rm_qc_inv']) . " इनवॉइस) में है, तो उसे आज पास करके स्टोर स्टॉक में लाएँ।";
+                $lines[] = "3. पेंडिंग PO (" . ind_num($rm['pending_po_cnt']) . ") अप्रूव करें ताकि सप्लायर डिस्पैच में देरी न हो।";
                 break;
 
             case 'money_scrap_leak':
-                $lines[] = "### 💸 Factory Money & Scrap Leakage Check";
-                $lines[] = "- **Month Scrap Loss:** **" . ind_num($qc['effective_scrap_kg'], 1) . " Kg** (**" . ind_num($qc['scrap_pct'], 2) . "%** of output) — Approx Net Loss **₹" . ind_num($qc['effective_scrap_val'], 0) . "**.";
-                $lines[] = "- **Machine Efficiency:** **" . ind_num($prod['avg_eff'], 1) . "%** | **Downtime:** **" . ind_num($prod['down_hrs'], 1) . " Hrs** | **High-Scrap Runs (>=5%):** **" . ind_num($prod['high_scrap_runs']) . "**.";
-                $lines[] = "- **Energy Cost (Month):** **₹" . ind_num($mc['month_energy_cost'], 0) . "** (**" . ind_num($mc['month_kwh'], 0) . " kWh**" . ($mc['kwh_per_kg'] > 0 ? ", **{$mc['kwh_per_kg']} kWh/Kg**" : "") . ").";
-                $lines[] = "- **Sales vs Purchase:** Sales **₹" . ind_num($fin['month_sales'], 0) . "** vs Purchase **₹" . ind_num($fin['month_purchase'], 0) . "** | Receivables: **₹" . ind_num($fin['receivables'], 0) . "** | Payables: **₹" . ind_num($fin['payables'], 0) . "**.";
+                $lines[] = "### 💸 फैक्ट्री पैसा और स्क्रैप लीकेज चेक";
+                $lines[] = "- **मासिक स्क्रैप लॉस:** **" . ind_num($qc['effective_scrap_kg'], 1) . " Kg** (आउटपुट का **" . ind_num($qc['scrap_pct'], 2) . "%**) — अनुमानित नेट लॉस **₹" . ind_num($qc['effective_scrap_val'], 0) . "**।";
+                $lines[] = "- **मशीन एफिशिएंसी:** **" . ind_num($prod['avg_eff'], 1) . "%** | **डाउनटाइम:** **" . ind_num($prod['down_hrs'], 1) . " घंटे** | **हाई-स्क्रैप रन (>=5%):** **" . ind_num($prod['high_scrap_runs']) . "**।";
+                $lines[] = "- **एनर्जी कॉस्ट (मासिक):** **₹" . ind_num($mc['month_energy_cost'], 0) . "** (**" . ind_num($mc['month_kwh'], 0) . " kWh**" . ($mc['kwh_per_kg'] > 0 ? ", **{$mc['kwh_per_kg']} kWh/Kg**" : "") . ")।";
+                $lines[] = "- **सेल्स बनाम परचेज़:** सेल्स **₹" . ind_num($fin['month_sales'], 0) . "** बनाम परचेज़ **₹" . ind_num($fin['month_purchase'], 0) . "** | रिसीवेबल्स: **₹" . ind_num($fin['receivables'], 0) . "** | पेएबल्स: **₹" . ind_num($fin['payables'], 0) . "**।";
                 if (!empty($qc['scrap_by_cat'])) {
-                    $lines[] = "\n### 🔍 Top Scrap Categories";
+                    $lines[] = "\n### 🔍 प्रमुख स्क्रैप कैटेगरी";
                     foreach ($qc['scrap_by_cat'] as $sc) {
-                        $lines[] = "- **{$sc['cat']}**: **" . ind_num($sc['kg'], 1) . " Kg** (Est. Scrap Val: ₹" . ind_num($sc['val'], 0) . ")";
+                        $lines[] = "- **{$sc['cat']}**: **" . ind_num($sc['kg'], 1) . " Kg** (अनुमानित स्क्रैप वैल्यू: ₹" . ind_num($sc['val'], 0) . ")";
                     }
                 }
-                $lines[] = "\n### ✅ Next 3 Steps";
-                $lines[] = "1. Wire Rope/Strand me ideal scrap **< 2.5%** hona chahiye. Har **Wire Breakage** par RM coil tension aur supplier TC check karein.";
-                $lines[] = "2. Roz **Gate Energy Meter** log karein taaki idle machine power wastage aur low Power Factor penalty se bach sakein.";
-                $lines[] = "3. Scrap yard me jama wire ko regularly **Scrap Recovery Sale** karke cash wapas laayein.";
+                $lines[] = "\n### ✅ अगले 3 कदम";
+                $lines[] = "1. Wire Rope/Strand में आदर्श स्क्रैप **< 2.5%** होना चाहिए। हर **वायर ब्रेकेज** पर RM कॉइल टेंशन और सप्लायर TC की जाँच करें।";
+                $lines[] = "2. रोज़ **गेट एनर्जी मीटर** लॉग करें ताकि आइडल मशीन की बिजली बर्बादी और कम Power Factor पेनल्टी से बच सकें।";
+                $lines[] = "3. स्क्रैप यार्ड में जमा वायर की नियमित **स्क्रैप रिकवरी सेल** करके कैश वापस लाएँ।";
                 break;
 
             case 'quality_risk':
-                $lines[] = "### 🧪 Quality & Customer Risk Audit";
-                $lines[] = "- **Incoming RM QC Hold:** **" . ind_num($qc['pending_rm_qc_inv']) . " Invoice(s)** (**" . ind_num($qc['pending_rm_qc_kg'], 0) . " Kg** waiting inspection).";
-                $lines[] = "- **FG Spool QC (30 Days):** **" . ind_num($qc['fg_coils_pass']) . "/" . ind_num($qc['fg_coils_total']) . "** spools Passed (**" . ind_num($qc['fg_yield_pct'], 1) . "%** First-Pass Yield), Deviation: **" . ind_num($qc['fg_coils_dev']) . "**, Fail: **" . ind_num($qc['fg_coils_fail']) . "**.";
-                $lines[] = "- **Customer Risk:** Overdue Order Lines: **" . ind_num($ord['overdue_lines']) . "** | Open CAPA Complaints: **" . ind_num($qc['open_capa']) . "** | Open Sales Returns: **" . ind_num($qc['open_returns_cnt']) . "**.";
-                $lines[] = "\n### ✅ Next 3 Steps";
-                $lines[] = "1. Bina **RM QC Pass** aur **Mill TC verify** kiye koi bhi wire coil stranding machine par load mat hone dein.";
-                $lines[] = "2. Dispatch se pehle har spool par **Dia, Lay Length, Breaking Load/UTS** test report aur QC Sticker confirm karein.";
-                $lines[] = "3. Traceability screen se customer dispatch ka **Heat No -> Spool No -> TC** link verify kar lein.";
+                $lines[] = "### 🧪 क्वालिटी और कस्टमर रिस्क ऑडिट";
+                $lines[] = "- **इनकमिंग RM QC होल्ड:** **" . ind_num($qc['pending_rm_qc_inv']) . " इनवॉइस** (**" . ind_num($qc['pending_rm_qc_kg'], 0) . " Kg** जाँच के लिए प्रतीक्षारत)।";
+                $lines[] = "- **FG स्पूल QC (30 दिन):** **" . ind_num($qc['fg_coils_pass']) . "/" . ind_num($qc['fg_coils_total']) . "** स्पूल पास (**" . ind_num($qc['fg_yield_pct'], 1) . "%** फर्स्ट-पास यील्ड), डेविएशन: **" . ind_num($qc['fg_coils_dev']) . "**, फेल: **" . ind_num($qc['fg_coils_fail']) . "**।";
+                $lines[] = "- **कस्टमर रिस्क:** ओवरड्यू ऑर्डर लाइन: **" . ind_num($ord['overdue_lines']) . "** | ओपन CAPA कम्प्लेंट्स: **" . ind_num($qc['open_capa']) . "** | ओपन सेल्स रिटर्न: **" . ind_num($qc['open_returns_cnt']) . "**।";
+                $lines[] = "\n### ✅ अगले 3 कदम";
+                $lines[] = "1. बिना **RM QC पास** और **Mill TC वेरिफाई** किए कोई भी वायर कॉइल स्ट्रैंडिंग मशीन पर लोड न होने दें।";
+                $lines[] = "2. डिस्पैच से पहले हर स्पूल पर **Dia, Lay Length, Breaking Load/UTS** टेस्ट रिपोर्ट और QC स्टिकर कन्फर्म करें।";
+                $lines[] = "3. ट्रेसेबिलिटी स्क्रीन से कस्टमर डिस्पैच की **Heat No -> Spool No -> TC** लिंक वेरिफाई कर लें।";
                 break;
 
             case 'profit_boost':
-                $lines[] = "### 📈 Is Mahine Profit Badhane Ke 5 Practical Tarike";
-                $lines[] = "1. **Pending Orders Convert Karein:** Abhi **₹" . ind_num($ord['pending_val'], 0) . "** (**" . ind_num($ord['pending_kg'], 0) . " Kg**) ke confirmed orders pending hain — inko fastest dispatch karke cash & margin book karein.";
-                $lines[] = "2. **Scrap 2% Ke Neeche Laayein:** Abhi scrap **" . ind_num($qc['scrap_pct'], 1) . "%** (~**₹" . ind_num($qc['effective_scrap_val'], 0) . "** loss) hai. Har 1% scrap kam hone par seedha net profit badhta hai.";
-                $lines[] = "3. **Machine OEE 75%+ Le Jaayein:** Current avg efficiency **" . ind_num($prod['avg_eff'], 1) . "%** hai. Fixed bijli aur salary wahi rehti hai, extra output pura profit deta hai.";
-                $lines[] = "4. **RM Wire Landed Cost Track Karein:** SS G304 aur GI wire ki purchase rate compare karein aur Freight/Unloading add karke selling margin protect karein.";
-                $lines[] = "5. **Daily Karcha & Receivables Control:** Daily Cashbook me chhote kharche track karein aur **₹" . ind_num($fin['receivables'], 0) . "** receivables par weekly payment follow-up karein.";
+                $lines[] = "### 📈 इस महीने प्रॉफिट बढ़ाने के 5 व्यावहारिक तरीके";
+                $lines[] = "1. **पेंडिंग ऑर्डर कन्वर्ट करें:** अभी **₹" . ind_num($ord['pending_val'], 0) . "** (**" . ind_num($ord['pending_kg'], 0) . " Kg**) के कन्फर्म ऑर्डर पेंडिंग हैं — इन्हें सबसे तेज़ डिस्पैच करके कैश और मार्जिन बुक करें।";
+                $lines[] = "2. **स्क्रैप 2% से नीचे लाएँ:** अभी स्क्रैप **" . ind_num($qc['scrap_pct'], 1) . "%** (लगभग **₹" . ind_num($qc['effective_scrap_val'], 0) . "** लॉस) है। हर 1% स्क्रैप कम होने पर सीधा नेट प्रॉफिट बढ़ता है।";
+                $lines[] = "3. **मशीन OEE 75%+ ले जाएँ:** मौजूदा औसत एफिशिएंसी **" . ind_num($prod['avg_eff'], 1) . "%** है। फिक्स्ड बिजली और सैलरी वही रहती है, अतिरिक्त आउटपुट सीधा प्रॉफिट देता है।";
+                $lines[] = "4. **RM वायर लैंडेड कॉस्ट ट्रैक करें:** SS G304 और GI वायर की परचेज़ रेट की तुलना करें और फ्रेट/अनलोडिंग जोड़कर सेलिंग मार्जिन सुरक्षित रखें।";
+                $lines[] = "5. **दैनिक खर्च और रिसीवेबल्स नियंत्रण:** डेली कैशबुक में छोटे खर्च ट्रैक करें और **₹" . ind_num($fin['receivables'], 0) . "** रिसीवेबल्स पर साप्ताहिक पेमेंट फॉलो-अप करें।";
                 break;
 
             default:
-                $lines[] = "### 📋 Aaj Ka Full Owner Command Brief — {$comp}";
-                $lines[] = "**Factory Health Score:** **" . $d['health_score'] . "/100 ({$d['health_label']})** — " . $d['as_of'];
+                $lines[] = "### 📋 आज का पूरा ओनर कमांड ब्रीफ — {$comp}";
+                $lines[] = "**फैक्ट्री हेल्थ स्कोर:** **" . $d['health_score'] . "/100 ({$d['health_label']})** — " . $d['as_of'];
                 if ($pkey === 'custom' && $user_question !== '') {
-                    $lines[] = "\n> **Aapka Sawaal:** " . $user_question;
+                    $lines[] = "\n> **आपका सवाल:** " . $user_question;
                 }
-                $lines[] = "\n### 🎯 Live Factory Snapshot";
-                $lines[] = "- **Orders & Sales:** Pending **" . ind_num($ord['pending_kg'], 0) . " Kg** (₹" . ind_num($ord['pending_val'], 0) . ") | Month Sales: **₹" . ind_num($ord['month_disp_amt'], 0) . "** | FG Ready: **" . ind_num($ord['fg_stock_kg'], 0) . " Kg**.";
-                $lines[] = "- **Production:** Month Output **" . ind_num($prod['month_kg'], 0) . " Kg** | Avg Efficiency: **" . ind_num($prod['avg_eff'], 1) . "%** | Active Plans: **" . ind_num($prod['active_plans']) . "**.";
-                $lines[] = "- **RM & Store:** Store RM **" . ind_num($rm['store_rm_kg'], 0) . " Kg** + WIP **" . ind_num($rm['wip_kg'], 0) . " Kg** | Pending PO Approvals: **" . ind_num($rm['pending_po_cnt']) . "**.";
-                $lines[] = "- **Quality & Machines:** Pending RM QC: **" . ind_num($qc['pending_rm_qc_inv']) . " inv** | Scrap: **" . ind_num($qc['scrap_pct'], 1) . "%** | Open Breakdowns: **" . ind_num($mc['open_breakdowns']) . "**.";
+                $lines[] = "\n### 🎯 लाइव फैक्ट्री स्नैपशॉट";
+                $lines[] = "- **ऑर्डर और सेल्स:** पेंडिंग **" . ind_num($ord['pending_kg'], 0) . " Kg** (₹" . ind_num($ord['pending_val'], 0) . ") | मासिक सेल्स: **₹" . ind_num($ord['month_disp_amt'], 0) . "** | FG रेडी: **" . ind_num($ord['fg_stock_kg'], 0) . " Kg**।";
+                $lines[] = "- **प्रोडक्शन:** मासिक आउटपुट **" . ind_num($prod['month_kg'], 0) . " Kg** | औसत एफिशिएंसी: **" . ind_num($prod['avg_eff'], 1) . "%** | एक्टिव प्लान: **" . ind_num($prod['active_plans']) . "**।";
+                $lines[] = "- **RM और स्टोर:** स्टोर RM **" . ind_num($rm['store_rm_kg'], 0) . " Kg** + WIP **" . ind_num($rm['wip_kg'], 0) . " Kg** | पेंडिंग PO अप्रूवल: **" . ind_num($rm['pending_po_cnt']) . "**।";
+                $lines[] = "- **क्वालिटी और मशीनें:** पेंडिंग RM QC: **" . ind_num($qc['pending_rm_qc_inv']) . " इनवॉइस** | स्क्रैप: **" . ind_num($qc['scrap_pct'], 1) . "%** | ओपन ब्रेकडाउन: **" . ind_num($mc['open_breakdowns']) . "**।";
 
                 if (!empty($d['priority_actions'])) {
-                    $lines[] = "\n### ⚡ Aaj Sabse Pehle Kya Karein (Top Priorities)";
+                    $lines[] = "\n### ⚡ आज सबसे पहले क्या करें (शीर्ष प्राथमिकताएँ)";
                     $idx = 1;
                     foreach (array_slice($d['priority_actions'], 0, 5) as $act) {
                         $lines[] = "{$idx}. **[{$act['badge']}] {$act['title']}** — {$act['impact_label']}";
                         $idx++;
                     }
                 }
-                $lines[] = "\n### ✅ Simple Owner Discipline";
-                $lines[] = "1. **Morning:** Data Health aur Energy Meter check karein.";
-                $lines[] = "2. **Afternoon:** RM QC clear karwayein aur active Production Plan progress dekhein.";
-                $lines[] = "3. **Evening:** Ready spools dispatch + scrap weight + daily karcha-kamai close karein.";
+                $lines[] = "\n### ✅ सरल ओनर अनुशासन";
+                $lines[] = "1. **सुबह:** डेटा हेल्थ और एनर्जी मीटर चेक करें।";
+                $lines[] = "2. **दोपहर:** RM QC क्लियर करवाएँ और एक्टिव प्रोडक्शन प्लान की प्रगति देखें।";
+                $lines[] = "3. **शाम:** रेडी स्पूल डिस्पैच + स्क्रैप वज़न + दैनिक खर्च-कमाई क्लोज़ करें।";
                 break;
         }
 

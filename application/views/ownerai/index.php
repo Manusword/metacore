@@ -3,7 +3,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 $h_score = intval($health_score ?? 0);
 $h_tone  = (string)($health_tone ?? 'amber');
-$h_label = (string)($health_label ?? 'Dhyan Dein');
+$h_label = (string)($health_label ?? 'ध्यान दें');
 $comp_name = (string)($company['full_name'] ?? 'Metalcore Industries');
 $comp_loc  = trim(((string)($company['city'] ?? '')) . (!empty($company['state']) ? ', ' . (string)$company['state'] : ''));
 $ai_cfg_ok = !empty($ai_status['configured']);
@@ -298,10 +298,10 @@ foreach ($priority_actions as $pa) {
                 </p>
                 <div style="display:flex; gap:7px; flex-wrap:wrap;">
                     <span class="oai-pill <?php echo $crit_cnt > 0 ? 'red' : 'green'; ?>">
-                        <?php echo $crit_cnt > 0 ? ('🚨 ' . ind_num($crit_cnt) . ' Turant Action') : '✅ 0 Critical Blockers'; ?>
+                        <?php echo $crit_cnt > 0 ? ('🚨 ' . ind_num($crit_cnt) . ' तुरंत एक्शन लें') : '✅ 0 क्रिटिकल ब्लॉकर'; ?>
                     </span>
                     <?php if ($high_cnt > 0): ?>
-                        <span class="oai-pill amber">⚠️ <?php echo ind_num($high_cnt); ?> Aaj Karein</span>
+                        <span class="oai-pill amber">⚠️ <?php echo ind_num($high_cnt); ?> आज करें</span>
                     <?php endif; ?>
                     <span class="oai-pill <?php echo $ai_cfg_ok ? 'info' : 'muted'; ?>">
                         <?php echo $ai_cfg_ok ? ('🤖 AI Ready: ' . htmlspecialchars($ai_prov . ' / ' . $ai_mod, ENT_QUOTES, 'UTF-8')) : '⚡ AI Offline Mode (Smart Live Brief Ready)'; ?>
@@ -354,16 +354,16 @@ foreach ($priority_actions as $pa) {
         <?php endforeach; ?>
     </div>
 
-    <!-- 3. "AAJ SABSE PEHLE KYA KAREIN?" TOP PRIORITY ACTIONS -->
+    <!-- 3. "आज सबसे पहले क्या करें?" TOP PRIORITY ACTIONS -->
     <div class="oai-card">
         <div class="oai-sec-head">
-            <h5 class="oai-sec-title">🎯 Aaj Sabse Pehle Kya Karein? <span class="oai-pill muted"><?php echo ind_num(count($priority_actions)); ?> Live Actions</span></h5>
-            <span class="oai-sec-hint">Auto-ranked from live ERP data (RM QC, Breakdowns, Urgent Orders, PO Approvals, Scrap &amp; Low RM Stock)</span>
+            <h5 class="oai-sec-title">🎯 आज सबसे पहले क्या करें? <span class="oai-pill muted"><?php echo ind_num(count($priority_actions)); ?> लाइव एक्शन</span></h5>
+            <span class="oai-sec-hint">लाइव ERP डेटा से स्वतः रैंक किए गए एक्शन (RM QC, ब्रेकडाउन, अर्जेंट ऑर्डर, PO अप्रूवल, स्क्रैप और कम RM स्टॉक)</span>
         </div>
 
         <?php if (empty($priority_actions)): ?>
             <div style="background:var(--erp-green-soft); color:var(--erp-green); border-radius:10px; padding:16px; text-align:center; font-weight:800; font-size:13.5px;">
-                🎉 Aaj Koi Critical Blocker Nahi Hai! Sab Departments Smooth Chal Rahe Hain.
+                🎉 आज कोई क्रिटिकल ब्लॉकर नहीं है! सभी डिपार्टमेंट सुचारू रूप से चल रहे हैं।
             </div>
         <?php else: ?>
             <div class="oai-actions-grid">
@@ -397,8 +397,8 @@ foreach ($priority_actions as $pa) {
     <div class="oai-card">
         <div class="oai-sec-head">
             <div>
-                <h5 class="oai-sec-title">🤖 Owner AI Decision Advisor <span class="oai-pill info">On-Demand • Hinglish / English</span></h5>
-                <div class="oai-sec-hint">Kisi bhi button par click karein ya apna sawaal poochein — live factory database (orders, plans, RM stock, QC, scrap, cashflow) padh kar simple Hinglish advice milegi.</div>
+                <h5 class="oai-sec-title">🤖 Owner AI Decision Advisor <span class="oai-pill info">ऑन-डिमांड • हिंदी / English</span></h5>
+                <div class="oai-sec-hint">किसी भी बटन पर क्लिक करें या अपना सवाल पूछें — लाइव फैक्ट्री डेटाबेस (ऑर्डर, प्लान, RM स्टॉक, QC, स्क्रैप, कैशफ्लो) पढ़कर सरल हिंदी में सलाह मिलेगी।</div>
             </div>
             <a href="javascript:void(0)" class="oai-btn" style="font-size:11px; padding:5px 10px;" onclick="showPage('Welcome/ai_hub')">
                 ⚙️ AI Key Settings
@@ -417,18 +417,18 @@ foreach ($priority_actions as $pa) {
 
         <form class="oai-ask-row" onsubmit="return oaiAskCustom(event)">
             <input type="text" id="oai_custom_q" class="oai-input" maxlength="500"
-                   placeholder="Apna koi bhi factory sawaal poochein... (e.g. '3.00mm GI rope ka kitna RM bacha hai?' ya 'Aaj kaunsi shift slow thi?')" />
+                   placeholder="अपना कोई भी फैक्ट्री सवाल पूछें... (जैसे: '3.00mm GI rope का कितना RM बचा है?' या 'आज कौन-सी शिफ्ट स्लो थी?')" />
             <button type="submit" id="oai_ask_btn" class="oai-btn primary">✨ Ask Owner AI</button>
         </form>
 
         <div class="oai-ai-output" id="oai_ai_box">
             <div id="oai_ai_placeholder" style="text-align:center; padding:22px 12px; color:var(--erp-text-muted); font-size:12.5px;">
-                👆 Upar diye gaye <strong>6 one-tap buttons</strong> me se kisi par click karein ya apna sawaal likhein.<br>
-                <span style="font-size:11.5px;">(Page fast load ke liye AI sirf aapke click par hi call hota hai — bina API key ke bhi live-data brief milta hai!)</span>
+                👆 ऊपर दिए गए <strong>6 वन-टैप बटन</strong> में से किसी पर क्लिक करें या अपना सवाल लिखें।<br>
+                <span style="font-size:11.5px;">(पेज तेज़ी से लोड होने के लिए AI केवल आपके क्लिक पर ही कॉल होता है — बिना API Key के भी लाइव-डेटा ब्रीफ मिलता है!)</span>
             </div>
             <div id="oai_ai_loading" style="display:none; text-align:center; padding:26px 12px;">
-                <div style="font-size:14px; font-weight:800; color:var(--erp-text-strong); margin-bottom:5px;">⏳ Aapki live factory data analyze ho rahi hai...</div>
-                <div style="font-size:12px; color:var(--erp-text-muted);">Orders, Production Plans, RM Wire Stock, QC, Scrap &amp; Cashflow check kiya ja raha hai.</div>
+                <div style="font-size:14px; font-weight:800; color:var(--erp-text-strong); margin-bottom:5px;">⏳ आपका लाइव फैक्ट्री डेटा एनालाइज़ हो रहा है...</div>
+                <div style="font-size:12px; color:var(--erp-text-muted);">ऑर्डर, प्रोडक्शन प्लान, RM वायर स्टॉक, QC, स्क्रैप और कैशफ्लो की जाँच की जा रही है।</div>
             </div>
             <div id="oai_ai_result" style="display:none;">
                 <div class="oai-ai-meta">
@@ -449,7 +449,7 @@ foreach ($priority_actions as $pa) {
         <div class="oai-sec-head">
             <div>
                 <h5 class="oai-sec-title">🗓️ New Owner Daily Routine Checklist (9 AM • 2 PM • 7 PM)</h5>
-                <div class="oai-sec-hint">Roz bas yeh 3 simple checks karein — factory discipline apne aap set ho jayegi (daily tick browser me save hota hai).</div>
+                <div class="oai-sec-hint">रोज़ बस ये 3 आसान जाँच करें — फैक्ट्री का अनुशासन अपने आप सेट हो जाएगा (डेली टिक ब्राउज़र में सेव होता है)।</div>
             </div>
             <div style="display:flex; align-items:center; gap:8px;">
                 <span id="oai_chk_progress" class="oai-pill green">0 / 9 Done Today</span>
@@ -600,7 +600,7 @@ foreach ($priority_actions as $pa) {
                 jQuery('#oai_res_q').text('Connection Error');
                 jQuery('#oai_res_badge').attr('class', 'oai-pill red').text('Network Error');
                 jQuery('#oai_fallback_banner').hide();
-                jQuery('#oai_res_md').html('<p style="color:var(--erp-red);font-weight:700;">Server se connect nahi ho paya. Kripya dubara try karein.</p>');
+                jQuery('#oai_res_md').html('<p style="color:var(--erp-red);font-weight:700;">सर्वर से कनेक्ट नहीं हो पाया। कृपया दोबारा प्रयास करें।</p>');
             }
         });
     }
@@ -627,7 +627,7 @@ foreach ($priority_actions as $pa) {
         if (!oaiLastRawMd) return;
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(oaiLastRawMd).then(function() {
-                alert('Advice clipboard me copy ho gayi!');
+                alert('सलाह क्लिपबोर्ड पर कॉपी हो गई!');
             });
         }
     };
