@@ -138,6 +138,9 @@ $monthStart = date('Y-m-01');
 
     <!-- Quick Sub-Dashboard Navigation Pills -->
     <div class="fmd-navstrip">
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Ownerai/index'); ?>"><span class="dot" style="background:#e37209;"></span> 🤖 Owner AI Co-Pilot</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Traceability/index'); ?>"><span class="dot" style="background:#06b6d4;"></span> 🔗 Traceability</a>
+        <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Datahealth/index'); ?>"><span class="dot" style="background:#ef4444;"></span> 🩺 Data Health</a>
         <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/ai_hub'); ?>"><span class="dot" style="background:#f59e0b;"></span> ✨ AI Copilot &amp; API</a>
         <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/timeline_dashboard'); ?>"><span class="dot" style="background:#ec4899;"></span> Live Timeline</a>
         <a class="fmd-navpill" href="<?php echo base_url('index.php/Welcome/home?Welcome/production_dashboard'); ?>"><span class="dot" style="background:#10b981;"></span> Production</a>
