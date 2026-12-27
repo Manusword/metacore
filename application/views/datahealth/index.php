@@ -67,7 +67,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Datahealth/index')">🔄 Re-scan Now</button>
-            <button type="button" class="btn btn-sm btn-outline-info" onclick="showPage('Production/add')">➕ Production Entry</button>
+            <a href="<?php echo base_url('index.php/Welcome/home?Production/rope_pro_add'); ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info">➕ Production Entry ↗</a>
         </div>
     </div>
 
@@ -167,7 +167,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                             <?php endif; ?>
                         </td>
                         <td>
-                            <button type="button" class="dh-fix" onclick="event.stopPropagation(); showPage('<?php echo htmlspecialchars($g['route'], ENT_QUOTES); ?>')">Fix Now → <span style="font-weight:500;"><?php echo htmlspecialchars($g['fix_label']); ?></span></button>
+                            <button type="button" class="dh-fix" onclick="event.stopPropagation(); dhOpenTab('<?php echo htmlspecialchars($g['route'], ENT_QUOTES); ?>')">Fix Now ↗ <span style="font-weight:500;"><?php echo htmlspecialchars($g['fix_label']); ?></span></button>
                         </td>
                     </tr>
                     <?php if ($g['bad'] > 0): ?>
@@ -180,7 +180,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                                         <span class="ref"><?php echo htmlspecialchars($r['ref']); ?></span>
                                         <span class="dt"><?php echo htmlspecialchars($r['detail']); ?></span>
                                         <?php if ($r['route'] !== ''): ?>
-                                            <button type="button" class="dh-fix sm" onclick="showPage('<?php echo htmlspecialchars($r['route'], ENT_QUOTES); ?>')">Fix Now →</button>
+                                            <button type="button" class="dh-fix sm" onclick="dhOpenTab('<?php echo htmlspecialchars($r['route'], ENT_QUOTES); ?>')">Fix Now ↗</button>
                                         <?php endif; ?>
                                     </div>
                                 <?php endforeach; ?>
@@ -227,6 +227,10 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
 </div>
 
 <script>
+function dhOpenTab(route) {
+    if (!route) return;
+    window.open(<?php echo json_encode(base_url('index.php/Welcome/home?')); ?> + route, '_blank', 'noopener');
+}
 function dhMsg(ok, text) {
     var m = $('#dh_msg');
     m.removeClass('ok err').addClass(ok ? 'ok' : 'err').text(text).show();

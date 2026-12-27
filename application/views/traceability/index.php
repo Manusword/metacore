@@ -867,11 +867,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
 
     function trOpenRoute(route) {
         if (!route) return;
-        if (typeof window.showPage === 'function') {
-            window.showPage(route);
-        } else {
-            window.location.href = TR_BASE + 'Welcome/home?' + route;
-        }
+        window.open(TR_BASE + 'Welcome/home?' + route, '_blank', 'noopener');
     }
     window.trOpenRoute = trOpenRoute;
 

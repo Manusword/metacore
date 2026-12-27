@@ -310,9 +310,9 @@ foreach ($priority_actions as $pa) {
             </div>
         </div>
         <div class="oai-hero-actions">
-            <a href="javascript:void(0)" class="oai-btn" onclick="showPage('Traceability/index')">🔗 Traceability</a>
-            <a href="javascript:void(0)" class="oai-btn" onclick="showPage('Datahealth/index')">🩺 Data Health</a>
-            <a href="javascript:void(0)" class="oai-btn" onclick="showPage('Welcome/factory_dashboard')">📊 Factory KPIs</a>
+            <a href="<?php echo base_url('index.php/Welcome/home?Traceability/index'); ?>" target="_blank" rel="noopener" class="oai-btn">🔗 Traceability</a>
+            <a href="<?php echo base_url('index.php/Welcome/home?Datahealth/index'); ?>" target="_blank" rel="noopener" class="oai-btn">🩺 Data Health</a>
+            <a href="<?php echo base_url('index.php/Welcome/home?Welcome/factory_dashboard'); ?>" target="_blank" rel="noopener" class="oai-btn">📊 Factory KPIs</a>
             <button type="button" class="oai-btn primary" onclick="showPage('Ownerai/index')">↻ Refresh Live</button>
         </div>
     </div>
@@ -346,8 +346,8 @@ foreach ($priority_actions as $pa) {
                     <div class="oai-p-bar-wrap">
                         <div class="oai-p-bar" style="width:<?php echo max(6, intval($p['score'])); ?>%; background:<?php echo $pbar; ?>;"></div>
                     </div>
-                    <a href="javascript:void(0)" class="oai-btn" style="padding:4px 10px; font-size:11px;" onclick="showPage('<?php echo htmlspecialchars((string)$p['route'], ENT_QUOTES, 'UTF-8'); ?>')">
-                        <?php echo htmlspecialchars((string)$p['cta_label'], ENT_QUOTES, 'UTF-8'); ?> →
+                    <a href="<?php echo base_url('index.php/Welcome/home?' . (string)$p['route']); ?>" target="_blank" rel="noopener" class="oai-btn" style="padding:4px 10px; font-size:11px;">
+                        <?php echo htmlspecialchars((string)$p['cta_label'], ENT_QUOTES, 'UTF-8'); ?> ↗
                     </a>
                 </div>
             </div>
@@ -382,9 +382,8 @@ foreach ($priority_actions as $pa) {
                             <div class="oai-act-desc"><?php echo htmlspecialchars((string)$act['detail'], ENT_QUOTES, 'UTF-8'); ?></div>
                         </div>
                         <div style="flex-shrink:0; align-self:center;">
-                            <a href="javascript:void(0)" class="oai-btn primary" style="white-space:nowrap;"
-                               onclick="showPage('<?php echo htmlspecialchars((string)$act['route'], ENT_QUOTES, 'UTF-8'); ?>')">
-                                <?php echo htmlspecialchars((string)$act['btn_text'], ENT_QUOTES, 'UTF-8'); ?>
+                            <a href="<?php echo base_url('index.php/Welcome/home?' . (string)$act['route']); ?>" target="_blank" rel="noopener" class="oai-btn primary" style="white-space:nowrap;">
+                                <?php echo htmlspecialchars((string)$act['btn_text'], ENT_QUOTES, 'UTF-8'); ?> ↗
                             </a>
                         </div>
                     </div>
@@ -400,8 +399,8 @@ foreach ($priority_actions as $pa) {
                 <h5 class="oai-sec-title">🤖 Owner AI Decision Advisor <span class="oai-pill info">ऑन-डिमांड • हिंदी / English</span></h5>
                 <div class="oai-sec-hint">किसी भी बटन पर क्लिक करें या अपना सवाल पूछें — लाइव फैक्ट्री डेटाबेस (ऑर्डर, प्लान, RM स्टॉक, QC, स्क्रैप, कैशफ्लो) पढ़कर सरल हिंदी में सलाह मिलेगी।</div>
             </div>
-            <a href="javascript:void(0)" class="oai-btn" style="font-size:11px; padding:5px 10px;" onclick="showPage('Welcome/ai_hub')">
-                ⚙️ AI Key Settings
+            <a href="<?php echo base_url('index.php/Welcome/home?Welcome/ai_hub'); ?>" target="_blank" rel="noopener" class="oai-btn" style="font-size:11px; padding:5px 10px;">
+                ⚙️ AI Key Settings ↗
             </a>
         </div>
 
@@ -473,9 +472,8 @@ foreach ($priority_actions as $pa) {
                             <div class="oai-step-body">
                                 <div class="oai-step-t"><?php echo htmlspecialchars((string)$st['title'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="oai-step-h"><?php echo htmlspecialchars((string)$st['hint'], ENT_QUOTES, 'UTF-8'); ?></div>
-                                <a href="javascript:void(0)" class="oai-step-link"
-                                   onclick="showPage('<?php echo htmlspecialchars((string)$st['route'], ENT_QUOTES, 'UTF-8'); ?>')">
-                                    Open <?php echo htmlspecialchars((string)$st['label'], ENT_QUOTES, 'UTF-8'); ?> →
+                                <a href="<?php echo base_url('index.php/Welcome/home?' . (string)$st['route']); ?>" target="_blank" rel="noopener" class="oai-step-link">
+                                    Open <?php echo htmlspecialchars((string)$st['label'], ENT_QUOTES, 'UTF-8'); ?> ↗
                                 </a>
                             </div>
                         </div>
