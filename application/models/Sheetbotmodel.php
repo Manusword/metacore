@@ -112,11 +112,11 @@ class Sheetbotmodel extends CI_Model
                  . "Active ERP machines: [{$mc_names}]. "
                  . "RULES:\n"
                  . "1. Extract ONLY rows where handwritten production data exists (skip blank machine rows).\n"
-                 . "2. Match each row's machine name to the closest Active ERP machine name.\n"
+                 . "2. Match each row's machine name to the closest Active ERP machine name. If a material prefix like 'GI' or 'SS' is written beside the M/C No. (e.g. 'GI' next to '165/6 TS-01'), put that in 'material' (GI or SS).\n"
                  . "3. If ANY handwritten number, machine name, grade, shift (A/B), or date is smudged, ambiguous, or missing (like Actual Kg/Mtr unclear), DO NOT GUESS — add a short, clear question in Hinglish to unclear_questions[].\n"
                  . "4. Return ONLY valid JSON in this exact schema:\n"
                  . "{\"entry_date\":\"YYYY-MM-DD (default {$today} if clearly today/blank)\",\"shift\":\"A or B or empty\",\"supervisor\":\"\","
-                 . "\"entries\":[{\"mc_name\":\"\",\"operator\":\"\",\"size_mm\":\"\",\"construction\":\"\",\"grade\":\"\",\"rm_wire_lot\":\"\",\"rpm\":0,\"pitch\":0,\"target\":0,\"actual_mtr\":0,\"actual_kg\":0,\"bobbins\":0,\"scrap_kg\":0,\"downtime_reason\":\"\",\"remarks\":\"\"}],"
+                 . "\"entries\":[{\"mc_name\":\"\",\"material\":\"\",\"operator\":\"\",\"size_mm\":\"\",\"construction\":\"\",\"grade\":\"\",\"rm_wire_lot\":\"\",\"rpm\":0,\"pitch\":0,\"target\":0,\"actual_mtr\":0,\"actual_kg\":0,\"bobbins\":0,\"scrap_kg\":0,\"downtime_reason\":\"\",\"remarks\":\"\"}],"
                  . "\"unclear_questions\":[\"...\"]}";
         }
         return "You are an expert OCR assistant for Metalcore Industries (Wire Rope & Strand factory). "
@@ -390,7 +390,17 @@ class Sheetbotmodel extends CI_Model
 
         $sess = $this->_get_session($role, $chat_id, $cid);
         if ($sess['step'] !== 'sheet_confirm' || empty($sess['state']['data']['entries'])) {
-            $this->Telegrammodel->tg_request($token, 'answerCallbackQuery', array('callback_query_id' => $cb_id, 'text' => 'Draft expired. Send photo again.', 'show_alert' => true));
+            $this->Telegrammodel->tg_request($token, 'answerCallbackQuery', array('callback_query_id' => $cb_id, 'text' => 'Draft expired or already saved.', 'show_alert' => true));
+            return array('handled' => true);
+        }
+
+        // Atomic duplicate-save lock: prevents double/triple inserts on repeated callback deliveries
+        $this->db->query(
+            "UPDATE ai_telegram_bot_sessions SET step = 'processing', updated_at = NOW() WHERE company_id = ? AND bot_role = ? AND chat_id = ? AND step = 'sheet_confirm'",
+            array($cid, $role, $chat_id)
+        );
+        if ($this->db->affected_rows() !== 1) {
+            $this->Telegrammodel->tg_request($token, 'answerCallbackQuery', array('callback_query_id' => $cb_id, 'text' => 'Already saving, please wait...'));
             return array('handled' => true);
         }
 
@@ -404,35 +414,28 @@ class Sheetbotmodel extends CI_Model
             $entry_date = !empty($d['entry_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d['entry_date']) ? $d['entry_date'] : date('Y-m-d');
             $shift = in_array(strtoupper(trim((string)($d['shift'] ?? 'A'))), array('A', 'B'), true) ? strtoupper(trim($d['shift'])) : 'A';
             $saved_ids = array();
+            $warn_notes = array();
             foreach ($rows as $r) {
                 $mc_id = $this->_match_mc_id($r['mc_name'] ?? '', $machines);
-                $rmk = trim((string)($r['remarks'] ?? ''));
-                if (!empty($r['rm_wire_lot'])) $rmk = trim("Lot: {$r['rm_wire_lot']} " . $rmk);
-                if (!empty($d['supervisor']))  $rmk = trim("Sup: {$d['supervisor']} " . $rmk);
-                $ins = array(
-                    'entry_date'     => $entry_date,
-                    'shift'          => $shift,
-                    'mc_id'          => $mc_id,
-                    'size'           => trim((string)($r['size_mm'] ?? '')),
-                    'construction'   => trim((string)($r['construction'] ?? '')),
-                    'material_grade' => trim((string)($r['grade'] ?? '')),
-                    'operator_id'    => trim((string)($r['operator'] ?? '')),
-                    'mc_speed'       => floatval($r['rpm'] ?? 0),
-                    'pitch'          => floatval($r['pitch'] ?? 0),
-                    'qty_in_meter'   => floatval($r['actual_mtr'] ?? 0),
-                    'total_qty'      => floatval($r['actual_kg'] ?? 0),
-                    'no_of_spools'   => intval($r['bobbins'] ?? 0),
-                    'scrap_qty'      => floatval($r['scrap_kg'] ?? 0),
-                    'down_reason'    => trim((string)($r['downtime_reason'] ?? '')),
-                    'remarks'        => $rmk,
-                    'save_by'        => $actor,
-                    'save_date'      => $now,
-                );
+                $enr = $this->_enrich_prod_row($r, $mc_id, trim((string)($d['supervisor'] ?? '')));
+                $ins = $enr['data'];
+                $ins['entry_date'] = $entry_date;
+                $ins['shift']      = $shift;
+                $ins['mc_id']      = $mc_id;
+                $ins['save_by']    = $actor;
+                $ins['save_date']  = $now;
                 $this->db->insert('production_entry', $ins);
-                $saved_ids[] = intval($this->db->insert_id());
+                $nid = intval($this->db->insert_id());
+                $saved_ids[] = $nid;
+                if (!empty($enr['flags'])) {
+                    $warn_notes[] = "#{$nid}: " . implode(', ', $enr['flags']);
+                }
             }
-            $ref = 'PROD-' . count($saved_ids) . 'rows (#' . ($saved_ids[0] ?? 0) . '–#' . end($saved_ids) . ')';
+            $ref = 'PROD-' . count($saved_ids) . 'rows (#' . ($saved_ids[0] ?? 0) . (count($saved_ids) > 1 ? '–#' . end($saved_ids) : '') . ')';
             $summary = "Saved " . count($saved_ids) . " production entries for {$entry_date} (Shift {$shift})";
+            if (!empty($warn_notes)) {
+                $summary .= "\n⚠️ Verify: " . implode(' | ', $warn_notes);
+            }
         } else {
             $test_date = !empty($d['test_date']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d['test_date']) ? $d['test_date'] : date('Y-m-d');
             $shift = in_array(strtoupper(trim((string)($d['shift'] ?? 'A'))), array('A', 'B'), true) ? strtoupper(trim($d['shift'])) : 'A';
@@ -529,5 +532,176 @@ class Sheetbotmodel extends CI_Model
             ));
         }
         return array('handled' => true, 'note' => "Approved {$ref}");
+    }
+
+    /**
+     * Smartly enrich a handwritten Production Sheet row using:
+     *   1) Sheet values (always priority for qty_in_meter, total_qty, scrap_qty, no_of_spools, remarks)
+     *   2) Active Production Plan matching (size + construction + material/grade)
+     *   3) Previous entry on the same machine (fallback for RPM/Pitch/WT/Target/Helper)
+     *   4) Auto-matched Employee Code (operator_id)
+     */
+    private function _enrich_prod_row($r, $mc_id, $supervisor = '')
+    {
+        $size = trim((string)($r['size_mm'] ?? ''));
+        $cons = str_replace(array(' ', '*'), array('', 'x'), trim((string)($r['construction'] ?? '')));
+        $raw_grade = trim((string)($r['grade'] ?? ''));
+        $raw_mat   = strtoupper(trim((string)($r['material'] ?? '')));
+        if ($raw_mat !== 'GI' && $raw_mat !== 'SS') {
+            $mc_txt = strtoupper(trim((string)($r['mc_name'] ?? '')));
+            if (preg_match('/\bSS\b/i', $mc_txt . ' ' . $raw_grade) || stripos($raw_grade, 'G304') !== false) {
+                $raw_mat = 'SS';
+            } elseif (preg_match('/\bGI\b/i', $mc_txt . ' ' . $raw_grade) || preg_match('/\b(38B|51A|52A|52B|62A|62B)\b/i', $raw_grade)) {
+                $raw_mat = 'GI';
+            }
+        }
+        $mat_grade = $raw_grade;
+        if ($raw_mat !== '' && stripos($mat_grade, $raw_mat) === false) {
+            $mat_grade = trim($raw_mat . ' ' . $raw_grade);
+        }
+
+        $item_cat = (preg_match('/7\s*x|6\s*x|rope/i', $cons)) ? 'Rope' : 'Strand';
+
+        // Match operator name -> employee.emp_code
+        $op_in = trim((string)($r['operator'] ?? ''));
+        $op_id = $op_in;
+        if ($op_in !== '' && $this->db->table_exists('employee')) {
+            $op_like = $this->db->escape_like_str($op_in);
+            $emp = $this->db->query("SELECT emp_code FROM employee WHERE status='Active' AND (emp_code = ? OR first_name LIKE '%{$op_like}%' OR CONCAT(first_name,' ',last_name) LIKE '%{$op_like}%') LIMIT 1", array($op_in))->row_array();
+            if (!empty($emp['emp_code'])) $op_id = $emp['emp_code'];
+        }
+
+        // 1) Find best matching Active Production Plan
+        $plan = null;
+        if ($this->db->table_exists('production_plan')) {
+            $size_num = floatval($size);
+            if ($size_num > 0) {
+                $plan_cands = $this->db->query("
+                    SELECT * FROM production_plan
+                    WHERE status IN ('Running','In Progress','Planned','Pending')
+                      AND ABS(CAST(size AS DECIMAL(10,3)) - ?) < 0.05
+                    ORDER BY FIELD(status,'Running','In Progress','Planned','Pending'), plan_id DESC
+                    LIMIT 10
+                ", array($size_num))->result_array();
+                foreach ($plan_cands as $pc) {
+                    $pc_cons = str_replace(array(' ', '*'), array('', 'x'), trim((string)($pc['construction'] ?? '')));
+                    $pc_mg   = strtoupper(trim((string)($pc['material_grade'] ?? '')));
+                    $cons_ok = ($cons === '' || strcasecmp($pc_cons, $cons) === 0);
+                    $mat_ok  = ($raw_mat === '' || $pc_mg === '' || strpos($pc_mg, $raw_mat) !== false);
+                    $grd_ok  = ($raw_grade === '' || $pc_mg === '' || stripos($pc_mg, $raw_grade) !== false);
+                    if ($cons_ok && $mat_ok && $grd_ok) {
+                        $plan = $pc;
+                        break;
+                    }
+                }
+                if (!$plan && !empty($plan_cands)) {
+                    $plan = $plan_cands[0];
+                }
+            }
+        }
+
+        // 2) Previous entry on the same machine (fallback for missing machine params)
+        $prev = null;
+        if ($mc_id > 0 && $this->db->table_exists('production_entry')) {
+            $prev = $this->db->query("
+                SELECT * FROM production_entry
+                WHERE mc_id = ? AND (plan_id > 0 OR wt_mt > 0) AND save_by NOT LIKE 'TG:%'
+                ORDER BY entry_date DESC, entry_id DESC
+                LIMIT 1
+            ", array($mc_id))->row_array();
+            if (!$prev) {
+                $prev = $this->db->query("SELECT * FROM production_entry WHERE mc_id = ? AND wt_mt > 0 ORDER BY entry_date DESC, entry_id DESC LIMIT 1", array($mc_id))->row_array();
+            }
+        }
+
+        // Merge with priority: Sheet > Plan > Previous Entry > Default
+        $pick_num = function($sheet_v, $plan_k, $prev_k, $def = 0.0) use ($plan, $prev) {
+            if (floatval($sheet_v) > 0) return floatval($sheet_v);
+            if ($plan && isset($plan[$plan_k]) && floatval($plan[$plan_k]) > 0) return floatval($plan[$plan_k]);
+            if ($prev && isset($prev[$prev_k]) && floatval($prev[$prev_k]) > 0) return floatval($prev[$prev_k]);
+            return $def;
+        };
+        $pick_str = function($sheet_v, $plan_k, $prev_k, $def = '') use ($plan, $prev) {
+            $s = trim((string)$sheet_v);
+            if ($s !== '') return $s;
+            if ($plan && !empty($plan[$plan_k])) return trim((string)$plan[$plan_k]);
+            if ($prev && !empty($prev[$prev_k])) return trim((string)$prev[$prev_k]);
+            return $def;
+        };
+
+        $qty_mtr = floatval($r['actual_mtr'] ?? 0);
+        $qty_kg  = floatval($r['actual_kg'] ?? 0);
+        $scrap   = floatval($r['scrap_kg'] ?? 0);
+        $spools  = intval($r['bobbins'] ?? 0);
+
+        $wt_mt      = $pick_num(0, 'wt_mt', 'wt_mt', ($qty_mtr > 0 && $qty_kg > 0) ? round(($qty_kg / $qty_mtr) * 1000, 3) : 0);
+        $mc_speed   = $pick_num($r['rpm'] ?? 0, 'mc_speed', 'mc_speed', 0);
+        $pitch      = $pick_num($r['pitch'] ?? 0, 'pitch', 'pitch', 0);
+        $line_speed = $pick_num(0, 'line_speed', 'line_speed', ($mc_speed > 0 && $pitch > 0) ? round(($mc_speed * $pitch) / 1000, 2) : 0);
+        $mc_cap     = $pick_num(0, 'mc_capacity', 'mc_capacity', ($line_speed > 0) ? round($line_speed * 60, 2) : 0);
+        $shift_hrs  = $pick_num(0, 'shift_hours', 'shift_hours', 12.0);
+        $run_hrs    = $shift_hrs;
+        $tgt_mtrs   = $pick_num($r['target'] ?? 0, 'shift_target_100', 'target_mtrs', ($mc_cap > 0) ? round($mc_cap * $shift_hrs, 2) : 0);
+        $prod_tgt   = ($plan && floatval($plan['wt_mt'] ?? 0) > 0 && $tgt_mtrs > 0)
+            ? round(($tgt_mtrs * floatval($plan['wt_mt'])) / 1000, 2)
+            : (($wt_mt > 0 && $tgt_mtrs > 0) ? round(($tgt_mtrs * $wt_mt) / 1000, 2) : ($prev ? floatval($prev['production_target'] ?? 0) : 0));
+        $cur_speed  = $pick_num(0, 'target_speed', 'current_speed', 0);
+        $eff_per    = ($prod_tgt > 0 && $qty_kg > 0) ? round(($qty_kg / $prod_tgt) * 100, 2) : (($tgt_mtrs > 0 && $qty_mtr > 0) ? round(($qty_mtr / $tgt_mtrs) * 100, 2) : 0);
+
+        $rmk = trim((string)($r['remarks'] ?? ''));
+        if (!empty($r['rm_wire_lot'])) $rmk = trim("Lot: {$r['rm_wire_lot']} " . $rmk);
+        if ($supervisor !== '')        $rmk = trim("Sup: {$supervisor} " . $rmk);
+
+        $data = array(
+            'plan_id'                  => $plan ? intval($plan['plan_id']) : ($prev ? intval($prev['plan_id']) : 0),
+            'design_id'                => $plan ? intval($plan['design_id'] ?? 0) : ($prev ? intval($prev['design_id'] ?? 0) : 0),
+            'design_stage'             => $prev ? intval($prev['design_stage'] ?? 0) : ($item_cat === 'Rope' ? 3 : 2),
+            'operation'                => $pick_str('', 'operation', 'operation', 'Finish'),
+            'item_category'            => $pick_str($item_cat, 'item_category', 'item_category', $item_cat),
+            'construction'             => $pick_str($cons, 'construction', 'construction', ''),
+            'material_grade'           => $pick_str($mat_grade, 'material_grade', 'material_grade', ''),
+            'size'                     => $pick_str($size, 'size', 'size', ''),
+            'spec_label'               => $pick_str('', 'spec_label', 'spec_label', trim("{$size} mm {$item_cat} ({$cons}) {$mat_grade}")),
+            'input_wire_dia'           => $pick_str('', 'input_wire_dia', 'input_wire_dia', ''),
+            'wt_mt'                    => round($wt_mt, 3),
+            'mc_speed'                 => round($mc_speed, 2),
+            'pitch'                    => round($pitch, 2),
+            'line_speed'               => round($line_speed, 2),
+            'mc_capacity'              => round($mc_cap, 2),
+            'operator_id'              => $op_id,
+            'helper_id'                => $prev ? trim((string)($prev['helper_id'] ?? '')) : '',
+            'shift_hours'              => round($shift_hrs, 2),
+            'total_machine_runing_hrs' => round($run_hrs, 2),
+            'current_speed'            => round($cur_speed, 2),
+            'production_target'        => round($prod_tgt, 2),
+            'target_mtrs'              => round($tgt_mtrs, 2),
+            'qty_in_meter'             => round($qty_mtr, 2),
+            'total_qty'                => round($qty_kg, 2),
+            'no_of_spools'             => $spools,
+            'scrap_qty'                => round($scrap, 2),
+            'stock_target'             => ($item_cat === 'Rope') ? 'FG' : 'WIP',
+            'eff_per'                  => round($eff_per, 2),
+            'down_reason'              => trim((string)($r['downtime_reason'] ?? '')),
+            'remarks'                  => $rmk,
+        );
+
+        // Compute anomaly flags for Telegram notice
+        $flags = array();
+        if (intval($data['plan_id']) <= 0) $flags[] = 'No Plan Linked';
+        if ($qty_mtr > 0 && $qty_kg > 0 && $wt_mt > 0) {
+            $exp_kg = ($qty_mtr * $wt_mt) / 1000.0;
+            if ($exp_kg > 0 && abs($qty_kg - $exp_kg) / $exp_kg > 0.05) {
+                $flags[] = 'Wt/Mtr diff vs Plan (' . round($qty_kg, 1) . ' vs ' . round($exp_kg, 1) . ' Kg)';
+            }
+        }
+        if (($qty_kg + $scrap) > 0 && ($scrap / ($qty_kg + $scrap)) > 0.05) {
+            $flags[] = 'High Scrap ' . round(($scrap / ($qty_kg + $scrap)) * 100, 1) . '%';
+        }
+        if ($eff_per > 0 && ($eff_per < 45 || $eff_per > 115)) {
+            $flags[] = 'Eff ' . round($eff_per, 1) . '%';
+        }
+        if ($mc_speed <= 0) $flags[] = 'RPM missing';
+
+        return array('data' => $data, 'flags' => $flags);
     }
 }

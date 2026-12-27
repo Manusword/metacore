@@ -99,6 +99,17 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
         background: rgba(239,68,68,0.18); border: 1px solid rgba(239,68,68,0.45); color: var(--erp-red) !important;
         padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; cursor: pointer;
     }
+    .prt-ai-badge {
+        display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 999px;
+        font-size: 9px; font-weight: 800; background: rgba(99,102,241,0.16); color: #4338ca;
+        border: 1px solid rgba(99,102,241,0.45);
+    }
+    html[data-theme="dark"] .prt-ai-badge { color: #a5b4fc; }
+    .prt-flag-red {
+        outline: 1.8px solid #dc2626 !important;
+        outline-offset: -1px;
+        background: rgba(220, 38, 38, 0.09) !important;
+    }
 </style>
 
 <!-- KPI Summary Strip -->
@@ -174,12 +185,33 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                         $ef = floatval($r['eff_per']);
                         $ef_cls = ($ef >= 85) ? 'prt-eff-hi' : (($ef >= 70) ? 'prt-eff-mid' : 'prt-eff-lo');
                         $st = !empty($r['stock_target']) ? $r['stock_target'] : 'FG';
+                        $is_ai = (isset($r['save_by']) && stripos((string)$r['save_by'], 'TG:') === 0);
+                        $r_kg = floatval($r['total_qty'] ?? 0);
+                        $r_mtr = floatval($r['qty_in_meter'] ?? 0);
+                        $r_wt = floatval($r['wt_mt'] ?? 0);
+                        $r_scr = floatval($r['scrap_qty'] ?? 0);
+                        $r_rpm = floatval($r['mc_speed'] ?? 0);
+                        $r_plan_id = intval($r['plan_id'] ?? 0);
+                        $flag_plan = ($r_plan_id <= 0);
+                        $flag_rpm  = ($r_rpm <= 0 || $r_wt <= 0);
+                        $flag_out  = false; $out_msg = '';
+                        if ($r_mtr > 0 && $r_kg > 0 && $r_wt > 0) {
+                            $exp_kg = ($r_mtr * $r_wt) / 1000.0;
+                            if ($exp_kg > 0 && abs($r_kg - $exp_kg) / $exp_kg > 0.05) {
+                                $flag_out = true;
+                                $out_msg = 'Qty Kg (' . round($r_kg, 1) . ') differs from Mtr x WT/m (' . round($exp_kg, 1) . ' Kg)';
+                            }
+                        }
+                        $scr_pct_row = ($r_kg + $r_scr) > 0 ? (($r_scr / ($r_kg + $r_scr)) * 100) : 0;
+                        $flag_scrap = ($scr_pct_row > 5);
+                        $flag_eff   = ($ef <= 0 || $ef < 45 || $ef > 115);
                     ?>
                         <tr>
                             <td class="prt-muted"><?php echo $i++; ?></td>
                             <td style="white-space:nowrap;">
                                 <div style="font-weight:600; color: var(--erp-text-strong);"><?php echo htmlspecialchars($edate); ?></div>
                                 <span class="prt-pill prt-sh">Shift <?php echo htmlspecialchars($r['shift']); ?></span>
+                                <?php if ($is_ai): ?><br><span class="prt-ai-badge" title="Saved via Telegram AI Bot (<?php echo htmlspecialchars($r['save_by']); ?>)">&#129302; AI Bot</span><?php endif; ?>
                             </td>
                             <td>
                                 <div style="font-weight:700; color: var(--erp-accent-text);">
@@ -195,7 +227,7 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                 </div>
                                 <?php if (!empty($r['mc_stage'])) { ?><div class="prt-muted"><?php echo htmlspecialchars($r['mc_stage']); ?></div><?php } ?>
                             </td>
-                            <td>
+                            <td<?php if ($flag_plan) echo ' class="prt-flag-red" title="No Production Plan linked — please verify"'; ?>>
                                 <?php if (!empty($r['plan_code'])) { ?>
                                     <div style="font-weight:700; color: var(--erp-cyan);"><?php echo htmlspecialchars($r['plan_code']); ?></div>
                                 <?php } else { ?>
@@ -210,7 +242,7 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                     <?php if (!empty($r['input_wire_dia'])) echo ' | Wire: ' . htmlspecialchars($r['input_wire_dia']) . ' mm'; ?>
                                 </div>
                             </td>
-                            <td class="prt-muted" style="white-space:nowrap;">
+                            <td class="prt-muted<?php if ($flag_rpm) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_rpm) echo ' title="Missing RPM or WT/Mtr — please verify"'; ?>>
                                 <?php if (floatval($r['mc_speed']) > 0 || floatval($r['pitch']) > 0) { ?>
                                     <div><?php echo floatval($r['mc_speed']); ?> RPM / P:<?php echo floatval($r['pitch']); ?></div>
                                     <div>LS: <?php echo floatval($r['line_speed']); ?> m/m | <?php echo floatval($r['wt_mt']); ?>g</div>
@@ -227,21 +259,21 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                 <?php } ?>
                             </td>
                             <td class="text-right prt-muted"><?php echo floatval($r['target_mtrs']) > 0 ? number_format(floatval($r['target_mtrs']), 0) : '-'; ?></td>
-                            <td class="text-right" style="white-space:nowrap;">
+                            <td class="text-right<?php if ($flag_out) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_out) echo ' title="' . htmlspecialchars($out_msg) . '"'; ?>>
                                 <div style="font-weight:700; color: var(--erp-green);"><?php echo number_format(floatval($r['total_qty']), 2); ?> Kg</div>
                                 <?php if (floatval($r['qty_in_meter']) > 0) { ?>
                                     <div class="prt-muted"><?php echo number_format(floatval($r['qty_in_meter']), 0); ?> Mtrs</div>
                                 <?php } ?>
                             </td>
-                            <td class="text-center">
+                            <td class="text-center<?php if ($flag_eff) echo ' prt-flag-red'; ?>"<?php if ($flag_eff) echo ' title="Efficiency abnormal (' . round($ef, 1) . '%) — please verify"'; ?>>
                                 <?php if ($ef > 0) { ?>
                                     <span class="prt-pill <?php echo $ef_cls; ?>"><?php echo number_format($ef, 1); ?>%</span>
                                 <?php } else { echo '<span class="prt-muted">-</span>'; } ?>
                             </td>
-                            <td class="text-right" style="white-space:nowrap;">
+                            <td class="text-right<?php if ($flag_scrap) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_scrap) echo ' title="High scrap: ' . round($scr_pct_row, 1) . '% — please verify"'; ?>>
                                 <div><?php echo intval($r['no_of_spools']); ?> Spools</div>
                                 <?php if (floatval($r['scrap_qty']) > 0) { ?>
-                                    <div style="color: var(--erp-red); font-size:10.5px;">Scrap: <?php echo number_format(floatval($r['scrap_qty']), 1); ?> Kg</div>
+                                    <div style="color: var(--erp-red); font-size:10.5px;">Scrap: <?php echo number_format(floatval($r['scrap_qty']), 1); ?> Kg<?php if ($flag_scrap) echo ' (' . round($scr_pct_row, 1) . '%)'; ?></div>
                                 <?php } ?>
                             </td>
                             <td class="text-center">
