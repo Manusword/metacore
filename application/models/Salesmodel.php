@@ -33,11 +33,11 @@ class Salesmodel extends CI_Model
         ")->result_array();
 
         $designs = array();
-        if ($this->db->table_exists('product_design_master')) {
+        if ($this->db->table_exists('product_design')) {
             $designs = $this->db->query("
                 SELECT id, design_code, design_name, stage_no, fg_product_id, material_type,
                        grade_name, construction, nominal_dia_mm, total_wires, calc_wt_per_mtr_gm
-                FROM product_design_master
+                FROM product_design
                 WHERE status = 'Active'
                 ORDER BY stage_no DESC, design_name ASC
             ")->result_array();
@@ -53,7 +53,7 @@ class Salesmodel extends CI_Model
 
     /**
      * Compute live weighted RM Cost/Kg from 3-Stage Product Design BOM + latest purchase invoice rates,
-     * plus live factory average Energy kWh/Kg from energy_meter_reading & production_entry.
+     * plus live factory average Energy kWh/Kg from energy_gate_reading & production_entry.
      */
     public function get_live_bom_cost($product_id, $design_id = 0)
     {
@@ -62,11 +62,11 @@ class Salesmodel extends CI_Model
 
         // Locate matching product design
         $design = null;
-        if ($this->db->table_exists('product_design_master')) {
+        if ($this->db->table_exists('product_design')) {
             if ($design_id > 0) {
-                $design = $this->db->query("SELECT * FROM product_design_master WHERE id = ? LIMIT 1", array($design_id))->row_array();
+                $design = $this->db->query("SELECT * FROM product_design WHERE id = ? LIMIT 1", array($design_id))->row_array();
             } elseif ($product_id > 0) {
-                $design = $this->db->query("SELECT * FROM product_design_master WHERE fg_product_id = ? AND status = 'Active' ORDER BY stage_no DESC, id DESC LIMIT 1", array($product_id))->row_array();
+                $design = $this->db->query("SELECT * FROM product_design WHERE fg_product_id = ? AND status = 'Active' ORDER BY stage_no DESC, id DESC LIMIT 1", array($product_id))->row_array();
             }
         }
 
@@ -105,16 +105,16 @@ class Salesmodel extends CI_Model
             $explode = function($did, $mult = 1) use (&$explode, &$bom_lines, &$total_gm, &$total_cost_gm, $rm_rates, $prod_map) {
                 $items = $this->db->query("SELECT * FROM product_design_items WHERE design_id = ? ORDER BY id ASC", array($did))->result_array();
                 foreach ($items as $it) {
-                    $cnt = max(1, intval($it['wire_count'] ?? ($it['qty'] ?? 1))) * $mult;
+                    $cnt = max(1, intval($it['line_total_wires'] ?? ($it['wire_qty'] ?? 1))) * $mult;
                     $sub_id = intval($it['sub_design_id'] ?? 0);
                     if ($sub_id > 0) {
                         $explode($sub_id, $cnt);
                     } else {
-                        $rm_pid = intval($it['rm_product_id'] ?? ($it['product_id'] ?? 0));
-                        $wt_gm  = floatval($it['line_wt_gm'] ?? ($it['wt_per_mtr_gm'] ?? 0)) * $mult;
+                        $rm_pid = intval($it['rm_product_id'] ?? 0);
+                        $wt_gm  = floatval($it['line_wt_per_mtr_gm'] ?? 0) * $mult;
                         if ($wt_gm <= 0) $wt_gm = 1.0 * $cnt;
                         $rate = ($rm_pid > 0 && isset($rm_rates[$rm_pid]) && $rm_rates[$rm_pid] > 0) ? $rm_rates[$rm_pid] : 120.0;
-                        $rm_name = ($rm_pid > 0 && isset($prod_map[$rm_pid])) ? $prod_map[$rm_pid]['name'] : ($it['item_label'] ?? 'Fine Wire RM');
+                        $rm_name = ($rm_pid > 0 && isset($prod_map[$rm_pid])) ? $prod_map[$rm_pid]['name'] : (!empty($it['component_label']) ? $it['component_label'] : 'Fine Wire RM');
                         $total_gm += $wt_gm;
                         $total_cost_gm += ($wt_gm * $rate);
                         $bom_lines[] = array(

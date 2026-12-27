@@ -179,11 +179,11 @@
     $stage_val = isset($po_row['stage']) ? (int)$po_row['stage'] : 0;
     $stage_labels = array(
         1 => array('Pending Dept. Approval', 'badge-warning text-dark'),
-        2 => array('Pending GM Approval', 'badge-info'),
+        2 => array('Pending GM Approval (Final)', 'badge-info'),
         3 => array('Rejected', 'badge-danger'),
         4 => array('Approved (Ready to Send)', 'badge-success'),
         5 => array('Sent to Supplier', 'badge-primary'),
-        11 => array('Pending MD Approval', 'badge-info'),
+        11 => array('Pending Approval (Legacy Stage 11)', 'badge-info'),
     );
     $stage_text = isset($stage_labels[$stage_val]) ? $stage_labels[$stage_val][0] : 'Stage ' . $stage_val;
     $stage_badge = isset($stage_labels[$stage_val]) ? $stage_labels[$stage_val][1] : 'badge-secondary';

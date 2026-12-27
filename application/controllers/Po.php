@@ -1015,9 +1015,9 @@ class Po extends CI_Controller {
 		}
 
 		// Audit log if available
-		if ($this->db->table_exists('erp_audit_log')) {
+		if ($this->db->table_exists('erp_global_audit_log')) {
 			$this->load->model('Erpmodulesmodel');
-			$this->Erpmodulesmodel->log_audit('PO', strtoupper($op), 'PO #' . $po_no . ' -> stage ' . $new_stage . ($comment !== '' ? (' (' . $comment . ')') : ''));
+			$this->Erpmodulesmodel->log_audit('PO', strtoupper($op), 'PO #' . $po_no, 'Stage -> ' . $new_stage . ($comment !== '' ? (' (' . $comment . ')') : ''));
 		}
 
 		echo json_encode(array(
@@ -1240,9 +1240,9 @@ class Po extends CI_Controller {
 		}
 		$this->Mymodel->update('po_entry', $upd, array('po_id' => (string)$po_id));
 
-		if ($this->db->table_exists('erp_audit_log')) {
+		if ($this->db->table_exists('erp_global_audit_log')) {
 			$this->load->model('Erpmodulesmodel');
-			$this->Erpmodulesmodel->log_audit('PO', $skip_email ? 'MARK_SENT' : 'EMAIL_SENT', 'PO #' . $po_no . ($skip_email ? ' marked Sent (no email)' : (' emailed to ' . $to_email)));
+			$this->Erpmodulesmodel->log_audit('PO', $skip_email ? 'MARK_SENT' : 'EMAIL_SENT', 'PO #' . $po_no, $skip_email ? 'Marked Sent (no email)' : ('Emailed to ' . $to_email));
 		}
 
 		echo json_encode(array(
@@ -1478,9 +1478,13 @@ class Po extends CI_Controller {
 							);	
 				}//satge2
 				//----------------------------------update				
-				$where2=array('po_id'=>"$po_id");   
-				$this->Mymodel->update('po_entry',$data2,$where2);
-				echo "Save";
+				if (!empty($data2)) {
+					$where2=array('po_id'=>"$po_id");   
+					$this->Mymodel->update('po_entry',$data2,$where2);
+					echo "Save";
+				} else {
+					echo "Not Save. Invalid PO Stage.";
+				}
 				
 			}//accept
 				

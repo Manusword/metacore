@@ -453,12 +453,28 @@ class Pomodel extends CI_Model
         if($id>0)
 		{
             $result['res2'] = $this->Pomodel->get_po_details_with_id($id);
+            if (empty($result['res2'])) {
+                return;
+            }
             $result['res3'] = $this->Pomodel->get_po_product_details_with_id($id);
             //supplier details
             $supplier_id = $result['res2'][0]['supplier_id'];
             $po_no = $result['res2'][0]['po_no'];
             $result['sup'] = $this->Suppliermodel->get_supplier_with_id($supplier_id);
-            $sup_name = $result['sup'][0]['name'];
+            $sup_name = !empty($result['sup'][0]['name']) ? $result['sup'][0]['name'] : ($result['res2'][0]['s_name'] ?? '');
+
+            // Always read active company strictly from company table matching session company_id
+            $company_id = intval($this->session->userdata('company_id'));
+            $comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+            if (empty($comp)) {
+                $comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+            }
+            $result['company_row'] = !empty($comp) ? $comp : array();
+
+            // Enforce PO rule: Stage 2 (GM Approval) always bypasses Stage 11 (MD) -> Stage 4 (Approved)
+            if ((string)$current_status === '2' || (string)$after_accept_action_no === '11') {
+                $after_accept_action_no = 4;
+            }
             
             $body = $this->load->view('po/print/print',$result,true);
             $body_footer2="<br><br> Thank You.";
@@ -767,16 +783,14 @@ class Pomodel extends CI_Model
         }
         else
         {
-            $sql2 = " SELECT avg(recive_stock_level) as price FROM product_stock Where product_id='$product_id' and lotno='$lotno' and product_grade_id='$grade'  ";
+            $sql2 = "SELECT SUM(recive_stock_level_cost) AS total_cost, SUM(recive_stock_level) AS total_qty FROM product_stock WHERE product_id='$product_id' AND lotno='$lotno' AND product_grade_id='$grade'";
             $query = $this->db->query($sql2);
             $out4 = $query->result_array();
-            if(!empty($out4) and strlen($out4[0]['price'])>0)
-            {
-                $price=$out4[0]['price'];
-            }
-            else
-            {
-                $price='0';
+            if (!empty($out4) && floatval($out4[0]['total_qty']) > 0 && floatval($out4[0]['total_cost']) > 0) {
+                $price = round(floatval($out4[0]['total_cost']) / floatval($out4[0]['total_qty']), 2);
+            } else {
+                $prow = $this->db->select('purchase_rate')->get_where('product', array('product_id' => intval($product_id)))->row_array();
+                $price = (!empty($prow['purchase_rate']) && floatval($prow['purchase_rate']) > 0) ? floatval($prow['purchase_rate']) : '0';
             }
         }
         

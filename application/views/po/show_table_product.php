@@ -75,7 +75,7 @@ $stage_meta = array(
     3  => array('Rejected', 'pst-stage-red'),
     4  => array('Approved', 'pst-stage-green'),
     5  => array('Sent to Sup.', 'pst-stage-blue'),
-    11 => array('Pending MD', 'pst-stage-info'),
+    11 => array('Pending Final', 'pst-stage-info'),
 );
 ?>
 

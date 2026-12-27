@@ -1788,9 +1788,9 @@ class Dispatch extends CI_Controller {
 			));
 		}
 
-		if ($this->db->table_exists('erp_audit_log')) {
+		if ($this->db->table_exists('erp_global_audit_log')) {
 			$this->load->model('Erpmodulesmodel');
-			$this->Erpmodulesmodel->log_audit('DISPATCH', 'EMAIL_SENT', "Invoice #{$inv_no} ({$parts_str}) emailed to {$to_email}");
+			$this->Erpmodulesmodel->log_audit('DISPATCH', 'EMAIL_SENT', 'Invoice #' . $inv_no, "({$parts_str}) emailed to {$to_email}");
 		}
 
 		echo json_encode(array(

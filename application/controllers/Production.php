@@ -68,37 +68,45 @@ class Production extends CI_Controller {
 
 
 
-	//update all eff
+	//update all eff (Wire Rope & Strand production_entry schema)
 	public function update_eff()
 	{
-		$sql = "SELECT A.*,
-		C.name as out_product_name,C.size as out_size 
-		FROM production_entry as A 
-		LEFT JOIN product as C ON C.product_id = A.out_product_id  
-		WHERE A.production_id !='' ";
-        $query = $this->db->query($sql);
-        $res = $query->result_array();
-        //print_r($res);
-		foreach($res as $r)
-		{
-			$id = $r['production_id'];
-			$running_hours_1 = (float)$r['shift_hours1']-(float)$r['down_total_time1'];
-			$running_hours_2 = (float)$r['shift_hours2']-(float)$r['down_total_time2'];
-			$effi1 = $this->Base->get_eff($r['qty1'],$r['out_size'],$r['mc_speed'],'A',$running_hours_1);
-			$effi2 = $this->Base->get_eff($r['qty2'],$r['out_size'],$r['mc_speed'],'B',$running_hours_2);
-			//echo $eff3 = $this->Base->get_per($eff1,$eff2);
-			if($effi2>0){if($effi1>0){$total_eff = round(($effi1 + $effi2)/2);}else{$total_eff = $effi2;}  }else{$total_eff = $effi1;}
-		
-			//update
-			$data=array(
-						'effi1'=>"$effi1",
-						'effi2'=>"$effi2",
-						'total_eff'=>"$total_eff",
-					);
-			$where=array('production_id'=>"$id");   
-			$this->Mymodel->update('production_entry',$data,$where);
+		$res = $this->db->query("SELECT entry_id, shift_hours, down_time, total_machine_runing_hrs, mc_capacity, qty_in_meter, target_mtrs, total_qty, production_target FROM production_entry")->result_array();
+		$updated = 0;
+		foreach ($res as $r) {
+			$id = intval($r['entry_id']);
+			if ($id <= 0) continue;
+			$shift_hrs = floatval($r['shift_hours']);
+			$down_hrs  = floatval($r['down_time']);
+			$run_hrs   = max(0, round($shift_hrs - $down_hrs, 2));
+			if ($run_hrs <= 0) {
+				$run_hrs = floatval($r['total_machine_runing_hrs']);
+			}
+			$cap       = floatval($r['mc_capacity']);
+			$tgt_mtrs  = floatval($r['target_mtrs']);
+			if ($tgt_mtrs <= 0 && $cap > 0 && $run_hrs > 0) {
+				$tgt_mtrs = round($cap * $run_hrs, 2);
+			}
+			$qty_mtr   = floatval($r['qty_in_meter']);
+			$qty_kg    = floatval($r['total_qty']);
+			$tgt_kg    = floatval($r['production_target']);
+
+			$eff_per = 0.0;
+			if ($tgt_mtrs > 0 && $qty_mtr > 0) {
+				$eff_per = round(($qty_mtr * 100) / $tgt_mtrs, 2);
+			} elseif ($tgt_kg > 0 && $qty_kg > 0) {
+				$eff_per = round(($qty_kg * 100) / $tgt_kg, 2);
+			}
+
+			$data = array(
+				'total_machine_runing_hrs' => $run_hrs,
+				'target_mtrs'              => $tgt_mtrs,
+				'eff_per'                  => $eff_per,
+			);
+			$this->Mymodel->update('production_entry', $data, array('entry_id' => $id));
+			$updated++;
 		}
-		echo "done";
+		echo "done ($updated updated)";
 	}//function close
 
 

@@ -795,23 +795,27 @@ class Welcome extends CI_Controller {
 	public function po_approved_by_email()
 	{
 		$today_date=date("Y-m-d H:i:s");
-		if(isset($_REQUEST['email'])){$email=$_REQUEST['email'];}
-		if(isset($_REQUEST['newstage'])){$newstage=$_REQUEST['newstage'];}
-		if(isset($_REQUEST['po_id'])){$po_id=$_REQUEST['po_id'];}
-		if(isset($_REQUEST['current_status'])){$current_status=$_REQUEST['current_status'];}
-		if(!empty($po_id) and !empty($email) and !empty($newstage))
+		$email = isset($_REQUEST['email']) ? trim((string)$_REQUEST['email']) : '';
+		$newstage = isset($_REQUEST['newstage']) ? trim((string)$_REQUEST['newstage']) : '';
+		$po_id = isset($_REQUEST['po_id']) ? intval($_REQUEST['po_id']) : 0;
+		$current_status = isset($_REQUEST['current_status']) ? trim((string)$_REQUEST['current_status']) : '';
+		if ($po_id > 0 && $email !== '' && $newstage !== '')
 		{
 			$where5=" po_id='$po_id'  ";
 			$out5=$this->Mymodel->select_where('po_entry',$where5);
 			if(isset($out5) and count($out5)>0)
 			{
-				$current_stage2=$out5[0]['stage'];
-				if($current_status!=$current_stage2)
+				$current_stage2=(string)$out5[0]['stage'];
+				if($current_status!==$current_stage2)
 				{
 					echo "This Action is already taken";
 				}
 				else
 				{
+					// Enforce PO rule: Stage 2 (GM Approval) always bypasses Stage 11 (MD) -> Stage 4 (Approved)
+					if ($current_stage2 === '2' || $newstage === '11') {
+						$newstage = '4';
+					}
 					$data2=array(
 								  'stage'=>"$newstage",
 								  'dept_aproved_by'=>"$email",
@@ -820,6 +824,10 @@ class Welcome extends CI_Controller {
 								  'update_by'=>"$email",
 								  'update_date'=>"$today_date",
 							  );
+					if ($newstage === '4') {
+						$data2['aproved_by'] = "$email";
+						$data2['aproved_date'] = "$today_date";
+					}
 					$where2=array('po_id'=>"$po_id");   
 					$this->Mymodel->update('po_entry',$data2,$where2);
 					echo "Thank You. You are approved to this PO";
@@ -1416,7 +1424,7 @@ class Welcome extends CI_Controller {
 							->get('company_profile')
 							->row_array();
 
-		if ($company['details2'] !== "Yes" || $company['details3'] > date('Y-m-d H:i:s')) {
+		if (empty($company) || ($company['details2'] ?? '') !== "Yes" || ($company['details3'] ?? '') > date('Y-m-d H:i:s')) {
 			return; // Exit if not scheduled
 		}
 		
@@ -1483,7 +1491,7 @@ class Welcome extends CI_Controller {
 									WHERE id = 19")
 							->row_array();
 
-		if ($company['details5'] !== "Yes" || $company['details6'] > date('Y-m-d H:i:s')) {
+		if (empty($company) || ($company['details5'] ?? '') !== "Yes" || ($company['details6'] ?? '') > date('Y-m-d H:i:s')) {
 			return;
 		}
 

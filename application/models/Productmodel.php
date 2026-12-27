@@ -49,10 +49,13 @@ class Productmodel extends CI_Model
     //get_default_category_product_search
     public function get_default_category_product_search()
 	{
-        $sql = "SELECT details1 FROM company_profile where id =8 ";
-        $query = $this->db->query($sql);
-        $res = $query->result_array();
-        return $res[0]['details1'];
+        $row = $this->db->query(
+            "SELECT category_id FROM category WHERE product_type = 'FG' AND status = 'Active' ORDER BY category_id ASC LIMIT 1"
+        )->row_array();
+        if (!empty($row['category_id'])) {
+            return (string)$row['category_id'];
+        }
+        return '8';
     }//function close
 
     

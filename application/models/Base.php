@@ -1469,26 +1469,25 @@ class Base extends CI_Model
 
     public function hr_attendance_dept_list_all()
 	{
-        $query6 =" SELECT details1 FROM company_profile WHERE id=21 ";
-        $out6 = $this->Mymodel->query1($query6);
+        $company_id = intval($this->session->userdata('company_id'));
+        $sql = ($company_id > 0)
+            ? "SELECT name FROM department WHERE company_id = ? AND status = 'Active' ORDER BY department_id ASC"
+            : "SELECT name FROM department WHERE status = 'Active' ORDER BY department_id ASC";
+        $rows = ($company_id > 0)
+            ? $this->db->query($sql, array($company_id))->result_array()
+            : $this->db->query($sql)->result_array();
         $deptlist = array();
-        if(!empty($out6))
-        {
-            $deptlist = explode(',',$out6[0]['details1']);
+        foreach ($rows as $r) {
+            if (!empty($r['name'])) {
+                $deptlist[] = $r['name'];
+            }
         }
         return $deptlist;
     }//hr attendance dept list
 
     public function hr_attendance_dept_list_all_nick_name()
 	{
-        $query6 =" SELECT details3 FROM company_profile WHERE id=21 ";
-        $out6 = $this->Mymodel->query1($query6);
-        $deptlist = array();
-        if(!empty($out6))
-        {
-            $deptlist = explode(',',$out6[0]['details3']);
-        }
-        return $deptlist;
+        return $this->hr_attendance_dept_list_all();
     }//hr attendance dept list
     
    
