@@ -58,6 +58,7 @@ class Ai_telegram extends CI_Controller
         $this->require_login();
         $this->_ensure_master_col();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
         $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $enable = isset($body['enabled']) ? (intval($body['enabled']) === 1 ? 1 : 0) : ($this->_is_master_enabled($cid) ? 0 : 1);
 
@@ -113,6 +114,7 @@ class Ai_telegram extends CI_Controller
     {
         $this->require_login();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
         if (!$this->_is_master_enabled($cid)) {
             $this->json_out(array('ok' => false, 'master_enabled' => false, 'error' => 'Telegram Bots are turned OFF on this server. Click ON button to resume.'));
         }

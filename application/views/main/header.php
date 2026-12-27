@@ -1420,10 +1420,16 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
         }
     };
     if (typeof jQuery !== 'undefined') {
-        jQuery(document).ajaxComplete(function() {
-            setTimeout(function() {
+        var erpIndTimer = null;
+        jQuery(document).ajaxComplete(function(evt, xhr, settings) {
+            var u = (settings && settings.url) ? String(settings.url) : '';
+            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header/i.test(u)) return;
+            var ct = (xhr && xhr.getResponseHeader) ? String(xhr.getResponseHeader('Content-Type') || '') : '';
+            if (ct.indexOf('application/json') !== -1) return;
+            if (erpIndTimer) clearTimeout(erpIndTimer);
+            erpIndTimer = setTimeout(function() {
                 window.erpApplyIndianNumbers(document.getElementById('page_show') || document.body);
-            }, 30);
+            }, 180);
         });
     }
 
