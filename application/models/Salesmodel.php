@@ -102,16 +102,22 @@ class Salesmodel extends CI_Model
         $total_cost_gm = 0.0;
 
         if (!empty($design) && $this->db->table_exists('product_design_items')) {
-            $explode = function($did, $mult = 1) use (&$explode, &$bom_lines, &$total_gm, &$total_cost_gm, $rm_rates, $prod_map) {
+            $explode = function($did, $mult = 1, $wt_mult = 1.0, $depth = 0) use (&$explode, &$bom_lines, &$total_gm, &$total_cost_gm, $rm_rates, $prod_map) {
+                if ($depth >= 5) {
+                    return;
+                }
                 $items = $this->db->query("SELECT * FROM product_design_items WHERE design_id = ? ORDER BY id ASC", array($did))->result_array();
                 foreach ($items as $it) {
-                    $cnt = max(1, intval($it['line_total_wires'] ?? ($it['wire_qty'] ?? 1))) * $mult;
                     $sub_id = intval($it['sub_design_id'] ?? 0);
                     if ($sub_id > 0) {
-                        $explode($sub_id, $cnt);
+                        // For STAGE1/STAGE2 rows, wire_qty is sub-assembly count (line_total_wires already includes child wires)
+                        $sub_qty = max(1, intval($it['wire_qty'] ?? 1));
+                        $lf = (isset($it['lay_factor']) && floatval($it['lay_factor']) > 0) ? floatval($it['lay_factor']) : 1.0;
+                        $explode($sub_id, $mult * $sub_qty, $wt_mult * $sub_qty * $lf, $depth + 1);
                     } else {
+                        $cnt = max(1, intval($it['line_total_wires'] ?? ($it['wire_qty'] ?? 1))) * $mult;
                         $rm_pid = intval($it['rm_product_id'] ?? 0);
-                        $wt_gm  = floatval($it['line_wt_per_mtr_gm'] ?? 0) * $mult;
+                        $wt_gm  = floatval($it['line_wt_per_mtr_gm'] ?? 0) * $wt_mult;
                         if ($wt_gm <= 0) $wt_gm = 1.0 * $cnt;
                         $rate = ($rm_pid > 0 && isset($rm_rates[$rm_pid]) && $rm_rates[$rm_pid] > 0) ? $rm_rates[$rm_pid] : 120.0;
                         $rm_name = ($rm_pid > 0 && isset($prod_map[$rm_pid])) ? $prod_map[$rm_pid]['name'] : (!empty($it['component_label']) ? $it['component_label'] : 'Fine Wire RM');
@@ -127,7 +133,7 @@ class Salesmodel extends CI_Model
                     }
                 }
             };
-            $explode(intval($design['id']), 1);
+            $explode(intval($design['id']), 1, 1.0, 0);
         }
 
         $weighted_rm_rate = ($total_gm > 0) ? round($total_cost_gm / $total_gm, 2) : 0.0;

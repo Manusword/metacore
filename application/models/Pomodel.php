@@ -774,8 +774,8 @@ class Pomodel extends CI_Model
     public function get_product_last_rate_form_invoice($product_id,$lotno,$grade,$data)
 	{
         //-----------geting last price of an item
-        $sql=" SELECT price FROM product_invoice_entry_details Where product_id='$product_id' and lotno='$lotno' and product_grade_id='$grade' ORDER BY product_invoice_save_no DESC LIMIT 1 ";
-        $query = $this->db->query($sql);
+        $sql = "SELECT price FROM product_invoice_entry_details WHERE product_id = ? AND lotno = ? AND product_grade_id = ? ORDER BY product_invoice_save_no DESC LIMIT 1";
+        $query = $this->db->query($sql, array((string)$product_id, (string)$lotno, (string)$grade));
         $out3 = $query->result_array();
         if(!empty($out3) and strlen($out3[0]['price'])>0)
         {
@@ -783,8 +783,8 @@ class Pomodel extends CI_Model
         }
         else
         {
-            $sql2 = "SELECT SUM(recive_stock_level_cost) AS total_cost, SUM(recive_stock_level) AS total_qty FROM product_stock WHERE product_id='$product_id' AND lotno='$lotno' AND product_grade_id='$grade'";
-            $query = $this->db->query($sql2);
+            $sql2 = "SELECT SUM(recive_stock_level_cost) AS total_cost, SUM(recive_stock_level) AS total_qty FROM product_stock WHERE product_id = ? AND lotno = ? AND product_grade_id = ?";
+            $query = $this->db->query($sql2, array((string)$product_id, (string)$lotno, (string)$grade));
             $out4 = $query->result_array();
             if (!empty($out4) && floatval($out4[0]['total_qty']) > 0 && floatval($out4[0]['total_cost']) > 0) {
                 $price = round(floatval($out4[0]['total_cost']) / floatval($out4[0]['total_qty']), 2);
