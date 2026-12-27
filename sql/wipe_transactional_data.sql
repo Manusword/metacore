@@ -36,6 +36,7 @@ TRUNCATE TABLE energy_gate_reading;
 TRUNCATE TABLE indent_store_req;
 TRUNCATE TABLE indent_store_req_details;
 TRUNCATE TABLE stock;
+TRUNCATE TABLE stock_inout;
 TRUNCATE TABLE product_stock;
 TRUNCATE TABLE product_stock_his;
 TRUNCATE TABLE erp_reel_master;
@@ -71,5 +72,6 @@ TRUNCATE TABLE erp_global_audit_log;
 TRUNCATE TABLE ai_action_log;
 TRUNCATE TABLE erp_email_log;
 TRUNCATE TABLE ai_telegram_inbox;
+TRUNCATE TABLE erp_datahealth_fix_log;
 
 SET FOREIGN_KEY_CHECKS = 1;
