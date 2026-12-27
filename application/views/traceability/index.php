@@ -724,16 +724,16 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         <div>
             <h3 class="tr-title">
                 <span>🔗</span>
-                <span>Start-to-Finish Lot &amp; Order Traceability Explorer</span>
+                <span>शुरू से अंत तक लॉट और ऑर्डर ट्रेसबिलिटी (Traceability Explorer)</span>
             </h3>
             <div class="tr-sub">
-                Trace any Customer PO, Dispatch Invoice, FG Spool, Production Plan, Heat No, RM QC, or Purchase PO across all 8 Wire Rope &amp; Strand stages — with live gap &amp; missing-link highlighting.
+                किसी भी Customer PO, Dispatch Invoice, FG Spool, Production Plan, Heat No, RM QC या Purchase PO को सभी 8 Wire Rope &amp; Strand स्टेज में ट्रैक करें — गायब लिंक और कमियों की तुरंत पहचान के साथ।
             </div>
         </div>
         <div class="tr-head-actions">
             <span class="tr-comp-pill">🏭 <?php echo htmlspecialchars($company_name, ENT_QUOTES, 'UTF-8'); ?></span>
-            <button type="button" class="tr-btn" onclick="trRefreshCurrent()">↻ Refresh Live</button>
-            <button type="button" class="tr-btn" onclick="window.print()">🖨 Print Trace</button>
+            <button type="button" class="tr-btn" onclick="trRefreshCurrent()">↻ लाइव रिफ्रेश</button>
+            <button type="button" class="tr-btn" onclick="window.print()">🖨 ट्रेस प्रिंट करें</button>
         </div>
     </div>
 
@@ -748,20 +748,20 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                         id="trQueryInput"
                         class="tr-search-input"
                         value="<?php echo htmlspecialchars($initial_query, ENT_QUOTES, 'UTF-8'); ?>"
-                        placeholder="Search Customer PO (dec-01), Dispatch Inv, Spool (SP-01), Plan (RP-Dec-01), Heat No (Heat 1), RM QC (RMQC-...), GRN Inv, or PO No..."
+                        placeholder="खोजें: Customer PO (dec-01), Dispatch Inv, Spool No (SP-01), Plan (RP-Dec-01), Heat No (Heat 1), RM QC (RMQC-...), GRN Inv या PO No..."
                         autocomplete="off"
                     >
-                    <button type="button" id="trClearBtn" class="tr-search-clear" title="Clear search" onclick="trClearSearch()">✕</button>
+                    <button type="button" id="trClearBtn" class="tr-search-clear" title="सर्च साफ़ करें" onclick="trClearSearch()">✕</button>
                 </div>
                 <button type="submit" class="tr-btn tr-btn-accent" style="height:42px; padding:0 18px; font-size:13px;">
-                    🔎 Trace Full Chain
+                    🔎 पूरी चेन ट्रेस करें
                 </button>
             </div>
         </form>
 
         <?php if (!empty($recent_chips)): ?>
         <div class="tr-chips-wrap">
-            <span class="tr-chips-lbl">Quick Recent:</span>
+            <span class="tr-chips-lbl">त्वरित हालिया (Quick Recent):</span>
             <?php foreach ($recent_chips as $ch):
                 $is_act = (!empty($selected) && ($selected['seed_type'] ?? '') === $ch['seed_type'] && intval($selected['seed_id'] ?? 0) === intval($ch['seed_id']));
             ?>
@@ -786,27 +786,27 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
     <?php if (!empty($chain)): ?>
     <div id="trSsrSnap" class="tr-kpi-grid" style="display:none;">
         <div class="tr-kpi">
-            <div class="tr-kpi-lbl">Stages Connected</div>
+            <div class="tr-kpi-lbl">जुड़े हुए स्टेज</div>
             <div class="tr-kpi-val"><?php echo $init_conn; ?> / 8</div>
         </div>
         <div class="tr-kpi">
-            <div class="tr-kpi-lbl">Order Qty</div>
+            <div class="tr-kpi-lbl">ऑर्डर मात्रा</div>
             <div class="tr-kpi-val"><?php echo ind_num(floatval($init_mb['order_qty_kg'] ?? 0), 2); ?> Kg</div>
         </div>
         <div class="tr-kpi">
-            <div class="tr-kpi-lbl">RM Received</div>
+            <div class="tr-kpi-lbl">RM आवक (GRN)</div>
             <div class="tr-kpi-val"><?php echo ind_num(floatval($init_mb['rm_grn_kg'] ?? 0), 2); ?> Kg</div>
         </div>
         <div class="tr-kpi">
-            <div class="tr-kpi-lbl">FG Produced</div>
+            <div class="tr-kpi-lbl">FG उत्पादन</div>
             <div class="tr-kpi-val"><?php echo ind_num(floatval($init_mb['fg_prod_kg'] ?? 0), 2); ?> Kg</div>
         </div>
         <div class="tr-kpi">
-            <div class="tr-kpi-lbl">Dispatched</div>
+            <div class="tr-kpi-lbl">डिस्पैच</div>
             <div class="tr-kpi-val"><?php echo ind_num(floatval($init_mb['dispatched_kg'] ?? 0), 2); ?> Kg</div>
         </div>
         <div class="tr-kpi">
-            <div class="tr-kpi-lbl">Gaps</div>
+            <div class="tr-kpi-lbl">कमियाँ (Gaps)</div>
             <div class="tr-kpi-val"><?php echo $init_red; ?> Red / <?php echo $init_amb; ?> Amber</div>
         </div>
     </div>
@@ -814,7 +814,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
 
     <!-- Dynamic Traceability Container -->
     <div id="trResultsContainer">
-        <div class="tr-loading">Loading traceability chain...</div>
+        <div class="tr-loading">ट्रेसबिलिटी चेन लोड हो रही है...</div>
     </div>
 </div>
 
@@ -876,10 +876,10 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
     window.trOpenRoute = trOpenRoute;
 
     function trStatusText(st, hasData, gapCount) {
-        if (!hasData) return '✕ Missing Link';
-        if (st === 'red') return '⚠ ' + gapCount + ' Critical Gap' + (gapCount > 1 ? 's' : '');
-        if (st === 'amber') return '⚡ ' + gapCount + ' Warning' + (gapCount > 1 ? 's' : '');
-        return '✔ Complete & Verified';
+        if (!hasData) return '✕ लिंक गायब है';
+        if (st === 'red') return '⚠ ' + gapCount + ' गंभीर कमी';
+        if (st === 'amber') return '⚡ ' + gapCount + ' चेतावनी';
+        return '✔ पूरा और वेरिफ़ाइड';
     }
 
     function trRenderGapsList(gaps, includeStageTag) {
@@ -894,13 +894,13 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             h += '  <div class="tr-gap-text">';
             h += '    <div class="tr-gap-t">' + ico + ' ';
             if (includeStageTag && g.stage_no) {
-                h += '<span class="tr-badge" style="margin-right:5px;">Stage ' + g.stage_no + '</span>';
+                h += '<span class="tr-badge" style="margin-right:5px;">स्टेज ' + g.stage_no + '</span>';
             }
             h += trEsc(g.title) + '</div>';
             h += '    <div class="tr-gap-d">' + trEsc(g.detail) + '</div>';
             h += '  </div>';
             if (g.route) {
-                h += '  <button type="button" class="tr-btn tr-btn-xs ' + btnCls + '" onclick="trOpenRoute(\'' + trJsArg(g.route) + '\')">' + trEsc(g.action_label || 'Fix Now') + ' &rarr;</button>';
+                h += '  <button type="button" class="tr-btn tr-btn-xs ' + btnCls + '" onclick="trOpenRoute(\'' + trJsArg(g.route) + '\')">' + trEsc(g.action_label || 'अभी ठीक करें') + ' &rarr;</button>';
             }
             h += '</div>';
         }
@@ -910,7 +910,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
     function trRenderStageBody(st) {
         var r = st.records;
         if (!st.has_data) {
-            return '<div style="font-size:12.5px; color:var(--erp-text-muted); padding:4px 0;">No records are linked at this stage yet. See the action box below to link or create this record.</div>';
+            return '<div style="font-size:12.5px; color:var(--erp-text-muted); padding:4px 0;">इस स्टेज पर अभी कोई रिकॉर्ड लिंक नहीं है। नया रिकॉर्ड बनाने या लिंक करने के लिए नीचे दिया गया एक्शन बटन देखें।</div>';
         }
 
         // STAGE 1: Customer Order
@@ -930,9 +930,9 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                 h += '<td class="tr-num"><b>' + trIndNum(row.order_qty, 2) + ' ' + trEsc(row.unit || 'Kg') + '</b></td>';
                 h += '<td class="tr-num">' + trIndNum(row.order_mtr, 0) + ' m</td>';
                 h += '<td class="tr-num" style="color:var(--erp-green); font-weight:700;">' + trIndNum(row.send_qty, 2) + '</td>';
-                h += '<td class="tr-num">' + (pend > 0 ? '<span class="tr-badge tr-badge-amber">' + trIndNum(pend, 2) + '</span>' : '<span class="tr-badge tr-badge-ok">Fulfilled</span>') + '</td>';
+                h += '<td class="tr-num">' + (pend > 0 ? '<span class="tr-badge tr-badge-amber">' + trIndNum(pend, 2) + '</span>' : '<span class="tr-badge tr-badge-ok">पूरा (Fulfilled)</span>') + '</td>';
                 h += '<td class="tr-num"><b>₹' + trIndNum(row.amt, 0) + '</b><br><small style="color:var(--erp-text-muted);">@ ₹' + trIndNum(row.rate, 2) + '</small></td>';
-                h += '<td><button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Dispatch/add_schedule/' + parseInt(row.schedule_id, 10) + '\')">Open Order</button></td>';
+                h += '<td><button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Dispatch/add_schedule/' + parseInt(row.schedule_id, 10) + '\')">ऑर्डर खोलें</button></td>';
                 h += '</tr>';
             }
             h += '</tbody></table></div>';
@@ -947,7 +947,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             var h = '';
 
             if (plans.length) {
-                h += '<div class="tr-sub-heading">Production Plan (' + plans.length + ')</div>';
+                h += '<div class="tr-sub-heading">प्रोडक्शन प्लान (' + plans.length + ')</div>';
                 h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
                    + '<th>Plan Code</th><th>Rope / Strand Spec</th><th>Construction / Grade</th><th class="tr-num">Target Qty</th><th class="tr-num">Produced</th><th>Progress</th><th>Status</th><th>Action</th>'
                    + '</tr></thead><tbody>';
@@ -971,7 +971,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             }
 
             if (designs.length) {
-                h += '<div class="tr-sub-heading">BOM Recipe (`product_design` — ' + designs.length + ')</div>';
+                h += '<div class="tr-sub-heading">BOM रेसिपी (product_design — ' + designs.length + ')</div>';
                 for (var j = 0; j < designs.length; j++) {
                     var d = designs[j];
                     h += '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 11px; border-radius:8px; background:var(--erp-surface-alt); border:1px solid var(--erp-border); margin-bottom:8px;">';
@@ -1003,7 +1003,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                     h += '<td class="tr-num">' + trIndNum(bi.wire_qty, 0) + '</td>';
                     h += '<td>' + trEsc(bi.lay_dir || '—') + '</td>';
                     h += '<td class="tr-num">' + parseFloat(bi.line_wt_per_mtr_gm || 0).toFixed(3) + '</td>';
-                    h += '<td>' + (linked ? '<span class="tr-badge tr-badge-ok">✔ ' + trEsc(bi.rm_product_name || ('ID #' + bi.rm_product_id)) + '</span>' : '<span class="tr-badge tr-badge-amber">⚠ Unlinked (Matched by Dia)</span>') + '</td>';
+                    h += '<td>' + (linked ? '<span class="tr-badge tr-badge-ok">✔ ' + trEsc(bi.rm_product_name || ('ID #' + bi.rm_product_id)) + '</span>' : '<span class="tr-badge tr-badge-amber">⚠ अनलिंक्ड (व्यास से मैच)</span>') + '</td>';
                     h += '</tr>';
                 }
                 h += '</tbody></table></div>';
@@ -1053,7 +1053,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                 h += '<td>' + (row.lotno ? '<span class="tr-badge">' + trEsc(row.lotno) + '</span>' : '<span class="tr-badge tr-badge-amber">Blank</span>') + '</td>';
                 h += '<td class="tr-num"><b>' + trIndNum(row.net, 2) + ' Kg</b>' + (row.total_po_qty ? '<br><small style="color:var(--erp-text-muted);">of ' + trIndNum(row.total_po_qty, 0) + ' Kg PO</small>' : '') + '</td>';
                 h += '<td class="tr-num"><b>₹' + trIndNum(row.amount, 0) + '</b><br><small style="color:var(--erp-text-muted);">@ ₹' + trIndNum(row.price, 2) + '</small></td>';
-                h += '<td>' + (qcDone ? '<span class="tr-badge tr-badge-ok">✔ RM QC Done</span>' : '<button type="button" class="tr-btn tr-btn-xs tr-btn-fix-red" onclick="trOpenRoute(\'Qc/rm_qc_add/0/' + parseInt(row.details_id, 10) + '\')">Do RM QC &rarr;</button>') + '</td>';
+                h += '<td>' + (qcDone ? '<span class="tr-badge tr-badge-ok">✔ RM QC पूर्ण</span>' : '<button type="button" class="tr-btn tr-btn-xs tr-btn-fix-red" onclick="trOpenRoute(\'Qc/rm_qc_add/0/' + parseInt(row.details_id, 10) + '\')">RM QC करें &rarr;</button>') + '</td>';
                 h += '<td style="white-space:nowrap;">'
                    + '<button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'' + trJsArg(editRoute) + '\')">Edit</button> '
                    + '<a target="_blank" class="tr-btn tr-btn-xs tr-btn-print" href="' + TR_BASE + 'Po/invoice_receive_print/' + parseInt(row.product_invoice_entry_id, 10) + '">🖨 GRN</a>'
@@ -1123,7 +1123,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             var h = '';
 
             if (issues.length) {
-                h += '<div class="tr-sub-heading">Store RM Issue Slips (' + issues.length + ')</div>';
+                h += '<div class="tr-sub-heading">स्टोर RM इश्यू स्लिप (' + issues.length + ')</div>';
                 h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
                    + '<th>Issue Slip</th><th>Date / Shift</th><th>RM Wire</th><th>Work Order / Plan</th><th>Lot / Heat No</th><th class="tr-num">Req Qty</th><th class="tr-num">Issued Qty</th><th>Indentor</th><th>Action</th>'
                    + '</tr></thead><tbody>';
@@ -1146,23 +1146,23 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             }
 
             if (wips.length || stores.length) {
-                h += '<div class="tr-sub-heading">Live Shopfloor WIP &amp; Store RM Stock Balance</div>';
+                h += '<div class="tr-sub-heading">लाइव शॉपफ्लोर WIP और स्टोर RM स्टॉक बैलेंस</div>';
                 h += '<div class="tr-mini-grid">';
                 for (var w = 0; w < wips.length; w++) {
                     var ws = wips[w];
                     h += '<div class="tr-mini-card">'
-                       + '<div style="font-size:10.5px; font-weight:800; color:#e37209; text-transform:uppercase;">Shopfloor WIP Stock</div>'
+                       + '<div style="font-size:10.5px; font-weight:800; color:#e37209; text-transform:uppercase;">शॉपफ्लोर WIP स्टॉक</div>'
                        + '<div style="font-weight:800; color:var(--erp-text-strong); margin:2px 0;">' + trEsc(ws.product_name) + '</div>'
                        + '<div><b>' + trIndNum(ws.weight, 2) + ' Kg</b> · ' + trIndNum(ws.no_of_coils, 0) + ' ' + trEsc(ws.spool_coil || 'Coils') + '</div>'
-                       + '<div style="font-size:10.5px; color:var(--erp-text-muted); margin-top:2px;">Updated: ' + trFmtDate(ws.update_date) + '</div>'
+                       + '<div style="font-size:10.5px; color:var(--erp-text-muted); margin-top:2px;">अपडेट: ' + trFmtDate(ws.update_date) + '</div>'
                        + '</div>';
                 }
                 for (var s = 0; s < stores.length; s++) {
                     var ss = stores[s];
                     h += '<div class="tr-mini-card">'
-                       + '<div style="font-size:10.5px; font-weight:800; color:var(--erp-text-muted); text-transform:uppercase;">RM Store Balance</div>'
+                       + '<div style="font-size:10.5px; font-weight:800; color:var(--erp-text-muted); text-transform:uppercase;">RM स्टोर बैलेंस</div>'
                        + '<div style="font-weight:800; color:var(--erp-text-strong); margin:2px 0;">' + trEsc(ss.product_name) + '</div>'
-                       + '<div><b>' + trIndNum(ss.store_kg, 2) + ' Kg</b> in Main Store</div>'
+                       + '<div>मेन स्टोर में <b>' + trIndNum(ss.store_kg, 2) + ' Kg</b></div>'
                        + '</div>';
                 }
                 h += '</div>';
@@ -1198,10 +1198,10 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                 if (e.has_fg_qc) {
                     h += '<span class="tr-badge tr-badge-ok">✔ FG QC</span> ';
                 } else {
-                    h += '<span class="tr-badge tr-badge-red">✕ No FG QC</span> ';
+                    h += '<span class="tr-badge tr-badge-red">✕ FG QC नहीं</span> ';
                 }
                 if (!e.has_bom_json) {
-                    h += '<span class="tr-badge tr-badge-amber">No BOM Log</span>';
+                    h += '<span class="tr-badge tr-badge-amber">BOM लॉग गायब</span>';
                 }
                 h += '</td>';
                 h += '<td style="white-space:nowrap;">'
@@ -1221,7 +1221,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             var h = '';
 
             // 8A. FG Spools
-            h += '<div class="tr-sub-heading">8A. FG Spool QC Inspection (' + spools.length + ' Spool' + (spools.length === 1 ? '' : 's') + ')</div>';
+            h += '<div class="tr-sub-heading">8A. FG Spool QC निरीक्षण (' + spools.length + ' Spool)</div>';
             if (spools.length) {
                 h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
                    + '<th>Spool No</th><th>QC Batch / Date</th><th class="tr-num">Weight (Kg)</th><th class="tr-num">Length (m)</th><th class="tr-num">Dia (mm)</th><th class="tr-num">Lay (mm)</th><th class="tr-num">Break Load (kN)</th><th class="tr-num">UTS</th><th>Decision</th><th>Dispatch Link</th><th>Action</th>'
@@ -1243,17 +1243,17 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                     h += '<td class="tr-num">' + (bl > 0 ? trIndNum(bl, 2) : '<span class="tr-badge tr-badge-red">0.00 ⚠</span>') + '</td>';
                     h += '<td class="tr-num">' + (uts > 0 ? trIndNum(uts, 1) : '<span class="tr-badge tr-badge-red">0 ⚠</span>') + '</td>';
                     h += '<td><span class="tr-badge ' + dCls + '">' + trEsc(dec) + '</span></td>';
-                    h += '<td>' + (parseInt(sp.dispatch_id || 0, 10) > 0 ? '<span class="tr-badge tr-badge-ok">✔ ' + trEsc(sp.dispatch_inv_no) + '</span>' : '<span class="tr-badge">In FG Stock</span>') + '</td>';
-                    h += '<td><button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Qc/long_test_add/' + parseInt(sp.qc_log_test_id, 10) + '\')">Edit QC</button></td>';
+                    h += '<td>' + (parseInt(sp.dispatch_id || 0, 10) > 0 ? '<span class="tr-badge tr-badge-ok">✔ ' + trEsc(sp.dispatch_inv_no) + '</span>' : '<span class="tr-badge">FG स्टॉक में</span>') + '</td>';
+                    h += '<td><button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Qc/long_test_add/' + parseInt(sp.qc_log_test_id, 10) + '\')">QC एडिट</button></td>';
                     h += '</tr>';
                 }
                 h += '</tbody></table></div>';
             } else {
-                h += '<div style="font-size:12px; color:var(--erp-text-muted); margin-bottom:10px;">No FG Spool QC records linked.</div>';
+                h += '<div style="font-size:12px; color:var(--erp-text-muted); margin-bottom:10px;">कोई FG Spool QC रिकॉर्ड लिंक नहीं है।</div>';
             }
 
             // 8B. Dispatches + 1-Click Print Pack
-            h += '<div class="tr-sub-heading" style="margin-top:14px;">8B. Customer Dispatch &amp; 1-Click Print Pack (' + disps.length + ')</div>';
+            h += '<div class="tr-sub-heading" style="margin-top:14px;">8B. कस्टमर डिस्पैच और 1-क्लिक प्रिंट पैक (' + disps.length + ')</div>';
             if (disps.length) {
                 h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
                    + '<th>Invoice No &amp; Date</th><th>Customer &amp; Transport</th><th>Product</th><th>Linked Spools</th><th class="tr-num">Qty</th><th class="tr-num">Invoice Total</th><th>1-Click Print &amp; Edit</th>'
@@ -1270,7 +1270,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                        + trEsc(dp.vehicle_no || 'No Veh') + (dp.transporter_name ? ' · ' + trEsc(dp.transporter_name) : '')
                        + (dp.lr_no ? ' · LR ' + trEsc(dp.lr_no) : '') + '</small></td>';
                     h += '<td><b>' + trEsc(dp.product_name) + '</b><br><small style="color:var(--erp-text-muted);">' + trEsc(dp.package_no || '0') + ' ' + trEsc(dp.packing_type || 'Spool') + '</small></td>';
-                    h += '<td>' + (hasSpools ? '<span class="tr-badge tr-badge-ok">✔ ' + trEsc(dp.spool_nos || dp.spool_batch_no) + '</span>' : '<span class="tr-badge tr-badge-red">✕ No Spools Linked</span>') + '</td>';
+                    h += '<td>' + (hasSpools ? '<span class="tr-badge tr-badge-ok">✔ ' + trEsc(dp.spool_nos || dp.spool_batch_no) + '</span>' : '<span class="tr-badge tr-badge-red">✕ कोई Spool लिंक नहीं</span>') + '</td>';
                     h += '<td class="tr-num"><b>' + trIndNum(dp.qty, 2) + ' ' + trEsc(dp.unit_name || 'Kg') + '</b></td>';
                     h += '<td class="tr-num"><b>₹' + trIndNum(dp.grandtotal, 0) + '</b></td>';
                     h += '<td><div style="display:flex; flex-wrap:wrap; gap:4px;">'
@@ -1285,7 +1285,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
                 }
                 h += '</tbody></table></div>';
             } else {
-                h += '<div style="font-size:12px; color:var(--erp-text-muted);">No Dispatch Invoice created for this lot yet.</div>';
+                h += '<div style="font-size:12px; color:var(--erp-text-muted);">इस लॉट के लिए अभी कोई Dispatch Invoice नहीं बना है।</div>';
             }
             return h;
         }
@@ -1319,7 +1319,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         var cands = TR_STATE.candidates || [];
         if (cands.length > 1) {
             html += '<div class="tr-cand-bar">';
-            html += '  <div class="tr-cand-title">Found ' + cands.length + ' matching records for "' + trEsc(TR_STATE.query) + '" — click any to inspect its full 8-stage chain:</div>';
+            html += '  <div class="tr-cand-title">"' + trEsc(TR_STATE.query) + '" के लिए ' + cands.length + ' मिलते-जुलते रिकॉर्ड मिले — पूरी 8-स्टेज चेन देखने के लिए किसी पर क्लिक करें:</div>';
             html += '  <div class="tr-cand-list">';
             for (var i = 0; i < cands.length; i++) {
                 var c = cands[i];
@@ -1339,8 +1339,8 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         if (!chain) {
             html += '<div class="tr-empty">';
             html += '  <div style="font-size:28px; margin-bottom:8px;">🔎</div>';
-            html += '  <div style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin-bottom:5px;">No matching lot, order, spool, or invoice found' + (TR_STATE.query ? ' for "' + trEsc(TR_STATE.query) + '"' : '') + '</div>';
-            html += '  <div style="font-size:12.5px;">Try searching a Customer PO (e.g. <b>dec-01</b>), Plan Code (e.g. <b>RP-Dec-01</b>), Spool No (e.g. <b>SP-01</b>), Heat No (e.g. <b>Heat 1</b>), RM QC No (e.g. <b>RMQC-</b>), or click a Quick Recent chip above.</div>';
+            html += '  <div style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin-bottom:5px;">कोई मिलता-जुलता लॉट, ऑर्डर, Spool या Invoice नहीं मिला' + (TR_STATE.query ? ' ("' + trEsc(TR_STATE.query) + '")' : '') + '</div>';
+            html += '  <div style="font-size:12.5px;">कोई Customer PO (जैसे <b>dec-01</b>), Plan Code (जैसे <b>RP-Dec-01</b>), Spool No (जैसे <b>SP-01</b>), Heat No (जैसे <b>Heat 1</b>), RM QC No (जैसे <b>RMQC-</b>) खोजें या ऊपर Quick Recent चिप पर क्लिक करें।</div>';
             html += '</div>';
             root.innerHTML = html;
             return;
@@ -1349,7 +1349,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         // Default preview banner
         if (TR_STATE.is_default) {
             html += '<div class="tr-info-banner">';
-            html += '  <div><b>📌 Latest Active Trace Loaded:</b> Showing live 8-stage traceability chain for <b>' + trEsc(TR_STATE.query || 'Latest Lot') + '</b>. Use the search bar or Quick Recent chips above to inspect any other order, spool, heat no, or invoice.</div>';
+            html += '  <div><b>📌 ताज़ा एक्टिव ट्रेस लोड हुआ:</b> <b>' + trEsc(TR_STATE.query || 'ताज़ा लॉट') + '</b> की लाइव 8-स्टेज ट्रेसबिलिटी चेन दिख रही है। किसी अन्य ऑर्डर, Spool, Heat No या Invoice की जाँच के लिए ऊपर सर्च बार या Quick Recent चिप का उपयोग करें।</div>';
             html += '</div>';
         }
 
@@ -1361,34 +1361,34 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         // Executive KPI & Mass-Balance Strip
         html += '<div class="tr-kpi-grid">';
         html += '  <div class="tr-kpi ' + healthTone + '">'
-              + '    <div class="tr-kpi-lbl">Chain Completeness</div>'
-              + '    <div class="tr-kpi-val">' + chain.connected_stages + ' / ' + chain.total_stages + ' Stages</div>'
+              + '    <div class="tr-kpi-lbl">चेन पूर्णता</div>'
+              + '    <div class="tr-kpi-val">' + chain.connected_stages + ' / ' + chain.total_stages + ' स्टेज</div>'
               + '    <div class="tr-kpi-sub">' + trEsc(chain.overall_label) + '</div>'
               + '  </div>';
         html += '  <div class="tr-kpi tone-acc">'
-              + '    <div class="tr-kpi-lbl">Customer Order</div>'
+              + '    <div class="tr-kpi-lbl">कस्टमर ऑर्डर</div>'
               + '    <div class="tr-kpi-val">' + trIndNum(mb.order_qty_kg, 1) + ' Kg</div>'
-              + '    <div class="tr-kpi-sub">Dispatched: ' + trIndNum(mb.dispatched_kg, 1) + ' Kg</div>'
+              + '    <div class="tr-kpi-sub">डिस्पैच: ' + trIndNum(mb.dispatched_kg, 1) + ' Kg</div>'
               + '  </div>';
         html += '  <div class="tr-kpi">'
               + '    <div class="tr-kpi-lbl">RM PO &rarr; GRN</div>'
               + '    <div class="tr-kpi-val">' + trIndNum(mb.rm_grn_kg, 1) + ' Kg</div>'
-              + '    <div class="tr-kpi-sub">Ordered: ' + trIndNum(mb.rm_po_kg, 1) + ' Kg</div>'
+              + '    <div class="tr-kpi-sub">ऑर्डर: ' + trIndNum(mb.rm_po_kg, 1) + ' Kg</div>'
               + '  </div>';
         html += '  <div class="tr-kpi">'
               + '    <div class="tr-kpi-lbl">RM QC &rarr; WIP</div>'
               + '    <div class="tr-kpi-val">' + trIndNum(mb.wip_issued_kg, 1) + ' Kg</div>'
-              + '    <div class="tr-kpi-sub">QC Pass: ' + trIndNum(mb.rm_qc_pass_kg, 1) + ' · WIP Bal: ' + trIndNum(mb.wip_balance_kg, 1) + '</div>'
+              + '    <div class="tr-kpi-sub">QC पास: ' + trIndNum(mb.rm_qc_pass_kg, 1) + ' · WIP बैलेंस: ' + trIndNum(mb.wip_balance_kg, 1) + '</div>'
               + '  </div>';
         html += '  <div class="tr-kpi">'
-              + '    <div class="tr-kpi-lbl">FG Produced &amp; QC</div>'
+              + '    <div class="tr-kpi-lbl">FG उत्पादन और QC</div>'
               + '    <div class="tr-kpi-val">' + trIndNum(mb.fg_prod_kg, 1) + ' Kg</div>'
-              + '    <div class="tr-kpi-sub">QC Pass: ' + trIndNum(mb.fg_qc_pass_kg, 1) + ' · Scrap: ' + trIndNum(mb.fg_scrap_kg, 1) + '</div>'
+              + '    <div class="tr-kpi-sub">QC पास: ' + trIndNum(mb.fg_qc_pass_kg, 1) + ' · स्क्रैप: ' + trIndNum(mb.fg_scrap_kg, 1) + '</div>'
               + '  </div>';
         html += '  <div class="tr-kpi ' + (redCount > 0 ? 'tone-red' : (ambCount > 0 ? 'tone-amber' : 'tone-ok')) + '">'
-              + '    <div class="tr-kpi-lbl">Traceability Gaps</div>'
+              + '    <div class="tr-kpi-lbl">ट्रेसबिलिटी कमियाँ</div>'
               + '    <div class="tr-kpi-val">' + redCount + ' Red · ' + ambCount + ' Amber</div>'
-              + '    <div class="tr-kpi-sub">' + (redCount + ambCount === 0 ? 'Zero missing links!' : '1-click fixes below') + '</div>'
+              + '    <div class="tr-kpi-sub">' + (redCount + ambCount === 0 ? 'एक भी लिंक गायब नहीं!' : 'नीचे 1-क्लिक में ठीक करें') + '</div>'
               + '  </div>';
         html += '</div>';
 
@@ -1396,10 +1396,10 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         var stages = chain.stages || [];
         html += '<div class="tr-stepper-card">';
         html += '  <div class="tr-stepper-head">';
-        html += '    <div class="tr-stepper-title">8-Stage End-to-End Pipeline (Click any stage to jump)</div>';
+        html += '    <div class="tr-stepper-title">8-स्टेज शुरू से अंत तक पाइपलाइन (किसी भी स्टेज पर जाने के लिए क्लिक करें)</div>';
         html += '    <div class="tr-filter-tabs">';
-        html += '      <button type="button" class="tr-ftab ' + (TR_FILTER === 'all' ? 'active' : '') + '" onclick="trSetFilter(\'all\')">All 8 Stages</button>';
-        html += '      <button type="button" class="tr-ftab ' + (TR_FILTER === 'gaps' ? 'active' : '') + '" onclick="trSetFilter(\'gaps\')">Gaps Only (' + (redCount + ambCount) + ')</button>';
+        html += '      <button type="button" class="tr-ftab ' + (TR_FILTER === 'all' ? 'active' : '') + '" onclick="trSetFilter(\'all\')">सभी 8 स्टेज</button>';
+        html += '      <button type="button" class="tr-ftab ' + (TR_FILTER === 'gaps' ? 'active' : '') + '" onclick="trSetFilter(\'gaps\')">सिर्फ़ कमियाँ (' + (redCount + ambCount) + ')</button>';
         html += '    </div>';
         html += '  </div>';
         html += '  <div class="tr-stepper">';
@@ -1409,9 +1409,9 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             var gCnt = (st.gaps || []).length;
             if (si > 0) html += '<div class="tr-step-arrow">&rarr;</div>';
             html += '<button type="button" class="tr-step-node ' + stCls + '" onclick="trScrollStage(' + st.stage_no + ')">';
-            html += '  <div class="tr-step-top"><span class="tr-step-num">STAGE ' + st.stage_no + '</span><span class="tr-dot ' + stCls + '"></span></div>';
+            html += '  <div class="tr-step-top"><span class="tr-step-num">स्टेज ' + st.stage_no + '</span><span class="tr-dot ' + stCls + '"></span></div>';
             html += '  <div class="tr-step-name">' + st.icon + ' ' + trEsc(st.title) + '</div>';
-            html += '  <div class="tr-step-meta">' + (!st.has_data ? 'Missing' : (gCnt > 0 ? (gCnt + ' gap' + (gCnt > 1 ? 's' : '')) : 'Linked OK')) + '</div>';
+            html += '  <div class="tr-step-meta">' + (!st.has_data ? 'गायब' : (gCnt > 0 ? (gCnt + ' कमी') : 'लिंक्ड OK')) + '</div>';
             html += '</button>';
         }
         html += '  </div>';
@@ -1424,11 +1424,11 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             var hasMoreGaps = allGaps.length > previewLimit;
             html += '<div class="tr-gaps-summary ' + (redCount === 0 ? 'amber-only' : '') + '">';
             html += '  <div class="tr-gaps-summary-head">';
-            html += '    <div class="tr-gaps-summary-title">' + (redCount > 0 ? '🚨 Action Required — Missing Links &amp; Quality Gaps (' + redCount + ' Critical Red, ' + ambCount + ' Amber)' : '⚠️ Traceability Warnings &amp; Data Improvements (' + allGaps.length + ')') + '</div>';
+            html += '    <div class="tr-gaps-summary-title">' + (redCount > 0 ? '🚨 एक्शन ज़रूरी — गायब लिंक और क्वालिटी कमियाँ (' + redCount + ' गंभीर Red, ' + ambCount + ' Amber)' : '⚠️ ट्रेसबिलिटी चेतावनियाँ और डेटा सुधार (' + allGaps.length + ')') + '</div>';
             html += '    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">';
-            html += '      <span style="font-size:11.5px; color:var(--erp-text-muted);">Click any button to jump straight to the exact ERP screen.</span>';
+            html += '      <span style="font-size:11.5px; color:var(--erp-text-muted);">सीधे सही ERP स्क्रीन खोलने के लिए किसी भी बटन पर क्लिक करें।</span>';
             if (hasMoreGaps) {
-                html += '  <button type="button" class="tr-btn tr-btn-xs" id="trToggleGapsBtn" onclick="trToggleAllGaps()">Show All ' + allGaps.length + ' Gaps ▾</button>';
+                html += '  <button type="button" class="tr-btn tr-btn-xs" id="trToggleGapsBtn" onclick="trToggleAllGaps()">सभी ' + allGaps.length + ' कमियाँ देखें ▾</button>';
             }
             html += '    </div>';
             html += '  </div>';
@@ -1456,7 +1456,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             html += '    <div class="tr-stage-title-wrap">';
             html += '      <span class="tr-stage-ico">' + stg.icon + '</span>';
             html += '      <div>';
-            html += '        <h4 class="tr-stage-name">Stage ' + stg.stage_no + ': ' + trEsc(stg.title) + '</h4>';
+            html += '        <h4 class="tr-stage-name">स्टेज ' + stg.stage_no + ': ' + trEsc(stg.title) + '</h4>';
             html += '        <div class="tr-stage-sub">' + trEsc(stg.subtitle) + '</div>';
             html += '      </div>';
             html += '    </div>';
@@ -1473,7 +1473,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             html += trRenderStageBody(stg);
             if (stGaps.length > 0) {
                 html += '<div class="tr-stage-gaps">';
-                html += '  <div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-text-muted); margin-bottom:4px;">Stage ' + stg.stage_no + ' Missing Links &amp; Warnings</div>';
+                html += '  <div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-text-muted); margin-bottom:4px;">स्टेज ' + stg.stage_no + ' के गायब लिंक और चेतावनियाँ</div>';
                 html += trRenderGapsList(stGaps, false);
                 html += '</div>';
             }
@@ -1483,7 +1483,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         if (shownCount === 0 && TR_FILTER === 'gaps') {
             html += '<div class="tr-empty" style="border-color:rgba(22,163,74,0.45);">'
                   + '<div style="font-size:26px; margin-bottom:6px;">✅</div>'
-                  + '<div style="font-size:15px; font-weight:800; color:var(--erp-text-strong);">All 8 stages are clean with zero gaps!</div>'
+                  + '<div style="font-size:15px; font-weight:800; color:var(--erp-text-strong);">सभी 8 स्टेज बिल्कुल साफ़ हैं — कोई कमी नहीं!</div>'
                   + '</div>';
         }
         html += '</div>';
@@ -1494,12 +1494,12 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
     function trFetch(params) {
         var root = document.getElementById('trResultsContainer');
         if (root) {
-            root.innerHTML = '<div class="tr-loading">🔎 Tracing all 8 stages across Metalcore ERP...</div>';
+            root.innerHTML = '<div class="tr-loading">🔎 Metalcore ERP में सभी 8 स्टेज ट्रेस किए जा रहे हैं...</div>';
         }
         jQuery.post(TR_AJAX, params, function(res) {
             if (!res || res.status !== 'success') {
                 if (root) {
-                    root.innerHTML = '<div class="tr-empty"><div style="color:#dc2626; font-weight:800;">' + trEsc((res && res.message) || 'Could not load trace. Please retry.') + '</div></div>';
+                    root.innerHTML = '<div class="tr-empty"><div style="color:#dc2626; font-weight:800;">' + trEsc((res && res.message) || 'ट्रेस लोड नहीं हो सका। कृपया फिर से कोशिश करें।') + '</div></div>';
                 }
                 return;
             }
@@ -1513,7 +1513,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
             trRenderAll();
         }, 'json').fail(function() {
             if (root) {
-                root.innerHTML = '<div class="tr-empty"><div style="color:#dc2626; font-weight:800;">Network or session error while tracing. Please refresh.</div></div>';
+                root.innerHTML = '<div class="tr-empty"><div style="color:#dc2626; font-weight:800;">ट्रेस करते समय नेटवर्क या सेशन एरर आया। कृपया पेज रिफ्रेश करें।</div></div>';
             }
         });
     }
@@ -1559,7 +1559,7 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         box.style.display = open ? 'none' : 'block';
         var total = ((TR_STATE.chain && TR_STATE.chain.red_gaps) ? TR_STATE.chain.red_gaps.length : 0)
                   + ((TR_STATE.chain && TR_STATE.chain.amber_gaps) ? TR_STATE.chain.amber_gaps.length : 0);
-        btn.textContent = open ? ('Show All ' + total + ' Gaps ▾') : 'Show Fewer ▴';
+        btn.textContent = open ? ('सभी ' + total + ' कमियाँ देखें ▾') : 'कम दिखाएँ ▴';
     };
 
     window.trScrollStage = function(stageNo) {

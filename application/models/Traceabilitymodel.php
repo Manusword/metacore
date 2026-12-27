@@ -1026,13 +1026,13 @@ class Traceabilitymodel extends CI_Model
         }
 
         $overall_status = 'ok';
-        $overall_label = 'Complete End-to-End Trace';
+        $overall_label = 'शुरू से अंत तक पूरा ट्रेस';
         if (count($red_gaps) > 0) {
             $overall_status = 'red';
-            $overall_label = count($red_gaps) . ' Critical Gap' . (count($red_gaps) > 1 ? 's' : '') . ' Found';
+            $overall_label = count($red_gaps) . ' गंभीर कमी (Critical Gap)';
         } elseif (count($amber_gaps) > 0) {
             $overall_status = 'amber';
-            $overall_label = 'Linked with ' . count($amber_gaps) . ' Warning' . (count($amber_gaps) > 1 ? 's' : '');
+            $overall_label = count($amber_gaps) . ' चेतावनी (Warning) के साथ लिंक्ड';
         }
 
         $mass_balance = array(
@@ -1151,18 +1151,18 @@ class Traceabilitymodel extends CI_Model
                 if (trim((string)($r['customer_po'] ?? '')) === '') {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Customer PO Number missing on Order #' . intval($r['schedule_id']),
-                        'detail'       => 'Order has no Customer PO reference number. Add the PO reference for audit & dispatch invoice printing.',
-                        'action_label' => 'Edit Order #' . intval($r['schedule_id']),
+                        'title'        => 'Order #' . intval($r['schedule_id']) . ' में Customer PO नंबर गायब है',
+                        'detail'       => 'इस ऑर्डर में Customer PO रेफ़रेंस नंबर नहीं भरा गया है। ऑडिट और डिस्पैच Invoice प्रिंट के लिए इसे जोड़ें।',
+                        'action_label' => 'Order #' . intval($r['schedule_id']) . ' एडिट करें',
                         'route'        => 'Dispatch/add_schedule/' . intval($r['schedule_id']),
                     );
                 }
                 if ($r['pending_qty'] > 0 && !empty($r['to_date']) && $r['to_date'] !== '0000-00-00' && $r['to_date'] < date('Y-m-d')) {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Order PO ' . ($r['customer_po'] ?: '#' . $r['schedule_id']) . ' overdue',
-                        'detail'       => 'Due date ' . $r['to_date'] . ' has passed with ' . number_format($r['pending_qty'], 2) . ' Kg still pending dispatch.',
-                        'action_label' => 'Create Dispatch',
+                        'title'        => 'Order PO ' . ($r['customer_po'] ?: '#' . $r['schedule_id']) . ' की डिलीवरी तारीख निकल गई (Overdue)',
+                        'detail'       => 'ड्यू डेट ' . $r['to_date'] . ' बीत चुकी है और अभी ' . number_format($r['pending_qty'], 2) . ' Kg डिस्पैच पेंडिंग है।',
+                        'action_label' => 'डिस्पैच बनाएँ',
                         'route'        => 'Dispatch/add_dispatch',
                     );
                 }
@@ -1173,9 +1173,9 @@ class Traceabilitymodel extends CI_Model
         if (empty($rows)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No Customer Order linked to this lot/chain',
-                'detail'       => 'This production/RM chain is not linked to any Customer Order (`customer_schedule`). Either it is stock production, or the Production Plan `schedule_detail_ids` link is missing.',
-                'action_label' => 'Open Customer Orders',
+                'title'        => 'इस लॉट/चेन से कोई Customer Order लिंक नहीं है',
+                'detail'       => 'यह प्रोडक्शन/RM चेन किसी Customer Order से जुड़ी नहीं है। या तो यह स्टॉक प्रोडक्शन है, या प्रोडक्शन प्लान में ऑर्डर लाइन लिंक गायब है।',
+                'action_label' => 'कस्टमर ऑर्डर खोलें',
                 'route'        => 'Dispatch/schedule_list',
             );
         }
@@ -1184,7 +1184,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 1,
             'key'         => 'order',
             'title'       => 'Customer Order',
-            'subtitle'    => 'PO & Delivery Schedule',
+            'subtitle'    => 'कस्टमर PO और डिलीवरी शेड्यूल',
             'icon'        => '📋',
             'has_data'    => !empty($rows),
             'status'      => $this->calc_stage_status(!empty($rows), $gaps),
@@ -1199,8 +1199,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'All Customer Orders', 'route' => 'Dispatch/schedule_list'),
-                array('label' => '+ New Order', 'route' => 'Dispatch/add_schedule'),
+                array('label' => 'सभी कस्टमर ऑर्डर', 'route' => 'Dispatch/schedule_list'),
+                array('label' => '+ नया ऑर्डर', 'route' => 'Dispatch/add_schedule'),
             ),
         );
     }
@@ -1238,18 +1238,18 @@ class Traceabilitymodel extends CI_Model
                 if (intval($pl['design_id'] ?? 0) <= 0) {
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => 'Plan ' . ($pl['plan_code'] ?: '#' . $pl['plan_id']) . ' has no BOM Design linked',
-                        'detail'       => 'Without a `product_design` BOM link, automatic RM wire consumption and weight-per-meter checks cannot run.',
-                        'action_label' => 'Open Production Plans',
+                        'title'        => 'Plan ' . ($pl['plan_code'] ?: '#' . $pl['plan_id']) . ' से कोई BOM Design लिंक नहीं है',
+                        'detail'       => 'BOM डिज़ाइन लिंक न होने पर RM वायर की ऑटो-खपत और वजन/Mtr की जाँच नहीं हो सकती।',
+                        'action_label' => 'Production Plan खोलें',
                         'route'        => 'Production/plan',
                     );
                 }
                 if (trim((string)($pl['schedule_detail_ids'] ?? '')) === '' && strtolower((string)($pl['plan_source'] ?? '')) === 'customer order') {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Plan ' . ($pl['plan_code'] ?: '#' . $pl['plan_id']) . ' missing Order Line IDs',
-                        'detail'       => '`schedule_detail_ids` is empty even though plan source is Customer Order.',
-                        'action_label' => 'Fix in Production Plan',
+                        'title'        => 'Plan ' . ($pl['plan_code'] ?: '#' . $pl['plan_id']) . ' में ऑर्डर लाइन ID गायब है',
+                        'detail'       => 'प्लान का सोर्स Customer Order है, लेकिन ऑर्डर लाइन ID लिंक खाली है।',
+                        'action_label' => 'Production Plan में सुधारें',
                         'route'        => 'Production/plan',
                     );
                 }
@@ -1277,9 +1277,9 @@ class Traceabilitymodel extends CI_Model
             $first_did = intval($designs[0]['id']);
             $gaps[] = array(
                 'severity'     => 'amber',
-                'title'        => $unlinked_bom_rows . ' BOM wire layer(s) not linked to RM Product Master',
-                'detail'       => 'In BOM ' . ($designs[0]['design_code'] ?? '#' . $first_did) . ', `rm_product_id` is 0 — traceability matched RM wire by diameter (0.325/0.370 mm). Linking exact RM Product IDs makes stock & cost tracking 100% exact.',
-                'action_label' => 'Edit BOM Design',
+                'title'        => $unlinked_bom_rows . ' BOM वायर लेयर RM Product Master से लिंक नहीं हैं',
+                'detail'       => 'BOM ' . ($designs[0]['design_code'] ?? '#' . $first_did) . ' में RM प्रोडक्ट ID खाली है — अभी व्यास (0.325/0.370 mm) से मैच किया गया है। सही RM प्रोडक्ट लिंक करने से स्टॉक और कॉस्ट 100% सटीक रहते हैं।',
+                'action_label' => 'BOM डिज़ाइन एडिट करें',
                 'route'        => 'Productdesign/add/' . $first_did,
             );
         }
@@ -1287,18 +1287,18 @@ class Traceabilitymodel extends CI_Model
         if (empty($plans)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No Production Plan linked',
-                'detail'       => 'No `production_plan` record found for this order/lot. Create or link a Production Plan to connect Customer Order to shopfloor runs.',
-                'action_label' => 'Open Production Plan',
+                'title'        => 'कोई Production Plan लिंक नहीं है',
+                'detail'       => 'इस ऑर्डर/लॉट के लिए कोई Production Plan नहीं मिला। Customer Order को मशीन रन से जोड़ने के लिए प्लान बनाएँ या लिंक करें।',
+                'action_label' => 'Production Plan खोलें',
                 'route'        => 'Production/plan',
             );
         }
         if (empty($designs)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No Wire Rope / Strand BOM (`product_design`) found',
-                'detail'       => 'No active BOM recipe exists for this finished rope/strand specification. Create the BOM so wire dia, count & weight/mtr are standardized.',
-                'action_label' => 'Open BOM Designs',
+                'title'        => 'Wire Rope / Strand का कोई BOM डिज़ाइन नहीं मिला',
+                'detail'       => 'इस तैयार रोप/स्ट्रैंड के लिए कोई एक्टिव BOM रेसिपी नहीं है। वायर व्यास, संख्या और g/Mtr मानक तय करने के लिए BOM बनाएँ।',
+                'action_label' => 'BOM डिज़ाइन खोलें',
                 'route'        => 'Productdesign/list_all',
             );
         }
@@ -1307,7 +1307,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 2,
             'key'         => 'plan_bom',
             'title'       => 'Production Plan & BOM',
-            'subtitle'    => 'Rope/Strand Plan & Wire Recipe',
+            'subtitle'    => 'रोप/स्ट्रैंड प्लान और वायर BOM रेसिपी',
             'icon'        => '📐',
             'has_data'    => (!empty($plans) || !empty($designs)),
             'status'      => $this->calc_stage_status(!empty($plans), $gaps),
@@ -1322,8 +1322,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'Production Plan Board', 'route' => 'Production/plan'),
-                array('label' => 'BOM Designs', 'route' => 'Productdesign/list_all'),
+                array('label' => 'प्रोडक्शन प्लान बोर्ड', 'route' => 'Production/plan'),
+                array('label' => 'BOM डिज़ाइन', 'route' => 'Productdesign/list_all'),
             ),
         );
     }
@@ -1337,12 +1337,12 @@ class Traceabilitymodel extends CI_Model
         $tot_amt = 0.0;
 
         $stage_map = array(
-            1  => array('Pending Dept Approval', 'amber'),
-            2  => array('Pending GM Approval (Final)', 'amber'),
-            3  => array('Rejected', 'red'),
-            4  => array('Approved (Ready to Send)', 'ok'),
-            5  => array('Sent to Supplier', 'ok'),
-            11 => array('Legacy Stage 11 (Bypass to Final)', 'amber'),
+            1  => array('Dept अप्रूवल पेंडिंग', 'amber'),
+            2  => array('GM अप्रूवल पेंडिंग (Final)', 'amber'),
+            3  => array('अस्वीकृत (Rejected)', 'red'),
+            4  => array('अप्रूव्ड (सप्लायर को भेजने के लिए तैयार)', 'ok'),
+            5  => array('सप्लायर को भेजा गया', 'ok'),
+            11 => array('पुराना स्टेज 11 (सीधे Final पर जाएगा)', 'amber'),
         );
 
         if (!empty($ids['po']) && $this->has_table('po_entry')) {
@@ -1380,17 +1380,17 @@ class Traceabilitymodel extends CI_Model
                     if (in_array($st, array(1, 2, 11), true)) {
                         $gaps[] = array(
                             'severity'     => 'amber',
-                            'title'        => 'RM PO ' . $r['po_no'] . ' is awaiting approval (' . $st_info[0] . ')',
-                            'detail'       => 'Approve this PO at GM Stage 2 (goes straight to Stage 4 Approved) so RM procurement stays on schedule.',
-                            'action_label' => 'Approve PO ' . $r['po_no'],
+                            'title'        => 'RM PO ' . $r['po_no'] . ' अप्रूवल के लिए पेंडिंग है (' . $st_info[0] . ')',
+                            'detail'       => 'GM स्टेज 2 पर अप्रूव करने पर यह PO सीधे स्टेज 4 (Approved) पर चला जाता है ताकि RM खरीद समय पर हो सके।',
+                            'action_label' => 'PO ' . $r['po_no'] . ' अप्रूव करें',
                             'route'        => 'Po/po_action/' . $pid,
                         );
                     } elseif ($st === 3) {
                         $gaps[] = array(
                             'severity'     => 'red',
-                            'title'        => 'RM PO ' . $r['po_no'] . ' is Rejected',
-                            'detail'       => 'Linked RM Purchase Order was rejected. Raise a replacement PO for the required fine wire.',
-                            'action_label' => 'Create New PO',
+                            'title'        => 'RM PO ' . $r['po_no'] . ' अस्वीकृत (Rejected) है',
+                            'detail'       => 'लिंक किया गया RM Purchase Order रिजेक्ट हो गया है। ज़रूरी फाइन वायर के लिए नया PO बनाएँ।',
+                            'action_label' => 'नया PO बनाएँ',
                             'route'        => 'Po/add',
                         );
                     }
@@ -1401,9 +1401,9 @@ class Traceabilitymodel extends CI_Model
         if (empty($pos)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No RM Purchase Order found for this wire spec',
-                'detail'       => 'No `po_entry` found for the required SS/GI fine wire (0.30–0.60 mm). Create an RM Purchase Order or check BOM RM product linkage.',
-                'action_label' => 'Create RM PO',
+                'title'        => 'इस वायर स्पेसिफिकेशन का कोई RM Purchase Order नहीं मिला',
+                'detail'       => 'ज़रूरी SS/GI फाइन वायर (0.30–0.60 mm) के लिए कोई RM PO नहीं मिला। नया PO बनाएँ या BOM में RM प्रोडक्ट लिंक जाँचें।',
+                'action_label' => 'RM PO बनाएँ',
                 'route'        => 'Po/add',
             );
         }
@@ -1412,7 +1412,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 3,
             'key'         => 'rm_po',
             'title'       => 'RM Purchase Order',
-            'subtitle'    => 'SS / GI Fine Wire Procurement',
+            'subtitle'    => 'SS / GI फाइन वायर खरीद (RM PO)',
             'icon'        => '🛒',
             'has_data'    => !empty($pos),
             'status'      => $this->calc_stage_status(!empty($pos), $gaps),
@@ -1424,8 +1424,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'PO Register', 'route' => 'Po/new_po_list'),
-                array('label' => '+ Create RM PO', 'route' => 'Po/add'),
+                array('label' => 'PO रजिस्टर', 'route' => 'Po/new_po_list'),
+                array('label' => '+ नया RM PO', 'route' => 'Po/add'),
             ),
         );
     }
@@ -1473,18 +1473,18 @@ class Traceabilitymodel extends CI_Model
                     $pending_qc_lines[] = $r;
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => 'Pending Incoming RM QC on Inv ' . $r['invoice_no'] . ' (' . $r['product_name'] . ')',
-                        'detail'       => number_format(floatval($r['net']), 2) . ' Kg received from ' . ($r['supplier_name'] ?: 'supplier') . ' has not been inspected in Incoming RM QC yet.',
-                        'action_label' => 'Do Incoming RM QC',
+                        'title'        => 'Inv ' . $r['invoice_no'] . ' (' . $r['product_name'] . ') की Incoming RM QC पेंडिंग है',
+                        'detail'       => ($r['supplier_name'] ?: 'सप्लायर') . ' से प्राप्त ' . number_format(floatval($r['net']), 2) . ' Kg वायर की अभी तक Incoming RM QC जाँच नहीं हुई है।',
+                        'action_label' => 'Incoming RM QC करें',
                         'route'        => 'Qc/rm_qc_add/0/' . $det_id,
                     );
                 }
                 if (trim((string)($r['lotno'] ?? '')) === '') {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Supplier Lot / Coil Batch No. blank on GRN Inv ' . $r['invoice_no'] . ' (' . $r['product_name'] . ')',
-                        'detail'       => 'Recording the supplier Lot No. on the Purchase Invoice line strengthens Heat-to-Spool traceability.',
-                        'action_label' => 'Edit GRN Invoice',
+                        'title'        => 'GRN Inv ' . $r['invoice_no'] . ' (' . $r['product_name'] . ') पर सप्लायर Lot / Coil बैच नंबर खाली है',
+                        'detail'       => 'खरीद इनवॉइस में सप्लायर Lot No दर्ज करने से Heat No से Spool तक की ट्रेसबिलिटी पक्की होती है।',
+                        'action_label' => 'GRN इनवॉइस एडिट करें',
                         'route'        => $edit_route,
                     );
                 }
@@ -1494,9 +1494,9 @@ class Traceabilitymodel extends CI_Model
         if (empty($rows)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No RM Purchase Invoice / GRN received yet',
-                'detail'       => 'Material receipt (`product_invoice_entry`) is missing for this RM wire. Enter the supplier invoice/GRN once wire arrives at gate.',
-                'action_label' => 'Enter Purchase Invoice',
+                'title'        => 'अभी तक कोई RM Purchase Invoice / GRN दर्ज नहीं है',
+                'detail'       => 'इस RM वायर की आवक (GRN) दर्ज नहीं है। गेट पर माल आने पर सप्लायर का इनवॉइस/GRN दर्ज करें।',
+                'action_label' => 'Purchase Invoice दर्ज करें',
                 'route'        => 'Po/add_invoice2',
             );
         }
@@ -1505,7 +1505,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'         => 4,
             'key'              => 'rm_grn',
             'title'            => 'RM Purchase Invoice / GRN',
-            'subtitle'         => 'Material Receipt & Gate Weighment',
+            'subtitle'         => 'मटेरियल आवक और गेट वज़न (GRN)',
             'icon'             => '🚚',
             'has_data'         => !empty($rows),
             'status'           => $this->calc_stage_status(!empty($rows), $gaps),
@@ -1518,8 +1518,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'             => $gaps,
             'quick_links'      => array(
-                array('label' => 'Purchase Invoice List', 'route' => 'Po/invoice_list'),
-                array('label' => '+ Receive RM (GRN)', 'route' => 'Po/add_invoice2'),
+                array('label' => 'खरीद इनवॉइस लिस्ट', 'route' => 'Po/invoice_list'),
+                array('label' => '+ RM आवक (GRN)', 'route' => 'Po/add_invoice2'),
             ),
         );
     }
@@ -1590,45 +1590,45 @@ class Traceabilitymodel extends CI_Model
                 if (trim((string)($qr['tc_no'] ?? '')) === '') {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Supplier Mill TC No. missing on ' . $qr['rm_qc_no'],
-                        'detail'       => 'Mill Test Certificate (TC) number is blank. Add TC No. from supplier certificate for ISO 9001 & customer TC audits.',
-                        'action_label' => 'Update ' . $qr['rm_qc_no'],
+                        'title'        => $qr['rm_qc_no'] . ' में सप्लायर Mill TC No गायब है',
+                        'detail'       => 'Mill Test Certificate (TC) नंबर खाली है। ISO 9001 और कस्टमर TC ऑडिट के लिए सप्लायर सर्टिफ़िकेट से TC No दर्ज करें।',
+                        'action_label' => $qr['rm_qc_no'] . ' अपडेट करें',
                         'route'        => 'Qc/rm_qc_add/' . $qid,
                     );
                 }
                 if (empty($heats)) {
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => 'Heat Number missing on ' . $qr['rm_qc_no'],
-                        'detail'       => 'Neither the RM QC header nor individual wire coils have a Heat No. recorded.',
-                        'action_label' => 'Enter Heat No.',
+                        'title'        => $qr['rm_qc_no'] . ' में Heat No गायब है',
+                        'detail'       => 'RM QC हेडर और किसी भी वायर कॉइल — दोनों में Heat No दर्ज नहीं है।',
+                        'action_label' => 'Heat No दर्ज करें',
                         'route'        => 'Qc/rm_qc_add/' . $qid,
                     );
                 }
                 if ($qr['c_obs'] === null && $qr['mn_obs'] === null && $qr['si_obs'] === null) {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Chemical Observed values (C, Mn, Si) blank on ' . $qr['rm_qc_no'],
-                        'detail'       => 'Chemical status is marked "' . ($qr['chem_status'] ?: 'Pass') . '" but observed chemical percentages from Mill TC are not entered.',
-                        'action_label' => 'Fill Chem Values',
+                        'title'        => $qr['rm_qc_no'] . ' में केमिकल रीडिंग (C, Mn, Si) खाली हैं',
+                        'detail'       => 'केमिकल स्टेटस "' . ($qr['chem_status'] ?: 'Pass') . '" है, लेकिन Mill TC से देखी गई असली केमिकल वैल्यू नहीं भरी गई हैं।',
+                        'action_label' => 'केमिकल वैल्यू भरें',
                         'route'        => 'Qc/rm_qc_add/' . $qid,
                     );
                 }
                 if ($zero_uts_coils > 0) {
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => $zero_uts_coils . ' RM coil(s) have 0 UTS / Breaking Load in ' . $qr['rm_qc_no'],
-                        'detail'       => 'Physical tensile/UTS test readings are 0.00 on ' . $zero_uts_coils . ' of ' . count($coils) . ' coils. Enter lab readings before releasing wire to production.',
-                        'action_label' => 'Fill Coil Test Readings',
+                        'title'        => $qr['rm_qc_no'] . ' में ' . $zero_uts_coils . ' RM कॉइल का UTS / Breaking Load 0 है',
+                        'detail'       => count($coils) . ' में से ' . $zero_uts_coils . ' कॉइल में फिजिकल UTS/टेन्साइल रीडिंग 0.00 है। प्रोडक्शन के लिए वायर देने से पहले लैब रीडिंग भरें।',
+                        'action_label' => 'कॉइल टेस्ट रीडिंग भरें',
                         'route'        => 'Qc/rm_qc_add/' . $qid,
                     );
                 }
                 if ($pending_return_coils > 0) {
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => $pending_return_coils . ' Rejected RM coil(s) pending Supplier Return',
-                        'detail'       => 'Rejected coils in ' . $qr['rm_qc_no'] . ' have not been returned / debit-noted to supplier yet.',
-                        'action_label' => 'Open RM Rejection Tracker',
+                        'title'        => $pending_return_coils . ' रिजेक्टेड RM कॉइल सप्लायर को वापस करना बाकी है',
+                        'detail'       => $qr['rm_qc_no'] . ' की रिजेक्ट कॉइल अभी तक सप्लायर को रिटर्न / डेबिट नोट नहीं हुई हैं।',
+                        'action_label' => 'RM रिजेक्शन ट्रैकर खोलें',
                         'route'        => 'Qc/rm_reject_list',
                     );
                 }
@@ -1639,9 +1639,9 @@ class Traceabilitymodel extends CI_Model
             $first_pend = !empty($stage4['pending_qc_lines']) ? intval($stage4['pending_qc_lines'][0]['details_id']) : 0;
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No Incoming RM QC Inspection recorded',
-                'detail'       => 'Wire must pass Incoming RM QC (Dia, Heat No, TC, UTS/Zinc) before production use.',
-                'action_label' => $first_pend > 0 ? 'Start RM QC Now' : 'Open RM QC Register',
+                'title'        => 'कोई Incoming RM QC निरीक्षण दर्ज नहीं है',
+                'detail'       => 'प्रोडक्शन में इस्तेमाल से पहले वायर का Incoming RM QC (व्यास, Heat No, TC, UTS/Zinc) पास होना ज़रूरी है।',
+                'action_label' => $first_pend > 0 ? 'अभी RM QC शुरू करें' : 'RM QC रजिस्टर खोलें',
                 'route'        => $first_pend > 0 ? ('Qc/rm_qc_add/0/' . $first_pend) : 'Qc/rm_qc_list',
             );
         }
@@ -1650,7 +1650,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 5,
             'key'         => 'rm_qc',
             'title'       => 'Incoming RM QC',
-            'subtitle'    => 'Heat No, Mill TC, Chem & Physical Coils',
+            'subtitle'    => 'Heat No, Mill TC, केमिकल और फिजिकल कॉइल जाँच',
             'icon'        => '🧪',
             'has_data'    => !empty($batches),
             'status'      => $this->calc_stage_status(!empty($batches), $gaps),
@@ -1663,8 +1663,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'RM QC Register', 'route' => 'Qc/rm_qc_list'),
-                array('label' => '+ New RM QC', 'route' => 'Qc/rm_qc_add'),
+                array('label' => 'RM QC रजिस्टर', 'route' => 'Qc/rm_qc_list'),
+                array('label' => '+ नई RM QC', 'route' => 'Qc/rm_qc_add'),
             ),
         );
     }
@@ -1709,18 +1709,18 @@ class Traceabilitymodel extends CI_Model
                     if (trim((string)($ir['work_order_no'] ?? '')) === '') {
                         $gaps[] = array(
                             'severity'     => 'amber',
-                            'title'        => 'Work Order / Plan Ref missing on Store Issue #' . ($ir['indent_no'] ?: $sid),
-                            'detail'       => 'Link the Production Plan code (`work_order_no`) on the RM Store Issue slip so shopfloor wire issue ties directly to the plan.',
-                            'action_label' => 'Edit Issue #' . ($ir['indent_no'] ?: $sid),
+                            'title'        => 'Store Issue #' . ($ir['indent_no'] ?: $sid) . ' में Work Order / प्लान रेफ़रेंस गायब है',
+                            'detail'       => 'RM स्टोर इश्यू स्लिप में प्रोडक्शन प्लान कोड जोड़ें ताकि शॉपफ्लोर वायर इश्यू सीधे प्लान से जुड़ा रहे।',
+                            'action_label' => 'Issue #' . ($ir['indent_no'] ?: $sid) . ' एडिट करें',
                             'route'        => 'Store/issue_request/' . $sid,
                         );
                     }
                     if (intval($ir['stage'] ?? 0) === 1) {
                         $gaps[] = array(
                             'severity'     => 'amber',
-                            'title'        => 'Store Issue #' . ($ir['indent_no'] ?: $sid) . ' is still Pending Store Issue',
-                            'detail'       => 'Slip is in "Send to Store" stage and not yet approved/issued to WIP.',
-                            'action_label' => 'Issue Material',
+                            'title'        => 'Store Issue #' . ($ir['indent_no'] ?: $sid) . ' अभी स्टोर इश्यू के लिए पेंडिंग है',
+                            'detail'       => 'यह स्लिप अभी "Send to Store" स्टेज पर है और WIP में इश्यू नहीं हुई है।',
+                            'action_label' => 'मटेरियल इश्यू करें',
                             'route'        => 'Store/issue_request/' . $sid,
                         );
                     }
@@ -1728,9 +1728,9 @@ class Traceabilitymodel extends CI_Model
                 if (trim((string)($ir['lotno'] ?? '')) === '') {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'Heat / Lot No. blank on Store Issue #' . ($ir['indent_no'] ?: $sid) . ' (' . $ir['product_name'] . ')',
-                        'detail'       => 'Entering the RM Heat/Lot No. when issuing wire to WIP keeps coil-level traceability unbroken.',
-                        'action_label' => 'Update Issue Slip',
+                        'title'        => 'Store Issue #' . ($ir['indent_no'] ?: $sid) . ' (' . $ir['product_name'] . ') पर Heat / Lot No खाली है',
+                        'detail'       => 'WIP में वायर इश्यू करते समय RM Heat/Lot No दर्ज करने से कॉइल-स्तर की ट्रेसबिलिटी बनी रहती है।',
+                        'action_label' => 'इश्यू स्लिप अपडेट करें',
                         'route'        => 'Store/issue_request/' . $sid,
                     );
                 }
@@ -1769,9 +1769,9 @@ class Traceabilitymodel extends CI_Model
         if (empty($issues)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No Store RM Issue to Shopfloor WIP recorded',
-                'detail'       => 'No `indent_store_req` slip found issuing this RM wire from Store to WIP.',
-                'action_label' => 'Issue RM to Shopfloor',
+                'title'        => 'स्टोर से शॉपफ्लोर WIP में कोई RM इश्यू दर्ज नहीं है',
+                'detail'       => 'इस RM वायर को स्टोर से WIP में इश्यू करने की कोई स्लिप नहीं मिली।',
+                'action_label' => 'शॉपफ्लोर पर RM इश्यू करें',
                 'route'        => 'Store/issue_request',
             );
         }
@@ -1780,7 +1780,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 6,
             'key'         => 'store_wip',
             'title'       => 'Store & WIP Issue',
-            'subtitle'    => 'RM Store Issue Slips & Live WIP Balance',
+            'subtitle'    => 'RM स्टोर इश्यू स्लिप और लाइव WIP बैलेंस',
             'icon'        => '🏭',
             'has_data'    => (!empty($issues) || !empty($wip_stocks)),
             'status'      => $this->calc_stage_status(!empty($issues), $gaps),
@@ -1792,8 +1792,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'Store Issue Register', 'route' => 'Store/issue_list'),
-                array('label' => 'WIP & FG Stock', 'route' => 'Store/stocklist'),
+                array('label' => 'स्टोर इश्यू रजिस्टर', 'route' => 'Store/issue_list'),
+                array('label' => 'WIP और FG स्टॉक', 'route' => 'Store/stocklist'),
             ),
         );
     }
@@ -1866,9 +1866,9 @@ class Traceabilitymodel extends CI_Model
                     $row_flags[] = 'Unlinked Plan';
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => 'Production Entry #' . $eid . ' not linked to any Production Plan',
-                        'detail'       => 'Entry on ' . $r['entry_date'] . ' (' . $r['machine_name'] . ') has `plan_id = 0`. Link it to a Plan.',
-                        'action_label' => 'Edit Entry #' . $eid,
+                        'title'        => 'Production Entry #' . $eid . ' किसी Production Plan से लिंक नहीं है',
+                        'detail'       => $r['entry_date'] . ' (' . $r['machine_name'] . ') की एंट्री में कोई प्लान लिंक नहीं है। इसे सही प्लान से जोड़ें।',
+                        'action_label' => 'Entry #' . $eid . ' एडिट करें',
                         'route'        => 'Production/rope_pro_add/' . $eid,
                     );
                 }
@@ -1876,9 +1876,9 @@ class Traceabilitymodel extends CI_Model
                     $row_flags[] = 'No FG QC';
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => 'Production Entry #' . $eid . ' (' . number_format($kg, 1) . ' Kg) has NO FG Spool QC',
-                        'detail'       => 'Produced on ' . $r['entry_date'] . ' (' . $r['machine_name'] . ', ' . ($r['is_ai_bot'] ? 'AI Bot entry' : 'ERP entry') . ') with 0 QC records in `qc_log_test`. Inspect spools before dispatch!',
-                        'action_label' => 'Add FG QC for #' . $eid,
+                        'title'        => 'Production Entry #' . $eid . ' (' . number_format($kg, 1) . ' Kg) की FG Spool QC नहीं हुई है',
+                        'detail'       => $r['entry_date'] . ' (' . $r['machine_name'] . ', ' . ($r['is_ai_bot'] ? 'AI Bot एंट्री' : 'ERP एंट्री') . ') के माल की एक भी FG QC रिपोर्ट नहीं है। डिस्पैच से पहले Spool जाँचें!',
+                        'action_label' => '#' . $eid . ' की FG QC जोड़ें',
                         'route'        => 'Qc/long_test_add/0/' . $eid,
                     );
                 }
@@ -1886,9 +1886,9 @@ class Traceabilitymodel extends CI_Model
                     $row_flags[] = 'High Scrap ' . $r['scrap_pct'] . '%';
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'High Scrap (' . $r['scrap_pct'] . '% / ' . number_format($scr, 1) . ' Kg) on Entry #' . $eid,
-                        'detail'       => 'Scrap exceeded 5% threshold on ' . $r['machine_name'] . ' (' . $r['entry_date'] . ', Op: ' . $r['operator_name'] . ').',
-                        'action_label' => 'Review Entry #' . $eid,
+                        'title'        => 'Entry #' . $eid . ' में ज़्यादा स्क्रैप (' . $r['scrap_pct'] . '% / ' . number_format($scr, 1) . ' Kg)',
+                        'detail'       => $r['machine_name'] . ' (' . $r['entry_date'] . ', ऑपरेटर: ' . $r['operator_name'] . ') पर स्क्रैप 5% की सीमा से ऊपर गया है।',
+                        'action_label' => 'Entry #' . $eid . ' जाँचें',
                         'route'        => 'Production/rope_pro_add/' . $eid,
                     );
                 }
@@ -1896,9 +1896,9 @@ class Traceabilitymodel extends CI_Model
                     $row_flags[] = 'No BOM Deduction';
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'RM WIP Consumption JSON missing on Entry #' . $eid,
-                        'detail'       => 'WIP wire deduction (`bom_consumption_json`) was not recorded for this run (' . $r['entry_date'] . '). Re-save entry if WIP stock needs adjustment.',
-                        'action_label' => 'Open Entry #' . $eid,
+                        'title'        => 'Entry #' . $eid . ' में RM WIP खपत (BOM Log) गायब है',
+                        'detail'       => $r['entry_date'] . ' के इस रन में WIP वायर कटौती रिकॉर्ड नहीं हुई है। WIP स्टॉक सही करने के लिए एंट्री फिर से सेव करें।',
+                        'action_label' => 'Entry #' . $eid . ' खोलें',
                         'route'        => 'Production/rope_pro_add/' . $eid,
                     );
                 }
@@ -1914,9 +1914,9 @@ class Traceabilitymodel extends CI_Model
         if (empty($entries)) {
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No Shopfloor Production Entries logged',
-                'detail'       => 'No `production_entry` runs found for this plan/order. Log shift production via ERP or Telegram AI Bot.',
-                'action_label' => '+ Log Production',
+                'title'        => 'कोई शॉपफ्लोर प्रोडक्शन एंट्री दर्ज नहीं है',
+                'detail'       => 'इस प्लान/ऑर्डर के लिए कोई प्रोडक्शन रन नहीं मिला। ERP या Telegram AI Bot से शिफ्ट प्रोडक्शन दर्ज करें।',
+                'action_label' => '+ प्रोडक्शन दर्ज करें',
                 'route'        => 'Production/rope_pro_add',
             );
         }
@@ -1925,7 +1925,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 7,
             'key'         => 'production',
             'title'       => 'Production Entries',
-            'subtitle'    => 'Machine Runs, Operator, Mtrs, Kg, Scrap & AI Bot',
+            'subtitle'    => 'मशीन रन, ऑपरेटर, Mtr, Kg, स्क्रैप और AI Bot',
             'icon'        => '⚙️',
             'has_data'    => !empty($entries),
             'status'      => $this->calc_stage_status(!empty($entries), $gaps),
@@ -1941,8 +1941,8 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'Production Register', 'route' => 'Production/ropelist'),
-                array('label' => '+ New Production Entry', 'route' => 'Production/rope_pro_add'),
+                array('label' => 'प्रोडक्शन रजिस्टर', 'route' => 'Production/ropelist'),
+                array('label' => '+ नई प्रोडक्शन एंट्री', 'route' => 'Production/rope_pro_add'),
             ),
         );
     }
@@ -1976,9 +1976,9 @@ class Traceabilitymodel extends CI_Model
                 if (trim((string)($qb['inspector_name'] ?? '')) === '') {
                     $gaps[] = array(
                         'severity'     => 'amber',
-                        'title'        => 'QC Inspector name blank on ' . $qb['qc_batch_no'],
-                        'detail'       => 'Inspector name is required on Test Certificates (TC) and PDIR reports.',
-                        'action_label' => 'Edit ' . $qb['qc_batch_no'],
+                        'title'        => $qb['qc_batch_no'] . ' में QC इंस्पेक्टर का नाम खाली है',
+                        'detail'       => 'Test Certificate (TC) और PDIR रिपोर्ट के लिए इंस्पेक्टर का नाम ज़रूरी है।',
+                        'action_label' => $qb['qc_batch_no'] . ' एडिट करें',
                         'route'        => 'Qc/long_test_add/' . intval($qb['id']),
                     );
                 }
@@ -2029,18 +2029,18 @@ class Traceabilitymodel extends CI_Model
             foreach ($zero_bl_by_batch as $bid => $info) {
                 $gaps[] = array(
                     'severity'     => 'red',
-                    'title'        => $info['cnt'] . ' FG spool(s) have 0 Breaking Load / UTS in ' . $info['bno'],
-                    'detail'       => 'Mandatory rope breaking load (kN) and tensile (UTS) readings are 0.00. Fill test values so Customer TC & PDIR show verified strength data.',
-                    'action_label' => 'Enter QC Readings (' . $info['bno'] . ')',
+                    'title'        => $info['bno'] . ' में ' . $info['cnt'] . ' FG Spool का Breaking Load / UTS 0 है',
+                    'detail'       => 'रोप का ज़रूरी ब्रेकिंग लोड (kN) और टेन्साइल (UTS) रीडिंग 0.00 है। असली रीडिंग भरें ताकि कस्टमर TC और PDIR में सही मज़बूती दिखे।',
+                    'action_label' => 'QC रीडिंग भरें (' . $info['bno'] . ')',
                     'route'        => 'Qc/long_test_add/' . $bid,
                 );
             }
             foreach ($zero_len_by_batch as $bid => $info) {
                 $gaps[] = array(
                     'severity'     => 'amber',
-                    'title'        => $info['cnt'] . ' FG spool(s) missing Length (m) or Lay Length in ' . $info['bno'],
-                    'detail'       => 'Spool length / lay length is 0.00 — fill these for accurate Packing List & PDIR inspection report.',
-                    'action_label' => 'Update Spool Specs',
+                    'title'        => $info['bno'] . ' में ' . $info['cnt'] . ' FG Spool की लंबाई (Mtr) या Lay Length खाली है',
+                    'detail'       => 'Spool लंबाई / Lay Length 0.00 है — सही Packing List और PDIR रिपोर्ट के लिए इन्हें भरें।',
+                    'action_label' => 'Spool विवरण अपडेट करें',
                     'route'        => 'Qc/long_test_add/' . $bid,
                 );
             }
@@ -2083,9 +2083,9 @@ class Traceabilitymodel extends CI_Model
                 if (trim((string)($dr['spool_ids'] ?? '')) === '' && trim((string)($dr['spool_nos'] ?? '')) === '' && intval($dr['is_it_cancel'] ?? 0) === 0) {
                     $gaps[] = array(
                         'severity'     => 'red',
-                        'title'        => 'Dispatch ' . $inv_disp . ' (' . number_format(floatval($dr['qty']), 1) . ' Kg) has NO FG Spools linked!',
-                        'detail'       => 'This dispatch invoice was billed without selecting QC-passed spool IDs (`spool_ids` is empty). Link spools to maintain full batch-to-customer recall traceability.',
-                        'action_label' => 'Edit Dispatch ' . $inv_disp,
+                        'title'        => 'Dispatch ' . $inv_disp . ' (' . number_format(floatval($dr['qty']), 1) . ' Kg) से कोई FG Spool लिंक नहीं है!',
+                        'detail'       => 'इस डिस्पैच Invoice में QC-पास Spool चुने बिना बिल बन गया है। बैच से कस्टमर तक की ट्रेसबिलिटी के लिए Spool लिंक करें।',
+                        'action_label' => 'Dispatch ' . $inv_disp . ' एडिट करें',
                         'route'        => 'Dispatch/add_dispatch/' . $did,
                     );
                 }
@@ -2095,18 +2095,18 @@ class Traceabilitymodel extends CI_Model
                     if (floatval($dr['grandtotal'] ?? 0) >= 50000 && trim((string)($dr['eway_bill_no'] ?? '')) === '') {
                         $gaps[] = array(
                             'severity'     => 'amber',
-                            'title'        => 'E-Way Bill No. missing on Invoice ' . $inv_disp . ' (₹' . ind_num(floatval($dr['grandtotal']), 0) . ')',
-                            'detail'       => 'GST invoice exceeds ₹50,000 without an E-Way Bill number recorded.',
-                            'action_label' => 'Update Dispatch ' . $inv_disp,
+                            'title'        => 'Invoice ' . $inv_disp . ' (₹' . ind_num(floatval($dr['grandtotal']), 0) . ') में E-Way Bill नंबर गायब है',
+                            'detail'       => '₹50,000 से अधिक के GST इनवॉइस में E-Way Bill नंबर दर्ज होना चाहिए।',
+                            'action_label' => 'Dispatch ' . $inv_disp . ' अपडेट करें',
                             'route'        => 'Dispatch/add_dispatch/' . $did,
                         );
                     }
                     if (trim((string)($dr['lr_no'] ?? '')) === '') {
                         $gaps[] = array(
                             'severity'     => 'amber',
-                            'title'        => 'LR / Bilty No. missing on Dispatch ' . $inv_disp,
-                            'detail'       => 'Transporter LR number is blank — fill it for freight proof & delivery tracking.',
-                            'action_label' => 'Edit Dispatch ' . $inv_disp,
+                            'title'        => 'Dispatch ' . $inv_disp . ' में LR / बिल्टी नंबर गायब है',
+                            'detail'       => 'ट्रांसपोर्टर LR नंबर खाली है — भाड़ा प्रूफ और डिलीवरी ट्रैकिंग के लिए इसे भरें।',
+                            'action_label' => 'Dispatch ' . $inv_disp . ' एडिट करें',
                             'route'        => 'Dispatch/add_dispatch/' . $did,
                         );
                     }
@@ -2118,18 +2118,18 @@ class Traceabilitymodel extends CI_Model
             $first_pe = !empty($stage7['records']) ? intval($stage7['records'][0]['entry_id']) : 0;
             $gaps[] = array(
                 'severity'     => 'red',
-                'title'        => 'No FG Spool QC Inspection found',
-                'detail'       => 'Finished rope/strand spools have not been tested in FG QC (`qc_log_test` / `qc_test1`).',
-                'action_label' => $first_pe > 0 ? 'Add FG Spool QC' : 'Open FG QC List',
+                'title'        => 'कोई FG Spool QC निरीक्षण नहीं मिला',
+                'detail'       => 'तैयार रोप/स्ट्रैंड Spool की अभी FG QC जाँच दर्ज नहीं हुई है।',
+                'action_label' => $first_pe > 0 ? 'FG Spool QC जोड़ें' : 'FG QC लिस्ट खोलें',
                 'route'        => $first_pe > 0 ? ('Qc/long_test_add/0/' . $first_pe) : 'Qc/list_log_test',
             );
         }
         if (empty($dispatches)) {
             $gaps[] = array(
                 'severity'     => 'amber',
-                'title'        => 'Not Yet Dispatched to Customer',
-                'detail'       => 'No Dispatch Invoice (`dispatch`) linked yet. Once FG QC passes, create the Dispatch Invoice & Print Pack.',
-                'action_label' => '+ Create Dispatch',
+                'title'        => 'कस्टमर को अभी डिस्पैच नहीं हुआ है',
+                'detail'       => 'अभी कोई Dispatch Invoice लिंक नहीं है। FG QC पास होने पर डिस्पैच Invoice और प्रिंट पैक बनाएँ।',
+                'action_label' => '+ डिस्पैच बनाएँ',
                 'route'        => 'Dispatch/add_dispatch',
             );
         }
@@ -2138,7 +2138,7 @@ class Traceabilitymodel extends CI_Model
             'stage_no'    => 8,
             'key'         => 'fg_qc_dispatch',
             'title'       => 'FG Spool QC & Dispatch',
-            'subtitle'    => 'Spool Test Results, Invoice, Packing, TC & PDIR',
+            'subtitle'    => 'Spool टेस्ट रिपोर्ट, Invoice, Packing, TC और PDIR',
             'icon'        => '📦',
             'has_data'    => (!empty($spools) || !empty($qc_batches) || !empty($dispatches)),
             'status'      => $this->calc_stage_status((!empty($spools) || !empty($dispatches)), $gaps),
@@ -2153,9 +2153,9 @@ class Traceabilitymodel extends CI_Model
             ),
             'gaps'        => $gaps,
             'quick_links' => array(
-                array('label' => 'FG QC Register', 'route' => 'Qc/list_log_test'),
-                array('label' => 'Dispatch Register', 'route' => 'Dispatch/dispatch_list'),
-                array('label' => '+ New Dispatch', 'route' => 'Dispatch/add_dispatch'),
+                array('label' => 'FG QC रजिस्टर', 'route' => 'Qc/list_log_test'),
+                array('label' => 'डिस्पैच रजिस्टर', 'route' => 'Dispatch/dispatch_list'),
+                array('label' => '+ नया डिस्पैच', 'route' => 'Dispatch/add_dispatch'),
             ),
         );
     }
