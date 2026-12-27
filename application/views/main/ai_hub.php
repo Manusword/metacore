@@ -226,7 +226,10 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
         <div class="aih-card mb-3">
             <div class="aih-sec">
                 <span>🤖 6 Dedicated Telegram Bots (Chat + Purchase + Production + QC + Dispatch + AI To-Do)</span>
-                <button type="button" class="aih-btn info" onclick="mbLoadBots()">↻ Refresh Bots</button>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <button type="button" id="mb_master_toggle_btn" class="aih-btn success" onclick="mbToggleMaster()" style="font-weight:800;">🟢 Bot: ON</button>
+                    <button type="button" class="aih-btn info" onclick="mbLoadBots()">↻ Refresh Bots</button>
+                </div>
             </div>
             <div style="font-size:11.5px; color:var(--erp-text-muted); margin-bottom:10px;">
                 Har department ke liye alag bot banayein (<b>@BotFather → /newbot</b>), token paste karein aur <b>Save</b> dabayein. Sabhi 6 bots aapke <b>Strict Whitelist Lock</b> se protected hain!
@@ -249,8 +252,52 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
             </div>
         </div>
         <script>
+        var mbMasterEnabled = true;
+        function mbRenderMasterBtn(on) {
+            mbMasterEnabled = !!on;
+            var $btn = $('#mb_master_toggle_btn');
+            if (!$btn.length) return;
+            if (mbMasterEnabled) {
+                $btn.removeClass('danger').addClass('success').html('🟢 Telegram: ON &nbsp;(Click to OFF)');
+                $btn.css({ background: '#16a34a', borderColor: '#15803d', color: '#fff' });
+            } else {
+                $btn.removeClass('success').addClass('danger').html('🔴 Telegram: OFF &nbsp;(Click to ON)');
+                $btn.css({ background: '#dc2626', borderColor: '#b91c1c', color: '#fff' });
+            }
+        }
+        function mbToggleMaster() {
+            var nextState = mbMasterEnabled ? 0 : 1;
+            var msg = nextState === 0
+                ? 'Is server par saare Telegram Bots (Webhook + Cron + Poll) band karne hain?'
+                : 'Is server par Telegram Bots wapas ON karne hain?';
+            if (!confirm(msg)) return;
+            var $btn = $('#mb_master_toggle_btn');
+            $btn.prop('disabled', true).text('Updating...');
+            $.ajax({
+                url: '<?php echo base_url("index.php/Ai_telegram/toggle_master"); ?>',
+                type: 'POST', contentType: 'application/json', dataType: 'json',
+                data: JSON.stringify({ enabled: nextState }),
+                success: function(r) {
+                    $btn.prop('disabled', false);
+                    if (r && r.ok) {
+                        mbRenderMasterBtn(r.master_enabled);
+                        alert((r.master_enabled ? '🟢 ' : '🔴 ') + r.message);
+                        mbLoadBots();
+                    } else {
+                        mbRenderMasterBtn(mbMasterEnabled);
+                        alert('⚠️ ' + (r ? r.error : 'Failed'));
+                    }
+                },
+                error: function() {
+                    $btn.prop('disabled', false);
+                    mbRenderMasterBtn(mbMasterEnabled);
+                    alert('⚠️ Network error while toggling Telegram Bots.');
+                }
+            });
+        }
         function mbLoadBots() {
             $.getJSON('<?php echo base_url("index.php/Ai_telegram/bots_list"); ?>', function(res) {
+                if (res && typeof res.master_enabled !== 'undefined') mbRenderMasterBtn(res.master_enabled);
                 var bots = (res && res.bots) ? res.bots : [];
                 if (!bots.length) return;
                 var icons = { chat: '💬', purchase: '📥', production: '⚙️', qc: '🔬', dispatch: '🚚', todo: '📝' };

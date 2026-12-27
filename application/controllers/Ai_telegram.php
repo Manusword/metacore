@@ -36,9 +36,69 @@ class Ai_telegram extends CI_Controller
         return true;
     }
 
+    private function _ensure_master_col()
+    {
+        if ($this->db->table_exists('ai_settings') && !$this->db->field_exists('telegram_enabled', 'ai_settings')) {
+            @$this->db->query("ALTER TABLE ai_settings ADD COLUMN telegram_enabled TINYINT(1) NOT NULL DEFAULT 1");
+        }
+    }
+
+    private function _is_master_enabled($cid = 1)
+    {
+        $this->_ensure_master_col();
+        if (!$this->db->table_exists('ai_settings')) return true;
+        $row = $this->db->select('telegram_enabled')->get_where('ai_settings', array('company_id' => intval($cid) ?: 1))->row_array();
+        if (empty($row) || !array_key_exists('telegram_enabled', $row)) return true;
+        return intval($row['telegram_enabled']) === 1;
+    }
+
+    /* ---------- 0. MASTER ON/OFF SWITCH (FOR ONLINE vs OFFLINE SWITCHING) ---------- */
+    public function toggle_master()
+    {
+        $this->require_login();
+        $this->_ensure_master_col();
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
+        $enable = isset($body['enabled']) ? (intval($body['enabled']) === 1 ? 1 : 0) : ($this->_is_master_enabled($cid) ? 0 : 1);
+
+        $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_enabled' => $enable));
+        $cleared = 0;
+        if ($enable === 0) {
+            // Also clear webhook on main bot & all dedicated bots so Telegram stops pushing here
+            $main_tok = $this->Telegrammodel->get_token($cid);
+            if ($main_tok !== '') {
+                $this->Telegrammodel->tg_request($main_tok, 'deleteWebhook', array('drop_pending_updates' => false));
+                $this->db->where('company_id', $cid)->update('ai_settings', array('telegram_webhook_url' => ''));
+                $cleared++;
+            }
+            if ($this->db->table_exists('ai_telegram_bots')) {
+                $bots = $this->db->get_where('ai_telegram_bots', array('company_id' => $cid))->result_array();
+                foreach ($bots as $b) {
+                    $btok = trim((string)($b['bot_token'] ?? ''));
+                    if ($btok !== '') {
+                        $this->Telegrammodel->tg_request($btok, 'deleteWebhook', array('drop_pending_updates' => false));
+                        $this->db->where('id', intval($b['id']))->update('ai_telegram_bots', array('webhook_url' => ''));
+                        $cleared++;
+                    }
+                }
+            }
+        }
+        $this->json_out(array(
+            'ok'             => true,
+            'master_enabled' => ($enable === 1),
+            'cleared_hooks'  => $cleared,
+            'message'        => ($enable === 1)
+                ? 'Telegram Bots turned ON on this server!'
+                : "Telegram Bots turned OFF on this server ({$cleared} webhook(s) cleared, polling/cron paused)!"
+        ));
+    }
+
     /* ---------- 1. PUBLIC TELEGRAM WEBHOOK RECEIVER (MAIN + DEDICATED BOTS) ---------- */
     public function webhook($role = 'chat')
     {
+        if (!$this->_is_master_enabled(1)) {
+            $this->json_out(array('ok' => true, 'skipped' => 'master_off'));
+        }
         $role = strtolower(trim((string)($role ?: 'chat')));
         $raw = file_get_contents('php://input');
         $upd = json_decode((string)$raw, true);
@@ -53,6 +113,9 @@ class Ai_telegram extends CI_Controller
     {
         $this->require_login();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
+        if (!$this->_is_master_enabled($cid)) {
+            $this->json_out(array('ok' => false, 'master_enabled' => false, 'error' => 'Telegram Bots are turned OFF on this server. Click ON button to resume.'));
+        }
         $res = $this->Telegrammodel->poll_updates($cid);
         $mb  = $this->Multibotmodel->poll_all_dedicated_bots($cid);
         $res['processed'] = intval($res['processed'] ?? 0) + intval($mb['processed'] ?? 0);
@@ -83,6 +146,11 @@ class Ai_telegram extends CI_Controller
             try {
                 // Reconnect MySQL safely if idle
                 if (isset($this->db)) $this->db->reconnect();
+                if (!$this->_is_master_enabled(1)) {
+                    $log("Paused: Telegram Bots Master Switch is OFF.");
+                    sleep(5);
+                    continue;
+                }
                 $res = $this->Telegrammodel->poll_updates(1);
                 $this->Multibotmodel->poll_all_dedicated_bots(1);
                 $this->Meetingmodel->send_today_reminders_to_telegram(1, false);
@@ -132,6 +200,9 @@ class Ai_telegram extends CI_Controller
         }
 
         $cid = 1;
+        if (!$this->_is_master_enabled($cid)) {
+            return array('ok' => true, 'skipped' => 'master_off');
+        }
         $end_time = time() + max(0, intval($duration_sec));
         $total_processed = 0;
         $loops = 0;
@@ -298,7 +369,11 @@ class Ai_telegram extends CI_Controller
     {
         $this->require_login();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
-        $this->json_out(array('ok' => true, 'bots' => $this->Multibotmodel->get_all_bots($cid)));
+        $this->json_out(array(
+            'ok'             => true,
+            'master_enabled' => $this->_is_master_enabled($cid),
+            'bots'           => $this->Multibotmodel->get_all_bots($cid)
+        ));
     }
 
     public function bot_save()
