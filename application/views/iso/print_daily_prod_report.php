@@ -21,7 +21,10 @@ $rw_list = (isset($rw_rows) && is_array($rw_rows)) ? $rw_rows : array();
     .toolbar { background: #0f172a; color: #fff; padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
     .toolbar input[type="date"] { padding: 4px 6px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: #fff; font-size: 11px; }
     .toolbar button { background: #e37209; color: #fff; border: none; border-radius: 5px; padding: 5px 12px; font-weight: 700; cursor: pointer; font-size: 11.5px; }
-    .page { width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff; padding: 8mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
+    .zoom-box { display: inline-flex; align-items: center; gap: 4px; background: #1e293b; border: 1px solid #475569; border-radius: 5px; padding: 2px 5px; }
+    .zoom-box button { background: #334155; padding: 2px 8px; font-size: 12px; line-height: 1.2; }
+    .zoom-box span { min-width: 38px; text-align: center; font-weight: 700; font-size: 11px; color: #fb923c; }
+    .page { width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff; padding: 8mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); zoom: 1.4; }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
     table.hdr td { border: 1px solid #111; padding: 5px 8px; vertical-align: middle; }
     h3.sec { font-size: 10.5px; font-weight: 800; background: #e2e8f0; color: #0f172a; border: 1px solid #222; border-bottom: none; padding: 4px 8px; margin: 8px 0 0; }
@@ -31,7 +34,7 @@ $rw_list = (isset($rw_rows) && is_array($rw_rows)) ? $rw_rows : array();
     .sig-row { margin-top: 18px; display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; }
     .sig-box { width: 32%; border-top: 1px solid #111; padding-top: 4px; text-align: center; }
     @page { size: A4 landscape; margin: 4mm; }
-    @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 100%; min-height: auto; padding: 2mm; } h3.sec { background: #e2e8f0 !important; color: #000 !important; } }
+    @media print { body { background: #fff; } .toolbar { display: none !important; } .page { margin: 0; box-shadow: none; width: 100%; min-height: auto; padding: 2mm; zoom: 1 !important; transform: none !important; } h3.sec { background: #e2e8f0 !important; color: #000 !important; } }
 </style>
 </head>
 <body>
@@ -41,6 +44,11 @@ $rw_list = (isset($rw_rows) && is_array($rw_rows)) ? $rw_rows : array();
         <input type="date" name="from" value="<?php echo htmlspecialchars($from_dt); ?>">
         <input type="date" name="to" value="<?php echo htmlspecialchars($to_dt); ?>">
         <button type="submit">Filter</button>
+        <div class="zoom-box" title="Screen Zoom (print always stays 100% A4)">
+            <button type="button" onclick="chgDprZoom(-10)">&minus;</button>
+            <span id="dpr_zoom_val">140%</span>
+            <button type="button" onclick="chgDprZoom(10)">+</button>
+        </div>
         <button type="button" onclick="window.print()">&#128424; Print A4 Landscape</button>
         <button type="button" style="background:#475569;" onclick="window.close()">Close</button>
     </form>
@@ -137,5 +145,15 @@ $rw_list = (isset($rw_rows) && is_array($rw_rows)) ? $rw_rows : array();
         <div class="sig-box">APPROVED BY — M.R. / GM</div>
     </div>
 </div>
+<script>
+var dprZoom = 140;
+function chgDprZoom(delta) {
+    dprZoom = Math.min(200, Math.max(60, dprZoom + delta));
+    var pg = document.querySelector('.page');
+    if (pg) pg.style.zoom = (dprZoom / 100).toFixed(2);
+    var lbl = document.getElementById('dpr_zoom_val');
+    if (lbl) lbl.textContent = dprZoom + '%';
+}
+</script>
 </body>
 </html>
