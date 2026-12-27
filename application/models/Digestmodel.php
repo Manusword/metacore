@@ -213,6 +213,18 @@ class Digestmodel extends CI_Model
     public function format_digest_telegram($d, $slot_label = 'Daily Factory Digest')
     {
         $dt_lbl = date('d M Y (D)', strtotime($d['date']));
+        $dh = null;
+        try {
+            $this->load->model('Datahealthmodel');
+            $dh = $this->Datahealthmodel->quick_counts(intval($d['company_id'] ?? 0) ?: 1, 120);
+        } catch (Throwable $e) {
+            $dh = null;
+        }
+        $dh_line = '';
+        if (is_array($dh) && (intval($dh['red'] ?? 0) > 0 || intval($dh['amber'] ?? 0) > 0)) {
+            $dh_line = "• Data Health ({$dh['score']}%): *{$dh['red']} Red* / *{$dh['amber']} Amber* gaps";
+        }
+
         $lines = array(
             "🏭 *MetalCore Industries — {$slot_label}*",
             "📅 {$dt_lbl}",
@@ -233,6 +245,9 @@ class Digestmodel extends CI_Model
             "• Licenses Expiring (30d): *{$d['expiring_licenses']}*",
             "• Today's Tasks / Reminders: *{$d['due_tasks_today']}*",
         );
+        if ($dh_line !== '') {
+            $lines[] = $dh_line;
+        }
 
         if (!empty($d['pending_rm_qc_list'])) {
             $lines[] = "";
@@ -252,6 +267,16 @@ class Digestmodel extends CI_Model
             foreach ($d['low_stock_items'] as $ls) {
                 $lines[] = "  - {$ls['name']}: *" . number_format(floatval($ls['current_qty']), 1) . " {$ls['unit_name']}* (Reorder: " . number_format(floatval($ls['reorder']), 0) . ")";
                 if (++$c >= 5) break;
+            }
+        }
+
+        if (is_array($dh) && !empty($dh['top']) && intval($dh['red'] ?? 0) > 0) {
+            $lines[] = "";
+            $lines[] = "🩺 *Data Health Gaps (Fix in ERP → Data Health):*";
+            $c = 0;
+            foreach ($dh['top'] as $tg) {
+                $lines[] = "  - {$tg['module']}: *{$tg['bad']}* — {$tg['what']}";
+                if (++$c >= 3) break;
             }
         }
         return implode("\n", $lines);
@@ -467,6 +492,35 @@ class Digestmodel extends CI_Model
                 'route' => 'Governance/system_hub',
                 'count' => $d['expiring_licenses'],
             );
+        }
+
+        // High-priority Data Health missing-data alert
+        try {
+            $this->load->model('Datahealthmodel');
+            $dh = $this->Datahealthmodel->quick_counts($cid, 120);
+            $dh_red = intval($dh['red'] ?? 0);
+            $dh_amber = intval($dh['amber'] ?? 0);
+            if ($dh_red > 0 || $dh_amber > 0) {
+                $mods = array();
+                foreach (($dh['top'] ?? array()) as $tg) {
+                    $mods[] = $tg['module'] . ' (' . intval($tg['bad']) . ')';
+                    if (count($mods) >= 3) break;
+                }
+                $sub = ($dh_red > 0 ? "{$dh_red} Red" : '')
+                     . ($dh_red > 0 && $dh_amber > 0 ? ' + ' : '')
+                     . ($dh_amber > 0 ? "{$dh_amber} Amber" : '')
+                     . (!empty($mods) ? ' — ' . implode(', ', $mods) : ' — Open Data Health Center');
+                $items[] = array(
+                    'type'  => $dh_red > 0 ? 'red' : 'amber',
+                    'icon'  => '🩺',
+                    'title' => "Data Health {$dh['score']}% — " . ($dh_red > 0 ? "{$dh_red} Critical Missing-Data Gap(s)" : "{$dh_amber} Data Warning(s)"),
+                    'sub'   => $sub,
+                    'route' => 'Datahealth/index',
+                    'count' => $dh_red > 0 ? $dh_red : $dh_amber,
+                );
+            }
+        } catch (Throwable $e) {
+            log_message('error', 'Digestmodel Datahealth check: ' . $e->getMessage());
         }
 
         $total_badge = 0;
