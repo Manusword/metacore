@@ -4,7 +4,7 @@ $red     = intval($scan['red']);
 $amber   = intval($scan['amber']);
 $groups  = $scan['groups'];
 $score_col = $score >= 90 ? 'var(--erp-green)' : ($score >= 70 ? 'var(--erp-amber)' : 'var(--erp-red)');
-$score_msg = $score >= 90 ? 'Data Clean — Sab Theek' : ($score >= 70 ? 'Dhyan Dein — kuch data baaki' : 'Turant Action — data me bade gaps');
+$score_msg = $score >= 90 ? 'डेटा क्लीन — सब ठीक है' : ($score >= 70 ? 'ध्यान दें — कुछ डेटा बाकी है' : 'तुरंत एक्शन लें — डेटा में बड़े गैप्स हैं');
 $fill_total = 0;
 foreach ($autofill as $a) $fill_total += intval($a['count']);
 $modules = array();
@@ -63,7 +63,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
         <div>
             <h3 class="dh-title">🩺 Factory Data Health &amp; Missing-Data Control Center</h3>
-            <div class="dh-sub">Production, Energy, Attendance, QC, Plan, Store, PO &amp; Maintenance — kahan data missing hai, kaise bharna hai, aur 1-click fix. Last scan: <?php echo date('d-M-Y h:i A', strtotime($scan['scanned_at'])); ?></div>
+            <div class="dh-sub">Production, Energy, Attendance, QC, Plan, Store, PO &amp; Maintenance — कहाँ डेटा मिसिंग है, कैसे भरना है, और 1-Click Fix। Last scan: <?php echo date('d-M-Y h:i A', strtotime($scan['scanned_at'])); ?></div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Datahealth/index')">🔄 Re-scan Now</button>
@@ -82,8 +82,8 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                 </div>
             </div>
         </div>
-        <div class="col-lg-2 col-md-4 col-6 mb-2"><div class="dh-kpi" style="border-left-color:var(--erp-red);"><div class="kl">🔴 Critical (Red)</div><div class="kv" style="color:var(--erp-red);"><?php echo ind_num($red); ?></div><div class="ks">Turant bharna zaroori</div></div></div>
-        <div class="col-lg-2 col-md-4 col-6 mb-2"><div class="dh-kpi" style="border-left-color:var(--erp-amber);"><div class="kl">🟠 Warning (Amber)</div><div class="kv" style="color:var(--erp-amber);"><?php echo ind_num($amber); ?></div><div class="ks">Aaj-kal me bharein</div></div></div>
+        <div class="col-lg-2 col-md-4 col-6 mb-2"><div class="dh-kpi" style="border-left-color:var(--erp-red);"><div class="kl">🔴 Critical (Red)</div><div class="kv" style="color:var(--erp-red);"><?php echo ind_num($red); ?></div><div class="ks">तुरंत भरना ज़रूरी</div></div></div>
+        <div class="col-lg-2 col-md-4 col-6 mb-2"><div class="dh-kpi" style="border-left-color:var(--erp-amber);"><div class="kl">🟠 Warning (Amber)</div><div class="kv" style="color:var(--erp-amber);"><?php echo ind_num($amber); ?></div><div class="ks">आज-कल में भरें</div></div></div>
         <div class="col-lg-2 col-md-4 col-6 mb-2"><div class="dh-kpi" style="border-left-color:var(--erp-cyan);"><div class="kl">Modules With Gaps</div><div class="kv"><?php echo count($modules); ?></div><div class="ks"><?php echo intval($scan['checks']); ?> live checks run</div></div></div>
         <div class="col-lg-2 col-md-4 col-6 mb-2"><div class="dh-kpi" style="border-left-color:var(--erp-green);"><div class="kl">⚡ Safe Auto-Fill Ready</div><div class="kv" style="color:var(--erp-green);"><?php echo ind_num($fill_total); ?></div><div class="ks">records, 1-click &amp; undoable</div></div></div>
     </div>
@@ -92,7 +92,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
             <div>
                 <div style="font-weight:800; font-size:15px; color:var(--erp-text-strong);">⚡ 1-Click Safe Auto-Fill</div>
-                <div class="dh-sub">Sirf wahi fields jo bina guess ke fill ho sakte hain. Har change log hota hai (old → new) aur neeche history se Undo ho sakta hai. Existing values kabhi overwrite nahi hoti.</div>
+                <div class="dh-sub">सिर्फ़ वही फ़ील्ड्स जो बिना अनुमान के फ़िल हो सकते हैं। हर बदलाव लॉग होता है (old → new) और नीचे हिस्ट्री से Undo हो सकता है। मौजूदा वैल्यू कभी ओवरराइट नहीं होती।</div>
             </div>
             <button type="button" class="dh-btn-safe" id="dh_all_btn" <?php echo $fill_total > 0 ? '' : 'disabled'; ?> onclick="dhRun('all')">⚡ Run All Safe Auto-Fills (<?php echo intval($fill_total); ?>)</button>
         </div>
@@ -143,7 +143,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                 </thead>
                 <tbody>
                 <?php if (empty($groups)): ?>
-                    <tr><td colspan="6" class="text-center" style="padding:20px; color:var(--erp-text-muted);">Koi module scan nahi ho paya.</td></tr>
+                    <tr><td colspan="6" class="text-center" style="padding:20px; color:var(--erp-text-muted);">कोई मॉड्यूल स्कैन नहीं हो पाया।</td></tr>
                 <?php endif; ?>
                 <?php foreach ($groups as $i => $g):
                     $st = $g['bad'] === 0 ? 'ok' : $g['sev'];
@@ -184,7 +184,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                                         <?php endif; ?>
                                     </div>
                                 <?php endforeach; ?>
-                                <?php if (count($g['rows']) > 50): ?><div class="dh-sub" style="padding-top:6px;">… +<?php echo count($g['rows']) - 50; ?> aur record(s) — list me "Fix Now" se dekhein.</div><?php endif; ?>
+                                <?php if (count($g['rows']) > 50): ?><div class="dh-sub" style="padding-top:6px;">… +<?php echo count($g['rows']) - 50; ?> और रिकॉर्ड — लिस्ट में "Fix Now" से देखें।</div><?php endif; ?>
                             </div>
                         </td>
                     </tr>
@@ -205,7 +205,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                 <thead><tr><th>When</th><th>Rule</th><th class="text-center">Records</th><th class="text-center">Fields</th><th>By</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                 <?php if (empty($history)): ?>
-                    <tr><td colspan="7" class="text-center" style="padding:14px; color:var(--erp-text-muted);">Abhi tak koi auto-fill nahi chala.</td></tr>
+                    <tr><td colspan="7" class="text-center" style="padding:14px; color:var(--erp-text-muted);">अभी तक कोई Auto-Fill नहीं चला।</td></tr>
                 <?php else: foreach ($history as $h):
                     $rname = isset($autofill[$h['rule_key']]) ? $autofill[$h['rule_key']]['title'] : $h['rule_key'];
                     $active = intval($h['active_cells']);
@@ -240,8 +240,8 @@ function dhFilter(f, el) {
     if (f !== 'all') $('.dh-tbl tr.dh-det').hide();
 }
 function dhRun(rule) {
-    var label = rule === 'all' ? 'ALL safe auto-fill rules' : 'this auto-fill rule';
-    if (!confirm('Run ' + label + '?\n\nSirf blank/0 fields bharenge, har change log hoga aur Undo ho sakta hai.')) return;
+    var label = rule === 'all' ? 'सभी Safe Auto-Fill नियम' : 'यह Auto-Fill नियम';
+    if (!confirm(label + ' चलाएँ?\n\nसिर्फ़ खाली/0 फ़ील्ड्स भरेंगे, हर बदलाव लॉग होगा और Undo हो सकता है।')) return;
     $('.dh-btn-safe').prop('disabled', true);
     $.post(<?php echo json_encode(site_url('Datahealth/autofill_run')); ?>, { rule: rule }, function (r) {
         dhMsg(!!(r && r.ok), (r && r.message) ? r.message : 'Done');
@@ -252,7 +252,7 @@ function dhRun(rule) {
     });
 }
 function dhUndo(batch) {
-    if (!confirm('Is auto-fill batch ko Undo karein? Fields purani values par wapas jayengi.')) return;
+    if (!confirm('क्या इस Auto-Fill बैच को Undo करें? फ़ील्ड्स पुरानी वैल्यू पर वापस जाएँगी।')) return;
     $.post(<?php echo json_encode(site_url('Datahealth/autofill_undo')); ?>, { batch: batch }, function (r) {
         dhMsg(!!(r && r.ok), (r && r.message) ? r.message : 'Done');
         setTimeout(function () { showPage('Datahealth/index'); }, 1400);

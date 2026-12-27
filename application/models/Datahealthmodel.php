@@ -207,8 +207,8 @@ class Datahealthmodel extends CI_Model
     {
         $out = array();
         $y = date('Y-m-d', strtotime('-1 day'));
-        if (date('w', strtotime($y)) != 0) $out[$y] = 'Kal (Yesterday)';
-        if (intval(date('H')) >= 12 && date('w') != 0) $out[date('Y-m-d')] = 'Aaj (Today)';
+        if (date('w', strtotime($y)) != 0) $out[$y] = 'कल (Yesterday)';
+        if (intval(date('H')) >= 12 && date('w') != 0) $out[date('Y-m-d')] = 'आज (Today)';
         return $out;
     }
 
@@ -227,11 +227,11 @@ class Datahealthmodel extends CI_Model
         foreach ($dates as $d => $lbl) {
             $c = $this->q("SELECT COUNT(*) AS c FROM production_entry WHERE entry_date = ?", array($d));
             if (intval($c[0]['c'] ?? 0) === 0) {
-                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'Koi Production Entry nahi bhari gayi', 'Production/add', $this->daily_sev($d));
+                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'कोई Production Entry नहीं भरी गई', 'Production/add', $this->daily_sev($d));
             }
         }
         return array($this->group('daily_prod', 'Production', 'Daily Production Entry missing (Stranding / Closing / Rewinding shifts)',
-            'Production > Add Entry kholo, date select karo aur har machine / shift ka output Kg + scrap bharo. Machine band thi to Down-time reason daalo.',
+            'Production > Add Entry खोलें, तारीख़ चुनें और हर मशीन / शिफ्ट का आउटपुट Kg + स्क्रैप भरें। मशीन बंद थी तो Down-time कारण डालें।',
             'red', 'Production/add', 'Add Production Entry', max(1, count($dates)), $rows));
     }
 
@@ -243,11 +243,11 @@ class Datahealthmodel extends CI_Model
         foreach ($dates as $d => $lbl) {
             $c = $this->q("SELECT COUNT(*) AS c FROM energy_gate_reading WHERE company_id = ? AND reading_date = ?", array($cid, $d));
             if (intval($c[0]['c'] ?? 0) === 0) {
-                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'Gate Energy Meter reading (kWh) nahi bhari', 'Maintenance/add_meter_reading', $this->daily_sev($d));
+                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'Gate Energy Meter रीडिंग (kWh) नहीं भरी गई', 'Maintenance/add_meter_reading', $this->daily_sev($d));
             }
         }
         return array($this->group('daily_energy', 'Maintenance / Energy', 'Daily Energy Meter reading missing (kWh/kVAh)',
-            'Maintenance > Energy Meter Reading me date select karo — Previous closing reading auto aa jata hai, sirf aaj ka Current kWh daalo. kWh/Kg cost isi se banta hai.',
+            'Maintenance > Energy Meter Reading में तारीख़ चुनें — पिछली क्लोज़िंग रीडिंग अपने-आप आ जाती है, सिर्फ़ आज का Current kWh डालें। kWh/Kg लागत इसी से बनती है।',
             'amber', 'Maintenance/add_meter_reading', 'Add Meter Reading', max(1, count($dates)), $rows));
     }
 
@@ -259,11 +259,11 @@ class Datahealthmodel extends CI_Model
         foreach ($dates as $d => $lbl) {
             $c = $this->q("SELECT COUNT(*) AS c FROM daily_attendance WHERE company_id = ? AND entry_date = ?", array($cid, $d));
             if (intval($c[0]['c'] ?? 0) === 0) {
-                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'Attendance (IN/OUT punch) ek bhi employee ki nahi', 'Hr/attendance_entry_manual', $this->daily_sev($d));
+                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'एक भी कर्मचारी की Attendance (IN/OUT पंच) दर्ज नहीं है', 'Hr/attendance_entry_manual', $this->daily_sev($d));
             }
         }
         return array($this->group('daily_att', 'HR / Attendance', 'Daily Attendance not marked for any employee',
-            'HR > Attendance (Manual) kholo, date select karo aur shift-wise IN/OUT / Present mark karo. Biometric sync fail hua ho to manual bharo.',
+            'HR > Attendance (Manual) खोलें, तारीख़ चुनें और शिफ्ट-वार IN/OUT / Present मार्क करें। बायोमेट्रिक सिंक फ़ेल हुआ हो तो मैन्युअल भरें।',
             'red', 'Hr/attendance_entry_manual', 'Mark Attendance', max(1, count($dates)), $rows));
     }
 
@@ -289,11 +289,11 @@ class Datahealthmodel extends CI_Model
         $rows = array();
         foreach ($list as $r) {
             $age = (!empty($r['invoice_date']) && $r['invoice_date'] !== '0000-00-00') ? (int)floor((time() - strtotime($r['invoice_date'])) / 86400) : 0;
-            $rows[] = $this->row($r['invoice_no'], "{$r['supplier_name']} — {$r['item_cnt']} coil item(s) ka Incoming QC baaki" . ($age > 0 ? " ({$age} din purana)" : ''),
+            $rows[] = $this->row($r['invoice_no'], "{$r['supplier_name']} — {$r['item_cnt']} कॉइल आइटम का Incoming QC बाकी" . ($age > 0 ? " ({$age} दिन पुराना)" : ''),
                 'Qc/rm_qc_add/0/' . intval($r['first_det']), 'red');
         }
         return array($this->group('rm_qc_pending', 'Incoming RM QC', 'Received RM wire invoices with NO Incoming QC inspection (dia / UTS / zinc / chemistry)',
-            'Qc > RM Incoming QC me invoice select karo, har coil ka Dia, Breaking Load/UTS, Zinc (GI) ya Chemistry (SS G304) bharo. QC ke bina RM production me use mat karo.',
+            'Qc > RM Incoming QC में इनवॉइस चुनें, हर कॉइल का Dia, Breaking Load/UTS, Zinc (GI) या Chemistry (SS G304) भरें। QC के बिना RM को प्रोडक्शन में उपयोग न करें।',
             'red', 'Qc/rm_qc_add', 'Do RM QC', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -312,7 +312,7 @@ class Datahealthmodel extends CI_Model
                 'Qc/rm_qc_add/' . intval($r['id']), 'amber');
         }
         return array($this->group('rm_qc_chem', 'Incoming RM QC', 'RM QC batches with Chemical Observed (C %) not entered',
-            'Mill Test Certificate (TC) kholo aur QC form me C / Mn / Si / P / S / Cr / Ni ke observed values bharo. SS G304 me Cr & Ni zaroori hain; GI ke liye kam se kam Carbon.',
+            'Mill Test Certificate (TC) खोलें और QC फ़ॉर्म में C / Mn / Si / P / S / Cr / Ni की observed वैल्यू भरें। SS G304 में Cr और Ni ज़रूरी हैं; GI के लिए कम से कम Carbon भरें।',
             'amber', 'Qc/rm_qc_list', 'Open RM QC', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -337,7 +337,7 @@ class Datahealthmodel extends CI_Model
                 'Qc/list_test1', 'red');
         }
         return array($this->group('fg_qc_zero', 'FG Spool QC', 'Finished Strand/Rope spool QC with 0 Breaking Load / Dia / UTS',
-            'Qc > FG Spool Test list me spool kholo, UTM report se Breaking Load (kN), Dia, UTS (N/mm²) bharo. Bina result ke spool dispatch mat karo.',
+            'Qc > FG Spool Test लिस्ट में स्पूल खोलें, UTM रिपोर्ट से Breaking Load (kN), Dia, UTS (N/mm²) भरें। बिना रिज़ल्ट के स्पूल डिस्पैच न करें।',
             'red', 'Qc/list_test1', 'Open FG QC', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -356,10 +356,10 @@ class Datahealthmodel extends CI_Model
                 ORDER BY P.name LIMIT " . self::SAMPLE_LIMIT);
             $rows = array();
             foreach ($list as $r) {
-                $rows[] = $this->row($r['name'], 'QC Spec (Dia tolerance, Lay length, Breaking Load, UTS) set nahi', 'Qc/spec1_add', 'amber');
+                $rows[] = $this->row($r['name'], 'QC Spec (Dia tolerance, Lay length, Breaking Load, UTS) सेट नहीं है', 'Qc/spec1_add', 'amber');
             }
             $out[] = $this->group('fg_no_spec', 'QC Master', 'FG Strand / Rope products with NO QC Spec (qc_spec1)',
-                'Qc > QC Spec Master me product select karke Dia ± tolerance, Lay Length, Min Breaking Load (kN) & UTS daalo. Bina spec ke QC pass/fail decide nahi ho sakta.',
+                'Qc > QC Spec Master में प्रोडक्ट चुनकर Dia ± tolerance, Lay Length, Min Breaking Load (kN) और UTS डालें। बिना Spec के QC पास/फ़ेल तय नहीं हो सकता।',
                 'amber', 'Qc/spec1_add', 'Add QC Spec', $total, $rows);
         }
         if ($this->has('product_design')) {
@@ -370,10 +370,10 @@ class Datahealthmodel extends CI_Model
                 ORDER BY P.name LIMIT " . self::SAMPLE_LIMIT, array($cid));
             $rows = array();
             foreach ($list as $r) {
-                $rows[] = $this->row($r['name'], 'Product Design / BOM (wire dia x count, lay, RM consumption) nahi bana', 'Productdesign/add', 'amber');
+                $rows[] = $this->row($r['name'], 'Product Design / BOM (wire dia x count, lay, RM consumption) नहीं बना है', 'Productdesign/add', 'amber');
             }
             $out[] = $this->group('fg_no_design', 'Product Design / BOM', 'FG products with NO Product Design / BOM (product_design)',
-                'Product Design > Add me stage-wise BOM banao (Bobbin Winding → Stranding → Closing): construction, wire dia, lay length, scrap allowance %. Isse RM auto-deduct & costing chalti hai.',
+                'Product Design > Add में स्टेज-वार BOM बनाएँ (Bobbin Winding → Stranding → Closing): construction, wire dia, lay length, scrap allowance %। इसी से RM ऑटो-डिडक्ट और कॉस्टिंग चलती है।',
                 'amber', 'Productdesign/add', 'Add Design / BOM', $total, $rows);
         }
         return $out;
@@ -401,11 +401,11 @@ class Datahealthmodel extends CI_Model
             $days = $due ? (int)floor((strtotime($due) - time()) / 86400) : 999;
             $sev = ($days <= 7) ? 'red' : 'amber';
             $rows[] = $this->row($r['cust'] . ' — ' . $r['pname'],
-                ind_num($rem, 1) . ' Kg baaki, kisi Production Plan se link nahi' . ($due ? ' — Due ' . date('d-M-Y', strtotime($due)) . ($days < 0 ? ' (LATE!)' : '') : ''),
+                ind_num($rem, 1) . ' Kg बाकी, किसी Production Plan से लिंक नहीं' . ($due ? ' — Due ' . date('d-M-Y', strtotime($due)) . ($days < 0 ? ' (LATE!)' : '') : ''),
                 'Production/plan', $sev);
         }
         return array($this->group('unplanned_orders', 'Production Plan', 'Pending customer orders NOT planned on any machine',
-            'Production > Plan me order select karke machine + target Kg assign karo (Plan ↔ Order link). Due date nazdeek wale order pehle plan karo.',
+            'Production > Plan में ऑर्डर चुनकर मशीन + टारगेट Kg असाइन करें (Plan ↔ Order लिंक)। नज़दीकी Due Date वाले ऑर्डर पहले प्लान करें।',
             'red', 'Production/plan', 'Plan Order', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -426,17 +426,17 @@ class Datahealthmodel extends CI_Model
         // a) plan link missing (auto-fillable)
         $l = $this->q("SELECT PE.entry_id, PE.entry_date, PE.spec_label, PE.shift " . $base . " AND COALESCE(PE.plan_id,0) = 0 ORDER BY PE.entry_date DESC LIMIT " . self::SAMPLE_LIMIT, array($since));
         $rows = array();
-        foreach ($l as $r) $rows[] = $this->row($lbl($r), 'plan_id = 0 — Production Plan se link nahi (order tracking & OEE me nahi judega)', 'Production/list', 'red');
+        foreach ($l as $r) $rows[] = $this->row($lbl($r), 'plan_id = 0 — Production Plan से लिंक नहीं (ऑर्डर ट्रैकिंग और OEE में नहीं जुड़ेगा)', 'Production/list', 'red');
         $out[] = $this->group('pe_no_plan', 'Production', 'Production entries NOT linked to any Production Plan (plan_id = 0)',
-            'Safe Auto-Fill: jis entry ka design/spec ek hi active plan se match karta hai use auto link ho jata hai. Baaki ko Production List me edit karke plan chuno.',
+            'Safe Auto-Fill: जिस एंट्री का design/spec एक ही सक्रिय प्लान से मैच करता है, वह ऑटो-लिंक हो जाती है। बाकी को Production List में एडिट करके प्लान चुनें।',
             'red', 'Production/list', 'Open Production List', $total, $rows, 'pe_plan_link');
 
         // b) efficiency 0
         $l = $this->q("SELECT PE.entry_id, PE.entry_date, PE.spec_label, PE.shift, PE.total_qty " . $base . " AND COALESCE(PE.eff_per,0) <= 0 AND COALESCE(PE.total_qty,0) > 0 ORDER BY PE.entry_date DESC LIMIT " . self::SAMPLE_LIMIT, array($since));
         $rows = array();
-        foreach ($l as $r) $rows[] = $this->row($lbl($r), 'Efficiency % = 0 jabki ' . ind_num($r['total_qty'], 1) . ' Kg production hui — Speed / Shift hours / Target missing', 'Production/list', 'amber');
+        foreach ($l as $r) $rows[] = $this->row($lbl($r), 'Efficiency % = 0 जबकि ' . ind_num($r['total_qty'], 1) . ' Kg प्रोडक्शन हुई — Speed / Shift hours / Target मिसिंग', 'Production/list', 'amber');
         $out[] = $this->group('pe_eff_zero', 'Production', 'Production entries with Efficiency (eff_per) = 0 despite output',
-            'Entry edit karke Machine Speed (m/min), Shift Hours aur Pitch/Lay daalo — Efficiency % = Actual ÷ Target auto calculate ho jayegi.',
+            'एंट्री एडिट करके Machine Speed (m/min), Shift Hours और Pitch/Lay डालें — Efficiency % = Actual ÷ Target अपने-आप कैलकुलेट हो जाएगी।',
             'amber', 'Production/list', 'Open Production List', $total, $rows);
 
         // c) high scrap > 5%
@@ -451,7 +451,7 @@ class Datahealthmodel extends CI_Model
                 'Production/list', $this->n($r['scrap_pct']) > 10 ? 'red' : 'amber');
         }
         $out[] = $this->group('pe_high_scrap', 'Production / Scrap', 'Production entries with Scrap above 5% (reason / root-cause not reviewed)',
-            'Entry me Scrap reason (wire break, lay-length, zinc flaking, setting loss) remarks me likho aur Production Head se review karwao. 10% se upar = Red.',
+            'एंट्री में स्क्रैप का कारण (wire break, lay-length, zinc flaking, setting loss) रिमार्क्स में लिखें और Production Head से रिव्यू करवाएँ। 10% से ऊपर = Red।',
             'amber', 'Production/list', 'Review Entries', $total, $rows);
 
         // d) missing wt/mt or mc_speed (auto-fillable from plan)
@@ -464,7 +464,7 @@ class Datahealthmodel extends CI_Model
             $rows[] = $this->row($lbl($r), 'Missing: ' . implode(' + ', $m), 'Production/list', 'amber');
         }
         $out[] = $this->group('pe_spec_missing', 'Production', 'Production entries with missing Wt/Mtr or Machine RPM / Speed',
-            'Safe Auto-Fill: plan_id wali entries me Wt/Mtr, Speed aur spec plan se copy ho jate hain. Baaki ko Product Design (calc wt/mtr) dekh kar manually bharo.',
+            'Safe Auto-Fill: plan_id वाली एंट्रीज़ में Wt/Mtr, Speed और spec प्लान से कॉपी हो जाते हैं। बाकी को Product Design (calc wt/mtr) देखकर मैन्युअल भरें।',
             'amber', 'Production/list', 'Open Production List', $total, $rows, 'pe_spec_fill');
         return $out;
     }
@@ -482,12 +482,12 @@ class Datahealthmodel extends CI_Model
         foreach ($list as $r) {
             $fix = $fills[$r['product_id']] ?? null;
             $detail = $fix
-                ? 'Purchase Rate = 0 — Auto-fill ready: ₹' . ind_num($fix['new_rate'], 2) . '/Kg (Inv ' . $fix['invoice_no'] . ')'
-                : 'Purchase Rate = 0 — abhi koi Purchase Invoice nahi, PO/Quotation rate manually daalo';
+                ? 'Purchase Rate = 0 — Auto-Fill तैयार: ₹' . ind_num($fix['new_rate'], 2) . '/Kg (Inv ' . $fix['invoice_no'] . ')'
+                : 'Purchase Rate = 0 — अभी कोई Purchase Invoice नहीं है, PO/Quotation रेट मैन्युअल डालें';
             $rows[] = $this->row($r['name'], $detail, 'Product/add/' . intval($r['product_id']), 'amber');
         }
         return array($this->group('rm_rate', 'Store / RM Master', 'RM wire items (SS G304 / GI) with Purchase Rate = 0',
-            'Safe Auto-Fill: jis RM ka Purchase Invoice aa chuka hai uska latest Active invoice price master me copy ho jata hai. Baaki ke liye Product Master me rate daalo — costing & PO budget isi se banta hai.',
+            'Safe Auto-Fill: जिस RM का Purchase Invoice आ चुका है उसका लेटेस्ट ACTIVE इनवॉइस रेट मास्टर में कॉपी हो जाता है। बाकी के लिए Product Master में रेट डालें — कॉस्टिंग और PO बजट इसी से बनता है।',
             'amber', 'Product/list', 'Open Product Master', intval($tot[0]['c'] ?? 0), $rows, 'rm_rate'));
     }
 
@@ -501,11 +501,11 @@ class Datahealthmodel extends CI_Model
         foreach ($list as $r) {
             $age = (!empty($r['po_date']) && $r['po_date'] !== '0000-00-00') ? (int)floor((time() - strtotime($r['po_date'])) / 86400) : 0;
             $who = ((string)$r['stage'] === '2') ? 'GM Approval' : 'Dept Head Approval';
-            $rows[] = $this->row('PO ' . $r['po_no'], trim("{$r['s_name']} — ₹" . ind_num($this->n($r['grandtotal']), 0) . " — {$who} pending ({$age} din)"),
+            $rows[] = $this->row('PO ' . $r['po_no'], trim("{$r['s_name']} — ₹" . ind_num($this->n($r['grandtotal']), 0) . " — {$who} पेंडिंग ({$age} दिन)"),
                 'Po/new_po_list', $age >= 3 ? 'red' : 'amber');
         }
         return array($this->group('po_pending', 'Purchase / PO', 'Purchase Orders waiting for approval (Stage 1 / 2)',
-            'PO Register kholo, PO review karke Approve/Reject karo. GM approval ke baad PO seedha Approved (Stage 4) ho jata hai. 3+ din purana = Red.',
+            'PO Register खोलें, PO रिव्यू करके Approve/Reject करें। GM अप्रूवल के बाद PO सीधा Approved (Stage 4) हो जाता है। 3+ दिन पुराना = Red।',
             'amber', 'Po/new_po_list', 'Open PO Register', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -528,11 +528,11 @@ class Datahealthmodel extends CI_Model
             $prob = (string)($r['problem'] ?? '');
             $snip = function_exists('mb_substr') ? mb_substr($prob, 0, 80) : substr($prob, 0, 80);
             $rows[] = $this->row('Machine ' . ($r['mc_no'] ?: '#' . $r['maint_problem_id']),
-                $snip . ' — ' . intval($r['hrs']) . ' ghante se open',
+                $snip . ' — ' . intval($r['hrs']) . ' घंटे से ओपन',
                 'Maintenance/list_breakdown', 'red');
         }
         return array($this->group('breakdown_open', 'Maintenance', 'Machine breakdowns open for more than 24 hours (no completion date)',
-            'Maintenance > Breakdown List me ticket kholo — repair complete ho gaya ho to Completion Date/Time, Action Taken, Parts & Root Cause bharke close karo; nahi hua to spare/vendor escalate karo.',
+            'Maintenance > Breakdown List में टिकट खोलें — रिपेयर पूरा हो गया हो तो Completion Date/Time, Action Taken, Parts और Root Cause भरकर क्लोज़ करें; नहीं हुआ तो स्पेयर/वेंडर को एस्केलेट करें।',
             'red', 'Maintenance/list_breakdown', 'Open Breakdowns', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -550,11 +550,11 @@ class Datahealthmodel extends CI_Model
         $tot = $this->q("SELECT COUNT(*) AS c FROM gate_pass WHERE company_id = ? AND pass_type = 'RGP' AND status = 'Active'", array($cid));
         $rows = array();
         foreach ($list as $r) {
-            $rows[] = $this->row('RGP ' . $r['pass_no'], ($r['party_name'] ?: 'Party') . ' — ' . intval($r['late_days']) . ' din late, wapas aana baaki ' . ind_num($this->n($r['total_qty']) - $this->n($r['total_returned_qty']), 1),
+            $rows[] = $this->row('RGP ' . $r['pass_no'], ($r['party_name'] ?: 'Party') . ' — ' . intval($r['late_days']) . ' दिन लेट, वापस आना बाकी ' . ind_num($this->n($r['total_qty']) - $this->n($r['total_returned_qty']), 1),
                 'Gatepass/list_all', 'red');
         }
         return array($this->group('rgp_overdue', 'Gate Pass / Stores', 'Returnable Gate Passes (RGP) overdue — material not returned',
-            'Gate Pass List me RGP kholo — material wapas aaya ho to Return entry karo, nahi aaya to party ko follow-up karo ya naya expected return date daalo.',
+            'Gate Pass List में RGP खोलें — मटीरियल वापस आया हो तो Return एंट्री करें, नहीं आया तो पार्टी से फ़ॉलो-अप करें या नई Expected Return Date डालें।',
             'red', 'Gatepass/list_all', 'Open Gate Passes', intval($tot[0]['c'] ?? 0), $rows));
     }
 
@@ -598,16 +598,16 @@ class Datahealthmodel extends CI_Model
     {
         return array(
             'rm_rate' => array(
-                'title' => 'RM Purchase Rate ← Latest Purchase Invoice price',
-                'desc'  => 'product.purchase_rate = 0 wale RM wire items me latest ACTIVE Purchase Invoice ka price copy hota hai (sirf jahan invoice price > 0).',
+                'title' => 'RM Purchase Rate ← लेटेस्ट Purchase Invoice रेट',
+                'desc'  => 'product.purchase_rate = 0 वाले RM wire आइटम्स में लेटेस्ट ACTIVE Purchase Invoice का रेट कॉपी होता है (सिर्फ़ जहाँ इनवॉइस रेट > 0 हो)।',
             ),
             'pe_plan_link' => array(
-                'title' => 'Production Entry ← link to its Production Plan',
-                'desc'  => 'plan_id = 0 wali entry ko plan se jodta hai SIRF jab uska design / spec exactly ek hi active plan se match kare (ambiguous ko chhod deta hai).',
+                'title' => 'Production Entry ← Production Plan से लिंक करें',
+                'desc'  => 'plan_id = 0 वाली एंट्री को प्लान से जोड़ता है सिर्फ़ तभी जब उसका design / spec ठीक एक ही सक्रिय प्लान से मैच करे (अस्पष्ट मामलों को छोड़ देता है)।',
             ),
             'pe_spec_fill' => array(
-                'title' => 'Production Entry ← fill blank spec / Wt-Mtr / Speed from Plan',
-                'desc'  => 'plan_id wali entries me blank Wt/Mtr, Machine Speed, Design, Spec label, Construction, Size, Grade, Category, Operation plan se copy hota hai (sirf blank/0 fields; existing values kabhi overwrite nahi).',
+                'title' => 'Production Entry ← प्लान से खाली Spec / Wt-Mtr / Speed भरें',
+                'desc'  => 'plan_id वाली एंट्रीज़ में खाली Wt/Mtr, Machine Speed, Design, Spec label, Construction, Size, Grade, Category, Operation प्लान से कॉपी होते हैं (सिर्फ़ खाली/0 फ़ील्ड्स; मौजूद वैल्यू कभी ओवरराइट नहीं होती)।',
             ),
         );
     }
@@ -730,7 +730,7 @@ class Datahealthmodel extends CI_Model
         $this->ensure_tables();
         $cid = intval($cid) ?: $this->cid();
         $rules = $this->autofill_rules();
-        if (!isset($rules[$rule])) return array('ok' => false, 'message' => 'Unknown auto-fill rule.');
+        if (!isset($rules[$rule])) return array('ok' => false, 'message' => 'अज्ञात Auto-Fill नियम।');
 
         $batch = date('YmdHis') . '-' . substr(md5(uniqid('', true)), 0, 6);
         $now = date('Y-m-d H:i:s');
@@ -775,8 +775,8 @@ class Datahealthmodel extends CI_Model
             'cells'   => $applied,
             'records' => count($records),
             'message' => $applied > 0
-                ? "{$applied} field(s) on " . count($records) . " record(s) auto-filled & logged (Batch {$batch}). Undo anytime from the history below."
-                : 'Kuch bhi safe auto-fill ke layak nahi mila — manual fix chahiye.',
+                ? count($records) . " रिकॉर्ड के {$applied} फ़ील्ड Auto-Fill और लॉग हो गए (Batch {$batch})। नीचे हिस्ट्री से कभी भी Undo कर सकते हैं।"
+                : 'Safe Auto-Fill के लिए कुछ भी उपयुक्त नहीं मिला — मैन्युअल सुधार आवश्यक है।',
         );
     }
 
@@ -792,7 +792,7 @@ class Datahealthmodel extends CI_Model
         $this->ensure_tables();
         $cid = intval($cid) ?: $this->cid();
         $rows = $this->q("SELECT * FROM erp_datahealth_fix_log WHERE company_id = ? AND batch_id = ? AND reverted_at IS NULL ORDER BY id DESC", array($cid, $batch));
-        if (empty($rows)) return array('ok' => false, 'message' => 'Is batch me undo karne layak kuch nahi (already reverted ya batch galat).');
+        if (empty($rows)) return array('ok' => false, 'message' => 'इस बैच में Undo करने लायक कुछ नहीं है (पहले ही Revert हो चुका है या बैच ग़लत है)।');
         $now = date('Y-m-d H:i:s');
         $by = $this->user();
         $reverted = 0; $skipped = 0;
@@ -811,7 +811,7 @@ class Datahealthmodel extends CI_Model
         }
         $this->clear_quick_cache($cid);
         return array('ok' => true, 'reverted' => $reverted, 'skipped' => $skipped,
-            'message' => "{$reverted} field(s) restored to old values" . ($skipped ? " ({$skipped} skip hue kyunki unke baad manually edit ho chuke the)" : '') . '.');
+            'message' => "{$reverted} फ़ील्ड पुरानी वैल्यू पर वापस लाए गए" . ($skipped ? " ({$skipped} स्किप हुए क्योंकि बाद में उन्हें मैन्युअल एडिट किया जा चुका था)" : '') . '।');
     }
 
     public function fix_history($cid = 0, $limit = 15)
