@@ -53,4 +53,30 @@ class Dwm extends CI_Controller
         header('Content-Type: application/json');
         echo json_encode($this->Dwmmodel->delete_task($this->input->post('id')));
     }
+
+    public function calendar()
+    {
+        $ym = trim((string)$this->input->get('ym'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $ym)) $ym = date('Y-m');
+        $data['ym'] = $ym;
+        $this->load->view('dwm/calendar', $data);
+    }
+
+    public function calendar_json()
+    {
+        @session_write_close();
+        header('Content-Type: application/json');
+        $ym = trim((string)$this->input->get('ym'));
+        echo json_encode($this->Dwmmodel->get_calendar_month($ym));
+    }
+
+    public function calendar_add_event()
+    {
+        header('Content-Type: application/json');
+        echo json_encode($this->Dwmmodel->add_calendar_event(
+            $this->input->post('date'),
+            $this->input->post('title'),
+            $this->input->post('dept')
+        ));
+    }
 }
