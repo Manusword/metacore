@@ -146,10 +146,13 @@ class Redbinmodel extends CI_Model
             ", array($from_date, $to_date))->result_array();
         }
 
-        // 3. Live Production Scrap from production_entry
+        // 3. Live Production Scrap & Total Produced from production_entry
         $prod_scrap_kg = 0.0;
+        $prod_good_kg  = 0.0;
         $prod_scrap_by_mc = array();
         if ($this->db->table_exists('production_entry')) {
+            $ptot = $this->db->query("SELECT COALESCE(SUM(total_qty),0) gq, COALESCE(SUM(scrap_qty),0) sq FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($from_date, $to_date))->row_array();
+            $prod_good_kg = round(floatval($ptot['gq'] ?? 0), 2);
             $ps_rows = $this->db->query("
                 SELECT PE.mc_id, COALESCE(M.name, CONCAT('M/C #', PE.mc_id)) AS mc_name,
                        COALESCE(SUM(PE.scrap_qty), 0) AS scrap_kg,
@@ -252,6 +255,8 @@ class Redbinmodel extends CI_Model
         $top_defect = !empty($pareto) ? $pareto[0]['defect'] : 'None';
         $top_mc_keys = array_keys($by_machine);
         $top_mc = !empty($top_mc_keys) ? $top_mc_keys[0] : 'None';
+        $int_rej_total = $prod_scrap_kg + max(0, $rb_kg - $rework_kg);
+        $internal_ppm = ($prod_good_kg + $prod_scrap_kg) > 0 ? (int)round(($int_rej_total / ($prod_good_kg + $prod_scrap_kg)) * 1000000) : 0;
 
         return array(
             'from_date'  => $from_date,
@@ -263,6 +268,7 @@ class Redbinmodel extends CI_Model
                 'qc_fail_kg'     => round($qc_fail_kg, 2),
                 'prod_scrap_kg'  => round($prod_scrap_kg, 2),
                 'rework_kg'      => round($rework_kg, 2),
+                'internal_ppm'   => $internal_ppm,
                 'open_cnt'       => $open_cnt,
                 'closed_cnt'     => $closed_cnt,
                 'top_defect'     => $top_defect,

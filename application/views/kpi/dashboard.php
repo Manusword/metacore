@@ -252,6 +252,42 @@ $dept_meta = array(
     </div>
 
     <!-- Weak Areas & Action Plan Follow-Up -->
+    <!-- Quality Rejection PPM (Parts Per Million) Tracker -->
+    <?php $ppm = $dash['ppm'] ?? array(); ?>
+    <div class="kpi-card">
+        <div class="kpi-card-title">
+            <span>🎯 Quality Rejection PPM (Parts Per Million — Internal • Customer • Supplier)</span>
+            <a href="javascript:void(0)" onclick="showPage('Redbin/index')" style="font-size:11px;font-weight:700;color:#e37209;text-decoration:none;">Open Red Bin Analysis &rarr;</a>
+        </div>
+        <div class="row" style="row-gap:10px;">
+            <div class="col-md-4">
+                <?php $ip = intval($ppm['internal_ppm'] ?? 0); $it = intval($ppm['internal_target'] ?? 25000); $ic = ($ip <= $it) ? '#16a34a' : '#dc2626'; ?>
+                <div style="border:1px solid var(--erp-border);border-left:4px solid <?php echo $ic; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
+                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Internal Rejection PPM</div>
+                    <div style="font-size:22px;font-weight:900;color:<?php echo $ic; ?>;margin:3px 0;"><?php echo ind_num($ip); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
+                    <div style="font-size:11px;color:var(--erp-text-muted);">Target: &le; <?php echo ind_num($it); ?> PPM &bull; Rej/Scrap: <?php echo ind_num($ppm['int_rej_kg'] ?? 0, 1); ?> / <?php echo ind_num($ppm['int_tot_kg'] ?? 0, 1); ?> Kg</div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <?php $cp = intval($ppm['customer_ppm'] ?? 0); $ct = intval($ppm['customer_target'] ?? 500); $cc = ($cp <= $ct) ? '#16a34a' : '#dc2626'; ?>
+                <div style="border:1px solid var(--erp-border);border-left:4px solid <?php echo $cc; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
+                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Customer Rejection PPM</div>
+                    <div style="font-size:22px;font-weight:900;color:<?php echo $cc; ?>;margin:3px 0;"><?php echo ind_num($cp); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
+                    <div style="font-size:11px;color:var(--erp-text-muted);">Target: &le; <?php echo ind_num($ct); ?> PPM &bull; Return: <?php echo ind_num($ppm['cust_ret_kg'] ?? 0, 1); ?> / <?php echo ind_num($ppm['cust_disp_kg'] ?? 0, 1); ?> Kg</div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <?php $sp = intval($ppm['supplier_ppm'] ?? 0); $st = intval($ppm['supplier_target'] ?? 5000); $sc = ($sp <= $st) ? '#16a34a' : '#dc2626'; ?>
+                <div style="border:1px solid var(--erp-border);border-left:4px solid <?php echo $sc; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
+                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Supplier Incoming RM PPM</div>
+                    <div style="font-size:22px;font-weight:900;color:<?php echo $sc; ?>;margin:3px 0;"><?php echo ind_num($sp); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
+                    <div style="font-size:11px;color:var(--erp-text-muted);">Target: &le; <?php echo ind_num($st); ?> PPM &bull; RM Rej: <?php echo ind_num($ppm['sup_rej_kg'] ?? 0, 1); ?> / <?php echo ind_num($ppm['sup_rec_kg'] ?? 0, 1); ?> Kg</div>
+                </div>
+            </div>
+        </div>
+        <div id="kpiPpmTrendChart" style="min-height:220px;margin-top:10px;"></div>
+    </div>
+
     <div class="kpi-card">
         <div class="kpi-card-title">
             <span>🚨 Weak Areas &amp; Action Plan Follow-Up (Grade C / D — Target vs Actual Gap)</span>
@@ -405,6 +441,26 @@ function kpiSaveTarget(e) {
                 { title: { text: 'Kg' }, min: 0 },
                 { opposite: true, title: { text: 'Rej %' }, min: 0 }
             ],
+            legend: { position: 'top' }
+        }).render();
+    }
+
+    var elPpm = document.querySelector('#kpiPpmTrendChart');
+    var ppmTrend = <?php echo json_encode($dash['ppm']['trend'] ?? array()); ?>;
+    if (elPpm && ppmTrend.length) {
+        new ApexCharts(elPpm, {
+            chart: { type: 'line', height: 220, toolbar: { show: false }, background: 'transparent' },
+            theme: { mode: isLight ? 'light' : 'dark' },
+            series: [
+                { name: 'Internal PPM', data: ppmTrend.map(function(r){ return r.internal_ppm; }) },
+                { name: 'Customer PPM', data: ppmTrend.map(function(r){ return r.customer_ppm; }) },
+                { name: 'Supplier PPM', data: ppmTrend.map(function(r){ return r.supplier_ppm; }) }
+            ],
+            colors: ['#e37209', '#dc2626', '#8b5cf6'],
+            stroke: { width: [3, 3, 2.5], curve: 'smooth' },
+            markers: { size: 4 },
+            xaxis: { categories: ppmTrend.map(function(r){ return r.label; }) },
+            yaxis: { title: { text: 'PPM' }, min: 0 },
             legend: { position: 'top' }
         }).render();
     }

@@ -345,24 +345,67 @@ class Kpimodel extends CI_Model
         $plant_score = count($all_items) > 0 ? round($tot_ach / count($all_items), 1) : 0;
         $plant_grade = $this->grade_from_pct($plant_score);
 
-        // 6-Month Production & Rejection Trend
+        // 6-Month Production, Rejection & PPM Trend
         $trend = array();
+        $ppm_trend = array();
         for ($i = 5; $i >= 0; $i--) {
             $ym = date('Y-m', strtotime($from . " -{$i} months"));
             $m_from = $ym . '-01';
             $m_to = date('Y-m-t', strtotime($m_from));
-            $kg = 0; $sc = 0;
+            $kg = 0.0; $sc = 0.0;
             if ($this->db->table_exists('production_entry')) {
                 $mr = $this->db->query("SELECT COALESCE(SUM(total_qty),0) kg, COALESCE(SUM(scrap_qty),0) sc FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($m_from, $m_to))->row_array();
                 $kg = round(floatval($mr['kg'] ?? 0), 1);
                 $sc = round(floatval($mr['sc'] ?? 0), 1);
             }
+            $rb_m_kg = 0.0;
+            if ($this->db->table_exists('erp_red_bin_logs')) {
+                $rbr = $this->db->query("SELECT COALESCE(SUM(qty_kg),0) q FROM erp_red_bin_logs WHERE company_id = ? AND entry_date BETWEEN ? AND ? AND disposition != 'Rework / Rewind'", array($cid, $m_from, $m_to))->row_array();
+                $rb_m_kg = floatval($rbr['q'] ?? 0);
+            }
+            $disp_m_kg = 0.0;
+            if ($this->db->table_exists('dispatch') && $this->db->table_exists('dispatch_details')) {
+                $dr = $this->db->query("SELECT COALESCE(SUM(DD.qty),0) q FROM dispatch_details DD INNER JOIN dispatch D ON D.dispatch_id = DD.dispatch_id WHERE DATE(D.entry_date) BETWEEN ? AND ? AND COALESCE(D.is_it_cancel,0) = 0", array($m_from, $m_to))->row_array();
+                $disp_m_kg = floatval($dr['q'] ?? 0);
+            }
+            $ret_m_kg = 0.0;
+            if ($this->db->table_exists('sales_return')) {
+                $sr = $this->db->query("SELECT COALESCE(SUM(total_return_qty),0) q FROM sales_return WHERE status = 'Active' AND return_date BETWEEN ? AND ?", array($m_from, $m_to))->row_array();
+                $ret_m_kg = floatval($sr['q'] ?? 0);
+            }
+            $rm_inv_kg = 0.0; $rm_rej_kg = 0.0;
+            if ($this->db->table_exists('qc_rm_inspection')) {
+                $qr = $this->db->query("SELECT COALESCE(SUM(invoiced_qty),0) iq, COALESCE(SUM(reject_qty),0) rq FROM qc_rm_inspection WHERE status = 'Active' AND inspection_date BETWEEN ? AND ?", array($m_from, $m_to))->row_array();
+                $rm_inv_kg = floatval($qr['iq'] ?? 0);
+                $rm_rej_kg = floatval($qr['rq'] ?? 0);
+            }
+            $int_ppm  = ($kg + $sc) > 0 ? (int)round((($sc + $rb_m_kg) / ($kg + $sc)) * 1000000) : 0;
+            $cust_ppm = ($disp_m_kg > 0) ? (int)round(($ret_m_kg / $disp_m_kg) * 1000000) : 0;
+            $sup_ppm  = ($rm_inv_kg > 0) ? (int)round(($rm_rej_kg / $rm_inv_kg) * 1000000) : 0;
+
+            $lbl_m = date('M y', strtotime($m_from));
             $trend[] = array(
-                'label'   => date('M y', strtotime($m_from)),
+                'label'   => $lbl_m,
                 'kg'      => $kg,
                 'rej_pct' => ($kg + $sc) > 0 ? round(($sc / ($kg + $sc)) * 100, 2) : 0,
             );
+            $ppm_trend[] = array(
+                'label'        => $lbl_m,
+                'internal_ppm' => $int_ppm,
+                'customer_ppm' => $cust_ppm,
+                'supplier_ppm' => $sup_ppm,
+                'int_rej_kg'   => round($sc + $rb_m_kg, 2),
+                'int_tot_kg'   => round($kg + $sc, 2),
+                'cust_ret_kg'  => round($ret_m_kg, 2),
+                'cust_disp_kg' => round($disp_m_kg, 2),
+                'sup_rej_kg'   => round($rm_rej_kg, 2),
+                'sup_rec_kg'   => round($rm_inv_kg, 2),
+            );
         }
+        $cur_ppm = !empty($ppm_trend) ? end($ppm_trend) : array(
+            'internal_ppm' => 0, 'customer_ppm' => 0, 'supplier_ppm' => 0,
+            'int_rej_kg' => 0, 'int_tot_kg' => 0, 'cust_ret_kg' => 0, 'cust_disp_kg' => 0, 'sup_rej_kg' => 0, 'sup_rec_kg' => 0,
+        );
 
         return array(
             'month'        => $month,
@@ -375,6 +418,21 @@ class Kpimodel extends CI_Model
             'depts'        => array_values($depts),
             'weak_items'   => $weak_items,
             'trend'        => $trend,
+            'ppm'          => array(
+                'internal_ppm'    => intval($cur_ppm['internal_ppm']),
+                'internal_target' => 25000,
+                'int_rej_kg'      => floatval($cur_ppm['int_rej_kg']),
+                'int_tot_kg'      => floatval($cur_ppm['int_tot_kg']),
+                'customer_ppm'    => intval($cur_ppm['customer_ppm']),
+                'customer_target' => 500,
+                'cust_ret_kg'     => floatval($cur_ppm['cust_ret_kg']),
+                'cust_disp_kg'    => floatval($cur_ppm['cust_disp_kg']),
+                'supplier_ppm'    => intval($cur_ppm['supplier_ppm']),
+                'supplier_target' => 5000,
+                'sup_rej_kg'      => floatval($cur_ppm['sup_rej_kg']),
+                'sup_rec_kg'      => floatval($cur_ppm['sup_rec_kg']),
+                'trend'           => $ppm_trend,
+            ),
             // Simple Data vs KPI View comparison (Reference Slide 2)
             'compare'      => array(
                 'prod_actual_kg' => round($prod_kg, 1),

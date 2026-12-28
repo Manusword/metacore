@@ -89,9 +89,9 @@ $flt       = $filters ?? array();
             <div class="ks"><?php echo ind_num($k['qc_fail_kg'] ?? 0, 1); ?> Kg in qc_test1</div>
         </div>
         <div class="rb-kpi purple">
-            <div class="kl">Production Floor Scrap</div>
-            <div class="kv"><?php echo ind_num($k['prod_scrap_kg'] ?? 0, 1); ?> Kg</div>
-            <div class="ks">From production_entry</div>
+            <div class="kl">Internal PPM &amp; Scrap</div>
+            <div class="kv"><?php echo ind_num($k['internal_ppm'] ?? 0); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
+            <div class="ks">Floor Scrap: <?php echo ind_num($k['prod_scrap_kg'] ?? 0, 1); ?> Kg</div>
         </div>
         <div class="rb-kpi green">
             <div class="kl">Saved via Rework</div>
