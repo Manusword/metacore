@@ -936,28 +936,27 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         ['Daily', 'Weekly', 'Monthly'].forEach(function(g) {
                             if (!groups[g].length) return;
                             var badgeCol = g === 'Daily' ? '#e37209' : (g === 'Weekly' ? '#0284c7' : '#7c3aed');
-                            h += '<div style="margin-bottom:12px;">';
-                            h += '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:' + badgeCol + ';margin-bottom:6px;display:flex;align-items:center;gap:6px;">'
-                               + '<span>' + g + ' Tasks (' + groups[g].length + ')</span></div>';
+                            h += '<div style="margin-bottom:8px;">';
+                            h += '<div style="font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:' + badgeCol + ';margin-bottom:4px;">'
+                               + g + ' Tasks (' + groups[g].length + ')</div>';
                             groups[g].forEach(function(it) {
                                 var chk = it.is_done ? 'checked' : '';
                                 var rowBg = it.is_done ? 'rgba(22,163,74,0.06)' : (it.is_carried ? 'rgba(245,158,11,0.08)' : 'var(--erp-surface-raised)');
                                 var txtStyle = it.is_done ? 'text-decoration:line-through; color:var(--erp-text-muted);' : 'color:var(--erp-text-strong); font-weight:600;';
-                                h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;margin-bottom:5px;border-radius:8px;border:1px solid var(--erp-border);background:' + rowBg + ';">';
-                                h += '  <label style="display:flex;align-items:center;gap:9px;margin:0;cursor:pointer;flex:1;">';
-                                h += '    <input type="checkbox" ' + chk + ' onchange="dwmToggle(' + it.task_id + ',\'' + dwmEsc(it.period_key) + '\',\'' + dwmEsc(it.scheduled_date) + '\',this.checked)" style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a;">';
-                                h += '    <div>';
-                                h += '      <div style="font-size:12.8px;' + txtStyle + '">' + dwmEsc(it.title) + '</div>';
-                                h += '      <div style="font-size:10.5px;color:var(--erp-text-muted);display:flex;flex-wrap:wrap;gap:6px;margin-top:1px;">';
-                                h += '        <span>' + dwmEsc(it.dept) + '</span>';
-                                if (it.is_done && it.completed_at) h += '<span style="color:#16a34a;font-weight:700;">&#10004; Done ' + dwmEsc(it.completed_at) + '</span>';
-                                if (!it.is_done && it.carry_note) h += '<span style="color:#d97706;font-weight:700;">&#9888; ' + dwmEsc(it.carry_note) + '</span>';
-                                h += '      </div>';
-                                h += '    </div>';
+                                h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;margin-bottom:3px;border-radius:6px;border:1px solid var(--erp-border);background:' + rowBg + ';min-height:28px;">';
+                                h += '  <label style="display:flex;align-items:center;gap:7px;margin:0;cursor:pointer;flex:1;min-width:0;">';
+                                h += '    <input type="checkbox" ' + chk + ' onchange="dwmToggle(' + it.task_id + ',\'' + dwmEsc(it.period_key) + '\',\'' + dwmEsc(it.scheduled_date) + '\',this.checked)" style="width:14px;height:14px;flex-shrink:0;cursor:pointer;accent-color:#16a34a;">';
+                                h += '    <span style="font-size:12px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + txtStyle + '" title="' + dwmEsc(it.title) + '">' + dwmEsc(it.title) + '</span>';
                                 h += '  </label>';
+                                h += '  <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">';
+                                if (it.time_slot) h += '<span style="font-size:9.5px;font-weight:700;padding:1px 5px;border-radius:4px;background:var(--erp-surface-2);color:var(--erp-text-muted);">' + dwmEsc(it.time_slot) + '</span>';
+                                h += '    <span style="font-size:9.5px;color:var(--erp-text-muted);display:inline-block;">' + dwmEsc(it.dept) + '</span>';
+                                if (it.is_done && it.completed_at) h += '<span style="font-size:9.5px;color:#16a34a;font-weight:700;">&#10004; ' + dwmEsc(it.completed_at) + '</span>';
+                                if (!it.is_done && it.carry_note) h += '<span style="font-size:9.5px;color:#d97706;font-weight:700;">&#9888; ' + dwmEsc(it.carry_note) + '</span>';
                                 if (it.route) {
-                                    h += '<a href="javascript:void(0)" onclick="dwmGo(\'' + dwmEsc(it.route) + '\')" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;border:1px solid var(--erp-border-strong);color:#e37209;text-decoration:none;white-space:nowrap;">Open &rarr;</a>';
+                                    h += '<a href="javascript:void(0)" onclick="dwmGo(\'' + dwmEsc(it.route) + '\')" style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid var(--erp-border-strong);color:#e37209;text-decoration:none;white-space:nowrap;">Open &rarr;</a>';
                                 }
+                                h += '  </div>';
                                 h += '</div>';
                             });
                             h += '</div>';

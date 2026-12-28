@@ -47,26 +47,37 @@ class Dwmmodel extends CI_Model
             ");
         }
 
-        // Seed default solo-owner Wire Rope & Strand DWM checklist once per company
+        // Seed default solo-owner Wire Rope & Strand DWM + ISO checklist once per company
         $cid = $this->cid();
         $cnt = intval($this->db->where('company_id', $cid)->count_all_results('erp_dwm_tasks'));
         if ($cnt === 0) {
             $defaults = array(
-                // Daily
-                array('Morning Alerts & Owner AI Check',        'Dashboard',   'Ownerai/index',                 'Daily',   1, 'Morning',   10),
-                array('Mark Workers Attendance',                'HR',          'Attendance',                    'Daily',   1, 'Morning',   20),
-                array('Main Energy Meter Reading',              'Maintenance', 'Maintenance/add_meter_reading', 'Daily',   1, 'Morning',   30),
-                array('Daily Production Entry / Bot Photo',     'Production',  'Production/rope_pro_add',       'Daily',   1, 'Shift End', 40),
-                array('Spool QC Inspection / Bot Photo',        'QC',          'Qc/long_test_add',              'Daily',   1, 'Shift End', 50),
-                array('Scrap & Daily Cash / Expense Vouchers',  'Account',     'account/voucher/index',         'Daily',   1, 'Shift End', 60),
-                // Weekly (default Saturday = 6)
-                array('Data Health & Missing Gaps Check',       'Dashboard',   'Datahealth/index',              'Weekly',  6, 'Weekly',    70),
-                array('Preventive Maint. (PM) & CLIT Review',   'Maintenance', 'Plantops/pm_calibration',       'Weekly',  6, 'Weekly',    80),
-                array('Red Bin Analysis & Rejection PPM Review','QC',          'Redbin/index',                  'Weekly',  6, 'Weekly',    90),
-                // Monthly (1st / 5th of month)
-                array('Physical Stock Audit & FIFO Age Check',  'Store',       'Plantops/qr_audit',             'Monthly', 1, 'Monthly',  100),
-                array('Calibration & MSA Register Review',      'QC',          'Iso/calibration',               'Monthly', 1, 'Monthly',  110),
-                array('GST Hub, Bank Recon (BRS) & Ageing',     'Account',     'Commercial/gst_hub',            'Monthly', 5, 'Monthly',  120),
+                // Daily (Morning -> Shift End)
+                array('Morning Alerts & Owner AI Check',                     'Dashboard',   'Ownerai/index',                 'Daily',   1, '09:00 AM',  10),
+                array('Mark Workers Attendance',                             'HR',          'Attendance',                    'Daily',   1, '09:10 AM',  20),
+                array('Main Energy Meter Reading',                           'Maintenance', 'Maintenance/add_meter_reading', 'Daily',   1, '09:15 AM',  30),
+                array('Shop Floor Round: 5S, Housekeeping & Breakdown',      'Maintenance', 'Iso/shopfloor_5s',              'Daily',   1, '09:30 AM',  35),
+                array('Verify CLIT Sheet & Machine Daily Check Sheet',       'ISO / Maint', 'Iso/qms_clit_sheet',            'Daily',   1, '09:45 AM',  38),
+                array('Today Dispatch Plan & Pending RM/Lab Reports Check',  'Dispatch/QC', 'Dispatch/schedule_list',        'Daily',   1, '10:00 AM',  40),
+                array('Incoming Wire Coil Tagging & FIFO Check (GI/SS)',     'Store',       'Store/raw_material_stock',      'Daily',   1, '11:00 AM',  45),
+                array('Daily Line Audit Check Sheet (MCI-PROD-LAC-01)',      'ISO / Prod',  'Iso/qms_daily_line_audit',      'Daily',   1, '02:00 PM',  48),
+                array('Daily Production Entry / Bot Photo (MCI-PROD-DPE-05)','Production',  'Production/rope_pro_add',       'Daily',   1, 'Shift End', 50),
+                array('Spool QC Inspection / Bot Photo (MCI-QC-SPT-04)',     'QC',          'Qc/long_test_add',              'Daily',   1, 'Shift End', 55),
+                array('Scrap & Daily Cash / Expense Vouchers',               'Account',     'account/voucher/index',         'Daily',   1, '06:30 PM',  60),
+                // Weekly (Wed=3, Sat=6)
+                array('Weekly 5S & Fire Safety Equipment Check',             'ISO / Safety','Iso/shopfloor_5s',              'Weekly',  3, 'Every Wed', 70),
+                array('Air Compressor & Critical M/C Weekly PM / TPM',       'Maintenance', 'Plantops/pm_calibration',       'Weekly',  3, 'Every Wed', 75),
+                array('Data Health & Missing ERP Gaps Audit',                'Dashboard',   'Datahealth/index',              'Weekly',  6, 'Every Sat', 80),
+                array('Red Bin Analysis & Rejection PPM Review',             'QC',          'Redbin/index',                  'Weekly',  6, 'Every Sat', 90),
+                // Monthly
+                array('Physical Stock Audit & FIFO Age Check',               'Store',       'Plantops/qr_audit',             'Monthly', 1, 'Day 1',    100),
+                array('Calibration & MSA Register Review (MCI-QMS-F-09)',    'QC / ISO',    'Iso/calibration',               'Monthly', 1, 'Day 1',    110),
+                array('MTBF / MTTR Analysis & Critical Spare Parts Review',  'Maintenance', 'Iso/machine_reliability',       'Monthly', 3, 'Day 3',    115),
+                array('GST Hub, Bank Recon (BRS) & Party Ageing',            'Account',     'Commercial/gst_hub',            'Monthly', 5, 'Day 5',    120),
+                array('Supplier Scorecard & Customer Feedback (ISO)',        'ISO / Sales', 'Iso/supplier_scorecard',        'Monthly', 5, 'Day 5',    125),
+                array('ISO MRM, Internal Audit & Quality Objectives Review', 'ISO 9001',    'Iso/audits',                    'Monthly', 7, 'Day 7',    130),
+                array('Employee Training & Competence Record (MCI-QMS-F-16)','HR / ISO',    'Iso/feedback_training',         'Monthly',10, 'Day 10',   135),
+                array('Print Next Month CLIT & Machine Check Sheets',        'ISO / Maint', 'Iso/qms_clit_sheet',            'Monthly',28, 'Day 28',   140),
             );
             foreach ($defaults as $d) {
                 $this->db->insert('erp_dwm_tasks', array(
