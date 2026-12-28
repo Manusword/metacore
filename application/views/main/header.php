@@ -838,6 +838,235 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         }
                     }
                 </script>
+                <!-- My Daily Checklist (DWM) Header Button -->
+                <button type="button" id="hdrDwmBtn" onclick="openDwmModal()" title="My Daily Checklist (DWM)"
+                    style="position:relative; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.22); color:#fff; height:36px; padding:0 11px; border-radius:999px; display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:700; white-space:nowrap;">
+                    <span>&#9745; DWM</span>
+                    <span id="hdrDwmBadge" style="display:none; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:#f59e0b; color:#fff; font-size:10.5px; font-weight:800; line-height:19px; text-align:center;">0</span>
+                </button>
+                <script>
+                (function() {
+                    var DWM_BASE = "<?php echo base_url('index.php/Dwm/'); ?>";
+                    var dwmState = null;
+
+                    function dwmEsc(s) {
+                        return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+                    }
+                    function dwmUpdateBadge(res) {
+                        if (!res) return;
+                        var p = parseInt(res.pending_cnt, 10) || 0;
+                        var t = parseInt(res.total_cnt, 10) || 0;
+                        var $b = jQuery('#hdrDwmBadge');
+                        if (t === 0) { $b.hide(); return; }
+                        if (p > 0) {
+                            $b.text(p).css({ background: '#f59e0b', color: '#fff' }).show();
+                        } else {
+                            $b.html('&#10003;').css({ background: '#16a34a', color: '#fff' }).show();
+                        }
+                    }
+                    function dwmEnsureModal() {
+                        if (document.getElementById('dwmChecklistModal')) return;
+                        var html = ''
+                        + '<div class="modal fade" id="dwmChecklistModal" tabindex="-1" role="dialog" aria-hidden="true">'
+                        + '  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">'
+                        + '    <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">'
+                        + '      <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:12px 16px;">'
+                        + '        <div>'
+                        + '          <h5 class="modal-title" style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin:0;">&#9745; My Daily Checklist (DWM)</h5>'
+                        + '          <div id="dwmTodayMeta" style="font-size:11.5px; color:var(--erp-text-muted); margin-top:2px;">Loading...</div>'
+                        + '        </div>'
+                        + '        <div style="display:flex; align-items:center; gap:8px;">'
+                        + '          <button type="button" id="dwmTabTodayBtn" class="btn btn-sm btn-primary" onclick="dwmSwitchTab(\'today\')">Today</button>'
+                        + '          <button type="button" id="dwmTabManageBtn" class="btn btn-sm btn-outline-secondary" onclick="dwmSwitchTab(\'manage\')">Manage Tasks</button>'
+                        + '          <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text); margin-left:4px;">&times;</button>'
+                        + '        </div>'
+                        + '      </div>'
+                        + '      <div class="modal-body" style="padding:14px 16px;">'
+                        + '        <div id="dwmTabToday">'
+                        + '          <div style="margin-bottom:12px;">'
+                        + '            <div style="display:flex; justify-content:space-between; font-size:11.5px; font-weight:700; margin-bottom:4px;">'
+                        + '              <span id="dwmProgText">0 / 0 Completed</span>'
+                        + '              <span id="dwmProgPct" style="color:#e37209;">0%</span>'
+                        + '            </div>'
+                        + '            <div style="height:7px; background:var(--erp-surface-2); border-radius:999px; overflow:hidden;">'
+                        + '              <div id="dwmProgBar" style="height:100%; width:0%; background:#16a34a; transition:width .25s;"></div>'
+                        + '            </div>'
+                        + '          </div>'
+                        + '          <div id="dwmListBody"><div style="padding:20px; text-align:center; color:var(--erp-text-muted);">Loading checklist...</div></div>'
+                        + '        </div>'
+                        + '        <div id="dwmTabManage" style="display:none;">'
+                        + '          <form id="dwmAddForm" onsubmit="return dwmSaveTask(event);" style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:10px; padding:10px 12px; margin-bottom:12px;">'
+                        + '            <div class="form-row">'
+                        + '              <div class="col-md-5 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Task Title *</label><input name="title" id="dwm_f_title" class="form-control form-control-sm" placeholder="e.g. Check wire stock" required></div>'
+                        + '              <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Dept</label><input name="dept" id="dwm_f_dept" class="form-control form-control-sm" value="General"></div>'
+                        + '              <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Frequency</label>'
+                        + '                <select name="frequency" id="dwm_f_freq" class="form-control form-control-sm" onchange="dwmFreqChange()">'
+                        + '                  <option value="Daily">Daily</option><option value="Weekly">Weekly</option><option value="Monthly">Monthly</option>'
+                        + '                </select>'
+                        + '              </div>'
+                        + '              <div class="col-md-3 mb-2" id="dwm_f_day_wrap" style="display:none;"><label id="dwm_f_day_lbl" style="font-size:11px;font-weight:700;margin-bottom:2px;">Day</label><select name="due_day" id="dwm_f_day" class="form-control form-control-sm"></select></div>'
+                        + '              <div class="col-md-6 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">ERP Page Link (Optional)</label><input name="route" id="dwm_f_route" class="form-control form-control-sm" placeholder="e.g. Production/rope_pro_add"></div>'
+                        + '              <div class="col-md-6 mb-2 d-flex align-items-end justify-content-end"><button type="submit" class="btn btn-sm btn-primary">+ Add Task</button></div>'
+                        + '            </div>'
+                        + '          </form>'
+                        + '          <div id="dwmManageList" style="max-height:300px; overflow-y:auto;"></div>'
+                        + '        </div>'
+                        + '      </div>'
+                        + '    </div>'
+                        + '  </div>'
+                        + '</div>';
+                        jQuery('body').append(html);
+                    }
+                    function dwmRenderToday(res) {
+                        dwmState = res;
+                        dwmUpdateBadge(res);
+                        jQuery('#dwmTodayMeta').text((res.today_label || '') + ' • Unchecked Weekly/Monthly tasks auto-carry forward (no duplicates)');
+                        var done = parseInt(res.done_cnt, 10) || 0;
+                        var tot  = parseInt(res.total_cnt, 10) || 0;
+                        var pct  = tot > 0 ? Math.round((done / tot) * 100) : 100;
+                        jQuery('#dwmProgText').text(done + ' / ' + tot + ' Completed');
+                        jQuery('#dwmProgPct').text(pct + '%');
+                        jQuery('#dwmProgBar').css('width', pct + '%');
+
+                        var items = res.items || [];
+                        if (!items.length) {
+                            jQuery('#dwmListBody').html('<div style="padding:20px;text-align:center;color:var(--erp-green);font-weight:700;">&#10004; No DWM tasks scheduled for today!</div>');
+                            return;
+                        }
+                        var groups = { Daily: [], Weekly: [], Monthly: [] };
+                        items.forEach(function(it) { (groups[it.frequency] || groups.Daily).push(it); });
+                        var h = '';
+                        ['Daily', 'Weekly', 'Monthly'].forEach(function(g) {
+                            if (!groups[g].length) return;
+                            var badgeCol = g === 'Daily' ? '#e37209' : (g === 'Weekly' ? '#0284c7' : '#7c3aed');
+                            h += '<div style="margin-bottom:12px;">';
+                            h += '<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:' + badgeCol + ';margin-bottom:6px;display:flex;align-items:center;gap:6px;">'
+                               + '<span>' + g + ' Tasks (' + groups[g].length + ')</span></div>';
+                            groups[g].forEach(function(it) {
+                                var chk = it.is_done ? 'checked' : '';
+                                var rowBg = it.is_done ? 'rgba(22,163,74,0.06)' : (it.is_carried ? 'rgba(245,158,11,0.08)' : 'var(--erp-surface-raised)');
+                                var txtStyle = it.is_done ? 'text-decoration:line-through; color:var(--erp-text-muted);' : 'color:var(--erp-text-strong); font-weight:600;';
+                                h += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;margin-bottom:5px;border-radius:8px;border:1px solid var(--erp-border);background:' + rowBg + ';">';
+                                h += '  <label style="display:flex;align-items:center;gap:9px;margin:0;cursor:pointer;flex:1;">';
+                                h += '    <input type="checkbox" ' + chk + ' onchange="dwmToggle(' + it.task_id + ',\'' + dwmEsc(it.period_key) + '\',\'' + dwmEsc(it.scheduled_date) + '\',this.checked)" style="width:17px;height:17px;cursor:pointer;accent-color:#16a34a;">';
+                                h += '    <div>';
+                                h += '      <div style="font-size:12.8px;' + txtStyle + '">' + dwmEsc(it.title) + '</div>';
+                                h += '      <div style="font-size:10.5px;color:var(--erp-text-muted);display:flex;flex-wrap:wrap;gap:6px;margin-top:1px;">';
+                                h += '        <span>' + dwmEsc(it.dept) + '</span>';
+                                if (it.is_done && it.completed_at) h += '<span style="color:#16a34a;font-weight:700;">&#10004; Done ' + dwmEsc(it.completed_at) + '</span>';
+                                if (!it.is_done && it.carry_note) h += '<span style="color:#d97706;font-weight:700;">&#9888; ' + dwmEsc(it.carry_note) + '</span>';
+                                h += '      </div>';
+                                h += '    </div>';
+                                h += '  </label>';
+                                if (it.route) {
+                                    h += '<a href="javascript:void(0)" onclick="dwmGo(\'' + dwmEsc(it.route) + '\')" style="font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;border:1px solid var(--erp-border-strong);color:#e37209;text-decoration:none;white-space:nowrap;">Open &rarr;</a>';
+                                }
+                                h += '</div>';
+                            });
+                            h += '</div>';
+                        });
+                        jQuery('#dwmListBody').html(h);
+                    }
+
+                    window.refreshDwmBadge = function() {
+                        if (typeof jQuery === 'undefined') return;
+                        jQuery.getJSON(DWM_BASE + 'summary', function(res) {
+                            if (res && res.ok) {
+                                dwmState = res;
+                                dwmUpdateBadge(res);
+                            }
+                        });
+                    };
+                    window.openDwmModal = function() {
+                        dwmEnsureModal();
+                        dwmSwitchTab('today');
+                        jQuery('#dwmChecklistModal').modal('show');
+                        jQuery.getJSON(DWM_BASE + 'summary', function(res) {
+                            if (res && res.ok) dwmRenderToday(res);
+                        });
+                    };
+                    window.dwmToggle = function(tid, pk, sd, checked) {
+                        jQuery.post(DWM_BASE + 'toggle', { task_id: tid, period_key: pk, scheduled_date: sd, checked: checked ? 1 : 0 }, function(res) {
+                            if (res && res.ok) dwmRenderToday(res);
+                        }, 'json');
+                    };
+                    window.dwmGo = function(route) {
+                        jQuery('#dwmChecklistModal').modal('hide');
+                        if (typeof showPage === 'function') showPage(route);
+                        else window.location.href = "<?php echo base_url('index.php/Welcome/home?'); ?>" + route;
+                    };
+                    window.dwmSwitchTab = function(tab) {
+                        if (tab === 'manage') {
+                            jQuery('#dwmTabToday').hide(); jQuery('#dwmTabManage').show();
+                            jQuery('#dwmTabManageBtn').removeClass('btn-outline-secondary').addClass('btn-primary');
+                            jQuery('#dwmTabTodayBtn').removeClass('btn-primary').addClass('btn-outline-secondary');
+                            dwmLoadManage();
+                        } else {
+                            jQuery('#dwmTabManage').hide(); jQuery('#dwmTabToday').show();
+                            jQuery('#dwmTabTodayBtn').removeClass('btn-outline-secondary').addClass('btn-primary');
+                            jQuery('#dwmTabManageBtn').removeClass('btn-primary').addClass('btn-outline-secondary');
+                        }
+                    };
+                    window.dwmFreqChange = function() {
+                        var f = jQuery('#dwm_f_freq').val();
+                        var $w = jQuery('#dwm_f_day_wrap'), $s = jQuery('#dwm_f_day');
+                        if (f === 'Daily') { $w.hide(); return; }
+                        $w.show();
+                        var opts = '';
+                        if (f === 'Weekly') {
+                            jQuery('#dwm_f_day_lbl').text('Day of Week');
+                            ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].forEach(function(d, i) {
+                                opts += '<option value="' + (i+1) + '"' + (i===5 ? ' selected' : '') + '>' + d + '</option>';
+                            });
+                        } else {
+                            jQuery('#dwm_f_day_lbl').text('Day of Month');
+                            for (var i = 1; i <= 28; i++) opts += '<option value="' + i + '">' + i + '</option>';
+                        }
+                        $s.html(opts);
+                    };
+                    window.dwmLoadManage = function() {
+                        var days = ['','Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+                        jQuery.getJSON(DWM_BASE + 'tasks', function(res) {
+                            var list = (res && res.tasks) ? res.tasks : [];
+                            var h = '<table class="table table-sm table-bordered mb-0" style="font-size:11.8px;"><thead><tr><th>Task</th><th>Dept</th><th>Schedule</th><th>Action</th></tr></thead><tbody>';
+                            list.forEach(function(t) {
+                                var sch = t.frequency === 'Daily' ? 'Every Day'
+                                    : (t.frequency === 'Weekly' ? ('Weekly (' + (days[parseInt(t.due_day,10)] || 'Sat') + ')')
+                                    : ('Monthly (Day ' + t.due_day + ')'));
+                                h += '<tr><td><strong>' + dwmEsc(t.title) + '</strong>' + (t.route ? '<br><small style="color:var(--erp-text-muted);">' + dwmEsc(t.route) + '</small>' : '') + '</td>'
+                                   + '<td>' + dwmEsc(t.dept) + '</td><td>' + sch + '</td>'
+                                   + '<td><button type="button" class="btn btn-xs btn-outline-danger" style="padding:1px 6px;font-size:11px;" onclick="dwmDelTask(' + t.id + ')">Delete</button></td></tr>';
+                            });
+                            h += '</tbody></table>';
+                            jQuery('#dwmManageList').html(h);
+                        });
+                    };
+                    window.dwmSaveTask = function(e) {
+                        e.preventDefault();
+                        jQuery.post(DWM_BASE + 'save_task', jQuery('#dwmAddForm').serialize(), function(res) {
+                            if (res && res.ok) {
+                                jQuery('#dwmAddForm')[0].reset();
+                                dwmFreqChange();
+                                dwmLoadManage();
+                                jQuery.getJSON(DWM_BASE + 'summary', function(r) { if (r && r.ok) dwmRenderToday(r); });
+                            } else {
+                                alert((res && res.message) || 'Could not save task');
+                            }
+                        }, 'json');
+                        return false;
+                    };
+                    window.dwmDelTask = function(id) {
+                        if (!confirm('Remove this task from DWM checklist?')) return;
+                        jQuery.post(DWM_BASE + 'delete_task', { id: id }, function() {
+                            dwmLoadManage();
+                            jQuery.getJSON(DWM_BASE + 'summary', function(r) { if (r && r.ok) dwmRenderToday(r); });
+                        }, 'json');
+                    };
+                    if (typeof jQuery !== 'undefined') {
+                        jQuery(function() { setTimeout(refreshDwmBadge, 1100); });
+                    }
+                })();
+                </script>
                 <!-- Live In-App Notification Bell (Old Gatepass/Leave grid dropdown removed) -->
                 <div class="dropdown" style="position:relative; margin:0;">
                     <button type="button" id="hdrNotifBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
@@ -1423,7 +1652,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
         var erpIndTimer = null;
         jQuery(document).ajaxComplete(function(evt, xhr, settings) {
             var u = (settings && settings.url) ? String(settings.url) : '';
-            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header/i.test(u)) return;
+            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header|Dwm\//i.test(u)) return;
             var ct = (xhr && xhr.getResponseHeader) ? String(xhr.getResponseHeader('Content-Type') || '') : '';
             if (ct.indexOf('application/json') !== -1) return;
             if (erpIndTimer) clearTimeout(erpIndTimer);

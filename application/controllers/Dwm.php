@@ -1,0 +1,56 @@
+<?php
+defined('BASEPATH') OR exit('No direct script access allowed');
+
+class Dwm extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        if (!$this->session->userdata('login_emp_id')) {
+            header('Content-Type: application/json');
+            echo json_encode(array('ok' => false, 'error' => 'Not logged in'));
+            exit;
+        }
+        $this->load->model('Dwmmodel');
+    }
+
+    public function summary()
+    {
+        @session_write_close();
+        header('Content-Type: application/json');
+        $res = $this->Dwmmodel->get_today_checklist();
+        $res['ok'] = true;
+        echo json_encode($res);
+    }
+
+    public function toggle()
+    {
+        header('Content-Type: application/json');
+        $res = $this->Dwmmodel->toggle_item(
+            $this->input->post('task_id'),
+            $this->input->post('period_key'),
+            $this->input->post('scheduled_date'),
+            $this->input->post('checked')
+        );
+        echo json_encode($res);
+    }
+
+    public function tasks()
+    {
+        @session_write_close();
+        header('Content-Type: application/json');
+        echo json_encode(array('ok' => true, 'tasks' => $this->Dwmmodel->get_all_tasks()));
+    }
+
+    public function save_task()
+    {
+        header('Content-Type: application/json');
+        echo json_encode($this->Dwmmodel->save_task($this->input->post()));
+    }
+
+    public function delete_task()
+    {
+        header('Content-Type: application/json');
+        echo json_encode($this->Dwmmodel->delete_task($this->input->post('id')));
+    }
+}
