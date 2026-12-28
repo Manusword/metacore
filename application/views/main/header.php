@@ -768,32 +768,71 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 
             <!-- RIGHT: Compact Aligned Action Bar -->
             <div class="header-part-right" style="gap:7px; align-items:center;">
-                <!-- Compact Icon-Only Global Search (Ctrl+K) -->
+                <!-- 1. Global Search (Ctrl+K) -->
                 <button type="button" class="hdr-ico-btn" onclick="hdrOpenSearch()" title="Quick Search (Ctrl + K)">🔍</button>
 
-                <!-- Quick + Create Dropdown -->
+                <!-- 2. Quick Sticky Note -->
+                <button type="button" class="hdr-ico-btn" onclick="hdrOpenSticky()" title="Quick Sticky Note (syncs with Tasks & Notes)">📝</button>
+
+                <!-- 3. My Daily Checklist (DWM) — Icon Only + Badge -->
+                <button type="button" id="hdrDwmBtn" class="hdr-ico-btn" onclick="openDwmModal()" title="My Daily Checklist (DWM)" style="position:relative;">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9 11l3 3L22 4"></path>
+                        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                    </svg>
+                    <span id="hdrDwmBadge" style="display:none; position:absolute; top:-4px; right:-5px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#f59e0b; color:#fff; font-size:10px; font-weight:800; line-height:18px; text-align:center; box-shadow:0 2px 5px rgba(0,0,0,0.25);">0</span>
+                </button>
+
+                <!-- 4. Quick + Create Dropdown (Redesigned Icon Button) -->
                 <div class="dropdown d-none d-sm-inline-block">
-                    <button type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Quick Create"
-                        style="display:inline-flex; align-items:center; gap:4px; height:34px; padding:0 11px; border-radius:8px; border:none; background:linear-gradient(135deg,#e37209,#f59e0b); color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">
-                        ＋ <span class="d-none d-md-inline">New</span>
+                    <button type="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Quick Create (+ New)"
+                        style="display:inline-flex; align-items:center; justify-content:center; width:34px; height:34px; border-radius:10px; border:none; background:linear-gradient(135deg,#10b981,#059669); color:#ffffff; cursor:pointer; box-shadow:0 3px 10px rgba(16,185,129,0.35); transition:transform 0.15s ease;">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
                     </button>
                     <div class="dropdown-menu dropdown-menu-right" style="min-width:205px; font-size:12.5px;">
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Po/add')">🛒 New Purchase Order</a>
-                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Production/add')">⚙️ New Production Entry</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Production/rope_pro_add')">⚙️ New Production Entry</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Qc/rm_qc_add')">🔬 New RM QC Check</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Dispatch/add_dispatch')">🧾 New Sale Invoice</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Gatepass/add')">🚪 New Gate Pass</a>
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Meeting/list_mom')">📋 New Task / Reminder</a>
                         <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Iso/shopfloor_5s')">🧹 New 5S / Kaizen</a>
-                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Iso/calibration')">📏 Calibration Entry</a>
+                        <a class="dropdown-item" href="javascript:void(0)" onclick="showPage('Iso/calibration')">📏 Calibration &amp; MSA</a>
                     </div>
                 </div>
 
-                <!-- Mini Sticky Note Popup Button -->
-                <button type="button" class="hdr-ico-btn" onclick="hdrOpenSticky()" title="Quick Sticky Note (syncs with Tasks & Notes)">📝</button>
+                <!-- 5. Live In-App Notification Bell (Indigo-Blue Accent) -->
+                <div class="dropdown" style="position:relative; margin:0;">
+                    <button type="button" id="hdrNotifBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                        title="Factory Alerts &amp; Notifications"
+                        style="position:relative; background:rgba(99,102,241,0.16); border:1px solid rgba(99,102,241,0.45); color:#6366f1; width:34px; height:34px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; cursor:pointer;">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                        </svg>
+                        <span id="hdrNotifBadge" style="display:none; position:absolute; top:-4px; right:-5px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:10px; font-weight:800; line-height:18px; text-align:center; box-shadow:0 2px 6px rgba(239,68,68,0.5);">0</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="hdrNotifBtn" style="width:330px; padding:0; border-radius:10px; overflow:hidden; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); box-shadow:0 16px 40px rgba(0,0,0,0.35);">
+                        <div style="padding:10px 14px; background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); display:flex; align-items:center; justify-content:space-between;">
+                            <strong style="font-size:13px; color:var(--erp-text-strong);">&#128276; Live Factory Alerts</strong>
+                            <button type="button" onclick="pushFactoryDigestNow(this)" style="background:#e37209; color:#fff; border:none; border-radius:5px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;" title="Send Today's Factory Digest to Telegram">&#128242; TG Digest</button>
+                        </div>
+                        <div id="hdrNotifList" style="max-height:310px; overflow-y:auto; padding:6px 0;">
+                            <div style="padding:16px; text-align:center; font-size:12px; color:var(--erp-text-muted);">Loading alerts...</div>
+                        </div>
+                        <div style="padding:8px 12px; background:var(--erp-surface-2); border-top:1px solid var(--erp-border); display:flex; justify-content:space-between; font-size:11.5px;">
+                            <a href="javascript:void(0)" onclick="showPage('Plantops/floor_mobile')" style="font-weight:700;">&#128241; Mobile Floor Hub</a>
+                            <a href="javascript:void(0)" onclick="refreshHeaderNotifs()" style="font-weight:700;">&#8635; Refresh</a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 6. Permanent Per-User Dark / Light Theme Toggle -->
                 <?php $hdr_cur_theme = (isset($user_theme) && $user_theme === 'light') ? 'light' : 'dark'; ?>
-                <!-- Permanent Per-User Dark / Light Theme Toggle -->
                 <button type="button" id="hdr_theme_toggle_btn" class="hdr-theme-btn" onclick="toggleUserThemeMode();" title="Switch Dark / Light Theme (Saved to your account)">
                     <span id="hdr_theme_icon">
                         <?php if ($hdr_cur_theme === 'light') { ?>
@@ -804,6 +843,40 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     </span>
                     <span id="hdr_theme_label"><?php echo ($hdr_cur_theme === 'light') ? 'Dark' : 'Light'; ?></span>
                 </button>
+
+                <!-- 7. User Avatar Dropdown (Indigo-Cyan Gradient) -->
+                <?php
+                $u_name = !empty($empData[0]['first_name']) ? trim($empData[0]['first_name'] . ' ' . ($empData[0]['last_name'] ?? '')) : ($this->session->userdata('login_username') ?: 'User');
+                $u_init = strtoupper(substr(trim($u_name), 0, 1)) ?: 'U';
+                $u_cid  = intval($empData[0]['company_id'] ?? ($this->session->userdata('company_id') ?: 1));
+                $u_dp   = '';
+                if (!empty($empData[0]['profile_pic'])) {
+                    $u_fn = trim((string)$empData[0]['profile_pic']);
+                    if (file_exists(FCPATH . "pic/{$u_cid}/employee/dp/{$u_fn}")) $u_dp = base_url("pic/{$u_cid}/employee/dp/{$u_fn}");
+                    elseif (file_exists(FCPATH . "pic/employee/dp/{$u_fn}")) $u_dp = base_url("pic/employee/dp/{$u_fn}");
+                }
+                ?>
+                <div class="dropdown" style="position:relative;">
+                    <div id="userDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
+                         title="<?php echo htmlspecialchars($u_name); ?>"
+                         style="position:relative; width:35px; height:35px; border-radius:50%; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; border:2px solid #06b6d4; background:linear-gradient(135deg,#4f46e5,#06b6d4); color:#ffffff; font-weight:800; font-size:14px; box-shadow:0 3px 10px rgba(79,70,229,0.35); overflow:visible; transition:transform 0.15s ease;">
+                        <?php if ($u_dp !== ''): ?>
+                            <img src="<?php echo htmlspecialchars($u_dp); ?>" alt="<?php echo htmlspecialchars($u_init); ?>" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;" onerror="this.outerHTML='<span><?php echo htmlspecialchars($u_init); ?></span>'">
+                        <?php else: ?>
+                            <span style="line-height:1; letter-spacing:0.5px;"><?php echo htmlspecialchars($u_init); ?></span>
+                        <?php endif; ?>
+                        <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#22c55e; border:2px solid #1e293b;"></span>
+                    </div>
+                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="userDropdown" style="min-width:190px; border-radius:10px; padding:6px 0; box-shadow:0 12px 30px rgba(0,0,0,0.28);">
+                        <div style="padding:8px 14px; border-bottom:1px solid var(--erp-border); margin-bottom:4px;">
+                            <div style="font-size:13px; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($u_name); ?></div>
+                            <div style="font-size:10.5px; color:#22c55e; font-weight:700;">● Online</div>
+                        </div>
+                        <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/home?Welcome/password_update" style="font-size:12.5px;">🔑 Password Change</a>
+                        <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/logout" style="font-size:12.5px; color:#ef4444; font-weight:700;">🚪 Sign out</a>
+                    </div>
+                </div>
+
                 <script>
                     function toggleUserThemeMode() {
                         var htmlEl = document.documentElement;
@@ -835,12 +908,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         }
                     }
                 </script>
-                <!-- My Daily Checklist (DWM) Header Button -->
-                <button type="button" id="hdrDwmBtn" onclick="openDwmModal()" title="My Daily Checklist (DWM)"
-                    style="position:relative; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.22); color:#fff; height:36px; padding:0 11px; border-radius:999px; display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:700; white-space:nowrap;">
-                    <span>&#9745; DWM</span>
-                    <span id="hdrDwmBadge" style="display:none; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:#f59e0b; color:#fff; font-size:10.5px; font-weight:800; line-height:19px; text-align:center;">0</span>
-                </button>
                 <script>
                 (function() {
                     var DWM_BASE = "<?php echo base_url('index.php/Dwm/'); ?>";
@@ -1063,28 +1130,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     }
                 })();
                 </script>
-                <!-- Live In-App Notification Bell (Old Gatepass/Leave grid dropdown removed) -->
-                <div class="dropdown" style="position:relative; margin:0;">
-                    <button type="button" id="hdrNotifBtn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
-                        title="Factory Alerts &amp; Notifications"
-                        style="position:relative; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.2); color:#fff; width:36px; height:36px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; font-size:16px;">
-                        &#128276;
-                        <span id="hdrNotifBadge" style="display:none; position:absolute; top:-4px; right:-5px; min-width:19px; height:19px; padding:0 5px; border-radius:999px; background:#ef4444; color:#fff; font-size:10.5px; font-weight:800; line-height:19px; text-align:center; box-shadow:0 2px 6px rgba(239,68,68,0.5);">0</span>
-                    </button>
-                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="hdrNotifBtn" style="width:330px; padding:0; border-radius:10px; overflow:hidden; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); box-shadow:0 16px 40px rgba(0,0,0,0.35);">
-                        <div style="padding:10px 14px; background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); display:flex; align-items:center; justify-content:space-between;">
-                            <strong style="font-size:13px; color:var(--erp-text-strong);">&#128276; Live Factory Alerts</strong>
-                            <button type="button" onclick="pushFactoryDigestNow(this)" style="background:#e37209; color:#fff; border:none; border-radius:5px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;" title="Send Today's Factory Digest to Telegram">&#128242; TG Digest</button>
-                        </div>
-                        <div id="hdrNotifList" style="max-height:310px; overflow-y:auto; padding:6px 0;">
-                            <div style="padding:16px; text-align:center; font-size:12px; color:var(--erp-text-muted);">Loading alerts...</div>
-                        </div>
-                        <div style="padding:8px 12px; background:var(--erp-surface-2); border-top:1px solid var(--erp-border); display:flex; justify-content:space-between; font-size:11.5px;">
-                            <a href="javascript:void(0)" onclick="showPage('Plantops/floor_mobile')" style="font-weight:700;">&#128241; Mobile Floor Hub</a>
-                            <a href="javascript:void(0)" onclick="refreshHeaderNotifs()" style="font-weight:700;">&#8635; Refresh</a>
-                        </div>
-                    </div>
-                </div>
                 <script>
                 function refreshHeaderNotifs() {
                     if (typeof jQuery === 'undefined') return;
@@ -1132,39 +1177,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     });
                 }
                 </script>
-                
-                <!-- User avatar dropdown-->
-                <?php
-                $u_name = !empty($empData[0]['first_name']) ? trim($empData[0]['first_name'] . ' ' . ($empData[0]['last_name'] ?? '')) : ($this->session->userdata('login_username') ?: 'User');
-                $u_init = strtoupper(substr(trim($u_name), 0, 1)) ?: 'U';
-                $u_cid  = intval($empData[0]['company_id'] ?? ($this->session->userdata('company_id') ?: 1));
-                $u_dp   = '';
-                if (!empty($empData[0]['profile_pic'])) {
-                    $u_fn = trim((string)$empData[0]['profile_pic']);
-                    if (file_exists(FCPATH . "pic/{$u_cid}/employee/dp/{$u_fn}")) $u_dp = base_url("pic/{$u_cid}/employee/dp/{$u_fn}");
-                    elseif (file_exists(FCPATH . "pic/employee/dp/{$u_fn}")) $u_dp = base_url("pic/employee/dp/{$u_fn}");
-                }
-                ?>
-                <div class="dropdown" style="position:relative;">
-                    <div id="userDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"
-                         title="<?php echo htmlspecialchars($u_name); ?>"
-                         style="position:relative; width:36px; height:36px; border-radius:50%; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; border:2px solid #e37209; background:linear-gradient(135deg,#e37209,#f59e0b); color:#ffffff; font-weight:800; font-size:14.5px; box-shadow:0 3px 10px rgba(227,114,9,0.35); overflow:visible; transition:transform 0.15s ease;">
-                        <?php if ($u_dp !== ''): ?>
-                            <img src="<?php echo htmlspecialchars($u_dp); ?>" alt="<?php echo htmlspecialchars($u_init); ?>" style="width:100%; height:100%; border-radius:50%; object-fit:cover; display:block;" onerror="this.outerHTML='<span><?php echo htmlspecialchars($u_init); ?></span>'">
-                        <?php else: ?>
-                            <span style="line-height:1; letter-spacing:0.5px;"><?php echo htmlspecialchars($u_init); ?></span>
-                        <?php endif; ?>
-                        <span style="position:absolute; bottom:-1px; right:-1px; width:10px; height:10px; border-radius:50%; background:#22c55e; border:2px solid #1e293b;"></span>
-                    </div>
-                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="userDropdown" style="min-width:190px; border-radius:10px; padding:6px 0; box-shadow:0 12px 30px rgba(0,0,0,0.28);">
-                        <div style="padding:8px 14px; border-bottom:1px solid var(--erp-border); margin-bottom:4px;">
-                            <div style="font-size:13px; font-weight:800; color:var(--erp-text-strong);"><?php echo htmlspecialchars($u_name); ?></div>
-                            <div style="font-size:10.5px; color:#22c55e; font-weight:700;">● Online</div>
-                        </div>
-                        <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/home?Welcome/password_update" style="font-size:12.5px;">🔑 Password Change</a>
-                        <a class="dropdown-item" href="<?php echo base_url();?>index.php/Welcome/logout" style="font-size:12.5px; color:#ef4444; font-weight:700;">🚪 Sign out</a>
-                    </div>
-                </div>
             </div>
         </div>
         <!-- header top menu end-->
