@@ -256,7 +256,7 @@ unset($g);
                 <tbody>
                 <?php foreach ($g['docs'] as $d):
                     $d_route = ltrim((string)($d['erp_route'] ?? ''), '/');
-                    $is_qms_print = (stripos($d_route, 'Iso/qms_') === 0 || stripos($d_route, 'Iso/wi_') === 0 || stripos($d_route, 'Iso/print_') === 0);
+                    $is_qms_print = (stripos($d_route, 'Iso/qms_') === 0 || stripos($d_route, 'Iso/wi_') === 0 || stripos($d_route, 'Iso/print_') === 0 || stripos($d_route, '/print_') !== false);
                     $open_href = $is_qms_print
                         ? base_url('index.php/' . $d_route)
                         : base_url('index.php/Welcome/home?' . $d_route);
