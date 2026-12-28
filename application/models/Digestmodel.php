@@ -161,10 +161,15 @@ class Digestmodel extends CI_Model
             $d['open_breakdowns'] = intval($bd['cnt'] ?? 0);
         }
 
-        // 10. Overdue Calibrations / PM
+        // 10. Overdue Calibrations / PM & MSA Tests Due (7d)
+        $d['due_msa'] = 0;
         if ($this->db->table_exists('erp_calibrations')) {
             $cal = $this->db->query("SELECT COUNT(*) AS cnt FROM erp_calibrations WHERE company_id = ? AND due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(status,'Active') != 'Inactive'", array($cid, $today))->row_array();
             $d['due_calibrations'] = intval($cal['cnt'] ?? 0);
+            if ($this->db->field_exists('next_msa_due_date', 'erp_calibrations')) {
+                $ms = $this->db->query("SELECT COUNT(*) AS cnt FROM erp_calibrations WHERE company_id = ? AND COALESCE(msa_freq_months,0) > 0 AND next_msa_due_date IS NOT NULL AND next_msa_due_date != '0000-00-00' AND next_msa_due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(status,'Active') != 'Inactive'", array($cid, $today))->row_array();
+                $d['due_msa'] = intval($ms['cnt'] ?? 0);
+            }
         }
 
         // 11. Expiring Licenses (next 30 days)
@@ -242,6 +247,7 @@ class Digestmodel extends CI_Model
             "• Open Machine Breakdowns: *{$d['open_breakdowns']}*",
             "• Overdue RGP Gate Passes: *{$d['overdue_rgp']}*",
             "• Calibrations Due (7d): *{$d['due_calibrations']}*",
+            "• Instrument MSA Tests Due (7d): *" . intval($d['due_msa'] ?? 0) . "*",
             "• Licenses Expiring (30d): *{$d['expiring_licenses']}*",
             "• Today's Tasks / Reminders: *{$d['due_tasks_today']}*",
         );
@@ -475,12 +481,21 @@ class Digestmodel extends CI_Model
                 'count' => $d['due_tasks_today'],
             );
         }
+        if (!empty($d['due_msa']) && intval($d['due_msa']) > 0) {
+            $items[] = array(
+                'type' => 'red', 'icon' => '📐',
+                'title' => "{$d['due_msa']} Instrument MSA Test(s) Due",
+                'sub' => 'Variable / Attribute MSA due within 7 days — click to log & auto-renew',
+                'route' => 'Maintenance/instruments',
+                'count' => intval($d['due_msa']),
+            );
+        }
         if ($d['due_calibrations'] > 0) {
             $items[] = array(
                 'type' => 'amber', 'icon' => '📏',
                 'title' => "{$d['due_calibrations']} Instrument Calibration(s) Due",
                 'sub' => 'Due within next 7 days',
-                'route' => 'Plantops/pm_calibration',
+                'route' => 'Maintenance/instruments',
                 'count' => $d['due_calibrations'],
             );
         }

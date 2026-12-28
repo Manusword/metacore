@@ -1301,7 +1301,54 @@ class Maintenance extends CI_Controller {
 		}//exit
 	}//function close
 
+	// ---- Measuring Instruments & MSA Test Manager (with Auto-Reminders & History) ----
+	public function instruments()
+	{
+		$this->load->model('Instrumentmodel');
+		$q = trim((string)$this->input->get_post('q'));
+		$res = $this->Instrumentmodel->get_list($q);
+		$res['q'] = $q;
+		$this->load->view('maintenance/instruments', $res);
+	}
 
+	public function instrument_save()
+	{
+		header('Content-Type: application/json');
+		if (!$this->session->userdata('login_emp_id') && !$this->session->userdata('login_username')) {
+			echo json_encode(array('ok' => false, 'message' => 'Session expired.'));
+			return;
+		}
+		$this->load->model('Instrumentmodel');
+		echo json_encode($this->Instrumentmodel->save_instrument($this->input->post(null, true)));
+	}
 
+	public function instrument_log_msa()
+	{
+		header('Content-Type: application/json');
+		if (!$this->session->userdata('login_emp_id') && !$this->session->userdata('login_username')) {
+			echo json_encode(array('ok' => false, 'message' => 'Session expired.'));
+			return;
+		}
+		$this->load->model('Instrumentmodel');
+		echo json_encode($this->Instrumentmodel->log_msa_or_cal($this->input->post(null, true)));
+	}
+
+	public function instrument_history($id = 0)
+	{
+		header('Content-Type: application/json');
+		$this->load->model('Instrumentmodel');
+		echo json_encode($this->Instrumentmodel->get_history(intval($id)));
+	}
+
+	public function instrument_delete()
+	{
+		header('Content-Type: application/json');
+		if (!$this->session->userdata('login_emp_id') && !$this->session->userdata('login_username')) {
+			echo json_encode(array('ok' => false, 'message' => 'Session expired.'));
+			return;
+		}
+		$this->load->model('Instrumentmodel');
+		echo json_encode($this->Instrumentmodel->delete_instrument(intval($this->input->post('id'))));
+	}
 
 }//close class
