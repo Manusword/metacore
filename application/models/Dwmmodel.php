@@ -481,14 +481,223 @@ class Dwmmodel extends CI_Model
             foreach ($schs as $s) {
                 $add($s['due_date'], array(
                     'type'  => 'dispatch',
+                    'layer' => 'reminder',
                     'title' => 'Dispatch Due: ' . ($s['prod_name'] ?: 'Order') . ($s['po_no'] ? ' (PO ' . $s['po_no'] . ')' : ''),
                     'dept'  => 'Dispatch',
                     'route' => 'Dispatch/schedule_list',
                     'done'  => false,
-                    'badge' => 'Dispatch',
+                    'badge' => 'Dispatch Due',
                 ));
             }
         }
+
+        // Helper for daily numeric series (1..days_in_month)
+        $init_arr = function() use ($days_in_month) {
+            $a = array();
+            for ($i = 1; $i <= $days_in_month; $i++) $a[$i] = 0.0;
+            return $a;
+        };
+        $s_purchase   = $init_arr();
+        $s_sale       = $init_arr();
+        $s_production = $init_arr();
+        $s_scrap      = $init_arr();
+        $s_breakdown  = $init_arr();
+        $s_dwm_done   = $init_arr();
+
+        // 5. Purchase (GRN / Purchase Invoices)
+        if ($this->db->table_exists('product_invoice_entry')) {
+            $purs = $this->db->query("
+                SELECT invoice_date AS dt, COUNT(*) AS cnt,
+                       SUM(CAST(COALESCE(NULLIF(grandtotal,''), '0') AS DECIMAL(15,2))) AS amt
+                FROM product_invoice_entry
+                WHERE invoice_date BETWEEN ? AND ? AND COALESCE(status,'') != 'Delete'
+                GROUP BY invoice_date
+            ", array($first, $last))->result_array();
+            foreach ($purs as $p) {
+                $amt = round(floatval($p['amt']), 2);
+                $cnt = intval($p['cnt']);
+                $d   = intval(substr($p['dt'], 8, 2));
+                if ($d >= 1 && $d <= $days_in_month) $s_purchase[$d] = $amt;
+                $add($p['dt'], array(
+                    'type'  => 'purchase',
+                    'layer' => 'purchase',
+                    'title' => 'Purchase: ₹' . number_format($amt, 0) . ' (' . $cnt . ' Inv)',
+                    'dept'  => 'Purchase',
+                    'route' => 'Po/invoice_list',
+                    'done'  => false,
+                    'badge' => 'Purchase',
+                    'val'   => $amt,
+                ));
+            }
+        }
+
+        // 6. Sale (Dispatch Invoices)
+        if ($this->db->table_exists('dispatch')) {
+            $sales = $this->db->query("
+                SELECT entry_date AS dt, COUNT(*) AS cnt,
+                       SUM(CAST(COALESCE(NULLIF(grandtotal,''), '0') AS DECIMAL(15,2))) AS amt
+                FROM dispatch
+                WHERE entry_date BETWEEN ? AND ? AND COALESCE(is_it_cancel,'') NOT IN ('Yes','1','Canceled')
+                GROUP BY entry_date
+            ", array($first, $last))->result_array();
+            foreach ($sales as $s) {
+                $amt = round(floatval($s['amt']), 2);
+                $cnt = intval($s['cnt']);
+                $d   = intval(substr($s['dt'], 8, 2));
+                if ($d >= 1 && $d <= $days_in_month) $s_sale[$d] = $amt;
+                $add($s['dt'], array(
+                    'type'  => 'sale',
+                    'layer' => 'sale',
+                    'title' => 'Sale: ₹' . number_format($amt, 0) . ' (' . $cnt . ' Inv)',
+                    'dept'  => 'Dispatch',
+                    'route' => 'Dispatch/dispatch_list',
+                    'done'  => false,
+                    'badge' => 'Sale',
+                    'val'   => $amt,
+                ));
+            }
+        }
+
+        // 7. Production (Wire Rope & Strand)
+        if ($this->db->table_exists('production_entry')) {
+            $prods = $this->db->query("
+                SELECT entry_date AS dt, COUNT(*) AS cnt,
+                       SUM(CAST(COALESCE(NULLIF(total_qty,''), '0') AS DECIMAL(15,2))) AS kg,
+                       SUM(CAST(COALESCE(NULLIF(qty_in_meter,''), '0') AS DECIMAL(15,2))) AS mtr,
+                       SUM(CAST(COALESCE(NULLIF(scrap_qty,''), '0') AS DECIMAL(15,2))) AS pscrap
+                FROM production_entry
+                WHERE entry_date BETWEEN ? AND ?
+                GROUP BY entry_date
+            ", array($first, $last))->result_array();
+            foreach ($prods as $pr) {
+                $kg  = round(floatval($pr['kg']), 2);
+                $mtr = round(floatval($pr['mtr']), 0);
+                $ps  = round(floatval($pr['pscrap']), 2);
+                $d   = intval(substr($pr['dt'], 8, 2));
+                if ($d >= 1 && $d <= $days_in_month) {
+                    $s_production[$d] = $kg;
+                    if ($ps > 0) $s_scrap[$d] += $ps;
+                }
+                $add($pr['dt'], array(
+                    'type'  => 'production',
+                    'layer' => 'production',
+                    'title' => 'Prod: ' . number_format($kg, 1) . ' Kg' . ($mtr > 0 ? ' (' . number_format($mtr, 0) . ' m)' : ''),
+                    'dept'  => 'Production',
+                    'route' => 'Production/list',
+                    'done'  => false,
+                    'badge' => 'Production',
+                    'val'   => $kg,
+                ));
+            }
+        }
+
+        // 8. Scrap (scrap_entry + production scrap_qty combined)
+        if ($this->db->table_exists('scrap_entry')) {
+            $scraps = $this->db->query("
+                SELECT entry_date AS dt,
+                       SUM(CAST(COALESCE(NULLIF(total_scrap,''), '0') AS DECIMAL(15,2))) AS kg
+                FROM scrap_entry
+                WHERE company_id = ? AND entry_date BETWEEN ? AND ?
+                GROUP BY entry_date
+            ", array($cid, $first, $last))->result_array();
+            foreach ($scraps as $sc) {
+                $kg = round(floatval($sc['kg']), 2);
+                $d  = intval(substr($sc['dt'], 8, 2));
+                if ($d >= 1 && $d <= $days_in_month) $s_scrap[$d] += $kg;
+            }
+        }
+        for ($d = 1; $d <= $days_in_month; $d++) {
+            if ($s_scrap[$d] > 0) {
+                $dt = $ym . '-' . str_pad((string)$d, 2, '0', STR_PAD_LEFT);
+                $add($dt, array(
+                    'type'  => 'scrap',
+                    'layer' => 'scrap',
+                    'title' => 'Scrap: ' . number_format($s_scrap[$d], 1) . ' Kg',
+                    'dept'  => 'Production',
+                    'route' => 'Production/scrap_list',
+                    'done'  => false,
+                    'badge' => 'Scrap',
+                    'val'   => round($s_scrap[$d], 2),
+                ));
+            }
+        }
+
+        // 9. Breakdowns (maint_problem)
+        if ($this->db->table_exists('maint_problem')) {
+            $bds = $this->db->query("
+                SELECT COALESCE(NULLIF(break_down_date,'0000-00-00'), entry_date) AS dt,
+                       COUNT(*) AS cnt,
+                       SUM(COALESCE(breakdown_total_time_in_min, 0)) AS mins
+                FROM maint_problem
+                WHERE company_id = ? AND COALESCE(active,'') != 'Canceled'
+                  AND COALESCE(NULLIF(break_down_date,'0000-00-00'), entry_date) BETWEEN ? AND ?
+                GROUP BY dt
+            ", array($cid, $first, $last))->result_array();
+            foreach ($bds as $b) {
+                $cnt  = intval($b['cnt']);
+                $mins = intval($b['mins']);
+                $d    = intval(substr($b['dt'], 8, 2));
+                if ($d >= 1 && $d <= $days_in_month) $s_breakdown[$d] = $cnt;
+                $add($b['dt'], array(
+                    'type'  => 'breakdown',
+                    'layer' => 'breakdown',
+                    'title' => 'Breakdown: ' . $cnt . ($mins > 0 ? ' (' . round($mins / 60, 1) . 'h)' : ''),
+                    'dept'  => 'Maintenance',
+                    'route' => 'Maintenance/list_breakdown',
+                    'done'  => false,
+                    'badge' => 'Breakdown',
+                    'val'   => $cnt,
+                ));
+            }
+        }
+
+        // 10. Daily DWM Completed Count per Day (for DWM chart series)
+        $dwm_daily = $this->db->query("
+            SELECT DATE(completed_at) AS dt, COUNT(*) AS cnt
+            FROM erp_dwm_logs
+            WHERE company_id = ? AND completed_at IS NOT NULL AND DATE(completed_at) BETWEEN ? AND ?
+            GROUP BY DATE(completed_at)
+        ", array($cid, $first, $last))->result_array();
+        foreach ($dwm_daily as $dd) {
+            $d = intval(substr($dd['dt'], 8, 2));
+            if ($d >= 1 && $d <= $days_in_month) $s_dwm_done[$d] = intval($dd['cnt']);
+        }
+
+        // Compute Total, Avg, Max, Min stats for each series
+        $calc_stats = function($arr, $unit, $label, $color) use ($ym, $days_in_month) {
+            $vals = array_values($arr);
+            $total = 0.0;
+            $active_days = 0;
+            $max_v = null; $max_d = '';
+            $min_v = null; $min_d = '';
+            for ($i = 1; $i <= $days_in_month; $i++) {
+                $v = floatval($arr[$i]);
+                $total += $v;
+                if ($v > 0) {
+                    $active_days++;
+                    $dt_lbl = date('d M', strtotime($ym . '-' . str_pad((string)$i, 2, '0', STR_PAD_LEFT)));
+                    if ($max_v === null || $v > $max_v) { $max_v = $v; $max_d = $dt_lbl; }
+                    if ($min_v === null || $v < $min_v) { $min_v = $v; $min_d = $dt_lbl; }
+                }
+            }
+            return array(
+                'label'       => $label,
+                'unit'        => $unit,
+                'color'       => $color,
+                'data'        => $vals,
+                'total'       => round($total, 2),
+                'avg_active'  => $active_days > 0 ? round($total / $active_days, 2) : 0,
+                'avg_month'   => $days_in_month > 0 ? round($total / $days_in_month, 2) : 0,
+                'active_days' => $active_days,
+                'max'         => $max_v !== null ? round($max_v, 2) : 0,
+                'max_date'    => $max_d,
+                'min'         => $min_v !== null ? round($min_v, 2) : 0,
+                'min_date'    => $min_d,
+            );
+        };
+
+        $labels = array();
+        for ($i = 1; $i <= $days_in_month; $i++) $labels[] = str_pad((string)$i, 2, '0', STR_PAD_LEFT);
 
         return array(
             'ok'            => true,
@@ -499,6 +708,15 @@ class Dwmmodel extends CI_Model
             'today'         => date('Y-m-d'),
             'daily_cnt'     => $daily_cnt,
             'events'        => $events,
+            'chart_labels'  => $labels,
+            'series'        => array(
+                'purchase'   => $calc_stats($s_purchase,   '₹',     'Purchase',    '#2563eb'),
+                'sale'       => $calc_stats($s_sale,       '₹',     'Sale',        '#10b981'),
+                'production' => $calc_stats($s_production, 'Kg',    'Production',  '#e37209'),
+                'scrap'      => $calc_stats($s_scrap,      'Kg',    'Scrap',       '#f59e0b'),
+                'breakdown'  => $calc_stats($s_breakdown,  'BD',    'Breakdown',   '#ef4444'),
+                'dwm'        => $calc_stats($s_dwm_done,   'Tasks', 'DWM Done',    '#7c3aed'),
+            ),
         );
     }
 
