@@ -262,24 +262,24 @@ $dept_meta = array(
         <div class="row" style="row-gap:10px;">
             <div class="col-md-4">
                 <?php $ip = intval($ppm['internal_ppm'] ?? 0); $it = intval($ppm['internal_target'] ?? 25000); $ic = ($ip <= $it) ? '#16a34a' : '#dc2626'; ?>
-                <div style="border:1px solid var(--erp-border);border-left:4px solid <?php echo $ic; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
-                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Internal Rejection PPM</div>
+                <div onclick="kpiOpenPpm('internal')" title="Click to view Part / Item-Wise Internal PPM" style="cursor:pointer;border:1px solid var(--erp-border);border-left:4px solid <?php echo $ic; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Internal Rejection PPM</span><span style="font-size:10px;color:#e37209;font-weight:700;">Item-Wise &#8599;</span></div>
                     <div style="font-size:22px;font-weight:900;color:<?php echo $ic; ?>;margin:3px 0;"><?php echo ind_num($ip); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
                     <div style="font-size:11px;color:var(--erp-text-muted);">Target: &le; <?php echo ind_num($it); ?> PPM &bull; Rej/Scrap: <?php echo ind_num($ppm['int_rej_kg'] ?? 0, 1); ?> / <?php echo ind_num($ppm['int_tot_kg'] ?? 0, 1); ?> Kg</div>
                 </div>
             </div>
             <div class="col-md-4">
                 <?php $cp = intval($ppm['customer_ppm'] ?? 0); $ct = intval($ppm['customer_target'] ?? 500); $cc = ($cp <= $ct) ? '#16a34a' : '#dc2626'; ?>
-                <div style="border:1px solid var(--erp-border);border-left:4px solid <?php echo $cc; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
-                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Customer Rejection PPM</div>
+                <div onclick="kpiOpenPpm('customer')" title="Click to view Part / Item-Wise Customer PPM" style="cursor:pointer;border:1px solid var(--erp-border);border-left:4px solid <?php echo $cc; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Customer Rejection PPM</span><span style="font-size:10px;color:#e37209;font-weight:700;">Item-Wise &#8599;</span></div>
                     <div style="font-size:22px;font-weight:900;color:<?php echo $cc; ?>;margin:3px 0;"><?php echo ind_num($cp); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
                     <div style="font-size:11px;color:var(--erp-text-muted);">Target: &le; <?php echo ind_num($ct); ?> PPM &bull; Return: <?php echo ind_num($ppm['cust_ret_kg'] ?? 0, 1); ?> / <?php echo ind_num($ppm['cust_disp_kg'] ?? 0, 1); ?> Kg</div>
                 </div>
             </div>
             <div class="col-md-4">
                 <?php $sp = intval($ppm['supplier_ppm'] ?? 0); $st = intval($ppm['supplier_target'] ?? 5000); $sc = ($sp <= $st) ? '#16a34a' : '#dc2626'; ?>
-                <div style="border:1px solid var(--erp-border);border-left:4px solid <?php echo $sc; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
-                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Supplier Incoming RM PPM</div>
+                <div onclick="kpiOpenPpm('supplier')" title="Click to view RM Item-Wise Supplier PPM" style="cursor:pointer;border:1px solid var(--erp-border);border-left:4px solid <?php echo $sc; ?>;border-radius:10px;padding:11px 14px;background:var(--erp-surface-2);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:10.5px;font-weight:700;text-transform:uppercase;color:var(--erp-text-muted);">Supplier Incoming RM PPM</span><span style="font-size:10px;color:#e37209;font-weight:700;">Item-Wise &#8599;</span></div>
                     <div style="font-size:22px;font-weight:900;color:<?php echo $sc; ?>;margin:3px 0;"><?php echo ind_num($sp); ?> <span style="font-size:11px;font-weight:700;">PPM</span></div>
                     <div style="font-size:11px;color:var(--erp-text-muted);">Target: &le; <?php echo ind_num($st); ?> PPM &bull; RM Rej: <?php echo ind_num($ppm['sup_rej_kg'] ?? 0, 1); ?> / <?php echo ind_num($ppm['sup_rec_kg'] ?? 0, 1); ?> Kg</div>
                 </div>
@@ -330,6 +330,24 @@ $dept_meta = array(
             </table>
         </div>
     </div>
+</div>
+
+<!-- Part / Item-Wise PPM Breakdown Modal -->
+<div class="modal fade" id="kpiPpmModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+    <div class="modal-content" style="background:var(--erp-surface-raised, var(--erp-surface));color:var(--erp-text);">
+      <div class="modal-header">
+        <h5 class="modal-title" id="kpiPpmTitle" style="font-weight:800;font-size:15px;">Part / Item-Wise PPM Breakdown</h5>
+        <button type="button" class="close" data-dismiss="modal">&times;</button>
+      </div>
+      <div class="modal-body" id="kpiPpmBody" style="max-height:65vh;overflow-y:auto;">
+        <div class="text-center py-4 text-muted">Loading...</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Edit KPI Target & Action Plan Modal -->
@@ -396,7 +414,50 @@ function kpiSaveTarget(e) {
     $.post('<?php echo base_url('index.php/Kpi/save_target'); ?>', $(e.target).serialize(), function(r) {
         if (r && r.status === 'success') {
             $('#kpiEditModal').modal('hide');
-            setTimeout(function() { showPage('Kpi/dashboard?month=' + encodeURIComponent($('#kpiMonth').val())); }, 250);
+            setTimeoutfunction kpiOpenPpm(type) {
+    var m = $('#kpi_month').val() || '<?php echo htmlspecialchars($dash['month'] ?? date('Y-m')); ?>';
+    $('#kpiPpmTitle').text('Loading Part / Item-Wise PPM...');
+    $('#kpiPpmBody').html('<div class="text-center py-4 text-muted">Loading item-wise PPM data...</div>');
+    $('#kpiPpmModal').modal('show');
+    $.getJSON('<?php echo base_url("index.php/Kpi/ppm_breakdown"); ?>?type=' + encodeURIComponent(type) + '&month=' + encodeURIComponent(m), function(res) {
+        if (!res || !res.ok) {
+            $('#kpiPpmBody').html('<div class="text-danger text-center py-3">Could not load PPM breakdown.</div>');
+            return;
+        }
+        $('#kpiPpmTitle').text(res.title + '  (Target ≤ ' + Number(res.target).toLocaleString('en-IN') + ' PPM)');
+        var rows = res.rows || [];
+        if (!rows.length) {
+            $('#kpiPpmBody').html('<div class="text-center py-4 text-muted">No item transactions found for this month.</div>');
+            return;
+        }
+        var html = '<div class="table-responsive"><table class="table table-sm table-bordered mb-0" style="font-size:12px;">'
+                 + '<thead style="background:var(--erp-surface-2);"><tr>'
+                 + '<th style="width:36px;">#</th><th>Part / Item</th>'
+                 + '<th class="text-right">' + $('<div>').text(res.total_label).html() + '</th>'
+                 + '<th class="text-right">' + $('<div>').text(res.rej_label).html() + '</th>'
+                 + '<th class="text-right">Rej %</th><th class="text-right">PPM</th>'
+                 + '</tr></thead><tbody>';
+        for (var i = 0; i < rows.length; i++) {
+            var r = rows[i];
+            var over = (r.ppm > res.target);
+            var clr = over ? '#dc2626' : '#16a34a';
+            html += '<tr>'
+                  + '<td>' + (i + 1) + '</td>'
+                  + '<td><strong>' + $('<div>').text(r.item).html() + '</strong></td>'
+                  + '<td class="text-right">' + Number(r.total_kg).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + '</td>'
+                  + '<td class="text-right" style="color:' + (r.rej_kg > 0 ? '#dc2626' : 'inherit') + ';font-weight:700;">' + Number(r.rej_kg).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + '</td>'
+                  + '<td class="text-right">' + Number(r.rej_pct).toFixed(2) + '%</td>'
+                  + '<td class="text-right" style="font-weight:800;color:' + clr + ';">' + Number(r.ppm).toLocaleString('en-IN') + ' PPM</td>'
+                  + '</tr>';
+        }
+        html += '</tbody></table></div>';
+        $('#kpiPpmBody').html(html);
+    }).fail(function() {
+        $('#kpiPpmBody').html('<div class="text-danger text-center py-3">Network error while loading PPM breakdown.</div>');
+    });
+}
+
+(function() { showPage('Kpi/dashboard?month=' + encodeURIComponent($('#kpiMonth').val())); }, 250);
         } else {
             alert((r && r.message) || 'Save failed');
         }

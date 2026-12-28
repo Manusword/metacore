@@ -98,4 +98,12 @@ class Kpi extends CI_Controller
         }
         echo json_encode(array('status' => 'success', 'message' => 'COQ & Cost of Production rates saved!'));
     }
+
+    public function ppm_breakdown()
+    {
+        header('Content-Type: application/json');
+        $type  = trim((string)$this->input->get_post('type')) ?: 'internal';
+        $month = trim((string)$this->input->get_post('month')) ?: date('Y-m');
+        echo json_encode($this->Kpimodel->get_ppm_item_breakdown($type, $month));
+    }
 }

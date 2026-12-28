@@ -639,4 +639,155 @@ class Kpimodel extends CI_Model
             'ret_total_hist' => $ret_cnt,
         );
     }
+
+    /**
+     * Part / Item-Wise PPM Breakdown for Internal, Customer, or Supplier PPM click drilldown.
+     */
+    public function get_ppm_item_breakdown($type = 'internal', $month = '')
+    {
+        $cid   = $this->cid();
+        $month = preg_match('/^\d{4}-\d{2}$/', (string)$month) ? $month : date('Y-m');
+        $from  = $month . '-01';
+        $to    = date('Y-m-t', strtotime($from));
+        $type  = strtolower(trim((string)$type));
+        $rows  = array();
+
+        if ($type === 'customer') {
+            $title = 'Customer Rejection PPM — Part / Item-Wise (' . date('M Y', strtotime($from)) . ')';
+            $target = 500;
+            $tot_lbl = 'Dispatched (Kg)';
+            $rej_lbl = 'Returned (Kg)';
+            $map = array();
+            if ($this->db->table_exists('dispatch') && $this->db->table_exists('dispatch_details')) {
+                $drows = $this->db->query("
+                    SELECT DD.product_id, COALESCE(P.name, CONCAT('Item #', DD.product_id)) AS item_name,
+                           COALESCE(SUM(DD.qty), 0) AS disp_kg
+                    FROM dispatch_details DD
+                    INNER JOIN dispatch D ON D.dispatch_id = DD.dispatch_id
+                    LEFT JOIN product P ON P.product_id = DD.product_id
+                    WHERE DATE(D.entry_date) BETWEEN ? AND ? AND COALESCE(D.is_it_cancel, 0) = 0
+                    GROUP BY DD.product_id, P.name
+                ", array($from, $to))->result_array();
+                foreach ($drows as $r) {
+                    $k = intval($r['product_id']) > 0 ? ('P_' . intval($r['product_id'])) : ('N_' . trim((string)$r['item_name']));
+                    $map[$k] = array('item' => $r['item_name'], 'total_kg' => floatval($r['disp_kg']), 'rej_kg' => 0.0);
+                }
+            }
+            if ($this->db->table_exists('sales_return') && $this->db->table_exists('sales_return_items')) {
+                $rrows = $this->db->query("
+                    SELECT RI.product_id, COALESCE(NULLIF(RI.product_name,''), P.name, CONCAT('Item #', RI.product_id)) AS item_name,
+                           COALESCE(SUM(RI.return_qty), 0) AS ret_kg
+                    FROM sales_return_items RI
+                    INNER JOIN sales_return SR ON SR.id = RI.srn_id
+                    LEFT JOIN product P ON P.product_id = RI.product_id
+                    WHERE SR.status = 'Active' AND SR.return_date BETWEEN ? AND ?
+                    GROUP BY RI.product_id, RI.product_name, P.name
+                ", array($from, $to))->result_array();
+                foreach ($rrows as $r) {
+                    $k = intval($r['product_id']) > 0 ? ('P_' . intval($r['product_id'])) : ('N_' . trim((string)$r['item_name']));
+                    if (!isset($map[$k])) $map[$k] = array('item' => $r['item_name'], 'total_kg' => 0.0, 'rej_kg' => 0.0);
+                    $map[$k]['rej_kg'] += floatval($r['ret_kg']);
+                }
+            }
+            foreach ($map as $m) {
+                $t = round($m['total_kg'], 2); $rj = round($m['rej_kg'], 2);
+                $rows[] = array(
+                    'item'     => $m['item'],
+                    'total_kg' => $t,
+                    'rej_kg'   => $rj,
+                    'rej_pct'  => ($t > 0) ? round(($rj / $t) * 100, 3) : 0.0,
+                    'ppm'      => ($t > 0) ? (int)round(($rj / $t) * 1000000) : 0,
+                );
+            }
+        } elseif ($type === 'supplier') {
+            $title = 'Supplier Incoming RM PPM — RM Item-Wise (' . date('M Y', strtotime($from)) . ')';
+            $target = 5000;
+            $tot_lbl = 'Received (Kg)';
+            $rej_lbl = 'Rejected (Kg)';
+            if ($this->db->table_exists('qc_rm_inspection')) {
+                $qrows = $this->db->query("
+                    SELECT Q.product_id, COALESCE(P.name, CONCAT(Q.material_type, ' ', Q.nominal_dia, ' mm')) AS item_name,
+                           COALESCE(S.name, 'Supplier') AS sup_name,
+                           COALESCE(SUM(Q.invoiced_qty), 0) AS rec_kg,
+                           COALESCE(SUM(Q.reject_qty), 0) AS rej_kg
+                    FROM qc_rm_inspection Q
+                    LEFT JOIN product P ON P.product_id = Q.product_id
+                    LEFT JOIN supplier S ON S.id = Q.supplier_id
+                    WHERE Q.status = 'Active' AND Q.inspection_date BETWEEN ? AND ?
+                    GROUP BY Q.product_id, P.name, Q.material_type, Q.nominal_dia, S.name
+                ", array($from, $to))->result_array();
+                foreach ($qrows as $r) {
+                    $t = round(floatval($r['rec_kg']), 2); $rj = round(floatval($r['rej_kg']), 2);
+                    $rows[] = array(
+                        'item'     => $r['item_name'] . ' (' . $r['sup_name'] . ')',
+                        'total_kg' => $t,
+                        'rej_kg'   => $rj,
+                        'rej_pct'  => ($t > 0) ? round(($rj / $t) * 100, 3) : 0.0,
+                        'ppm'      => ($t > 0) ? (int)round(($rj / $t) * 1000000) : 0,
+                    );
+                }
+            }
+        } else {
+            $title = 'Internal Rejection PPM — Part / Item-Wise (' . date('M Y', strtotime($from)) . ')';
+            $target = 25000;
+            $tot_lbl = 'Produced + Scrap (Kg)';
+            $rej_lbl = 'Scrap / Red Bin (Kg)';
+            $map = array();
+            if ($this->db->table_exists('production_entry')) {
+                $prows = $this->db->query("
+                    SELECT COALESCE(NULLIF(TRIM(spec_label),''), TRIM(CONCAT(size, ' mm ', item_category, ' (', construction, ') ', material_grade))) AS item_name,
+                           COALESCE(SUM(total_qty), 0) AS good_kg,
+                           COALESCE(SUM(scrap_qty), 0) AS scr_kg
+                    FROM production_entry
+                    WHERE entry_date BETWEEN ? AND ?
+                    GROUP BY item_name
+                ", array($from, $to))->result_array();
+                foreach ($prows as $r) {
+                    $nm = trim((string)$r['item_name']) ?: 'Unspecified Item';
+                    $k = strtolower($nm);
+                    $map[$k] = array('item' => $nm, 'total_kg' => floatval($r['good_kg']) + floatval($r['scr_kg']), 'rej_kg' => floatval($r['scr_kg']));
+                }
+            }
+            if ($this->db->table_exists('erp_red_bin_logs')) {
+                $rbrows = $this->db->query("
+                    SELECT COALESCE(NULLIF(TRIM(product_name),''), 'Red Bin Item') AS item_name,
+                           COALESCE(SUM(qty_kg), 0) AS rb_kg
+                    FROM erp_red_bin_logs
+                    WHERE company_id = ? AND entry_date BETWEEN ? AND ? AND disposition != 'Rework / Rewind'
+                    GROUP BY item_name
+                ", array($cid, $from, $to))->result_array();
+                foreach ($rbrows as $r) {
+                    $nm = trim((string)$r['item_name']) ?: 'Red Bin Item';
+                    $k = strtolower($nm);
+                    if (!isset($map[$k])) $map[$k] = array('item' => $nm, 'total_kg' => floatval($r['rb_kg']), 'rej_kg' => 0.0);
+                    $map[$k]['rej_kg'] += floatval($r['rb_kg']);
+                }
+            }
+            foreach ($map as $m) {
+                $t = round($m['total_kg'], 2); $rj = round($m['rej_kg'], 2);
+                $rows[] = array(
+                    'item'     => $m['item'],
+                    'total_kg' => $t,
+                    'rej_kg'   => $rj,
+                    'rej_pct'  => ($t > 0) ? round(($rj / $t) * 100, 3) : 0.0,
+                    'ppm'      => ($t > 0) ? (int)round(($rj / $t) * 1000000) : 0,
+                );
+            }
+        }
+
+        usort($rows, function ($a, $b) {
+            if ($b['ppm'] !== $a['ppm']) return ($b['ppm'] <=> $a['ppm']);
+            return ($b['total_kg'] <=> $a['total_kg']);
+        });
+
+        return array(
+            'ok'          => true,
+            'type'        => $type,
+            'title'       => $title,
+            'target'      => $target,
+            'total_label' => $tot_lbl,
+            'rej_label'   => $rej_lbl,
+            'rows'        => $rows,
+        );
+    }
 }
