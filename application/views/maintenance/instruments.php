@@ -48,12 +48,13 @@ $q    = $q ?? '';
 <div class="main-content ins-wrap">
     <div class="ins-hero">
         <div>
-            <h4>📏 Measuring Instruments &amp; MSA Test Tracker</h4>
-            <p>Add/Update instruments (Variable &amp; Attribute), auto-schedule MSA &amp; Calibration reminders, log checks &amp; keep full audit history</p>
+            <h4>📏 Measuring Instruments, Calibration &amp; MSA Tracker</h4>
+            <p>Unified Register (ISO MCI-QMS-F-09) — Variable &amp; Attribute MSA, auto-scheduled reminders, check logs &amp; full audit history</p>
         </div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
             <input type="text" id="ins_search" class="form-control form-control-sm" style="width:200px;" placeholder="Search instrument / code..." value="<?php echo htmlspecialchars($q); ?>" onkeydown="if(event.key==='Enter') insReload();">
             <button type="button" class="btn btn-sm btn-outline-secondary" onclick="insReload()">Search</button>
+            <a href="<?php echo base_url('index.php/Iso/print_doc/calibration'); ?>" target="_blank" class="btn btn-sm btn-outline-dark">🖨 Print ISO Register</a>
             <button type="button" class="btn btn-sm btn-primary" onclick="insOpenForm(null)">+ Add Instrument</button>
         </div>
     </div>

@@ -71,6 +71,45 @@ class Instrumentmodel extends CI_Model
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
         }
+
+        // One-time auto-import from legacy iso_calibration so there is only ONE unified register
+        if ($this->db->table_exists('iso_calibration')) {
+            $cid = $this->cid();
+            $legacy = $this->db->query("
+                SELECT I.* FROM iso_calibration I
+                LEFT JOIN erp_calibrations C
+                  ON C.company_id = I.company_id AND C.instrument_code = I.equip_code
+                WHERE I.company_id = ? AND C.id IS NULL
+            ", array($cid))->result_array();
+            foreach ($legacy as $r) {
+                $cal_dt = (!empty($r['calib_date']) && $r['calib_date'] !== '0000-00-00') ? $r['calib_date'] : date('Y-m-d');
+                $freq   = max(1, intval($r['freq_months'] ?? 12));
+                $due_dt = (!empty($r['next_due_date']) && $r['next_due_date'] !== '0000-00-00')
+                    ? $r['next_due_date']
+                    : date('Y-m-d', strtotime($cal_dt . " +{$freq} months"));
+                $this->db->insert('erp_calibrations', array(
+                    'company_id'        => $cid,
+                    'instrument_code'   => $r['equip_code'],
+                    'instrument_name'   => $r['equip_name'],
+                    'reading_type'      => 'Variable',
+                    'department'        => $r['location'] ?: 'QC Lab',
+                    'make_model'        => $r['make_model'] ?? '',
+                    'serial_no'         => $r['serial_no'] ?? '',
+                    'range_accuracy'    => $r['range_lc'] ?? '',
+                    'cal_agency'        => $r['agency'] ?? '',
+                    'cert_no'           => $r['cert_no'] ?? '',
+                    'last_cal_date'     => $cal_dt,
+                    'due_date'          => $due_dt,
+                    'frequency_months'  => $freq,
+                    'msa_freq_months'   => 12,
+                    'last_msa_date'     => null,
+                    'next_msa_due_date' => $due_dt,
+                    'last_msa_result'   => '',
+                    'status'            => 'Valid',
+                    'remarks'           => $r['remarks'] ?? '',
+                ));
+            }
+        }
     }
 
     public function get_list($q = '')
@@ -184,6 +223,8 @@ class Instrumentmodel extends CI_Model
         if ($next_msa) {
             $this->sync_msa_reminder($id, $code, $name, $reading_type, $next_msa);
         }
+        // Keep ISO Calibration Register table (iso_calibration) synced for ISO prints & KPIs
+        $this->sync_to_iso_calibration($id);
 
         return array('ok' => true, 'id' => $id, 'message' => 'Instrument & MSA schedule saved!');
     }
@@ -238,6 +279,7 @@ class Instrumentmodel extends CI_Model
             $upd = array('last_cal_date' => $test_date, 'due_date' => $next_due);
             if ($cert_no !== '') $upd['cert_no'] = $cert_no;
             $this->db->where('id', $inst_id)->update('erp_calibrations', $upd);
+            $this->sync_to_iso_calibration($inst_id);
         } else {
             $res_lbl = $result_status;
             if ($grr !== null) $res_lbl .= " (%GRR {$grr}%)";
@@ -273,8 +315,43 @@ class Instrumentmodel extends CI_Model
     {
         $this->ensure_tables();
         $cid = $this->cid();
+        $row = $this->db->get_where('erp_calibrations', array('id' => intval($id), 'company_id' => $cid))->row_array();
         $this->db->where('id', intval($id))->where('company_id', $cid)->update('erp_calibrations', array('status' => 'Inactive'));
+        if (!empty($row) && $this->db->table_exists('iso_calibration')) {
+            $this->db->where('company_id', $cid)->where('equip_code', $row['instrument_code'])->delete('iso_calibration');
+        }
         return array('ok' => true, 'message' => 'Instrument removed.');
+    }
+
+    private function sync_to_iso_calibration($inst_id)
+    {
+        if (!$this->db->table_exists('iso_calibration')) return;
+        $cid = $this->cid();
+        $r = $this->db->get_where('erp_calibrations', array('id' => intval($inst_id), 'company_id' => $cid))->row_array();
+        if (empty($r)) return;
+        $payload = array(
+            'company_id'    => $cid,
+            'equip_code'    => $r['instrument_code'],
+            'equip_name'    => $r['instrument_name'],
+            'make_model'    => $r['make_model'] ?? '',
+            'serial_no'     => $r['serial_no'] ?? '',
+            'range_lc'      => $r['range_accuracy'] ?? '',
+            'location'      => $r['department'] ?: 'QC Lab',
+            'calib_date'    => $r['last_cal_date'] ?: date('Y-m-d'),
+            'freq_months'   => max(1, intval($r['frequency_months'] ?? 12)),
+            'next_due_date' => $r['due_date'] ?: date('Y-m-d', strtotime('+12 months')),
+            'agency'        => $r['cal_agency'] ?? '',
+            'cert_no'       => $r['cert_no'] ?? '',
+            'result_status' => 'Pass',
+            'remarks'       => $r['remarks'] ?? '',
+            'created_by'    => trim((string)($this->session->userdata('login_username') ?: 'System')),
+        );
+        $ex = $this->db->get_where('iso_calibration', array('company_id' => $cid, 'equip_code' => $r['instrument_code']))->row_array();
+        if (!empty($ex)) {
+            $this->db->where('id', intval($ex['id']))->update('iso_calibration', $payload);
+        } else {
+            $this->db->insert('iso_calibration', $payload);
+        }
     }
 
     private function sync_msa_reminder($inst_id, $code, $name, $reading_type, $next_due_date, $close_prev = false)

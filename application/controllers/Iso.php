@@ -109,17 +109,16 @@ class Iso extends CI_Controller
         echo json_encode(array('status' => 'success'));
     }
 
-    /* ================= 3. CALIBRATION REGISTER (MCI-QMS-F-09) ================= */
+    /* ================= 3. CALIBRATION REGISTER (MCI-QMS-F-09) — Unified with Maintenance/instruments ================= */
     public function calibration()
     {
         $this->ensure_spa('Iso/calibration');
-        $cid = $this->Isomodel->cid();
-        $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-F-09'),
-            'rows'    => $this->db->where('company_id', $cid)->order_by('next_due_date', 'ASC')->get('iso_calibration')->result_array(),
-        );
-        $this->load->view('iso/calibration', $data);
+        $this->load->model('Instrumentmodel');
+        $q = trim((string)$this->input->get('q'));
+        $res = $this->Instrumentmodel->get_list($q);
+        $res['q'] = $q;
+        $res['doc'] = $this->Isomodel->get_doc_meta('MCI-QMS-F-09');
+        $this->load->view('maintenance/instruments', $res);
     }
 
     public function calib_save()
