@@ -768,9 +768,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 
             <!-- RIGHT: Compact Aligned Action Bar -->
             <div class="header-part-right" style="gap:7px; align-items:center;">
-                <!-- Live Date, Clock & Shift Pill -->
-                <span id="hdrLiveClock" class="hdr-pill-clock d-none d-xl-inline-flex">📅 -- • --:--</span>
-
                 <!-- Compact Icon-Only Global Search (Ctrl+K) -->
                 <button type="button" class="hdr-ico-btn" onclick="hdrOpenSearch()" title="Quick Search (Ctrl + K)">🔍</button>
 
@@ -1452,19 +1449,6 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
 
 <script>
 (function(){
-    // 1. Live Date, Clock & Shift Pill
-    function updClock() {
-        var el = document.getElementById('hdrLiveClock');
-        if (!el) return;
-        var d = new Date();
-        var hr = d.getHours();
-        var shift = (hr >= 8 && hr < 20) ? 'Shift A' : 'Shift B';
-        var dt = d.toLocaleDateString('en-IN', { weekday:'short', day:'2-digit', month:'short' });
-        var tm = d.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', hour12:true });
-        el.textContent = '📅 ' + dt + ' • ' + tm + ' • ' + shift;
-    }
-    updClock();
-    setInterval(updClock, 30000);
 
     // Ctrl+K Global Search Shortcut & Handler
     window.hdrOpenSearch = function() {
