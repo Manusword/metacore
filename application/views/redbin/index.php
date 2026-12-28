@@ -63,8 +63,8 @@ $flt       = $filters ?? array();
     <!-- Top Hero + Filters -->
     <div class="rb-hero">
         <div>
-            <h4>🗑️ Red Bin Analysis — आंतरिक रिजेक्शन व डिफ़ेक्ट एनालिसिस</h4>
-            <p>डिस्पैच से पहले फ्लोर पर पकड़े गए रिजेक्टेड स्पूल, स्क्रैप कारण (80/20 Pareto), रीवर्क बनाम स्क्रैप और रूट कॉज़ ट्रैकर</p>
+            <h4>🗑️ Red Bin Analysis — Internal Rejection &amp; Defect Analysis</h4>
+            <p>Shop-floor rejected spools caught before dispatch, 80/20 Defect Pareto, Rework vs Scrap disposition &amp; Root Cause tracker</p>
         </div>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
             <input type="date" id="rb_fdate" class="rb-inp" style="width:130px;" value="<?php echo htmlspecialchars($from_date); ?>">
@@ -171,10 +171,10 @@ $flt       = $filters ?? array();
                     <input type="number" min="1" name="spool_count" id="rb_spools" class="rb-inp" value="1">
                 </div>
                 <div class="col-md-2 col-6">
-                    <label class="rb-lbl">Disposition (निर्णय)</label>
+                    <label class="rb-lbl">Disposition</label>
                     <select name="disposition" id="rb_disp" class="rb-inp">
-                        <option value="Scrap">Scrap (स्क्रैप)</option>
-                        <option value="Rework / Rewind">Rework / Rewind (रीवर्क)</option>
+                        <option value="Scrap">Scrap</option>
+                        <option value="Rework / Rewind">Rework / Rewind</option>
                         <option value="Downgrade">Downgrade</option>
                         <option value="Hold / MRB">Hold / MRB</option>
                     </select>
@@ -191,12 +191,12 @@ $flt       = $filters ?? array();
                 </div>
 
                 <div class="col-md-6">
-                    <label class="rb-lbl">Root Cause (मूल कारण)</label>
-                    <input type="text" name="root_cause" id="rb_rc" class="rb-inp" placeholder="जैसे: बॉबिन टेंशनर ढीला था / डाई घिस गई थी">
+                    <label class="rb-lbl">Root Cause</label>
+                    <input type="text" name="root_cause" id="rb_rc" class="rb-inp" placeholder="e.g. Loose bobbin tensioner / worn closing die">
                 </div>
                 <div class="col-md-6">
-                    <label class="rb-lbl">Corrective Action (सुधार कार्रवाई)</label>
-                    <input type="text" name="corrective_action" id="rb_ca" class="rb-inp" placeholder="जैसे: टेंशनर स्प्रिंग बदला और ऑपरेटर को री-ट्रेन किया">
+                    <label class="rb-lbl">Corrective Action</label>
+                    <input type="text" name="corrective_action" id="rb_ca" class="rb-inp" placeholder="e.g. Replaced tensioner spring &amp; re-checked wire tension">
                 </div>
             </div>
         </form>
@@ -264,7 +264,7 @@ $flt       = $filters ?? array();
     <div class="rb-card">
         <div class="rb-sec">
             <span>📋 Red Bin Analysis Register (<?php echo count($logs_list); ?> Entries)</span>
-            <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">रोज़ाना शाम को सभी Open Red Bin आइटम्स की समीक्षा करें</span>
+            <span style="font-size:11px; color:var(--erp-text-muted); text-transform:none;">Review all Open Red Bin items daily before shift handover</span>
         </div>
         <div class="table-responsive">
             <table class="rb-tbl">
@@ -277,7 +277,7 @@ $flt       = $filters ?? array();
                 </thead>
                 <tbody>
                     <?php if (empty($logs_list)): ?>
-                        <tr><td colspan="10" class="text-center" style="padding:26px; color:var(--erp-text-muted);">इस अवधि में कोई Red Bin एंट्री नहीं है। ऊपर <b>"+ Add Red Bin Entry"</b> से नई एंट्री जोड़ें।</td></tr>
+                        <tr><td colspan="10" class="text-center" style="padding:26px; color:var(--erp-text-muted);">No Red Bin entries for this period. Click <b>"+ Add Red Bin Entry"</b> above to log one.</td></tr>
                     <?php else: $sn = 1; foreach ($logs_list as $l): ?>
                         <tr>
                             <td><?php echo $sn++; ?></td>
@@ -339,7 +339,7 @@ function rbSave(e) {
     return false;
 }
 function rbClose(id) {
-    var ca = prompt('Corrective Action (सुधार कार्रवाई लिखें):', '');
+    var ca = prompt('Enter Corrective Action:', '');
     if (ca === null) return;
     $.post('<?php echo base_url("index.php/Redbin/close_item"); ?>', { id: id, corrective_action: ca }, function(r) {
         if (r && r.ok) rbReload();
@@ -382,7 +382,7 @@ function rbDel(id) {
                 legend: { position: 'top' }
             }).render();
         } else {
-            el1.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">अभी कोई रिजेक्शन डेटा नहीं है (0 Defects 🎉)</div>';
+            el1.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">No rejection data for selected period (0 Defects 🎉)</div>';
         }
     }
 
@@ -400,7 +400,7 @@ function rbDel(id) {
                 grid: { borderColor: gridClr }
             }).render();
         } else {
-            el2.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">किसी भी मशीन पर रिजेक्शन नहीं है 🎉</div>';
+            el2.innerHTML = '<div style="text-align:center; padding:70px 10px; color:var(--erp-text-muted); font-size:12px;">No machine rejections recorded 🎉</div>';
         }
     }
 })();
