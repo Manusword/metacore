@@ -1586,6 +1586,20 @@ class Iso extends CI_Controller
         ));
     }
 
+    public function qms_clit_sheet()
+    {
+        $machines = $this->db->table_exists('machine_list')
+            ? $this->db->where('status !=', 'Delete')->where('hide_status', 0)->order_by('order_list', 'ASC')->get('machine_list')->result_array()
+            : array();
+        $this->load->view('iso/print_clit_sheet', array(
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
+            'machines' => $machines,
+            'month'    => trim((string)$this->input->get('month')) ?: date('Y-m'),
+            'mc_name'  => trim((string)$this->input->get('mc_name')),
+        ));
+    }
+
     public function qms_swot_analysis()
     {
         $cid = $this->Isomodel->cid();
