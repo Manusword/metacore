@@ -212,6 +212,35 @@ class Digestmodel extends CI_Model
             $d['pending_rm_qc_list']  = $rmq_rows;
         }
 
+        // 14. Open Red Bin Defects (Internal Rejection)
+        $d['redbin_open'] = 0;
+        $d['redbin_kg']   = 0.0;
+        if ($this->db->table_exists('erp_red_bin_logs')) {
+            $rb = $this->db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(qty_kg),0) AS kg FROM erp_red_bin_logs WHERE company_id = ? AND COALESCE(status,'Open') != 'Closed'", array($cid))->row_array();
+            $d['redbin_open'] = intval($rb['cnt'] ?? 0);
+            $d['redbin_kg']   = round(floatval($rb['kg'] ?? 0), 1);
+        }
+
+        // 15. Today's DWM Checklist Summary (Daily / Weekly / Monthly + Carried-Forward)
+        $d['dwm_pending'] = 0;
+        $d['dwm_done']    = 0;
+        $d['dwm_total']   = 0;
+        $d['dwm_carried'] = array();
+        try {
+            $this->load->model('Dwmmodel');
+            $dwm = $this->Dwmmodel->get_today_checklist($today);
+            $d['dwm_pending'] = intval($dwm['pending_cnt'] ?? 0);
+            $d['dwm_done']    = intval($dwm['done_cnt'] ?? 0);
+            $d['dwm_total']   = intval($dwm['total_cnt'] ?? 0);
+            foreach (($dwm['items'] ?? array()) as $it) {
+                if (empty($it['is_done']) && !empty($it['is_carried'])) {
+                    $d['dwm_carried'][] = $it['title'] . ' (' . $it['carry_note'] . ')';
+                }
+            }
+        } catch (Throwable $e) {
+            // ignore if DWM not ready
+        }
+
         return $d;
     }
 
@@ -248,11 +277,23 @@ class Digestmodel extends CI_Model
             "• Overdue RGP Gate Passes: *{$d['overdue_rgp']}*",
             "• Calibrations Due (7d): *{$d['due_calibrations']}*",
             "• Instrument MSA Tests Due (7d): *" . intval($d['due_msa'] ?? 0) . "*",
+            "• Open Red Bin Defects: *" . intval($d['redbin_open'] ?? 0) . ($d['redbin_kg'] > 0 ? " ({$d['redbin_kg']} Kg)" : "") . "*",
             "• Licenses Expiring (30d): *{$d['expiring_licenses']}*",
             "• Today's Tasks / Reminders: *{$d['due_tasks_today']}*",
+            "• Today's DWM Checklist: *" . intval($d['dwm_done'] ?? 0) . "/" . intval($d['dwm_total'] ?? 0) . " done (" . intval($d['dwm_pending'] ?? 0) . " pending)*",
         );
         if ($dh_line !== '') {
             $lines[] = $dh_line;
+        }
+
+        if (!empty($d['dwm_carried'])) {
+            $lines[] = "";
+            $lines[] = "☑️ *Carried-Forward DWM Tasks (Pending):*";
+            $c = 0;
+            foreach ($d['dwm_carried'] as $ct) {
+                $lines[] = "  - {$ct}";
+                if (++$c >= 5) break;
+            }
         }
 
         if (!empty($d['pending_rm_qc_list'])) {
@@ -486,7 +527,7 @@ class Digestmodel extends CI_Model
                 'type' => 'red', 'icon' => '📐',
                 'title' => "{$d['due_msa']} Instrument MSA Test(s) Due",
                 'sub' => 'Variable / Attribute MSA due within 7 days — click to log & auto-renew',
-                'route' => 'Maintenance/instruments',
+                'route' => 'Iso/calibration',
                 'count' => intval($d['due_msa']),
             );
         }
@@ -495,8 +536,26 @@ class Digestmodel extends CI_Model
                 'type' => 'amber', 'icon' => '📏',
                 'title' => "{$d['due_calibrations']} Instrument Calibration(s) Due",
                 'sub' => 'Due within next 7 days',
-                'route' => 'Maintenance/instruments',
+                'route' => 'Iso/calibration',
                 'count' => $d['due_calibrations'],
+            );
+        }
+        if (!empty($d['redbin_open']) && intval($d['redbin_open']) > 0) {
+            $items[] = array(
+                'type' => 'red', 'icon' => '🗑️',
+                'title' => "{$d['redbin_open']} Open Red Bin Defect(s)",
+                'sub' => number_format(floatval($d['redbin_kg'] ?? 0), 1) . ' Kg awaiting root-cause / closure',
+                'route' => 'Redbin/index',
+                'count' => intval($d['redbin_open']),
+            );
+        }
+        if (!empty($d['dwm_pending']) && intval($d['dwm_pending']) > 0) {
+            $items[] = array(
+                'type' => 'cyan', 'icon' => '☑️',
+                'title' => "{$d['dwm_pending']} DWM Checklist Task(s) Pending Today",
+                'sub' => intval($d['dwm_done'] ?? 0) . '/' . intval($d['dwm_total'] ?? 0) . ' completed — click to open Factory Calendar',
+                'route' => 'Dwm/calendar',
+                'count' => intval($d['dwm_pending']),
             );
         }
         if ($d['expiring_licenses'] > 0) {

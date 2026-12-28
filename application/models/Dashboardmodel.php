@@ -2870,6 +2870,77 @@ class Dashboardmodel extends CI_Model
             }
         }
 
+        // Red Bin Analysis Entries (Internal Rejection & Defect Review — MCI-QC-RBA-01)
+        if ($this->db->table_exists('erp_red_bin_logs')) {
+            $rows = $this->db->query("SELECT * FROM erp_red_bin_logs WHERE company_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date DESC, id DESC LIMIT 25", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $tm = !empty($r['created_at']) ? date('h:i A', strtotime($r['created_at'])) : '05:00 PM';
+                $st = !empty($r['created_at']) ? $r['created_at'] : ($r['entry_date'] . ' 17:00:00');
+                $push(array(
+                    'id' => 'redbin_' . $r['id'], 'date' => $r['entry_date'], 'time' => $tm, 'sort_ts' => $st,
+                    'dept' => 'QC', 'dept_label' => 'Red Bin Analysis', 'color' => '#dc2626', 'icon' => '🗑️',
+                    'category' => 'Red Bin Rejection', 'ref_no' => 'MCI-QC-RBA-01' . ($r['spool_lot_no'] ? ' • ' . $r['spool_lot_no'] : ''),
+                    'title' => ($r['defect_category'] ?: 'Defect') . ' — ' . ($r['product_name'] ?: 'Item') . ' (' . number_format(floatval($r['qty_kg']), 1) . ' Kg)',
+                    'subtitle' => 'M/C: ' . ($r['mc_name'] ?: '-') . ' • Disposition: ' . ($r['disposition'] ?: 'Scrap') . ($r['root_cause'] ? ' • RC: ' . mb_strimwidth((string)$r['root_cause'], 0, 70, '...') : ''),
+                    'meta' => 'Shift ' . ($r['shift'] ?: 'A') . ' • ' . intval($r['spool_count'] ?: 1) . ' Spool(s)',
+                    'badge_text' => ($r['status'] ?: 'Open'), 'badge_tone' => (strcasecmp((string)$r['status'], 'Closed') === 0 ? 'ok' : 'bad'),
+                    'route' => 'Redbin/index',
+                ));
+            }
+        }
+
+        // MSA & Calibration Checks Logged (erp_msa_history)
+        if ($this->db->table_exists('erp_msa_history') && $this->db->table_exists('erp_calibrations')) {
+            $rows = $this->db->query("
+                SELECT H.*, C.instrument_code, C.instrument_name
+                FROM erp_msa_history H
+                LEFT JOIN erp_calibrations C ON C.id = H.instrument_id
+                WHERE H.company_id = ? AND H.test_date BETWEEN ? AND ?
+                ORDER BY H.test_date DESC, H.id DESC LIMIT 25
+            ", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $tm = !empty($r['created_at']) ? date('h:i A', strtotime($r['created_at'])) : '11:00 AM';
+                $st = !empty($r['created_at']) ? $r['created_at'] : ($r['test_date'] . ' 11:00:00');
+                $metric = ($r['grr_pct'] !== null && $r['grr_pct'] !== '') ? ('%GRR: ' . $r['grr_pct'] . '%')
+                        : (($r['kappa_val'] !== null && $r['kappa_val'] !== '') ? ('Kappa: ' . $r['kappa_val']) : ($r['reading_type'] ?: 'MSA'));
+                $push(array(
+                    'id' => 'msah_' . $r['id'], 'date' => $r['test_date'], 'time' => $tm, 'sort_ts' => $st,
+                    'dept' => 'QC', 'dept_label' => 'MSA / Calibration', 'color' => '#7c3aed', 'icon' => '📐',
+                    'category' => $r['test_type'] ?: 'MSA Check', 'ref_no' => ($r['instrument_code'] ?: 'INST') . ($r['cert_report_no'] ? ' • ' . $r['cert_report_no'] : ''),
+                    'title' => ($r['instrument_name'] ?: 'Instrument') . ' — ' . $metric . ' (' . ($r['result_status'] ?: 'Pass') . ')',
+                    'subtitle' => 'By: ' . ($r['tested_by'] ?: '-') . ($r['next_due_date'] ? ' • Next Due: ' . date('d M Y', strtotime($r['next_due_date'])) : ''),
+                    'meta' => $r['reading_type'] ?: 'Variable',
+                    'badge_text' => ($r['result_status'] ?: 'Pass'), 'badge_tone' => (strcasecmp((string)$r['result_status'], 'Fail') === 0 ? 'bad' : 'ok'),
+                    'route' => 'Iso/calibration',
+                ));
+            }
+        }
+
+        // DWM Checklist Completions (erp_dwm_logs)
+        if ($this->db->table_exists('erp_dwm_logs') && $this->db->table_exists('erp_dwm_tasks')) {
+            $rows = $this->db->query("
+                SELECT L.id, L.completed_at, L.completed_by, L.period_key, T.title, T.dept, T.frequency, T.route
+                FROM erp_dwm_logs L
+                INNER JOIN erp_dwm_tasks T ON T.id = L.task_id
+                WHERE L.company_id = ? AND L.completed_at IS NOT NULL
+                  AND DATE(L.completed_at) BETWEEN ? AND ?
+                ORDER BY L.completed_at DESC LIMIT 30
+            ", array($cid, $from_date, $to_date))->result_array();
+            foreach ($rows as $r) {
+                $dt = substr((string)$r['completed_at'], 0, 10);
+                $tm = date('h:i A', strtotime($r['completed_at']));
+                $push(array(
+                    'id' => 'dwm_' . $r['id'], 'date' => $dt, 'time' => $tm, 'sort_ts' => $r['completed_at'],
+                    'dept' => 'PRODUCTION', 'dept_label' => 'DWM Checklist', 'color' => '#16a34a', 'icon' => '☑️',
+                    'category' => ($r['frequency'] ?: 'Daily') . ' DWM', 'ref_no' => $r['dept'] ?: 'DWM',
+                    'title' => $r['title'],
+                    'subtitle' => 'Completed by: ' . ($r['completed_by'] ?: 'Owner') . ' • Period: ' . $r['period_key'],
+                    'meta' => $r['frequency'] . ' Checklist', 'badge_text' => 'DONE', 'badge_tone' => 'ok',
+                    'route' => $r['route'] ?: 'Dwm/calendar',
+                ));
+            }
+        }
+
         // Sort newest first by date + timestamp
         usort($events, function($a, $b) {
             $c = strcmp((string)$b['date'], (string)$a['date']);
