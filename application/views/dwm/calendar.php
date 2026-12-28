@@ -110,6 +110,10 @@
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="production" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#e37209;"></i> Production (Kg)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="scrap" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#f59e0b;"></i> Scrap (Kg)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="breakdown" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#ef4444;"></i> Breakdown</label>
+        <div style="display:inline-flex; gap:4px; margin-left:4px;">
+            <button type="button" class="btn btn-xs btn-outline-primary" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="fcalToggleAll(true)">Check All</button>
+            <button type="button" class="btn btn-xs btn-outline-secondary" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="fcalToggleAll(false)">Uncheck All</button>
+        </div>
         <span id="fcalDailyInfo" style="margin-left:auto; font-size:11px; color:var(--erp-text-muted); font-weight:700;"></span>
     </div>
 
@@ -223,6 +227,11 @@
         renderGrid(curData);
         selectDay(selDate);
         renderAnalytics(curData);
+    };
+
+    window.fcalToggleAll = function(state) {
+        jQuery('.fcal-layer-cb').prop('checked', !!state);
+        fcalApplyFilters();
     };
 
     window.fcalSetChartMode = function(mode, btn) {
