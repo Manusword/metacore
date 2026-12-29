@@ -221,11 +221,12 @@ class Digestmodel extends CI_Model
             $d['redbin_kg']   = round(floatval($rb['kg'] ?? 0), 1);
         }
 
-        // 15. Today's DWM Checklist Summary (Daily / Weekly / Monthly + Carried-Forward)
-        $d['dwm_pending'] = 0;
-        $d['dwm_done']    = 0;
-        $d['dwm_total']   = 0;
-        $d['dwm_carried'] = array();
+        // 15. Today's DWM Checklist Summary & Factory Calendar Agenda
+        $d['dwm_pending']    = 0;
+        $d['dwm_done']       = 0;
+        $d['dwm_total']      = 0;
+        $d['dwm_carried']    = array();
+        $d['calendar_today'] = array();
         try {
             $this->load->model('Dwmmodel');
             $dwm = $this->Dwmmodel->get_today_checklist($today);
@@ -235,6 +236,14 @@ class Digestmodel extends CI_Model
             foreach (($dwm['items'] ?? array()) as $it) {
                 if (empty($it['is_done']) && !empty($it['is_carried'])) {
                     $d['dwm_carried'][] = $it['title'] . ' (' . $it['carry_note'] . ')';
+                }
+            }
+            $cal_m = $this->Dwmmodel->get_calendar_month(substr($today, 0, 7));
+            $tod_evs = ($cal_m['events'][$today] ?? array());
+            foreach ($tod_evs as $ev) {
+                $t = $ev['type'] ?? '';
+                if (in_array($t, array('dwm_w', 'dwm_m', 'reminder', 'cal', 'dispatch'), true)) {
+                    $d['calendar_today'][] = '[' . ($ev['badge'] ?? 'Task') . '] ' . ($ev['title'] ?? '');
                 }
             }
         } catch (Throwable $e) {
@@ -284,6 +293,16 @@ class Digestmodel extends CI_Model
         );
         if ($dh_line !== '') {
             $lines[] = $dh_line;
+        }
+
+        if (!empty($d['calendar_today'])) {
+            $lines[] = "";
+            $lines[] = "📅 *Today's Factory Calendar Agenda:*";
+            $c = 0;
+            foreach ($d['calendar_today'] as $ce) {
+                $lines[] = "  - {$ce}";
+                if (++$c >= 8) break;
+            }
         }
 
         if (!empty($d['dwm_carried'])) {

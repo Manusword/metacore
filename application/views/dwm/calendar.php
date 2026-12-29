@@ -48,21 +48,54 @@
     display: flex; justify-content: space-between; align-items: center;
     font-size: 11.5px; font-weight: 800; color: var(--erp-text-strong); margin-bottom: 1px;
 }
+.fcal-nav-btn {
+    background: var(--erp-surface-2); color: var(--erp-text-strong); border: 1px solid var(--erp-border-strong);
+    border-radius: 7px; padding: 4px 11px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s;
+}
+.fcal-nav-btn:hover { background: #e37209 !important; color: #ffffff !important; border-color: #e37209 !important; }
+.fcal-nav-btn.tg { background: #0284c7; color: #ffffff; border-color: #0284c7; }
+.fcal-nav-btn.tg:hover { background: #0369a1 !important; border-color: #0369a1 !important; }
+
+.fcal-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+@media (max-width: 1100px) { .fcal-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px)  { .fcal-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fcal-kpi {
+    background: var(--erp-surface); border: 1px solid var(--erp-border); border-left: 3px solid #e37209;
+    border-radius: 9px; padding: 7px 10px; box-shadow: var(--erp-shadow);
+}
+.fcal-kpi .kl { font-size: 9.8px; font-weight: 800; text-transform: uppercase; color: var(--erp-text-muted); }
+.fcal-kpi .kv { font-size: 15px; font-weight: 800; color: var(--erp-text-strong); margin-top: 2px; }
+.fcal-kpi .ks { font-size: 10px; color: var(--erp-text-muted); }
+
 .fcal-chip {
-    font-size: 9.8px; font-weight: 700; line-height: 1.25; padding: 1.5px 5px; border-radius: 4px;
+    font-size: 10px; font-weight: 700; line-height: 1.3; padding: 2px 5px; border-radius: 4px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.fcal-chip.dwm_w      { background: rgba(124,58,237,0.14); color: #7c3aed; }
-.fcal-chip.dwm_m      { background: rgba(124,58,237,0.18); color: #7c3aed; }
-.fcal-chip.reminder   { background: rgba(14,165,233,0.15); color: #0284c7; }
-.fcal-chip.cal        { background: rgba(236,72,153,0.15); color: #db2777; }
-.fcal-chip.dispatch   { background: rgba(6,182,212,0.15);  color: #0891b2; }
-.fcal-chip.purchase   { background: rgba(37,99,235,0.15);  color: #2563eb; }
-.fcal-chip.sale       { background: rgba(16,185,129,0.16); color: #059669; }
-.fcal-chip.production { background: rgba(227,114,9,0.16);  color: #c2410c; }
-.fcal-chip.scrap      { background: rgba(245,158,11,0.18); color: #b45309; }
-.fcal-chip.breakdown  { background: rgba(239,68,68,0.16);  color: #dc2626; }
-.fcal-chip.done       { opacity: 0.55; text-decoration: line-through; }
+/* High-Contrast Dark Theme Chips (Default) */
+.fcal-chip.dwm_w      { background: rgba(147,51,234,0.28); color: #e9d5ff; border: 1px solid rgba(192,132,252,0.35); }
+.fcal-chip.dwm_m      { background: rgba(147,51,234,0.34); color: #f3e8ff; border: 1px solid rgba(192,132,252,0.45); }
+.fcal-chip.reminder   { background: rgba(14,165,233,0.24); color: #bae6fd; }
+.fcal-chip.cal        { background: rgba(236,72,153,0.26); color: #fbcfe8; }
+.fcal-chip.dispatch   { background: rgba(6,182,212,0.24);  color: #a5f3fc; }
+.fcal-chip.purchase   { background: rgba(59,130,246,0.26); color: #bfdbfe; }
+.fcal-chip.sale       { background: rgba(16,185,129,0.26); color: #a7f3d0; }
+.fcal-chip.production { background: rgba(234,88,12,0.28);  color: #fed7aa; }
+.fcal-chip.scrap      { background: rgba(245,158,11,0.28); color: #fde68a; }
+.fcal-chip.breakdown  { background: rgba(239,68,68,0.28);  color: #fecaca; }
+
+/* High-Contrast Light Theme Chips */
+html[data-theme="light"] .fcal-chip.dwm_w      { background: #f3e8ff; color: #581c87; border: 1px solid #d8b4fe; }
+html[data-theme="light"] .fcal-chip.dwm_m      { background: #ede9fe; color: #4c1d95; border: 1px solid #c4b5fd; }
+html[data-theme="light"] .fcal-chip.reminder   { background: #e0f2fe; color: #0369a1; }
+html[data-theme="light"] .fcal-chip.cal        { background: #fce7f3; color: #9d174d; }
+html[data-theme="light"] .fcal-chip.dispatch   { background: #cffafe; color: #0e7490; }
+html[data-theme="light"] .fcal-chip.purchase   { background: #dbeafe; color: #1d4ed8; }
+html[data-theme="light"] .fcal-chip.sale       { background: #d1fae5; color: #047857; }
+html[data-theme="light"] .fcal-chip.production { background: #ffedd5; color: #9a3412; }
+html[data-theme="light"] .fcal-chip.scrap      { background: #fef3c7; color: #92400e; }
+html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b91c1c; }
+
+.fcal-chip.done       { opacity: 0.6; text-decoration: line-through; }
 
 .fcal-side-title { font-size: 13.5px; font-weight: 800; color: var(--erp-text-strong); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
 .fcal-ev-row {
@@ -93,12 +126,16 @@
             <p>Check any layer below to view Purchase, Sale, Production, Scrap, Breakdown &amp; DWM on calendar dates + live graph</p>
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fcalShift(-1)">&laquo; Prev</button>
+            <button type="button" class="fcal-nav-btn" onclick="fcalShift(-1)">&laquo; Prev</button>
             <strong id="fcalMonthLabel" style="min-width:130px; text-align:center; font-size:14px; color:var(--erp-text-strong);">Loading...</strong>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="fcalShift(1)">Next &raquo;</button>
-            <button type="button" class="btn btn-sm btn-outline-primary" onclick="fcalGoToday()">Today</button>
+            <button type="button" class="fcal-nav-btn" onclick="fcalShift(1)">Next &raquo;</button>
+            <button type="button" class="fcal-nav-btn" onclick="fcalGoToday()">Today</button>
+            <button type="button" class="fcal-nav-btn tg" onclick="fcalSendTelegram(this)" title="Send Today's Calendar, DWM &amp; Factory Summary to Telegram now">📲 Telegram Summary</button>
         </div>
     </div>
+
+    <!-- Monthly Quick KPI Strip -->
+    <div class="fcal-kpis" id="fcalTopKpis"></div>
 
     <!-- Interactive Layer Checkboxes -->
     <div class="fcal-filters">
@@ -217,10 +254,46 @@
             curData = res;
             jQuery('#fcalMonthLabel').text(res.month_label);
             jQuery('#fcalDailyInfo').text('Daily DWM: ' + (res.daily_cnt || 0) + ' tasks/day');
+            renderTopKpis(res);
             if (selDate.indexOf(ym) !== 0) selDate = ym + '-01';
             fcalApplyFilters();
         });
     }
+
+    function renderTopKpis(res) {
+        var s = res.series || {};
+        var pur = s.purchase || {}, sal = s.sale || {}, prd = s.production || {}, scr = s.scrap || {}, bd = s.breakdown || {}, dwm = s.dwm || {};
+        var spct = (prd.total > 0) ? ((scr.total / prd.total) * 100).toFixed(1) : '0.0';
+        var cards = [
+            { l: 'Month Sale',       v: fmtInd(sal.total, '₹'),     sub: (sal.active_days || 0) + ' billing days', c: '#10b981' },
+            { l: 'Month Purchase',   v: fmtInd(pur.total, '₹'),     sub: (pur.active_days || 0) + ' GRN days',     c: '#2563eb' },
+            { l: 'Wire Production',  v: fmtInd(prd.total, 'Kg'),    sub: 'Avg ' + fmtInd(prd.avg_active, 'Kg') + '/d', c: '#e37209' },
+            { l: 'Total Scrap',      v: fmtInd(scr.total, 'Kg'),    sub: spct + '% of production',                 c: '#f59e0b' },
+            { l: 'Breakdowns',       v: fmtInd(bd.total, 'BD'),     sub: (bd.active_days || 0) + ' affected days', c: '#ef4444' },
+            { l: 'DWM Completed',    v: fmtInd(dwm.total, 'Tasks'), sub: '9:00 AM Telegram Auto-Sync',             c: '#9333ea' }
+        ];
+        var h = '';
+        cards.forEach(function(k){
+            h += '<div class="fcal-kpi" style="border-left-color:' + k.c + ';"><div class="kl">' + k.l + '</div><div class="kv">' + k.v + '</div><div class="ks">' + k.sub + '</div></div>';
+        });
+        jQuery('#fcalTopKpis').html(h);
+    }
+
+    window.fcalSendTelegram = function(btn) {
+        var $b = jQuery(btn);
+        $b.prop('disabled', true).text('⏳ Sending...');
+        jQuery.post("<?php echo base_url('index.php/Ai_telegram/send_digest_now'); ?>", {}, function(res) {
+            $b.prop('disabled', false).text('📲 Telegram Summary');
+            if (res && res.ok) {
+                if (typeof fun_message === 'function') fun_message('success', 'Telegram Sent', 'Today\'s Calendar & DWM summary sent! Recipients: ' + (res.telegram_sent || 0), 'toast-bottom-right');
+                else alert('Telegram Summary sent! Recipients: ' + (res.telegram_sent || 0));
+            } else {
+                alert((res && res.error) ? res.error : 'Could not send Telegram summary (check Telegram Master Switch in AI Hub).');
+            }
+        }, 'json').fail(function(){
+            $b.prop('disabled', false).text('📲 Telegram Summary');
+        });
+    };
 
     window.fcalApplyFilters = function() {
         if (!curData) return;
