@@ -204,26 +204,65 @@ class Whywhy extends CI_Controller
     public function print_sheet($source_type = 'general', $source_id = 0)
     {
         $this->ensure_table();
+        $this->load->model('Isomodel');
         $cid = $this->cid();
+
+        $filter_type = strtolower(trim((string)$this->input->get('filter_type')));
+        $search_q    = trim((string)$this->input->get('q'));
+        $pick_id     = intval($this->input->get('ww_id'));
+
         $st  = strtolower(trim((string)$source_type)) ?: 'general';
         $sid = intval($source_id);
 
-        $company = $this->db->get_where('company', array('company_id' => $cid))->row_array();
-        if (empty($company)) {
-            $company = $this->db->limit(1)->get('company')->row_array() ?: array();
+        // Fetch saved 5-Why records list for header dropdown filter
+        $sql = "SELECT id, source_type, source_id, problem_title, mc_or_item, entry_date, status
+                FROM erp_why_why WHERE company_id = ?";
+        $params = array($cid);
+        if ($filter_type !== '' && $filter_type !== 'all') {
+            $sql .= " AND source_type = ?";
+            $params[] = $filter_type;
+        }
+        if ($search_q !== '') {
+            $like = '%' . $search_q . '%';
+            $sql .= " AND (problem_title LIKE ? OR mc_or_item LIKE ? OR root_cause LIKE ? OR countermeasure LIKE ?)";
+            array_push($params, $like, $like, $like, $like);
+        }
+        $sql .= " ORDER BY entry_date DESC, id DESC LIMIT 100";
+        $saved_list = $this->db->query($sql, $params)->result_array();
+
+        $row = array();
+        if ($pick_id > 0) {
+            $row = $this->db->get_where('erp_why_why', array('company_id' => $cid, 'id' => $pick_id))->row_array() ?: array();
+            if (!empty($row)) {
+                $st  = $row['source_type'];
+                $sid = intval($row['source_id']);
+            }
+        } elseif ($sid > 0) {
+            $row = $this->db->get_where('erp_why_why', array(
+                'company_id'  => $cid,
+                'source_type' => $st,
+                'source_id'   => $sid,
+            ))->row_array() ?: array();
+        } elseif (($filter_type !== '' || $search_q !== '') && !empty($saved_list)) {
+            $first_id = intval($saved_list[0]['id']);
+            $row = $this->db->get_where('erp_why_why', array('company_id' => $cid, 'id' => $first_id))->row_array() ?: array();
+            if (!empty($row)) {
+                $st  = $row['source_type'];
+                $sid = intval($row['source_id']);
+                $pick_id = $first_id;
+            }
         }
 
-        $row = $this->db->get_where('erp_why_why', array(
-            'company_id'  => $cid,
-            'source_type' => $st,
-            'source_id'   => $sid,
-        ))->row_array();
-
         $data = array(
-            'company' => $company,
-            'ww'      => $row ?: array(),
-            'st'      => $st,
-            'sid'     => $sid,
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-QMS-WWA-01'),
+            'ww'          => $row,
+            'st'          => $st,
+            'sid'         => $sid,
+            'saved_list'  => $saved_list,
+            'filter_type' => $filter_type,
+            'search_q'    => $search_q,
+            'pick_id'     => $pick_id ?: intval($row['id'] ?? 0),
         );
         $this->load->view('whywhy/print_sheet', $data);
     }
