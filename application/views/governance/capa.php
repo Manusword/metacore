@@ -102,6 +102,7 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                             <td><span class="mc-badge <?php echo $c['status'] === 'Closed' ? 'green' : 'amber'; ?>"><?php echo htmlspecialchars($c['status']); ?></span></td>
                             <td style="white-space:nowrap;">
                                 <button type="button" class="btn btn-xs btn-warning" onclick='openWhyWhyModal("capa", <?php echo intval($c["id"]); ?>, <?php echo json_encode($c["defect_desc"] ?? ""); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🔍 5-Why</button>
+                                <button type="button" class="btn btn-xs btn-outline-primary" onclick='openFishboneModal(<?php echo intval($c["id"]); ?>, <?php echo json_encode($c["defect_desc"] ?? ""); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🐟 Fishbone</button>
                                 <button type="button" class="btn btn-xs btn-info" onclick="openCapaTrace(<?php echo intval($c['id']); ?>, '', '', '', '')">🔍 Trace Prod &amp; QC</button>
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Governance/capa_print/' . $c['id']); ?>">🖨 8D PDF</a>
                                 <?php if ($c['status'] !== 'Closed'): ?>
@@ -215,5 +216,160 @@ function openCapaTrace(capaId, spoolNo, invNo, prodName, gradeName) {
         html += '</tbody></table></div>';
         $('#ct_body').html(html);
     });
+}
+
+// 6M Cause & Effect (Fishbone) Modal for Customer Complaint / CAPA
+function openFishboneModal(capaId, title, mc) {
+    if (!document.getElementById('fishboneModal')) {
+        var m = ''
+        + '<div class="modal fade" id="fishboneModal" tabindex="-1" role="dialog" aria-hidden="true">'
+        + '  <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">'
+        + '    <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">'
+        + '      <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">'
+        + '        <div>'
+        + '          <h5 class="modal-title" style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin:0;">🐟 6M Cause &amp; Effect (Fishbone) Diagram — MCI-QMS-CE-01</h5>'
+        + '          <div style="font-size:11px; color:var(--erp-text-muted);">Write 1 cause per line under each 6M category — live Fishbone preview updates automatically</div>'
+        + '        </div>'
+        + '        <div style="display:flex; align-items:center; gap:6px;">'
+        + '          <button type="button" id="fbAiBtn" class="btn btn-sm btn-warning" style="font-weight:700;" onclick="fbRunAiSuggest()">✨ AI Suggest 6M</button>'
+        + '          <a id="fbPrintBtn" href="#" target="_blank" class="btn btn-sm btn-outline-dark">🖨 Print A4 Landscape</a>'
+        + '          <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>'
+        + '        </div>'
+        + '      </div>'
+        + '      <form id="fishboneForm" onsubmit="return saveFishboneForm(event);">'
+        + '        <div class="modal-body" style="padding:12px 16px;">'
+        + '          <input type="hidden" name="capa_id" id="fb_capa_id">'
+        + '          <div id="fbEvBox" style="display:none; background:rgba(2,132,199,0.08); border:1px solid rgba(2,132,199,0.3); border-radius:8px; padding:7px 10px; margin-bottom:10px; font-size:11px;"></div>'
+        + '          <div class="form-row">'
+        + '            <div class="col-md-7 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Effect / Customer Complaint *</label><input name="effect_title" id="fb_effect" class="form-control form-control-sm" required oninput="fbDrawPreview()"></div>'
+        + '            <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Product / Machine</label><input name="mc_or_item" id="fb_mc" class="form-control form-control-sm"></div>'
+        + '            <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Date</label><input type="date" name="entry_date" id="fb_dt" class="form-control form-control-sm"></div>'
+        + '          </div>'
+        + '          <div id="fbSvgPreview" style="border:1px solid var(--erp-border); border-radius:8px; background:#fff; padding:4px; margin-bottom:10px;"></div>'
+        + '          <div class="form-row">'
+        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#2563eb;margin-bottom:1px;">1. MAN (Operator)</label><textarea name="man_causes" id="fb_man" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
+        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">2. MACHINE</label><textarea name="machine_causes" id="fb_mac" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
+        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#7c3aed;margin-bottom:1px;">3. MATERIAL (Raw Wire)</label><textarea name="material_causes" id="fb_mat" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
+        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#059669;margin-bottom:1px;">4. METHOD (Process)</label><textarea name="method_causes" id="fb_met" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
+        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#db2777;margin-bottom:1px;">5. MEASUREMENT (QC/Gauge)</label><textarea name="measurement_causes" id="fb_mea" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
+        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#0891b2;margin-bottom:1px;">6. ENVIRONMENT</label><textarea name="env_causes" id="fb_env" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
+        + '            <div class="col-md-12 mb-1"><label style="font-size:11px;font-weight:800;color:#16a34a;margin-bottom:1px;">Most Probable / Suspected Root Cause</label><input name="suspected_root" id="fb_root" class="form-control form-control-sm" placeholder="Highlight the main suspected cause to verify with 5-Why"></div>'
+        + '          </div>'
+        + '        </div>'
+        + '        <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">'
+        + '          <span id="fbMsg" style="margin-right:auto; font-size:11.5px; font-weight:700; color:#16a34a;"></span>'
+        + '          <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Close</button>'
+        + '          <button type="submit" class="btn btn-sm btn-primary">💾 Save Fishbone</button>'
+        + '        </div>'
+        + '      </form>'
+        + '    </div>'
+        + '  </div>'
+        + '</div>';
+        $('body').append(m);
+    }
+    var base = '<?php echo base_url("index.php/Whywhy/"); ?>';
+    $('#fbMsg').text('');
+    $('#fbEvBox').hide().html('');
+    $('#fb_capa_id').val(capaId || 0);
+    $('#fbPrintBtn').attr('href', base + 'fishbone_print/' + (capaId || 0));
+    $('#fishboneModal').modal('show');
+    $.getJSON(base + 'fishbone_get?capa_id=' + encodeURIComponent(capaId || 0) + '&title=' + encodeURIComponent(title || '') + '&mc=' + encodeURIComponent(mc || ''), function(res) {
+        if (!res || !res.ok || !res.data) return;
+        var d = res.data;
+        $('#fb_effect').val(d.effect_title || title || '');
+        $('#fb_mc').val(d.mc_or_item || mc || '');
+        $('#fb_dt').val(d.entry_date || '<?php echo date("Y-m-d"); ?>');
+        $('#fb_man').val(d.man_causes || '');
+        $('#fb_mac').val(d.machine_causes || '');
+        $('#fb_mat').val(d.material_causes || '');
+        $('#fb_met').val(d.method_causes || '');
+        $('#fb_mea').val(d.measurement_causes || '');
+        $('#fb_env').val(d.env_causes || '');
+        $('#fb_root').val(d.suspected_root || '');
+        fbDrawPreview();
+    });
+}
+function fbDrawPreview() {
+    var esc = function(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+    var lines = function(id){ return String($(id).val()||'').split(/\r?\n/).map(function(x){return x.replace(/^[-•*\s]+/,'').trim();}).filter(Boolean).slice(0,3); };
+    var eff = String($('#fb_effect').val() || 'Effect / Problem').slice(0, 44);
+    var tops = [
+        {x1:145,x2:235,lbl:'MAN',col:'#2563eb',it:lines('#fb_man')},
+        {x1:385,x2:475,lbl:'MACHINE',col:'#e37209',it:lines('#fb_mac')},
+        {x1:625,x2:715,lbl:'MATERIAL',col:'#7c3aed',it:lines('#fb_mat')}
+    ];
+    var bots = [
+        {x1:145,x2:235,lbl:'METHOD',col:'#059669',it:lines('#fb_met')},
+        {x1:385,x2:475,lbl:'MEASUREMENT',col:'#db2777',it:lines('#fb_mea')},
+        {x1:625,x2:715,lbl:'ENVIRONMENT',col:'#0891b2',it:lines('#fb_env')}
+    ];
+    var svg = '<svg viewBox="0 0 1000 300" width="100%" style="display:block;max-height:210px;">'
+        + '<line x1="25" y1="150" x2="770" y2="150" stroke="#0f172a" stroke-width="3.5"/>'
+        + '<polygon points="775,150 762,143 762,157" fill="#0f172a"/>'
+        + '<rect x="780" y="112" width="205" height="76" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>'
+        + '<text x="882" y="133" text-anchor="middle" font-size="10.5" font-weight="800" fill="#b91c1c">EFFECT (PROBLEM)</text>'
+        + '<text x="882" y="156" text-anchor="middle" font-size="11" font-weight="700" fill="#111">' + esc(eff.slice(0,26)) + '</text>'
+        + (eff.length > 26 ? '<text x="882" y="172" text-anchor="middle" font-size="10.5" font-weight="700" fill="#111">' + esc(eff.slice(26)) + '</text>' : '');
+    tops.forEach(function(b){
+        svg += '<rect x="'+(b.x1-52)+'" y="6" width="104" height="20" rx="4" fill="'+b.col+'"/>'
+             + '<text x="'+b.x1+'" y="20" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">'+b.lbl+'</text>'
+             + '<line x1="'+b.x1+'" y1="26" x2="'+b.x2+'" y2="150" stroke="'+b.col+'" stroke-width="2.2"/>';
+        b.it.forEach(function(t,i){
+            var y = 52 + i*30, bx = b.x1 + ((y-26)/124)*(b.x2-b.x1);
+            svg += '<line x1="'+Math.round(bx-110)+'" y1="'+y+'" x2="'+Math.round(bx)+'" y2="'+y+'" stroke="#94a3b8" stroke-width="1"/>'
+                 + '<text x="'+Math.round(bx-5)+'" y="'+(y-3)+'" text-anchor="end" font-size="9.5" fill="#1e293b">'+esc(t.slice(0,26))+'</text>';
+        });
+    });
+    bots.forEach(function(b){
+        svg += '<rect x="'+(b.x1-52)+'" y="274" width="104" height="20" rx="4" fill="'+b.col+'"/>'
+             + '<text x="'+b.x1+'" y="288" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">'+b.lbl+'</text>'
+             + '<line x1="'+b.x1+'" y1="274" x2="'+b.x2+'" y2="150" stroke="'+b.col+'" stroke-width="2.2"/>';
+        b.it.forEach(function(t,i){
+            var y = 178 + i*30, bx = b.x2 - ((y-150)/124)*(b.x2-b.x1);
+            svg += '<line x1="'+Math.round(bx-110)+'" y1="'+y+'" x2="'+Math.round(bx)+'" y2="'+y+'" stroke="#94a3b8" stroke-width="1"/>'
+                 + '<text x="'+Math.round(bx-5)+'" y="'+(y-3)+'" text-anchor="end" font-size="9.5" fill="#1e293b">'+esc(t.slice(0,26))+'</text>';
+        });
+    });
+    svg += '</svg>';
+    $('#fbSvgPreview').html(svg);
+}
+function fbRunAiSuggest() {
+    var $btn = $('#fbAiBtn');
+    $btn.prop('disabled', true).text('⏳ Analyzing...');
+    $.post('<?php echo base_url("index.php/Whywhy/fishbone_ai_suggest"); ?>', {
+        capa_id: $('#fb_capa_id').val(),
+        effect_title: $('#fb_effect').val(),
+        mc_or_item: $('#fb_mc').val()
+    }, function(res) {
+        $btn.prop('disabled', false).text('✨ AI Suggest 6M');
+        if (!res || !res.ok) { alert((res && res.message) || 'Could not analyze'); return; }
+        var evs = res.evidence || [];
+        if (evs.length) {
+            var eh = '<strong style="color:#0284c7;">🔎 ERP Clues (' + (res.mode==='ai_llm'?'AI + ERP':'Smart ERP') + '):</strong> ' + evs.slice(0,3).map(function(x){return $('<div>').text(x).html();}).join(' • ');
+            $('#fbEvBox').html(eh).show();
+        }
+        var d = res.draft || {};
+        if (d.man_causes) $('#fb_man').val(d.man_causes);
+        if (d.machine_causes) $('#fb_mac').val(d.machine_causes);
+        if (d.material_causes) $('#fb_mat').val(d.material_causes);
+        if (d.method_causes) $('#fb_met').val(d.method_causes);
+        if (d.measurement_causes) $('#fb_mea').val(d.measurement_causes);
+        if (d.env_causes) $('#fb_env').val(d.env_causes);
+        if (d.suspected_root) $('#fb_root').val(d.suspected_root);
+        fbDrawPreview();
+        $('#fbMsg').text('✨ 6M causes drafted! Review & Save.');
+    }, 'json').fail(function(){ $btn.prop('disabled', false).text('✨ AI Suggest 6M'); });
+}
+function saveFishboneForm(e) {
+    e.preventDefault();
+    $.post('<?php echo base_url("index.php/Whywhy/fishbone_save"); ?>', $('#fishboneForm').serialize(), function(res) {
+        if (res && res.ok) {
+            $('#fbMsg').text('✔ ' + (res.message || 'Saved!'));
+            if (res.print_url) $('#fbPrintBtn').attr('href', res.print_url);
+        } else {
+            alert((res && res.message) || 'Could not save');
+        }
+    }, 'json');
+    return false;
 }
 </script>

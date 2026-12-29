@@ -495,4 +495,223 @@ class Whywhy extends CI_Controller
             'root_cause' => $rc, 'countermeasure' => $cm,
         );
     }
+
+    /* ================= 6M CAUSE & EFFECT (FISHBONE) DIAGRAM (MCI-QMS-CE-01) ================= */
+    private function ensure_fishbone_table()
+    {
+        if (!$this->db->table_exists('erp_fishbone')) {
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS `erp_fishbone` (
+                    `id` INT(11) NOT NULL AUTO_INCREMENT,
+                    `company_id` INT(11) NOT NULL DEFAULT 1,
+                    `capa_id` INT(11) NOT NULL DEFAULT 0,
+                    `effect_title` VARCHAR(255) NOT NULL DEFAULT '',
+                    `entry_date` DATE NULL,
+                    `mc_or_item` VARCHAR(180) NOT NULL DEFAULT '',
+                    `man_causes` TEXT NULL,
+                    `machine_causes` TEXT NULL,
+                    `material_causes` TEXT NULL,
+                    `method_causes` TEXT NULL,
+                    `measurement_causes` TEXT NULL,
+                    `env_causes` TEXT NULL,
+                    `suspected_root` TEXT NULL,
+                    `updated_by` VARCHAR(100) NOT NULL DEFAULT '',
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uniq_fb` (`company_id`, `capa_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+    }
+
+    public function fishbone_get()
+    {
+        @session_write_close();
+        header('Content-Type: application/json');
+        $this->ensure_fishbone_table();
+        $cid = $this->cid();
+        $capa_id = intval($this->input->get('capa_id'));
+
+        $row = $this->db->get_where('erp_fishbone', array('company_id' => $cid, 'capa_id' => $capa_id))->row_array();
+        if (empty($row)) {
+            $row = array(
+                'capa_id'            => $capa_id,
+                'effect_title'       => trim((string)$this->input->get('title')),
+                'entry_date'         => date('Y-m-d'),
+                'mc_or_item'         => trim((string)$this->input->get('mc')),
+                'man_causes'         => '',
+                'machine_causes'     => '',
+                'material_causes'    => '',
+                'method_causes'      => '',
+                'measurement_causes' => '',
+                'env_causes'         => '',
+                'suspected_root'     => '',
+            );
+            if ($capa_id > 0 && $this->db->table_exists('erp_capa')) {
+                $p = $this->db->get_where('erp_capa', array('id' => $capa_id))->row_array();
+                if (!empty($p)) {
+                    $row['effect_title']   = $row['effect_title'] ?: ($p['defect_desc'] ?? '');
+                    $row['suspected_root'] = $p['d4_root_cause'] ?? '';
+                }
+            }
+        }
+        echo json_encode(array('ok' => true, 'data' => $row));
+    }
+
+    public function fishbone_save()
+    {
+        header('Content-Type: application/json');
+        $this->ensure_fishbone_table();
+        $cid     = $this->cid();
+        $capa_id = intval($this->input->post('capa_id'));
+        $effect  = trim((string)$this->input->post('effect_title'));
+        if ($effect === '') {
+            echo json_encode(array('ok' => false, 'message' => 'Effect / Problem Statement is required.'));
+            return;
+        }
+        $dt   = trim((string)$this->input->post('entry_date'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dt)) $dt = date('Y-m-d');
+        $mci  = trim((string)$this->input->post('mc_or_item'));
+        $man  = trim((string)$this->input->post('man_causes'));
+        $mac  = trim((string)$this->input->post('machine_causes'));
+        $mat  = trim((string)$this->input->post('material_causes'));
+        $met  = trim((string)$this->input->post('method_causes'));
+        $mea  = trim((string)$this->input->post('measurement_causes'));
+        $env  = trim((string)$this->input->post('env_causes'));
+        $root = trim((string)$this->input->post('suspected_root'));
+        $user = trim((string)($this->session->userdata('login_username') ?: 'Owner'));
+
+        $this->db->query("
+            INSERT INTO erp_fishbone
+                (company_id, capa_id, effect_title, entry_date, mc_or_item,
+                 man_causes, machine_causes, material_causes, method_causes, measurement_causes, env_causes,
+                 suspected_root, updated_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                effect_title = VALUES(effect_title), entry_date = VALUES(entry_date), mc_or_item = VALUES(mc_or_item),
+                man_causes = VALUES(man_causes), machine_causes = VALUES(machine_causes),
+                material_causes = VALUES(material_causes), method_causes = VALUES(method_causes),
+                measurement_causes = VALUES(measurement_causes), env_causes = VALUES(env_causes),
+                suspected_root = VALUES(suspected_root), updated_by = VALUES(updated_by), updated_at = NOW()
+        ", array($cid, $capa_id, $effect, $dt, $mci, $man, $mac, $mat, $met, $mea, $env, $root, $user));
+
+        echo json_encode(array(
+            'ok'        => true,
+            'message'   => '6M Fishbone Diagram saved!',
+            'print_url' => base_url("index.php/Whywhy/fishbone_print/{$capa_id}"),
+        ));
+    }
+
+    public function fishbone_ai_suggest()
+    {
+        @session_write_close();
+        header('Content-Type: application/json');
+        $this->ensure_fishbone_table();
+        $cid     = $this->cid();
+        $capa_id = intval($this->input->post('capa_id'));
+        $effect  = trim((string)$this->input->post('effect_title'));
+        $mci     = trim((string)$this->input->post('mc_or_item'));
+
+        if ($effect === '') {
+            echo json_encode(array('ok' => false, 'message' => 'Enter Effect / Problem Statement first.'));
+            return;
+        }
+
+        $ev = $this->collect_erp_evidence($cid, 'capa', $capa_id, $effect, $mci);
+        $ai_out = null;
+        $mode   = 'offline_erp';
+
+        if ($this->db->table_exists('ai_settings')) {
+            try {
+                $this->load->model('Aimodel');
+                $cfg      = $this->Aimodel->get_settings($cid);
+                $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
+                $provider = strtolower(trim((string)($cfg['llm_provider'] ?? 'gemini')));
+                $model    = trim((string)($cfg['llm_model'] ?? 'gemini-2.5-flash'));
+                $base_url = trim((string)($cfg['llm_base_url'] ?? ''));
+
+                if ($api_key !== '') {
+                    $sys = "You are a Senior Quality Engineer in a Wire Rope & Strand Manufacturing Factory "
+                         . "(0.30-0.60mm SS G304 & GI fine wire; Bobbin Winding, Tubular Stranding 1x7/1x19/3x9, Rope Closing 7x7, Rewinding/Spooling, QC Dia/Lay Length/Breaking Load).\n"
+                         . "Generate a crisp 6M Cause & Effect (Fishbone / Ishikawa) analysis using the Effect and Live ERP Evidence.\n"
+                         . "For each of the 6M keys, write 2-3 short causes separated by newline (\\n).\n"
+                         . "Return ONLY a valid JSON object (no markdown fences) with exact keys:\n"
+                         . "{\"man_causes\":\"...\",\"machine_causes\":\"...\",\"material_causes\":\"...\",\"method_causes\":\"...\",\"measurement_causes\":\"...\",\"env_causes\":\"...\",\"suspected_root\":\"...\"}";
+
+                    $usr = "Customer Complaint / Effect: {$effect}\nItem / Machine: " . ($mci ?: 'Wire Rope / Strand')
+                         . "\n\nLive ERP Evidence:\n- " . implode("\n- ", $ev['bullets']);
+
+                    $res = $this->Aimodel->call_llm_provider($provider, $model, $api_key, $sys, $usr, '', '', $base_url);
+                    if (!empty($res['ok']) && trim((string)($res['text'] ?? '')) !== '') {
+                        $clean = preg_replace('/^```(?:json)?\s*/i', '', trim((string)$res['text']));
+                        $clean = preg_replace('/\s*```$/', '', (string)$clean);
+                        $parsed = json_decode((string)$clean, true);
+                        if (is_array($parsed) && !empty($parsed['machine_causes'])) {
+                            $ai_out = $parsed;
+                            $mode   = 'ai_llm';
+                        }
+                    }
+                }
+            } catch (Throwable $e) {
+                $ai_out = null;
+            }
+        }
+
+        if ($ai_out === null) {
+            $f = $ev['flags'] ?? array();
+            $ai_out = array(
+                'man_causes'         => ($f['low_skill'] > 0 ? "Low L2+ operator skill coverage on machine\n" : "Inconsistent tension adjustment across shifts\n") . "CLIT / first-off check skipped during changeover",
+                'machine_causes'     => ($f['repeat_bd'] >= 2 ? "Repeat machine breakdowns ({$f['repeat_bd']} in 60d)\n" : "Bobbin brake / back-tension uneven\n") . "Worn stranding die or preforming roller",
+                'material_causes'    => ($f['qc_fails'] > 0 ? "Recent incoming RM wire QC Fail/Hold lots\n" : "0.30-0.60mm wire dia / UTS variation\n") . "Surface oil, rust, or GI/SS coil mix-up risk",
+                'method_causes'      => "Wrong lay length / pitch gear setting\nFirst-off setup approval (MCI-PROD-SUA-03) not verified",
+                'measurement_causes' => ($f['overdue_cal'] > 0 ? "{$f['overdue_cal']} overdue Calibration/MSA gauge(s)\n" : "Micrometer / UTM zero-check missed\n") . "In-process spool check frequency insufficient",
+                'env_causes'         => "High shop-floor humidity causing wire oxidation\nDust / oil contamination near payoff bobbins",
+                'suspected_root'     => "Uneven wire tension / die wear combined with missed first-off & in-process QC verification.",
+            );
+        }
+
+        echo json_encode(array('ok' => true, 'mode' => $mode, 'evidence' => $ev['bullets'], 'draft' => $ai_out));
+    }
+
+    public function fishbone_print($capa_id = 0)
+    {
+        $this->ensure_fishbone_table();
+        $this->load->model('Isomodel');
+        $cid = $this->cid();
+        $cid_pick = intval($this->input->get('fb_id'));
+        $search_q = trim((string)$this->input->get('q'));
+        $capa_id  = intval($capa_id);
+
+        $sql = "SELECT id, capa_id, effect_title, entry_date FROM erp_fishbone WHERE company_id = ?";
+        $params = array($cid);
+        if ($search_q !== '') {
+            $like = '%' . $search_q . '%';
+            $sql .= " AND (effect_title LIKE ? OR mc_or_item LIKE ? OR suspected_root LIKE ?)";
+            array_push($params, $like, $like, $like);
+        }
+        $sql .= " ORDER BY entry_date DESC, id DESC LIMIT 100";
+        $saved_list = $this->db->query($sql, $params)->result_array();
+
+        $row = array();
+        if ($cid_pick > 0) {
+            $row = $this->db->get_where('erp_fishbone', array('company_id' => $cid, 'id' => $cid_pick))->row_array() ?: array();
+            if (!empty($row)) $capa_id = intval($row['capa_id']);
+        } elseif ($capa_id > 0) {
+            $row = $this->db->get_where('erp_fishbone', array('company_id' => $cid, 'capa_id' => $capa_id))->row_array() ?: array();
+        } elseif ($search_q !== '' && !empty($saved_list)) {
+            $row = $this->db->get_where('erp_fishbone', array('company_id' => $cid, 'id' => intval($saved_list[0]['id'])))->row_array() ?: array();
+            if (!empty($row)) { $capa_id = intval($row['capa_id']); $cid_pick = intval($row['id']); }
+        }
+
+        $data = array(
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc'        => $this->Isomodel->get_doc_meta('MCI-QMS-CE-01'),
+            'fb'         => $row,
+            'capa_id'    => $capa_id,
+            'saved_list' => $saved_list,
+            'search_q'   => $search_q,
+            'pick_id'    => $cid_pick ?: intval($row['id'] ?? 0),
+        );
+        $this->load->view('whywhy/fishbone_print', $data);
+    }
 }
