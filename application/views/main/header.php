@@ -1125,9 +1125,30 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                             jQuery.getJSON(DWM_BASE + 'summary', function(r) { if (r && r.ok) dwmRenderToday(r); });
                         }, 'json');
                     };
-                    if (typeof jQuery !== 'undefined') {
-                        jQuery(function() { setTimeout(refreshDwmBadge, 1100); });
+                    function dwmBootBadge() {
+                        if (typeof jQuery !== 'undefined') { refreshDwmBadge(); return; }
+                        if (typeof fetch === 'function') {
+                            fetch(DWM_BASE + 'summary', { credentials: 'same-origin' })
+                                .then(function(r){ return r.json(); })
+                                .then(function(res){
+                                    if (!res || !res.ok) return;
+                                    var b = document.getElementById('hdrDwmBadge');
+                                    if (!b) return;
+                                    var p = parseInt(res.pending_cnt, 10) || 0;
+                                    var t = parseInt(res.total_cnt, 10) || 0;
+                                    if (t === 0) { b.style.display = 'none'; return; }
+                                    b.style.display = 'inline-block';
+                                    if (p > 0) { b.textContent = p; b.style.background = '#f59e0b'; b.style.color = '#fff'; }
+                                    else { b.innerHTML = '&#10003;'; b.style.background = '#16a34a'; b.style.color = '#fff'; }
+                                }).catch(function(){});
+                        }
                     }
+                    if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                        setTimeout(dwmBootBadge, 300);
+                    } else {
+                        window.addEventListener('DOMContentLoaded', function() { setTimeout(dwmBootBadge, 300); });
+                    }
+                    setInterval(function(){ if (typeof refreshDwmBadge === 'function') refreshDwmBadge(); }, 300000);
                 })();
 
                 // Global Reusable 5-Why Root Cause Analysis Modal (CAPA / Red Bin / Breakdown)
@@ -1302,12 +1323,33 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         $btn.prop('disabled', false).html('&#128242; TG Digest');
                     });
                 }
-                if (typeof jQuery !== 'undefined') {
-                    jQuery(function() {
-                        setTimeout(refreshHeaderNotifs, 900);
-                        setInterval(refreshHeaderNotifs, 300000);
-                    });
-                }
+                (function() {
+                    function bootNotifs() {
+                        if (typeof jQuery !== 'undefined') {
+                            refreshHeaderNotifs();
+                        } else if (typeof fetch === 'function') {
+                            fetch("<?php echo base_url('index.php/Welcome/notifications_json'); ?>", { credentials: 'same-origin' })
+                                .then(function(r){ return r.json(); })
+                                .then(function(res){
+                                    if (!res) return;
+                                    var b = document.getElementById('hdrNotifBadge');
+                                    var cnt = parseInt(res.total_count, 10) || 0;
+                                    if (b) {
+                                        if (cnt > 0) { b.textContent = cnt > 99 ? '99+' : String(cnt); b.style.display = 'inline-block'; }
+                                        else { b.style.display = 'none'; }
+                                    }
+                                }).catch(function(){});
+                        }
+                    }
+                    if (document.readyState === 'complete') {
+                        setTimeout(bootNotifs, 400);
+                    } else {
+                        window.addEventListener('load', function() {
+                            setTimeout(bootNotifs, 400);
+                            setInterval(refreshHeaderNotifs, 300000);
+                        });
+                    }
+                })();
                 </script>
             </div>
         </div>
