@@ -816,15 +816,15 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         </svg>
                         <span id="hdrNotifBadge" style="display:none; position:absolute; top:-4px; right:-5px; min-width:18px; height:18px; padding:0 4px; border-radius:999px; background:#ef4444; color:#fff; font-size:10px; font-weight:800; line-height:18px; text-align:center; box-shadow:0 2px 6px rgba(239,68,68,0.5);">0</span>
                     </button>
-                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="hdrNotifBtn" style="width:330px; padding:0; border-radius:10px; overflow:hidden; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); box-shadow:0 16px 40px rgba(0,0,0,0.35);">
-                        <div style="padding:10px 14px; background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); display:flex; align-items:center; justify-content:space-between;">
-                            <strong style="font-size:13px; color:var(--erp-text-strong);">&#128276; Live Factory Alerts</strong>
-                            <button type="button" onclick="pushFactoryDigestNow(this)" style="background:#e37209; color:#fff; border:none; border-radius:5px; padding:3px 8px; font-size:11px; font-weight:700; cursor:pointer;" title="Send Today's Factory Digest to Telegram">&#128242; TG Digest</button>
+                    <div class="dropdown-menu dropdown-menu-right" aria-labelledby="hdrNotifBtn" style="width:360px; padding:0; border-radius:10px; overflow:hidden; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); box-shadow:0 16px 40px rgba(0,0,0,0.35);">
+                        <div style="padding:7px 11px; background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); display:flex; align-items:center; justify-content:space-between;">
+                            <strong style="font-size:12.5px; color:var(--erp-text-strong);">&#128276; Live Factory Alerts</strong>
+                            <button type="button" onclick="pushFactoryDigestNow(this)" style="background:#e37209; color:#fff; border:none; border-radius:5px; padding:2px 7px; font-size:10.5px; font-weight:700; cursor:pointer;" title="Send Today's Factory Digest to Telegram">&#128242; TG Digest</button>
                         </div>
-                        <div id="hdrNotifList" style="max-height:310px; overflow-y:auto; padding:6px 0;">
-                            <div style="padding:16px; text-align:center; font-size:12px; color:var(--erp-text-muted);">Loading alerts...</div>
+                        <div id="hdrNotifList" style="max-height:360px; overflow-y:auto; padding:3px 0;">
+                            <div style="padding:12px; text-align:center; font-size:11.5px; color:var(--erp-text-muted);">Loading alerts...</div>
                         </div>
-                        <div style="padding:8px 12px; background:var(--erp-surface-2); border-top:1px solid var(--erp-border); display:flex; justify-content:space-between; font-size:11.5px;">
+                        <div style="padding:6px 11px; background:var(--erp-surface-2); border-top:1px solid var(--erp-border); display:flex; justify-content:space-between; font-size:11px;">
                             <a href="javascript:void(0)" onclick="showPage('Plantops/floor_mobile')" style="font-weight:700;">&#128241; Mobile Floor Hub</a>
                             <a href="javascript:void(0)" onclick="refreshHeaderNotifs()" style="font-weight:700;">&#8635; Refresh</a>
                         </div>
@@ -1299,10 +1299,10 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         var html = '';
                         for (var i = 0; i < items.length; i++) {
                             var it = items[i];
-                            html += '<a href="javascript:void(0)" onclick="showPage(\'' + String(it.route).replace(/'/g, '') + '\')" style="display:flex;align-items:flex-start;gap:9px;padding:9px 14px;border-bottom:1px solid var(--erp-border-soft);text-decoration:none;">'
-                                  + '<span style="font-size:16px;line-height:1.2;">' + (it.icon || '&#128276;') + '</span>'
-                                  + '<div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:700;color:var(--erp-text-strong);">' + jQuery('<div>').text(it.title || '').html() + '</div>'
-                                  + '<div style="font-size:11px;color:var(--erp-text-muted);margin-top:2px;">' + jQuery('<div>').text(it.sub || '').html() + '</div></div>'
+                            html += '<a href="javascript:void(0)" onclick="showPage(\'' + String(it.route).replace(/'/g, '') + '\')" style="display:flex;align-items:center;gap:7px;padding:5px 10px;border-bottom:1px solid var(--erp-border-soft);text-decoration:none;line-height:1.2;">'
+                                  + '<span style="font-size:13.5px;flex-shrink:0;">' + (it.icon || '&#128276;') + '</span>'
+                                  + '<div style="flex:1;min-width:0;"><div style="font-size:11.5px;font-weight:700;color:var(--erp-text-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + jQuery('<div>').text(it.title || '').html() + '</div>'
+                                  + '<div style="font-size:10px;color:var(--erp-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + jQuery('<div>').text(it.sub || '').html() + '</div></div>'
                                   + '</a>';
                         }
                         jQuery('#hdrNotifList').html(html);
