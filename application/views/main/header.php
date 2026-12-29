@@ -1145,12 +1145,14 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         + '          <div id="wwSubMeta" style="font-size:11px; color:var(--erp-text-muted);">Step-by-step Why 1 to Why 5 → Root Cause &amp; Permanent Countermeasure</div>'
                         + '        </div>'
                         + '        <div style="display:flex; align-items:center; gap:6px;">'
+                        + '          <button type="button" id="wwAiBtn" class="btn btn-sm btn-warning" style="font-weight:700;" onclick="wwRunAiSuggest()">✨ AI Suggest 5-Why</button>'
                         + '          <a id="wwPrintBtn" href="#" target="_blank" class="btn btn-sm btn-outline-dark" style="display:none;">🖨 Print A4</a>'
                         + '          <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>'
                         + '        </div>'
                         + '      </div>'
                         + '      <form id="whyWhyForm" onsubmit="return saveWhyWhyForm(event);">'
                         + '        <div class="modal-body" style="padding:12px 16px;">'
+                        + '          <div id="wwEvidenceBox" style="display:none; background:rgba(2,132,199,0.08); border:1px solid rgba(2,132,199,0.3); border-radius:8px; padding:8px 10px; margin-bottom:10px; font-size:11.5px;"></div>'
                         + '          <input type="hidden" name="source_type" id="ww_st">'
                         + '          <input type="hidden" name="source_id" id="ww_sid">'
                         + '          <div class="form-row">'
@@ -1187,6 +1189,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     window.openWhyWhyModal = function(st, sid, title, mc) {
                         wwEnsureModal();
                         jQuery('#wwMsg').text('');
+                        jQuery('#wwEvidenceBox').hide().html('');
                         jQuery('#ww_st').val(st || 'general');
                         jQuery('#ww_sid').val(sid || 0);
                         jQuery('#wwPrintBtn').attr('href', WW_BASE + 'print_sheet/' + encodeURIComponent(st || 'general') + '/' + encodeURIComponent(sid || 0)).show();
@@ -1207,6 +1210,42 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                             jQuery('#ww_resp').val(d.responsibility || '');
                             jQuery('#ww_td').val(d.target_date || '');
                             jQuery('#ww_dt').val(d.entry_date || '<?php echo date("Y-m-d"); ?>');
+                        });
+                    };
+                    window.wwRunAiSuggest = function() {
+                        var $btn = jQuery('#wwAiBtn');
+                        $btn.prop('disabled', true).text('⏳ Analyzing ERP...');
+                        jQuery('#wwMsg').text('');
+                        jQuery.post(WW_BASE + 'ai_suggest', {
+                            source_type: jQuery('#ww_st').val(),
+                            source_id: jQuery('#ww_sid').val(),
+                            problem_title: jQuery('#ww_prob').val(),
+                            mc_or_item: jQuery('#ww_mc').val()
+                        }, function(res) {
+                            $btn.prop('disabled', false).text('✨ AI Suggest 5-Why');
+                            if (!res || !res.ok) {
+                                alert((res && res.message) || 'Could not analyze');
+                                return;
+                            }
+                            var evs = res.evidence || [];
+                            if (evs.length) {
+                                var eh = '<div style="font-weight:800; color:#0284c7; margin-bottom:3px;">🔎 ERP Live Evidence Found (' + (res.mode === 'ai_llm' ? 'AI + ERP Data' : 'Smart ERP Engine') + '):</div><ul style="margin:0; padding-left:16px;">';
+                                evs.forEach(function(b){ eh += '<li>' + jQuery('<div>').text(b).html() + '</li>'; });
+                                eh += '</ul>';
+                                jQuery('#wwEvidenceBox').html(eh).show();
+                            }
+                            var d = res.draft || {};
+                            if (d.why1) jQuery('#ww_w1').val(d.why1);
+                            if (d.why2) jQuery('#ww_w2').val(d.why2);
+                            if (d.why3) jQuery('#ww_w3').val(d.why3);
+                            if (d.why4) jQuery('#ww_w4').val(d.why4);
+                            if (d.why5) jQuery('#ww_w5').val(d.why5);
+                            if (d.root_cause) jQuery('#ww_rc').val(d.root_cause);
+                            if (d.countermeasure) jQuery('#ww_cm').val(d.countermeasure);
+                            jQuery('#wwMsg').text('✨ 5-Why drafted! Review & click Save.');
+                        }, 'json').fail(function() {
+                            $btn.prop('disabled', false).text('✨ AI Suggest 5-Why');
+                            alert('Network error while analyzing ERP data.');
                         });
                     };
                     window.saveWhyWhyForm = function(e) {

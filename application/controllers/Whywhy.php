@@ -227,4 +227,233 @@ class Whywhy extends CI_Controller
         );
         $this->load->view('whywhy/print_sheet', $data);
     }
+
+    /**
+     * Collect live ERP clues (Breakdowns, Production/Scrap, QC, Calibration/MSA, Red Bin, Skill Matrix)
+     * and ask configured LLM (or smart deterministic fallback) to draft Why 1..5 + Root Cause + Countermeasure.
+     */
+    public function ai_suggest()
+    {
+        @session_write_close();
+        header('Content-Type: application/json');
+        $this->ensure_table();
+
+        $cid  = $this->cid();
+        $st   = strtolower(trim((string)$this->input->post('source_type'))) ?: 'general';
+        $sid  = intval($this->input->post('source_id'));
+        $prob = trim((string)$this->input->post('problem_title'));
+        $mci  = trim((string)$this->input->post('mc_or_item'));
+
+        if ($prob === '') {
+            echo json_encode(array('ok' => false, 'message' => 'Enter a Problem Statement first so ERP & AI can analyze it.'));
+            return;
+        }
+
+        $ev = $this->collect_erp_evidence($cid, $st, $sid, $prob, $mci);
+
+        // Try configured LLM via Aimodel
+        $ai_out = null;
+        $mode   = 'offline_erp';
+        if ($this->db->table_exists('ai_settings')) {
+            try {
+                $this->load->model('Aimodel');
+                $cfg      = $this->Aimodel->get_settings($cid);
+                $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
+                $provider = strtolower(trim((string)($cfg['llm_provider'] ?? 'gemini')));
+                $model    = trim((string)($cfg['llm_model'] ?? 'gemini-2.5-flash'));
+                $base_url = trim((string)($cfg['llm_base_url'] ?? ''));
+
+                if ($api_key !== '') {
+                    $sys = "You are a Senior Quality & Maintenance Engineer in a Wire Rope & Strand Manufacturing Factory "
+                         . "(Purchased RM: 0.30-0.60mm SS G304 & GI 38B/51A/52B/62A/62B fine wire; Processes: Bobbin Winding, "
+                         . "Tubular Stranding 1x7/1x19/3x9, Rope Closing 7x7, Rewinding/Spooling, QC Dia/Lay Length/Breaking Load).\n"
+                         . "Perform a crisp, practical 5-Why Root Cause Analysis using the Problem Statement AND the Live ERP Evidence provided.\n"
+                         . "Cite real clues from the ERP evidence wherever relevant (do NOT invent fake numbers).\n"
+                         . "Keep each Why short (1 crisp sentence in clear English).\n"
+                         . "Return ONLY a valid JSON object (no markdown fences) with exact keys:\n"
+                         . "{\"why1\":\"...\",\"why2\":\"...\",\"why3\":\"...\",\"why4\":\"...\",\"why5\":\"...\",\"root_cause\":\"...\",\"countermeasure\":\"...\"}";
+
+                    $usr = "Source: " . strtoupper($st) . " #{$sid}\n"
+                         . "Problem Statement: {$prob}\n"
+                         . "Machine / Item: " . ($mci ?: 'Not specified') . "\n\n"
+                         . "Live ERP Evidence:\n- " . implode("\n- ", $ev['bullets']);
+
+                    $res = $this->Aimodel->call_llm_provider($provider, $model, $api_key, $sys, $usr, '', '', $base_url);
+                    if (!empty($res['ok']) && trim((string)($res['text'] ?? '')) !== '') {
+                        $clean = preg_replace('/^```(?:json)?\s*/i', '', trim((string)$res['text']));
+                        $clean = preg_replace('/\s*```$/', '', (string)$clean);
+                        $parsed = json_decode((string)$clean, true);
+                        if (is_array($parsed) && !empty($parsed['why1'])) {
+                            $ai_out = $parsed;
+                            $mode   = 'ai_llm';
+                        }
+                    }
+                }
+            } catch (Throwable $e) {
+                $ai_out = null;
+            }
+        }
+
+        // Deterministic smart ERP fallback if LLM key missing or unreachable
+        if ($ai_out === null) {
+            $ai_out = $this->build_deterministic_5why($st, $prob, $mci, $ev);
+        }
+
+        echo json_encode(array(
+            'ok'       => true,
+            'mode'     => $mode,
+            'evidence' => $ev['bullets'],
+            'draft'    => array(
+                'why1'           => (string)($ai_out['why1'] ?? ''),
+                'why2'           => (string)($ai_out['why2'] ?? ''),
+                'why3'           => (string)($ai_out['why3'] ?? ''),
+                'why4'           => (string)($ai_out['why4'] ?? ''),
+                'why5'           => (string)($ai_out['why5'] ?? ''),
+                'root_cause'     => (string)($ai_out['root_cause'] ?? ''),
+                'countermeasure' => (string)($ai_out['countermeasure'] ?? ''),
+            ),
+        ));
+    }
+
+    private function collect_erp_evidence($cid, $st, $sid, $prob, $mci)
+    {
+        $bullets = array();
+        $flags   = array('repeat_bd' => 0, 'overdue_cal' => 0, 'qc_fails' => 0, 'low_skill' => 0, 'high_scrap' => 0, 'repeat_rb' => 0);
+        $d60 = date('Y-m-d', strtotime('-60 days'));
+        $d30 = date('Y-m-d', strtotime('-30 days'));
+        $today = date('Y-m-d');
+        $mc_id = 0;
+
+        // 1. Parent context
+        if ($st === 'breakdown' && $sid > 0 && $this->db->table_exists('maint_problem')) {
+            $p = $this->db->get_where('maint_problem', array('maint_problem_id' => $sid))->row_array();
+            if (!empty($p)) {
+                $mc_id = intval($p['mc_no'] ?? 0);
+                $bullets[] = "Breakdown Record #{$sid}: Date {$p['break_down_date']}, Downtime " . intval($p['breakdown_total_time_in_min'] ?? 0) . " min" . (!empty($p['part_change']) ? ", Part Changed: {$p['part_change']}" : '');
+            }
+        } elseif ($st === 'redbin' && $sid > 0 && $this->db->table_exists('erp_red_bin_logs')) {
+            $p = $this->db->get_where('erp_red_bin_logs', array('id' => $sid))->row_array();
+            if (!empty($p)) {
+                $mc_id = intval($p['mc_id'] ?? 0);
+                $bullets[] = "Red Bin #{$sid}: Defect '{$p['defect_category']}', Product '{$p['product_name']}', Rejected {$p['qty_kg']} Kg ({$p['spool_count']} spool), Disposition: {$p['disposition']}";
+            }
+        } elseif ($st === 'capa' && $sid > 0 && $this->db->table_exists('erp_capa')) {
+            $p = $this->db->get_where('erp_capa', array('id' => $sid))->row_array();
+            if (!empty($p)) {
+                $bullets[] = "Customer CAPA #{$sid}: Severity '{$p['severity']}', Defect '{$p['defect_desc']}', Status '{$p['status']}'";
+            }
+        }
+
+        // Try resolving machine by name if mc_id not set
+        if ($mc_id === 0 && $mci !== '' && $this->db->table_exists('machine_list')) {
+            $mrow = $this->db->query("SELECT mc_id, name FROM machine_list WHERE name LIKE ? OR machine_code LIKE ? LIMIT 1", array('%' . $mci . '%', '%' . $mci . '%'))->row_array();
+            if (!empty($mrow)) $mc_id = intval($mrow['mc_id']);
+        }
+
+        // 2. Machine Breakdown repeat history (60d)
+        if ($this->db->table_exists('maint_problem')) {
+            if ($mc_id > 0) {
+                $bd = $this->db->query("SELECT COUNT(*) c, SUM(COALESCE(breakdown_total_time_in_min,0)) m FROM maint_problem WHERE company_id=? AND mc_no=? AND COALESCE(NULLIF(break_down_date,'0000-00-00'), entry_date) >= ?", array($cid, $mc_id, $d60))->row_array();
+                $c = intval($bd['c'] ?? 0);
+                $flags['repeat_bd'] = $c;
+                $bullets[] = "Machine Breakdown History (60d): {$c} breakdown(s) on this machine, total downtime " . round(intval($bd['m'] ?? 0) / 60, 1) . " hrs.";
+            } else {
+                $bd = $this->db->query("SELECT COUNT(*) c FROM maint_problem WHERE company_id=? AND COALESCE(NULLIF(break_down_date,'0000-00-00'), entry_date) >= ?", array($cid, $d30))->row_array();
+                $bullets[] = "Plant Breakdowns (30d): " . intval($bd['c'] ?? 0) . " logged across machines.";
+            }
+        }
+
+        // 3. Production & Scrap check (30d)
+        if ($this->db->table_exists('production_entry')) {
+            $w = $mc_id > 0 ? " AND mc_id = " . intval($mc_id) : "";
+            $pr = $this->db->query("SELECT COUNT(*) c, COALESCE(SUM(CAST(total_qty AS DECIMAL(15,2))),0) kg, COALESCE(SUM(CAST(scrap_qty AS DECIMAL(15,2))),0) skg FROM production_entry WHERE entry_date >= ?{$w}", array($d30))->row_array();
+            $kg = floatval($pr['kg'] ?? 0); $skg = floatval($pr['skg'] ?? 0);
+            $spct = $kg > 0 ? round(($skg / $kg) * 100, 2) : 0;
+            if ($spct >= 3.0) $flags['high_scrap'] = 1;
+            if (intval($pr['c'] ?? 0) > 0) {
+                $bullets[] = "Production & Scrap (30d): " . intval($pr['c']) . " runs, " . number_format($kg, 1) . " Kg produced, Scrap " . number_format($skg, 1) . " Kg ({$spct}%).";
+            }
+        }
+
+        // 4. Operator Skill Matrix coverage for this machine
+        if ($mc_id > 0 && $this->db->table_exists('iso_skill_matrix')) {
+            $sm = $this->db->query("SELECT COUNT(*) c FROM iso_skill_matrix WHERE company_id=? AND mc_id=? AND skill_level >= 2", array($cid, $mc_id))->row_array();
+            $trained = intval($sm['c'] ?? 0);
+            if ($trained < 2) {
+                $flags['low_skill'] = 1;
+                $bullets[] = "Skill Matrix Warning: Only {$trained} operator(s) rated L2+ (Can Run) for this machine (low backup / training gap).";
+            } else {
+                $bullets[] = "Skill Matrix: {$trained} operators rated L2+ for this machine.";
+            }
+        }
+
+        // 5. Overdue Calibration / MSA Instruments
+        if ($this->db->table_exists('erp_calibrations')) {
+            $cal = $this->db->query("SELECT COUNT(*) c FROM erp_calibrations WHERE company_id=? AND COALESCE(status,'Valid')!='Inactive' AND (due_date < ? OR (next_msa_due_date IS NOT NULL AND next_msa_due_date != '0000-00-00' AND next_msa_due_date < ?))", array($cid, $today, $today))->row_array();
+            $oc = intval($cal['c'] ?? 0);
+            $flags['overdue_cal'] = $oc;
+            if ($oc > 0) {
+                $bullets[] = "Calibration / MSA Alert: {$oc} measuring instrument(s) currently OVERDUE (possible measurement / gauge error).";
+            } else {
+                $bullets[] = "Calibration / MSA: All active instruments are within due dates.";
+            }
+        }
+
+        // 6. Recent Spool QC & RM QC Fails (30d)
+        if ($this->db->table_exists('qc_rm_inspection')) {
+            $rq = $this->db->query("SELECT COUNT(*) c FROM qc_rm_inspection WHERE inspection_date >= ? AND COALESCE(result,'') IN ('Fail','Reject','Rejected','Hold')", array($d30))->row_array();
+            $rc = intval($rq['c'] ?? 0);
+            $flags['qc_fails'] += $rc;
+            if ($rc > 0) $bullets[] = "Incoming RM QC (30d): {$rc} raw wire lot(s) had Fail/Hold status.";
+        }
+        if ($this->db->table_exists('erp_red_bin_logs')) {
+            $rb = $this->db->query("SELECT COUNT(*) c, COALESCE(SUM(qty_kg),0) kg FROM erp_red_bin_logs WHERE company_id=? AND entry_date >= ?", array($cid, $d60))->row_array();
+            $rbc = intval($rb['c'] ?? 0);
+            $flags['repeat_rb'] = $rbc;
+            if ($rbc > 0) $bullets[] = "Red Bin History (60d): {$rbc} internal rejection log(s), total " . number_format(floatval($rb['kg'] ?? 0), 1) . " Kg.";
+        }
+
+        if (empty($bullets)) {
+            $bullets[] = "No prior historical anomalies found in last 30–60 days; analyzing based on problem description & Wire Rope manufacturing best practices.";
+        }
+
+        return array('bullets' => $bullets, 'flags' => $flags);
+    }
+
+    private function build_deterministic_5why($st, $prob, $mci, $ev)
+    {
+        $f = $ev['flags'] ?? array();
+        $target = $mci ?: 'machine / process';
+        if ($st === 'breakdown') {
+            $w1 = "Machine ({$target}) stopped due to: {$prob}.";
+            $w2 = ($f['repeat_bd'] >= 2)
+                ? "Component wear / stress recurred ({$f['repeat_bd']} breakdowns logged in last 60 days)."
+                : "Abnormal wear, looseness, or lubrication shortage developed during running.";
+            $w3 = "Early warning signs (vibration, heat, tension or oil level) were not caught before failure.";
+            $w4 = ($f['low_skill'] > 0)
+                ? "Operator skill coverage on {$target} is low and daily CLIT check was not strictly verified."
+                : "Daily CLIT (Cleaning, Lubrication, Inspection, Tightening) and scheduled PM check missed this checkpoint.";
+            $w5 = "No mandatory supervisor verification of CLIT / PM checklist & critical spare replacement interval.";
+            $rc = "Missed preventive CLIT / lubrication checkpoint and lack of scheduled wear-part replacement on {$target}.";
+            $cm = "Add this checkpoint to Machine CLIT Sheet (MCI-MNT-CLIT-01), stock critical spare part, and enforce weekly PM sign-off.";
+        } else {
+            $w1 = "Defect observed on {$target}: {$prob}.";
+            $w2 = ($f['qc_fails'] > 0)
+                ? "Input raw wire variation (recent RM QC Fail/Hold lots detected) or stranding tension/lay pitch drifted out of tolerance."
+                : "Process setting (wire tension, bobbin brake, die/lay pitch, or spooling alignment) drifted out of spec during the run.";
+            $w3 = ($f['overdue_cal'] > 0)
+                ? "In-process check did not catch drift early ({$f['overdue_cal']} overdue Calibration/MSA instrument(s) also found)."
+                : "First-off setup approval and periodic in-process gauge check were not verified at shift start.";
+            $w4 = ($f['low_skill'] > 0)
+                ? "Operator skill gap on {$target} (low L2+ Skill Matrix coverage) led to inconsistent setup adjustment."
+                : "Standard machine parameter card & Red Bin escalation trigger were not enforced during the shift.";
+            $w5 = "Lack of mandatory First-Off Setup Approval (MCI-PROD-SUA-03) + shift-wise in-process QC audit.";
+            $rc = "Process/tension drift went undetected due to missing first-off setup verification and in-process parameter check.";
+            $cm = "Mandate First-Off Setup Approval before full run, verify gauge calibration/MSA, and train backup operator (L2+) on {$target}.";
+        }
+        return array(
+            'why1' => $w1, 'why2' => $w2, 'why3' => $w3, 'why4' => $w4, 'why5' => $w5,
+            'root_cause' => $rc, 'countermeasure' => $cm,
+        );
+    }
 }
