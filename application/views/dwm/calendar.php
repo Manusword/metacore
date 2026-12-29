@@ -134,9 +134,6 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
         </div>
     </div>
 
-    <!-- Monthly Quick KPI Strip -->
-    <div class="fcal-kpis" id="fcalTopKpis"></div>
-
     <!-- Interactive Layer Checkboxes -->
     <div class="fcal-filters">
         <span style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-text-muted); margin-right:4px;">Show Layers:</span>
@@ -254,29 +251,9 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
             curData = res;
             jQuery('#fcalMonthLabel').text(res.month_label);
             jQuery('#fcalDailyInfo').text('Daily DWM: ' + (res.daily_cnt || 0) + ' tasks/day');
-            renderTopKpis(res);
             if (selDate.indexOf(ym) !== 0) selDate = ym + '-01';
             fcalApplyFilters();
         });
-    }
-
-    function renderTopKpis(res) {
-        var s = res.series || {};
-        var pur = s.purchase || {}, sal = s.sale || {}, prd = s.production || {}, scr = s.scrap || {}, bd = s.breakdown || {}, dwm = s.dwm || {};
-        var spct = (prd.total > 0) ? ((scr.total / prd.total) * 100).toFixed(1) : '0.0';
-        var cards = [
-            { l: 'Month Sale',       v: fmtInd(sal.total, '₹'),     sub: (sal.active_days || 0) + ' billing days', c: '#10b981' },
-            { l: 'Month Purchase',   v: fmtInd(pur.total, '₹'),     sub: (pur.active_days || 0) + ' GRN days',     c: '#2563eb' },
-            { l: 'Wire Production',  v: fmtInd(prd.total, 'Kg'),    sub: 'Avg ' + fmtInd(prd.avg_active, 'Kg') + '/d', c: '#e37209' },
-            { l: 'Total Scrap',      v: fmtInd(scr.total, 'Kg'),    sub: spct + '% of production',                 c: '#f59e0b' },
-            { l: 'Breakdowns',       v: fmtInd(bd.total, 'BD'),     sub: (bd.active_days || 0) + ' affected days', c: '#ef4444' },
-            { l: 'DWM Completed',    v: fmtInd(dwm.total, 'Tasks'), sub: '9:00 AM Telegram Auto-Sync',             c: '#9333ea' }
-        ];
-        var h = '';
-        cards.forEach(function(k){
-            h += '<div class="fcal-kpi" style="border-left-color:' + k.c + ';"><div class="kl">' + k.l + '</div><div class="kv">' + k.v + '</div><div class="ks">' + k.sub + '</div></div>';
-        });
-        jQuery('#fcalTopKpis').html(h);
     }
 
     window.fcalSendTelegram = function(btn) {
