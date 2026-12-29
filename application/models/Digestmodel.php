@@ -500,68 +500,76 @@ class Digestmodel extends CI_Model
 
         // 3. PO Approved -> Not Yet Sent to Supplier
         if ($this->db->table_exists('po_entry')) {
-            $unsent = $this->db->query("
-                SELECT COUNT(*) AS cnt FROM po_entry
-                WHERE company_id = ? AND stage = '4'
-                  AND COALESCE(status,'Active') NOT IN ('Delete','Canceled','Closed','Completed')
-                  AND COALESCE(TRIM(mail_send_by),'') = ''
-            ", array($cid))->row_array();
-            $u_cnt = intval($unsent['cnt'] ?? 0);
-            if ($u_cnt > 0) {
-                $items[] = array(
-                    'type'  => 'amber', 'icon' => '📤',
-                    'title' => "{$u_cnt} Approved PO(s) Not Sent to Supplier",
-                    'sub'   => 'PO approved — send to supplier from PO List',
-                    'route' => 'Po/new_po_list',
-                    'count' => $u_cnt,
-                );
-            }
+            try {
+                $unsent = $this->db->query("
+                    SELECT COUNT(*) AS cnt FROM po_entry
+                    WHERE stage = '4'
+                      AND COALESCE(status,'Active') NOT IN ('Delete','Canceled','Closed','Completed')
+                      AND COALESCE(TRIM(mail_send_by),'') = ''
+                ")->row_array();
+                $u_cnt = intval($unsent['cnt'] ?? 0);
+                if ($u_cnt > 0) {
+                    $items[] = array(
+                        'type'  => 'amber', 'icon' => '📤',
+                        'title' => "{$u_cnt} Approved PO(s) Not Sent to Supplier",
+                        'sub'   => 'PO approved — send to supplier from PO List',
+                        'route' => 'Po/new_po_list',
+                        'count' => $u_cnt,
+                    );
+                }
+            } catch (Throwable $e) {}
         }
 
         // 4. Customer Order Schedule Entered -> Production Plan Pending
-        if ($this->db->table_exists('despatch_schedule_details') && $this->db->table_exists('despatch_schedule') && $this->db->table_exists('production_plan')) {
-            $unp = $this->db->query("
-                SELECT COUNT(DISTINCT D.details_id) AS cnt
-                FROM despatch_schedule_details D
-                INNER JOIN despatch_schedule S ON S.despatch_schedule_id = D.despatch_schedule_id
-                LEFT JOIN production_plan P ON P.schedule_details_id = D.details_id AND COALESCE(P.status,'Active') != 'Delete'
-                WHERE S.company_id = ? AND COALESCE(S.status,'Active') NOT IN ('Delete','Canceled','Closed')
-                  AND P.plan_id IS NULL
-            ", array($cid))->row_array();
-            $unp_cnt = intval($unp['cnt'] ?? 0);
-            if ($unp_cnt > 0) {
-                $items[] = array(
-                    'type'  => 'amber', 'icon' => '📋',
-                    'title' => "{$unp_cnt} Order Item(s) Pending Production Plan",
-                    'sub'   => 'Order received — create Production Plan & RM MRP',
-                    'route' => 'Production/plan',
-                    'count' => $unp_cnt,
-                );
-            }
+        if ($this->db->table_exists('customer_schedule_details') && $this->db->table_exists('customer_schedule') && $this->db->table_exists('production_plan')) {
+            try {
+                $unp = $this->db->query("
+                    SELECT COUNT(DISTINCT D.details_id) AS cnt
+                    FROM customer_schedule_details D
+                    INNER JOIN customer_schedule S ON S.schedule_id = D.schedule_id
+                    WHERE COALESCE(S.status,'Active') NOT IN ('Delete','Canceled','Closed')
+                      AND CAST(COALESCE(NULLIF(D.order_qty,''),'0') AS DECIMAL(15,2)) > CAST(COALESCE(NULLIF(D.send_qty,''),'0') AS DECIMAL(15,2))
+                      AND NOT EXISTS (
+                          SELECT 1 FROM production_plan P
+                          WHERE COALESCE(P.status,'Active') != 'Delete'
+                            AND (FIND_IN_SET(D.details_id, REPLACE(COALESCE(P.schedule_detail_ids,''), ' ', '')) > 0
+                                 OR (P.customer_id = D.customer_id AND P.out_product_id = D.product_id AND COALESCE(P.status,'') NOT IN ('Completed','Closed','Delete')))
+                      )
+                ")->row_array();
+                $unp_cnt = intval($unp['cnt'] ?? 0);
+                if ($unp_cnt > 0) {
+                    $items[] = array(
+                        'type'  => 'amber', 'icon' => '📋',
+                        'title' => "{$unp_cnt} Order Item(s) Pending Production Plan",
+                        'sub'   => 'Order received — create Production Plan & RM MRP',
+                        'route' => 'Production/plan',
+                        'count' => $unp_cnt,
+                    );
+                }
+            } catch (Throwable $e) {}
         }
 
         // 5. Production Done (last 7d) -> Spool QC Pending
         if ($this->db->table_exists('production_entry') && $this->db->table_exists('qc_test1')) {
-            $d7 = date('Y-m-d', strtotime('-7 days'));
-            $pqc = $this->db->query("
-                SELECT COUNT(*) AS cnt
-                FROM production_entry P
-                WHERE P.entry_date >= ? AND COALESCE(P.total_qty, 0) > 0
-                  AND NOT EXISTS (
-                      SELECT 1 FROM qc_test1 Q
-                      WHERE Q.entry_date >= P.entry_date AND (Q.mc_id = P.mc_id OR Q.plan_id = P.plan_id)
-                  )
-            ", array($d7))->row_array();
-            $pqc_cnt = intval($pqc['cnt'] ?? 0);
-            if ($pqc_cnt > 0) {
-                $items[] = array(
-                    'type'  => 'amber', 'icon' => '🔬',
-                    'title' => "{$pqc_cnt} Production Batch(es) Pending Spool QC",
-                    'sub'   => 'Production entered in last 7d — log Spool QC test',
-                    'route' => 'Qc/long_test_add',
-                    'count' => $pqc_cnt,
-                );
-            }
+            try {
+                $d7 = date('Y-m-d', strtotime('-7 days'));
+                $pqc = $this->db->query("
+                    SELECT COUNT(*) AS cnt
+                    FROM production_entry P
+                    WHERE P.entry_date >= ? AND COALESCE(P.total_qty, 0) > 0
+                      AND NOT EXISTS (SELECT 1 FROM qc_test1 Q WHERE Q.prod_entry_id = P.entry_id)
+                ", array($d7))->row_array();
+                $pqc_cnt = intval($pqc['cnt'] ?? 0);
+                if ($pqc_cnt > 0) {
+                    $items[] = array(
+                        'type'  => 'amber', 'icon' => '🔬',
+                        'title' => "{$pqc_cnt} Production Batch(es) Pending Spool QC",
+                        'sub'   => 'Production entered in last 7d — log Spool QC test',
+                        'route' => 'Qc/long_test_add',
+                        'count' => $pqc_cnt,
+                    );
+                }
+            } catch (Throwable $e) {}
         }
 
         // 6. Open Machine Breakdowns
