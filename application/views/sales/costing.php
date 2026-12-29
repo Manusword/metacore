@@ -217,41 +217,71 @@
         </div>
     </div>
 
-    <!-- TAB 3: ORDER-WISE PROFITABILITY -->
+    <!-- TAB 3: ORDER-WISE PROFITABILITY & MARGIN GUARD -->
     <div id="cst_tab_profit" style="display:none;">
         <?php
-            $tot_rev = 0; $tot_cst = 0; $tot_prf = 0;
-            foreach ($profitability as $pr) { $tot_rev += $pr['revenue']; $tot_cst += $pr['total_cost']; $tot_prf += $pr['net_profit']; }
+            $tot_rev = 0; $tot_cst = 0; $tot_prf = 0; $loss_cnt = 0; $low_cnt = 0;
+            foreach ($profitability as $pr) {
+                $tot_rev += $pr['revenue']; $tot_cst += $pr['total_cost']; $tot_prf += $pr['net_profit'];
+                if (($pr['guard_status'] ?? '') === 'LOSS') $loss_cnt++;
+                elseif (($pr['guard_status'] ?? '') === 'LOW') $low_cnt++;
+            }
             $ov_m = ($tot_rev > 0) ? round(($tot_prf / $tot_rev) * 100, 1) : 0;
         ?>
+        <?php if ($loss_cnt > 0 || $low_cnt > 0): ?>
+        <div style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.4); border-left:4px solid #dc2626; border-radius:9px; padding:10px 14px; margin-bottom:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+            <div style="font-size:12.5px; font-weight:700; color:var(--erp-red);">
+                🛡️ Margin Guard Alert:
+                <?php if ($loss_cnt > 0): ?><strong><?php echo $loss_cnt; ?> order(s) in LOSS (&lt;0%)</strong><?php endif; ?>
+                <?php if ($loss_cnt > 0 && $low_cnt > 0): ?> &bull; <?php endif; ?>
+                <?php if ($low_cnt > 0): ?><span style="color:var(--erp-amber);"><strong><?php echo $low_cnt; ?> order(s) Low Margin (&lt;10%)</strong></span><?php endif; ?>
+                — Review Sale Rate vs Live BOM RM + Scrap Cost!
+            </div>
+        </div>
+        <?php endif; ?>
+
         <div class="row mb-3">
-            <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Dispatched Revenue</div><div class="k-val">₹<?php echo number_format($tot_rev, 0); ?></div></div></div>
-            <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Est. Mfg Cost</div><div class="k-val">₹<?php echo number_format($tot_cst, 0); ?></div></div></div>
-            <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Net Profit</div><div class="k-val" style="color:<?php echo $tot_prf >= 0 ? 'var(--erp-green)' : 'var(--erp-red)'; ?>;">₹<?php echo number_format($tot_prf, 0); ?></div></div></div>
+            <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Dispatched Revenue</div><div class="k-val">₹<?php echo ind_num($tot_rev, 0); ?></div></div></div>
+            <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Actual / Live BOM Cost</div><div class="k-val">₹<?php echo ind_num($tot_cst, 0); ?></div></div></div>
+            <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Net Profit</div><div class="k-val" style="color:<?php echo $tot_prf >= 0 ? 'var(--erp-green)' : 'var(--erp-red)'; ?>;">₹<?php echo ind_num($tot_prf, 0); ?></div></div></div>
             <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Avg Margin %</div><div class="k-val" style="color:var(--erp-accent-text);"><?php echo $ov_m; ?>%</div></div></div>
         </div>
         <div class="mc-card">
-            <h5>📈 Live Dispatch Order-Wise Profit & Loss</h5>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+                <h5 style="margin:0;">📈 Dispatch / Order-Wise Actual Profit Check (Margin Guard)</h5>
+                <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-xs btn-primary mg-flt" onclick="mgFilter('ALL', this)">All (<?php echo count($profitability); ?>)</button>
+                    <button type="button" class="btn btn-xs btn-outline-danger mg-flt" onclick="mgFilter('LOSS', this)">🔴 Loss (<?php echo $loss_cnt; ?>)</button>
+                    <button type="button" class="btn btn-xs btn-outline-warning mg-flt" onclick="mgFilter('LOW', this)">🟠 Low &lt;10% (<?php echo $low_cnt; ?>)</button>
+                    <button type="button" class="btn btn-xs btn-outline-success mg-flt" onclick="mgFilter('HEALTHY', this)">🟢 Healthy</button>
+                </div>
+            </div>
             <div style="overflow-x:auto;">
                 <table class="mc-tbl">
                     <thead>
-                        <tr><th>Date</th><th>Bill No</th><th>Customer</th><th>Product</th><th>Qty (Kg)</th><th>Sale ₹/Kg</th><th>Mfg Cost ₹/Kg</th><th>Revenue</th><th>Net Profit</th><th>Margin</th></tr>
+                        <tr><th>Date</th><th>Bill No</th><th>Customer</th><th>Product</th><th>Qty (Kg)</th><th>Sale ₹/Kg</th><th>Cost ₹/Kg</th><th>Profit ₹/Kg</th><th>Revenue</th><th>Net Profit</th><th>Margin Guard</th></tr>
                     </thead>
                     <tbody>
                         <?php if (empty($profitability)): ?>
-                            <tr><td colspan="10" style="text-align:center; color:var(--erp-text-muted); padding:20px;">No dispatch invoices found yet.</td></tr>
-                        <?php else: foreach ($profitability as $r): $cls = $r['margin_pct'] >= 10 ? 'green' : ($r['margin_pct'] >= 0 ? 'amber' : 'red'); ?>
-                            <tr>
+                            <tr><td colspan="11" style="text-align:center; color:var(--erp-text-muted); padding:20px;">No dispatch invoices found yet.</td></tr>
+                        <?php else: foreach ($profitability as $r):
+                            $gs = $r['guard_status'] ?? ($r['margin_pct'] >= 10 ? 'HEALTHY' : ($r['margin_pct'] >= 0 ? 'LOW' : 'LOSS'));
+                            $cls = $gs === 'HEALTHY' ? 'green' : ($gs === 'LOW' ? 'amber' : 'red');
+                            $glbl = $gs === 'HEALTHY' ? '🟢 ' . $r['margin_pct'] . '%' : ($gs === 'LOW' ? '🟠 LOW ' . $r['margin_pct'] . '%' : '🔴 LOSS ' . $r['margin_pct'] . '%');
+                            $ppk = floatval($r['profit_per_kg'] ?? ($r['sale_rate'] - $r['mfg_cost_kg']));
+                        ?>
+                            <tr class="mg-row" data-gs="<?php echo $gs; ?>" style="<?php echo $gs === 'LOSS' ? 'background:rgba(239,68,68,0.08);' : ''; ?>">
                                 <td><?php echo htmlspecialchars($r['entry_date']); ?></td>
                                 <td><b><?php echo htmlspecialchars($r['dispatch_no']); ?></b></td>
                                 <td><?php echo htmlspecialchars($r['customer_name']); ?></td>
                                 <td><?php echo htmlspecialchars($r['product_name']); ?></td>
-                                <td><?php echo number_format($r['qty_kg'], 2); ?></td>
-                                <td>₹<?php echo number_format($r['sale_rate'], 2); ?></td>
-                                <td>₹<?php echo number_format($r['mfg_cost_kg'], 2); ?> <br><small style="color:var(--erp-text-muted);"><?php echo $r['cost_source']; ?></small></td>
-                                <td>₹<?php echo number_format($r['revenue'], 0); ?></td>
-                                <td style="font-weight:700; color:<?php echo $r['net_profit'] >= 0 ? 'var(--erp-green)' : 'var(--erp-red)'; ?>;">₹<?php echo number_format($r['net_profit'], 0); ?></td>
-                                <td><span class="mc-badge <?php echo $cls; ?>"><?php echo $r['margin_pct']; ?>%</span></td>
+                                <td><?php echo ind_num($r['qty_kg'], 2); ?></td>
+                                <td>₹<?php echo ind_num($r['sale_rate'], 2); ?></td>
+                                <td>₹<?php echo ind_num($r['mfg_cost_kg'], 2); ?> <br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['cost_source']); ?></small></td>
+                                <td style="font-weight:800; color:<?php echo $ppk >= 0 ? 'var(--erp-green)' : 'var(--erp-red)'; ?>;">₹<?php echo ind_num($ppk, 2); ?></td>
+                                <td>₹<?php echo ind_num($r['revenue'], 0); ?></td>
+                                <td style="font-weight:700; color:<?php echo $r['net_profit'] >= 0 ? 'var(--erp-green)' : 'var(--erp-red)'; ?>;">₹<?php echo ind_num($r['net_profit'], 0); ?></td>
+                                <td><span class="mc-badge <?php echo $cls; ?>"><?php echo $glbl; ?></span></td>
                             </tr>
                         <?php endforeach; endif; ?>
                     </tbody>
@@ -262,6 +292,12 @@
 </div>
 
 <script>
+function mgFilter(gs, btn) {
+    $('.mg-flt').removeClass('btn-primary').addClass('btn-outline-secondary');
+    $(btn).removeClass('btn-outline-secondary').addClass('btn-primary');
+    if (gs === 'ALL') { $('.mg-row').show(); return; }
+    $('.mg-row').hide().filter('[data-gs="' + gs + '"]').show();
+}
 function cstTab(id, btn) {
     $('#cst_tab_calc,#cst_tab_saved,#cst_tab_profit').hide();
     $('#cst_tab_' + id).show();

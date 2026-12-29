@@ -209,9 +209,12 @@ class Commercial extends CI_Controller
     public function ageing()
     {
         $this->ensure_spa('Commercial/ageing');
+        $cid = $this->Commercialmodel->cid();
+        $comp = $this->db->get_where('company', array('company_id' => $cid))->row_array() ?: array();
         $data = array(
-            'ar' => $this->Commercialmodel->get_ar_ageing(),
-            'ap' => $this->Commercialmodel->get_ap_ageing(),
+            'ar'      => $this->Commercialmodel->get_ar_ageing(),
+            'ap'      => $this->Commercialmodel->get_ap_ageing(),
+            'company' => $comp,
         );
         $this->load->view('commercial/ageing', $data);
     }

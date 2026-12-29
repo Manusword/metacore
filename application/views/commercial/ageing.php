@@ -61,7 +61,7 @@ foreach ($ap as $r) { $ap_tot += floatval($r['total_billed']); }
                             <td style="white-space:nowrap;">
                                 <button type="button" class="btn btn-xs btn-outline-primary" onclick="editCreditLimit(<?php echo $r['customer_id']; ?>, '<?php echo htmlspecialchars($r['customer_name']); ?>', <?php echo floatval($r['credit_limit']); ?>, <?php echo intval($r['credit_days']); ?>, <?php echo intval($r['block_on_exceed']); ?>)">⚙ Limit</button>
                                 <button type="button" class="btn btn-xs btn-primary" onclick="openErpMailModal({ previewUrl: '<?php echo base_url('index.php/Commercial/ageing_mail_preview/' . intval($r['customer_id'])); ?>', sendUrl: '<?php echo base_url('index.php/Commercial/ageing_mail_send'); ?>' })">✉ Mail</button>
-                                <button type="button" class="btn btn-xs btn-success" onclick="sendPayReminder(<?php echo $r['customer_id']; ?>, '<?php echo htmlspecialchars($r['customer_name']); ?>', '<?php echo htmlspecialchars($r['phone']); ?>', <?php echo round(floatval($r['total_billed'])); ?>)">💬 WhatsApp</button>
+                                <button type="button" class="btn btn-xs btn-success" onclick='openWaReminderModal(<?php echo intval($r["customer_id"]); ?>, <?php echo json_encode($r["customer_name"]); ?>, <?php echo json_encode($r["phone"]); ?>, <?php echo round(floatval($r["total_billed"])); ?>, <?php echo round(floatval($r["overdue_amt"])); ?>, <?php echo intval($r["bill_cnt"]); ?>, <?php echo round(floatval($r["b0_30"])); ?>, <?php echo round(floatval($r["b31_60"])); ?>, <?php echo round(floatval($r["b61_90"])); ?>, <?php echo round(floatval($r["b90_plus"])); ?>)'>💬 WhatsApp</button>
                             </td>
                         </tr>
                     <?php endforeach; endif; ?>
@@ -94,7 +94,39 @@ foreach ($ap as $r) { $ap_tot += floatval($r['total_billed']); }
     </div>
 </div>
 
+<!-- 1-Click WhatsApp Payment Reminder Modal -->
+<div class="modal fade" id="waPayModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">
+      <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+        <h5 class="modal-title" style="margin:0; font-size:15px; font-weight:800; color:var(--erp-text-strong);">💬 1-Click WhatsApp Payment Reminder</h5>
+        <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>
+      </div>
+      <div class="modal-body" style="padding:14px 16px;">
+        <input type="hidden" id="wa_cid" value="0">
+        <div class="form-row mb-2">
+          <div class="col-md-6 mb-2">
+            <label style="font-size:11px; font-weight:700;">Customer</label>
+            <input type="text" id="wa_cname" class="form-control form-control-sm" readonly>
+          </div>
+          <div class="col-md-6 mb-2">
+            <label style="font-size:11px; font-weight:700;">WhatsApp Mobile No. (10 digits or with 91)</label>
+            <input type="text" id="wa_phone" class="form-control form-control-sm" placeholder="e.g. 9876543210">
+          </div>
+        </div>
+        <label style="font-size:11px; font-weight:700;">Ready Message (Editable before sending)</label>
+        <textarea id="wa_msg" rows="9" class="form-control form-control-sm" style="font-family:inherit; font-size:12.5px;"></textarea>
+      </div>
+      <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="copyWaReminder()">📋 Copy Text</button>
+        <button type="button" class="btn btn-sm btn-success" style="font-weight:700;" onclick="launchWaReminder()">💬 Open WhatsApp &amp; Log</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
+var WA_COMP_NAME = <?php echo json_encode(trim((string)($company['full_name'] ?? $company['short_name'] ?? 'MetalCore Industries'))); ?>;
 function agTab(t, btn) { $('#ag_tab_ar,#ag_tab_ap').hide(); $('#ag_tab_' + t).show(); $('.mc-tab').removeClass('active'); $(btn).addClass('active'); }
 function editCreditLimit(cid, name, lim, days, blk) {
     var nLim = prompt('Set Credit Limit (₹) for ' + name + ':', lim);
@@ -106,15 +138,49 @@ function editCreditLimit(cid, name, lim, days, blk) {
         showPage('Commercial/ageing');
     }, 'json');
 }
-function sendPayReminder(cid, name, phone, amt) {
-    var msg = 'Namaste ' + name + ' ji,\nThis is a polite payment reminder from MetalCore Industries.\nTotal billed/pending balance: Rs. ' + amt.toLocaleString('en-IN') + '.\nKindly arrange payment at the earliest and share UTR details.\nThank you!';
-    $.post('<?php echo base_url("index.php/Commercial/log_reminder"); ?>', { customer_id: cid });
-    var digits = (phone || '').replace(/\D/g, '');
-    if (digits.length === 10) digits = '91' + digits;
-    if (digits.length >= 10) {
-        window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(msg), '_blank');
+function openWaReminderModal(cid, name, phone, totalAmt, overdueAmt, billCnt, b0, b31, b61, b90) {
+    var f = function(n){ return Number(n || 0).toLocaleString('en-IN'); };
+    var lines = [
+        'Namaste ' + name + ' ji,',
+        '',
+        'This is a polite payment reminder from *' + WA_COMP_NAME + '*:',
+        '• Pending Bills: ' + billCnt,
+        '• Total Billed / Outstanding: *₹' + f(totalAmt) + '*',
+        (overdueAmt > 0 ? ('• Overdue (>30 Days): *₹' + f(overdueAmt) + '*') : '• Overdue (>30 Days): ₹0'),
+        '• Ageing Split: 0-30d ₹' + f(b0) + ' | 31-60d ₹' + f(b31) + ' | 61-90d ₹' + f(b61) + ' | 90+d ₹' + f(b90),
+        '',
+        'Kindly arrange the payment at the earliest and share UTR / payment details.',
+        'Thank you for your business!',
+        '— ' + WA_COMP_NAME
+    ];
+    $('#wa_cid').val(cid);
+    $('#wa_cname').val(name);
+    $('#wa_phone').val(phone || '');
+    $('#wa_msg').val(lines.join('\n'));
+    $('#waPayModal').modal('show');
+}
+function copyWaReminder() {
+    var txt = $('#wa_msg').val();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(function(){
+            if (typeof fun_message === 'function') fun_message('success', 'Copied', 'WhatsApp reminder copied!', 'toast-bottom-right');
+            else alert('Copied!');
+        });
     } else {
-        prompt('Copy Payment Reminder Message:', msg);
+        $('#wa_msg').select(); document.execCommand('copy');
+    }
+}
+function launchWaReminder() {
+    var cid = $('#wa_cid').val();
+    var phone = ($('#wa_phone').val() || '').replace(/\D/g, '');
+    var msg = $('#wa_msg').val();
+    if (cid > 0) $.post('<?php echo base_url("index.php/Commercial/log_reminder"); ?>', { customer_id: cid });
+    if (phone.length === 10) phone = '91' + phone;
+    if (phone.length >= 10) {
+        window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg), '_blank');
+        $('#waPayModal').modal('hide');
+    } else {
+        alert('Please enter a valid 10-digit WhatsApp number (or click Copy Text).');
     }
 }
 </script>

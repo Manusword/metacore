@@ -232,19 +232,44 @@ class Salesmodel extends CI_Model
             ")->result_array();
         }
 
+        $bom_cache = array();
         foreach ($rows as &$r) {
             $pid = intval($r['product_id']);
             $qty = floatval($r['qty_kg']);
             $sr  = floatval($r['sale_rate']);
             $is_ss = (stripos($r['product_name'], 'SS') !== false);
-            $mfg = isset($cost_map[$pid]) ? $cost_map[$pid] : ($is_ss ? 290.00 : 140.00);
-            $r['cost_source'] = isset($cost_map[$pid]) ? 'Costing Sheet' : 'Est. Benchmark';
-            $r['mfg_cost_kg'] = round($mfg, 2);
-            $r['revenue']     = round($qty * $sr, 2);
-            $r['total_cost']  = round($qty * $mfg, 2);
-            $r['net_profit']  = round($r['revenue'] - $r['total_cost'], 2);
-            $r['margin_pct']  = ($r['revenue'] > 0) ? round(($r['net_profit'] / $r['revenue']) * 100, 1) : 0.0;
+
+            if (isset($cost_map[$pid])) {
+                $mfg = $cost_map[$pid];
+                $r['cost_source'] = 'Costing Sheet';
+            } else {
+                if (!isset($bom_cache[$pid])) {
+                    $bom_cache[$pid] = $this->get_live_bom_cost($pid, 0);
+                }
+                $bc = $bom_cache[$pid];
+                $rm_kg = floatval($bc['rm_cost_per_kg'] ?? 0);
+                if ($rm_kg > 0) {
+                    $scrap_pct = floatval($bc['scrap_loss_pct'] ?? 2.5);
+                    $scrap_rs  = $rm_kg * ($scrap_pct / 100.0);
+                    $pwr_rs    = floatval($bc['power_kwh_per_kg'] ?? 0.5) * floatval($bc['power_rate_kwh'] ?? 9.0);
+                    $conv_rs   = 18.0; // standard labour + packing + overhead benchmark per Kg
+                    $mfg = $rm_kg + $scrap_rs + $pwr_rs + $conv_rs;
+                    $r['cost_source'] = 'Live BOM + Scrap (' . round($scrap_pct, 1) . '%)';
+                } else {
+                    $mfg = $is_ss ? 290.00 : 140.00;
+                    $r['cost_source'] = 'Est. Benchmark';
+                }
+            }
+
+            $r['mfg_cost_kg']   = round($mfg, 2);
+            $r['profit_per_kg'] = round($sr - $mfg, 2);
+            $r['revenue']       = round($qty * $sr, 2);
+            $r['total_cost']    = round($qty * $mfg, 2);
+            $r['net_profit']    = round($r['revenue'] - $r['total_cost'], 2);
+            $r['margin_pct']    = ($r['revenue'] > 0) ? round(($r['net_profit'] / $r['revenue']) * 100, 1) : 0.0;
+            $r['guard_status']  = ($r['margin_pct'] < 0) ? 'LOSS' : (($r['margin_pct'] < 10) ? 'LOW' : 'HEALTHY');
         }
+        unset($r);
         return $rows;
     }
 
