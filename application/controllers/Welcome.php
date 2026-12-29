@@ -509,6 +509,22 @@ class Welcome extends CI_Controller {
 		}
 		$this->load->model('Digestmodel');
 		$cid = intval($this->session->userdata('company_id')) ?: 1;
+		@session_write_close();
+
+		// Auto-trigger 9 AM / 8 PM Telegram digest once per day if Master Switch is ON (fallback if cPanel cron missed)
+		try {
+			@date_default_timezone_set('Asia/Kolkata');
+			$hr = intval(date('H'));
+			if (($hr >= 9 && $hr < 12) || ($hr >= 20 && $hr < 22)) {
+				if ($this->db->table_exists('ai_settings')) {
+					$tg_row = $this->db->select('telegram_enabled')->where('company_id', $cid)->get('ai_settings')->row_array();
+					if (!isset($tg_row['telegram_enabled']) || intval($tg_row['telegram_enabled']) === 1) {
+						$this->Digestmodel->dispatch_scheduled_digest($cid, false);
+					}
+				}
+			}
+		} catch (Throwable $e) {}
+
 		$data = $this->Digestmodel->get_header_notifications($cid);
 		echo json_encode(array(
 			'total_count' => intval($data['total_count']),

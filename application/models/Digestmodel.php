@@ -353,6 +353,7 @@ class Digestmodel extends CI_Model
      */
     public function dispatch_scheduled_digest($cid = 1, $force = false, $slot_override = '')
     {
+        @date_default_timezone_set('Asia/Kolkata');
         $this->ensure_tables();
         $cid = intval($cid) ?: 1;
         $today = date('Y-m-d');
@@ -362,10 +363,10 @@ class Digestmodel extends CI_Model
             $slot_key = $slot_override ?: ('manual_' . date('His'));
             $slot_label = 'Live Factory Summary';
         } else {
-            if ($hour === 9) {
+            if ($hour >= 9 && $hour < 12) {
                 $slot_key = 'morning_09';
                 $slot_label = 'Morning Factory Briefing (9 AM)';
-            } elseif ($hour === 20) {
+            } elseif ($hour >= 20 && $hour < 22) {
                 $slot_key = 'evening_20';
                 $slot_label = 'Evening Shift Wrap-Up (8 PM)';
             } else {

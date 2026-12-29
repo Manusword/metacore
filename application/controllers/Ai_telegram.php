@@ -366,6 +366,32 @@ class Ai_telegram extends CI_Controller
         $this->json_out($res, 200);
     }
 
+    /* ---------- 8B. DEDICATED 9:00 AM / 8:00 PM CRON ENDPOINT (CLI OR HTTPS CRON) ---------- */
+    public function morning_digest_cron($key = '')
+    {
+        @date_default_timezone_set('Asia/Kolkata');
+        $cid = 1;
+        if (!is_cli()) {
+            $token = $this->Telegrammodel->get_token($cid);
+            $expected = ($token !== '') ? substr(sha1('mc_tg_cron_' . $token), 0, 20) : '';
+            $provided = trim((string)($key !== '' ? $key : $this->input->get('key')));
+            if ($expected === '' || !hash_equals($expected, $provided)) {
+                $this->json_out(array('ok' => false, 'error' => 'Unauthorized'), 403);
+            }
+        }
+        if (!$this->_is_master_enabled($cid)) {
+            $out = array('ok' => true, 'skipped' => 'master_off');
+            if (is_cli()) { echo json_encode($out) . "\n"; return; }
+            $this->json_out($out, 200);
+        }
+        $rem = array();
+        try { $rem = $this->Meetingmodel->send_today_reminders_to_telegram($cid, false); } catch (Throwable $e) {}
+        $dig = $this->Digestmodel->dispatch_scheduled_digest($cid, false);
+        $out = array('ok' => true, 'time_ist' => date('Y-m-d H:i:s'), 'reminders' => $rem, 'digest' => $dig);
+        if (is_cli()) { echo json_encode($out) . "\n"; return; }
+        $this->json_out($out, 200);
+    }
+
     /* ---------- 9. 5-BOT DEDICATED MANAGER ENDPOINTS ---------- */
     public function bots_list()
     {
