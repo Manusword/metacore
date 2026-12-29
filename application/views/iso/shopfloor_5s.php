@@ -52,6 +52,49 @@
         </table></div>
     </div>
 
+    <!-- 2B. FIRE EXTINGUISHER & SAFETY EQUIPMENT TRACKER (TPM PILLAR 7 — SHE) -->
+    <?php $today_fs = date('Y-m-d'); $soon_fs = date('Y-m-d', strtotime('+30 days')); ?>
+    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+        <h5 style="margin:0 0 8px; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">🧯 Fire Extinguisher &amp; Safety Equipment Refill Tracker (Auto-Reminder)</h5>
+        <form id="fFireForm" onsubmit="return sfSave('save_fire_safety','#fFireForm',event);" class="mb-2">
+            <div class="form-row">
+                <div class="col-md-2 mb-1"><label style="font-size:10px;font-weight:700;">Code *</label><input name="equip_code" class="form-control form-control-sm" placeholder="FE-01" required></div>
+                <div class="col-md-2 mb-1"><label style="font-size:10px;font-weight:700;">Equipment Type</label>
+                    <select name="equip_type" class="form-control form-control-sm">
+                        <option>Fire Extinguisher (ABC)</option><option>Fire Extinguisher (CO2)</option>
+                        <option>First Aid Box</option><option>Fire Sand Bucket</option><option>Emergency Light / Guard</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1"><label style="font-size:10px;font-weight:700;">Location</label><input name="location" class="form-control form-control-sm" value="Stranding Floor"></div>
+                <div class="col-md-2 mb-1"><label style="font-size:10px;font-weight:700;">Last Check</label><input type="date" name="last_check_date" class="form-control form-control-sm" value="<?php echo $today_fs; ?>"></div>
+                <div class="col-md-2 mb-1"><label style="font-size:10px;font-weight:700;">Next Refill Due *</label><input type="date" name="next_refill_due" class="form-control form-control-sm" value="<?php echo date('Y-m-d', strtotime('+12 months')); ?>" required></div>
+                <div class="col-md-1 mb-1"><label style="font-size:10px;font-weight:700;">Remarks</label><input name="remarks" class="form-control form-control-sm" placeholder="OK"></div>
+                <div class="col-md-1 mb-1 d-flex align-items-end"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
+            </div>
+        </form>
+        <div class="table-responsive"><table class="table table-sm table-bordered mb-0" style="font-size:12px;">
+            <thead style="background:var(--erp-surface-2);"><tr><th>Code</th><th>Equipment</th><th>Location</th><th>Last Check</th><th>Next Refill Due</th><th>Status</th><th>Remarks</th><th>Del</th></tr></thead>
+            <tbody><?php if (empty($fire_items)): ?><tr><td colspan="8" class="text-center text-muted py-2">No fire extinguishers or safety kits added yet — add them to get auto refill reminders.</td></tr>
+            <?php else: foreach ($fire_items as $fi):
+                $nd = $fi['next_refill_due'] ?? '';
+                $bcls = 'iso-pill-ok'; $blbl = 'VALID';
+                if ($nd && $nd < $today_fs) { $bcls = 'iso-pill-danger'; $blbl = 'OVERDUE'; }
+                elseif ($nd && $nd <= $soon_fs) { $bcls = 'iso-pill-warn'; $blbl = 'DUE SOON'; }
+            ?>
+                <tr>
+                    <td><strong><?php echo htmlspecialchars($fi['equip_code']); ?></strong></td>
+                    <td style="font-weight:600;"><?php echo htmlspecialchars($fi['equip_type']); ?></td>
+                    <td><?php echo htmlspecialchars($fi['location']); ?></td>
+                    <td><?php echo $fi['last_check_date'] ? date('d-m-Y', strtotime($fi['last_check_date'])) : '-'; ?></td>
+                    <td style="font-weight:700;"><?php echo $nd ? date('d-m-Y', strtotime($nd)) : '-'; ?></td>
+                    <td><span class="iso-pill <?php echo $bcls; ?>"><?php echo $blbl; ?></span></td>
+                    <td><?php echo htmlspecialchars($fi['remarks']); ?></td>
+                    <td><button type="button" class="iso-btn iso-btn-sm iso-btn-del" onclick="sfDel('delete_fire_safety',<?php echo intval($fi['id']); ?>)">🗑</button></td>
+                </tr>
+            <?php endforeach; endif; ?></tbody>
+        </table></div>
+    </div>
+
     <!-- 3. KAIZEN SUGGESTION BOX -->
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <h5 style="margin:0 0 8px; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">💡 Kaizen Suggestion Box (Small Continuous Improvements)</h5>

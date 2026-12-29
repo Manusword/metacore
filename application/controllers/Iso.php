@@ -373,6 +373,7 @@ class Iso extends CI_Controller
             'customers'    => $customers,
             'feedbacks'    => $this->db->where('company_id', $cid)->order_by('feedback_date', 'DESC')->order_by('id', 'DESC')->get('iso_feedback')->result_array(),
             'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
+            'skill_matrix' => $this->get_skill_matrix_data($cid),
             'only_section' => 'both',
         );
         $this->load->view('iso/feedback_training', $data);
@@ -408,6 +409,7 @@ class Iso extends CI_Controller
             'customers'    => array(),
             'feedbacks'    => array(),
             'trainings'    => $this->db->where('company_id', $cid)->order_by('training_date', 'DESC')->order_by('id', 'DESC')->get('iso_training')->result_array(),
+            'skill_matrix' => $this->get_skill_matrix_data($cid),
             'only_section' => 'training',
         );
         $this->load->view('iso/feedback_training', $data);
@@ -526,15 +528,131 @@ class Iso extends CI_Controller
     {
         $this->ensure_spa('Iso/shopfloor_5s');
         $cid = $this->Isomodel->cid();
+        $this->ensure_fire_table();
         $data = array(
-            'company'   => $this->Isomodel->get_company_info(),
-            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-F-17'),
-            'safe_days' => $this->Isomodel->get_safe_days(),
-            'audits_5s' => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->order_by('id', 'DESC')->get('iso_5s_audits')->result_array(),
-            'safety'    => $this->db->where('company_id', $cid)->order_by('event_date', 'DESC')->order_by('id', 'DESC')->get('iso_safety_logs')->result_array(),
-            'kaizens'   => $this->db->where('company_id', $cid)->order_by('kaizen_date', 'DESC')->order_by('id', 'DESC')->get('iso_kaizen')->result_array(),
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc'        => $this->Isomodel->get_doc_meta('MCI-QMS-F-17'),
+            'safe_days'  => $this->Isomodel->get_safe_days(),
+            'audits_5s'  => $this->db->where('company_id', $cid)->order_by('audit_date', 'DESC')->order_by('id', 'DESC')->get('iso_5s_audits')->result_array(),
+            'safety'     => $this->db->where('company_id', $cid)->order_by('event_date', 'DESC')->order_by('id', 'DESC')->get('iso_safety_logs')->result_array(),
+            'fire_items' => $this->db->where('company_id', $cid)->order_by('next_refill_due', 'ASC')->order_by('id', 'DESC')->get('iso_fire_safety')->result_array(),
+            'kaizens'    => $this->db->where('company_id', $cid)->order_by('kaizen_date', 'DESC')->order_by('id', 'DESC')->get('iso_kaizen')->result_array(),
         );
         $this->load->view('iso/shopfloor_5s', $data);
+    }
+
+    private function ensure_fire_table()
+    {
+        if (!$this->db->table_exists('iso_fire_safety')) {
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS `iso_fire_safety` (
+                    `id` INT(11) NOT NULL AUTO_INCREMENT,
+                    `company_id` INT(11) NOT NULL DEFAULT 1,
+                    `equip_code` VARCHAR(40) NOT NULL,
+                    `equip_type` VARCHAR(80) NOT NULL DEFAULT 'Fire Extinguisher (ABC)',
+                    `location` VARCHAR(100) NOT NULL DEFAULT 'Production Floor',
+                    `last_check_date` DATE NULL,
+                    `next_refill_due` DATE NOT NULL,
+                    `remarks` VARCHAR(255) NOT NULL DEFAULT '',
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_fs_cid` (`company_id`, `next_refill_due`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+    }
+
+    public function save_fire_safety()
+    {
+        header('Content-Type: application/json');
+        $this->ensure_fire_table();
+        $cid  = $this->Isomodel->cid();
+        $code = strtoupper(trim((string)$this->input->post('equip_code'))) ?: ('FE-' . date('His'));
+        $type = trim((string)$this->input->post('equip_type')) ?: 'Fire Extinguisher (ABC)';
+        $loc  = trim((string)$this->input->post('location')) ?: 'Production Floor';
+        $last = trim((string)$this->input->post('last_check_date')) ?: date('Y-m-d');
+        $due  = trim((string)$this->input->post('next_refill_due')) ?: date('Y-m-d', strtotime('+12 months'));
+        $rem  = trim((string)$this->input->post('remarks'));
+        $this->db->insert('iso_fire_safety', array(
+            'company_id'      => $cid,
+            'equip_code'      => $code,
+            'equip_type'      => $type,
+            'location'        => $loc,
+            'last_check_date' => $last,
+            'next_refill_due' => $due,
+            'remarks'         => $rem,
+        ));
+        // Auto-sync refill due date into Reminders (mom)
+        $this->Isomodel->sync_to_mom(
+            'Reminder',
+            "Safety Refill/Check Due: {$code} ({$type})",
+            "Location: {$loc} • Last Check: {$last}" . ($rem ? " • {$rem}" : ''),
+            $due, 'Safety / SHE', $this->actor(), 'High'
+        );
+        echo json_encode(array('status' => 'success'));
+    }
+
+    public function delete_fire_safety()
+    {
+        header('Content-Type: application/json');
+        $this->ensure_fire_table();
+        $this->db->where('id', intval($this->input->post('id')))->where('company_id', $this->Isomodel->cid())->delete('iso_fire_safety');
+        echo json_encode(array('status' => 'success'));
+    }
+
+    private function ensure_skill_table()
+    {
+        if (!$this->db->table_exists('iso_skill_matrix')) {
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS `iso_skill_matrix` (
+                    `id` INT(11) NOT NULL AUTO_INCREMENT,
+                    `company_id` INT(11) NOT NULL DEFAULT 1,
+                    `emp_id` INT(11) NOT NULL,
+                    `mc_id` INT(11) NOT NULL,
+                    `skill_level` TINYINT(1) NOT NULL DEFAULT 0,
+                    `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uniq_sm` (`company_id`, `emp_id`, `mc_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+    }
+
+    private function get_skill_matrix_data($cid)
+    {
+        $this->ensure_skill_table();
+        $emps = $this->db->table_exists('employee')
+            ? $this->db->query("SELECT id, emp_code, TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,''))) AS emp_name FROM employee WHERE COALESCE(status,'Active')='Active' ORDER BY first_name ASC LIMIT 60")->result_array()
+            : array();
+        $mcs = $this->db->table_exists('machine_list')
+            ? $this->db->query("SELECT mc_id, name, machine_code FROM machine_list WHERE COALESCE(status,'Active')='Active' AND COALESCE(hide_status,'') != 'Hide' ORDER BY order_list ASC, mc_id ASC LIMIT 30")->result_array()
+            : array();
+        $rows = $this->db->where('company_id', $cid)->get('iso_skill_matrix')->result_array();
+        $map = array();
+        foreach ($rows as $r) {
+            $map[intval($r['emp_id']) . '|' . intval($r['mc_id'])] = intval($r['skill_level']);
+        }
+        return array('emps' => $emps, 'mcs' => $mcs, 'map' => $map);
+    }
+
+    public function skill_matrix_save()
+    {
+        header('Content-Type: application/json');
+        $this->ensure_skill_table();
+        $cid   = $this->Isomodel->cid();
+        $emp   = intval($this->input->post('emp_id'));
+        $mc    = intval($this->input->post('mc_id'));
+        $level = max(0, min(4, intval($this->input->post('skill_level'))));
+        if ($emp <= 0 || $mc <= 0) {
+            echo json_encode(array('ok' => false));
+            return;
+        }
+        $this->db->query("
+            INSERT INTO iso_skill_matrix (company_id, emp_id, mc_id, skill_level)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE skill_level = VALUES(skill_level), updated_at = NOW()
+        ", array($cid, $emp, $mc, $level));
+        echo json_encode(array('ok' => true, 'skill_level' => $level));
     }
 
     public function save_5s()
