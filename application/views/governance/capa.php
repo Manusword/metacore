@@ -20,8 +20,13 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
 </style>
 
 <div class="mc-mod">
-    <h3 style="margin:0 0 4px; font-size:20px; font-weight:800; color:var(--erp-text-strong);">🎯 Customer Complaint & ISO 8D / CAPA Tracker</h3>
-    <div style="font-size:12px; color:var(--erp-text-muted); margin-bottom:14px;">Log OEM Customer Quality Complaints → Containment → 5-Why Root Cause → Corrective & Preventive Action → Print 8D Report</div>
+    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px;">
+        <div>
+            <h3 style="margin:0 0 3px; font-size:20px; font-weight:800; color:var(--erp-text-strong);">🎯 Customer Complaint &amp; ISO 8D / CAPA Tracker</h3>
+            <div style="font-size:12px; color:var(--erp-text-muted);">Log OEM Customer Quality Complaints → Containment → 6M Fishbone &amp; 5-Why Root Cause → CAPA → Print 8D Report</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" style="font-weight:700; padding:6px 14px;" onclick="$('#capa_form')[0].reset(); $('#capaAddModal').modal('show');">+ New Complaint / 8D CAPA</button>
+    </div>
 
     <div class="row mb-3">
         <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Total Complaints</div><div class="k-val"><?php echo count($capas); ?></div></div></div>
@@ -30,10 +35,17 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
         <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Closed CAPAs</div><div class="k-val" style="color:var(--erp-green);"><?php echo $closed_c; ?></div></div></div>
     </div>
 
-    <div class="mc-card">
-        <h5 style="margin:0 0 10px; font-size:15px; font-weight:700; color:var(--erp-text-strong);">+ Register Customer Complaint / 8D CAPA</h5>
-        <form id="capa_form" onsubmit="return saveCapa(event)">
-            <div class="row">
+    <!-- Modal Popup: Register Customer Complaint / 8D CAPA -->
+    <div class="modal fade" id="capaAddModal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">
+          <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+            <h5 class="modal-title" style="margin:0; font-size:15px; font-weight:800; color:var(--erp-text-strong);">+ Register Customer Complaint / 8D CAPA</h5>
+            <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>
+          </div>
+          <form id="capa_form" onsubmit="return saveCapa(event)">
+            <div class="modal-body" style="padding:14px 16px;">
+              <div class="row">
                 <div class="col-md-3 mb-2">
                     <label class="mc-lbl">Customer *</label>
                     <select name="customer_id" class="mc-inp" onchange="$('#capa_cname').val($(this).find('option:selected').text())">
@@ -59,7 +71,7 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                 </div>
                 <div class="col-md-2 mb-2"><label class="mc-lbl">Affected Qty (Kg)</label><input type="number" step="0.1" name="affected_qty_kg" class="mc-inp" value="0"></div>
                 <div class="col-md-2 mb-2" style="display:flex; align-items:flex-end;">
-                    <button type="button" class="btn btn-sm btn-info" style="width:100%;" onclick="openCapaTrace(0, $('#capa_spool').val(), $('#capa_inv').val(), $('select[name=product_name]').val(), $('#capa_grade').val())">🔍 Trace Prod & QC</button>
+                    <button type="button" class="btn btn-sm btn-info" style="width:100%;" onclick="openCapaTrace(0, $('#capa_spool').val(), $('#capa_inv').val(), $('select[name=product_name]').val(), $('#capa_grade').val())">🔍 Trace Prod &amp; QC</button>
                 </div>
                 <div class="col-md-2 mb-2">
                     <label class="mc-lbl">Severity</label>
@@ -72,14 +84,20 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                 <div class="col-md-3 mb-2"><label class="mc-lbl">CAPA Owner</label><input type="text" name="owner_name" class="mc-inp" value="QC Head"></div>
                 <div class="col-md-2 mb-2"><label class="mc-lbl">Target Close Date</label><input type="date" name="target_close_date" class="mc-inp" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>"></div>
                 <div class="col-md-2 mb-2"><label class="mc-lbl">Status</label><select name="status" class="mc-inp"><option>Open</option><option>In Progress</option><option>Closed</option></select></div>
-                <div class="col-md-6 mb-2"><label class="mc-lbl">D2: Problem Description</label><textarea name="d2_problem_desc" class="mc-inp" rows="2" placeholder="Describe customer complaint & observed defect"></textarea></div>
+                <div class="col-md-6 mb-2"><label class="mc-lbl">D2: Problem Description</label><textarea name="d2_problem_desc" class="mc-inp" rows="2" placeholder="Describe customer complaint &amp; observed defect"></textarea></div>
                 <div class="col-md-6 mb-2"><label class="mc-lbl">D3: Immediate Containment Action</label><textarea name="d3_containment" class="mc-inp" rows="2" placeholder="Quarantine affected batch / sort stock / replace spools"></textarea></div>
                 <div class="col-md-4 mb-2"><label class="mc-lbl">D4: Root Cause (5-Why Analysis)</label><textarea name="d4_root_cause" class="mc-inp" rows="2" placeholder="Why did the defect occur?"></textarea></div>
                 <div class="col-md-4 mb-2"><label class="mc-lbl">D5: Corrective Action</label><textarea name="d5_corrective_action" class="mc-inp" rows="2" placeholder="Permanent fix on machine / die / RM check"></textarea></div>
                 <div class="col-md-4 mb-2"><label class="mc-lbl">D6: Preventive Action (System Update)</label><textarea name="d6_preventive_action" class="mc-inp" rows="2" placeholder="Update SOP / QC spec / PM checklist"></textarea></div>
-                <div class="col-md-12"><button type="submit" class="btn btn-primary">💾 Save 8D CAPA Report</button></div>
+              </div>
             </div>
-        </form>
+            <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-sm btn-primary">💾 Save 8D CAPA Report</button>
+            </div>
+          </form>
+        </div>
+      </div>
     </div>
 
     <div class="mc-card">
@@ -135,7 +153,8 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
 function saveCapa(e) {
     e.preventDefault();
     $.post('<?php echo base_url("index.php/Governance/capa_save"); ?>', $('#capa_form').serialize(), function(r) {
-        if (r && r.status === 'success') showPage('Governance/capa'); else alert(r ? r.message : 'Failed');
+        if (r && r.status === 'success') { $('#capaAddModal').modal('hide'); $('.modal-backdrop').remove(); showPage('Governance/capa'); }
+        else alert(r ? r.message : 'Failed');
     }, 'json');
     return false;
 }

@@ -1,36 +1,53 @@
-<?php $sec = isset($only_section) ? $only_section : 'both'; ?>
+<?php
+$sec = isset($only_section) ? $only_section : 'both';
+$sm_emps = $skill_matrix['emps'] ?? array();
+$sm_mcs  = $skill_matrix['mcs'] ?? array();
+$sm_map  = $skill_matrix['map'] ?? array();
+$default_tab = ($sec === 'training') ? 'training' : 'feedback';
+?>
 <div class="main-content" style="color:var(--erp-text);">
-    <h2 style="margin:0 0 8px; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">
-        <?php echo ($sec === 'feedback') ? '😊 Customer Satisfaction & Feedback Register' : (($sec === 'training') ? '🎓 Employee Training & Induction Register' : '😊 Customer Feedback & 🎓 Employee Training'); ?>
-    </h2>
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
+        <h2 style="margin:0; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">
+            <?php echo ($sec === 'feedback') ? '😊 Customer Satisfaction & Feedback Register' : (($sec === 'training') ? '🎓 Employee Training & Skill Matrix' : '😊 Customer Feedback, 🎓 Training & 🎯 Skill Matrix'); ?>
+        </h2>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+            <?php if ($sec === 'both' || $sec === 'feedback'): ?>
+                <button type="button" class="iso-btn iso-btn-primary" onclick="$('#isoFbForm')[0].reset(); $('#isoFbModal').modal('show');">+ Add Feedback</button>
+            <?php endif; ?>
+            <?php if ($sec === 'both' || $sec === 'training'): ?>
+                <button type="button" class="iso-btn iso-btn-primary" onclick="$('#isoTrForm')[0].reset(); $('#isoTrModal').modal('show');">+ Add Training</button>
+            <?php endif; ?>
+        </div>
+    </div>
     <?php $this->load->view('iso/doc_bar', array('doc' => ($sec === 'training' ? $doc_tr : $doc_fb), 'print_type' => ($sec === 'training' ? 'training' : 'feedback'))); ?>
 
+    <!-- Clean Report Section Switcher Buttons -->
+    <?php if ($sec !== 'feedback'): ?>
+    <div class="d-flex flex-wrap align-items-center mb-3" style="gap:7px;">
+        <?php if ($sec === 'both'): ?>
+            <button type="button" class="iso-btn iso-ft-tab iso-btn-primary" data-tab="feedback" onclick="ftSwitch('feedback', this)">😊 Customer Feedback (<?php echo count($feedbacks); ?>)</button>
+        <?php endif; ?>
+        <button type="button" class="iso-btn iso-ft-tab <?php echo ($default_tab === 'training') ? 'iso-btn-primary' : 'iso-btn-sec'; ?>" data-tab="training" onclick="ftSwitch('training', this)">🎓 Training Register (<?php echo count($trainings); ?>)</button>
+        <button type="button" class="iso-btn iso-ft-tab iso-btn-sec" data-tab="skill" onclick="ftSwitch('skill', this)">🎯 Operator Skill Matrix (<?php echo count($sm_emps); ?>)</button>
+    </div>
+    <?php endif; ?>
+
     <?php if ($sec === 'both' || $sec === 'feedback'): ?>
-    <!-- Customer Feedback (MC-QMS-F-15) -->
-    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
+    <!-- Customer Feedback Table (MC-QMS-F-15) -->
+    <div id="ft_pane_feedback" class="ft-pane" style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">😊 Customer Satisfaction &amp; Feedback (<code>MC-QMS-F-15</code> • Clause 9.1.2)</h5>
-            <a href="<?php echo base_url('index.php/Iso/print_report/feedback'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print</a>
-        </div>
-        <form id="isoFbForm" onsubmit="return isoSaveFb(event);" class="mb-2">
-            <div class="form-row">
-                <div class="col-md-2 mb-1"><input type="date" name="feedback_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
-                <div class="col-md-3 mb-1"><input name="customer_name" list="isoCustList" class="form-control form-control-sm" placeholder="Customer Name *" required></div>
-                <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="quality_score" class="form-control form-control-sm" value="5" title="Quality 1-5"></div>
-                <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="delivery_score" class="form-control form-control-sm" value="5" title="Delivery 1-5"></div>
-                <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="packing_score" class="form-control form-control-sm" value="5" title="Packing 1-5"></div>
-                <div class="col-md-1 mb-1"><input type="number" min="1" max="5" name="service_score" class="form-control form-control-sm" value="5" title="Service 1-5"></div>
-                <div class="col-md-2 mb-1"><input name="comments" class="form-control form-control-sm" placeholder="Comments / Remarks"></div>
-                <div class="col-md-1 mb-1"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="iso-btn iso-btn-sm iso-btn-primary" onclick="$('#isoFbForm')[0].reset(); $('#isoFbModal').modal('show');">+ Add Feedback</button>
+                <a href="<?php echo base_url('index.php/Iso/print_report/feedback'); ?>" target="_blank" class="iso-btn iso-btn-sm iso-btn-print">🖨 Print</a>
             </div>
-        </form>
-        <datalist id="isoCustList"><?php foreach ($customers as $c): ?><option value="<?php echo htmlspecialchars($c['name']); ?>"><?php endforeach; ?></datalist>
+        </div>
         <div class="table-responsive">
             <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
                 <thead style="background:var(--erp-surface-2);"><tr><th>Date</th><th>Customer</th><th class="text-center">Q</th><th class="text-center">D</th><th class="text-center">P</th><th class="text-center">S</th><th class="text-center">Overall %</th><th>Comments</th><th>Del</th></tr></thead>
                 <tbody>
                 <?php if (empty($feedbacks)): ?>
-                    <tr><td colspan="9" class="text-center text-muted py-2">No customer feedback logged yet.</td></tr>
+                    <tr><td colspan="9" class="text-center text-muted py-2">No customer feedback logged yet. Click "+ Add Feedback" to record one.</td></tr>
                 <?php else: foreach ($feedbacks as $f): ?>
                     <tr>
                         <td><?php echo $f['feedback_date'] ? date('d-m-Y', strtotime($f['feedback_date'])) : '-'; ?></td>
@@ -49,31 +66,53 @@
         </div>
     </div>
 
+    <!-- Modal: Add Customer Feedback -->
+    <div class="modal fade" id="isoFbModal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">
+          <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+            <h5 class="modal-title" style="margin:0; font-size:14.5px; font-weight:800;">+ Add Customer Feedback (MC-QMS-F-15)</h5>
+            <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>
+          </div>
+          <form id="isoFbForm" onsubmit="return isoSaveFb(event);">
+            <div class="modal-body" style="padding:14px 16px;">
+              <div class="form-row">
+                <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Feedback Date</label><input type="date" name="feedback_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
+                <div class="col-md-8 mb-2"><label style="font-size:11px;font-weight:700;">Customer Name *</label><input name="customer_name" list="isoCustList" class="form-control form-control-sm" placeholder="Customer Name *" required></div>
+                <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Quality (1–5)</label><input type="number" min="1" max="5" name="quality_score" class="form-control form-control-sm" value="5"></div>
+                <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Delivery (1–5)</label><input type="number" min="1" max="5" name="delivery_score" class="form-control form-control-sm" value="5"></div>
+                <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Packing (1–5)</label><input type="number" min="1" max="5" name="packing_score" class="form-control form-control-sm" value="5"></div>
+                <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;">Service (1–5)</label><input type="number" min="1" max="5" name="service_score" class="form-control form-control-sm" value="5"></div>
+                <div class="col-md-12 mb-2"><label style="font-size:11px;font-weight:700;">Comments / Remarks</label><textarea name="comments" rows="2" class="form-control form-control-sm" placeholder="Customer remarks..."></textarea></div>
+              </div>
+              <datalist id="isoCustList"><?php foreach ($customers as $c): ?><option value="<?php echo htmlspecialchars($c['name']); ?>"><?php endforeach; ?></datalist>
+            </div>
+            <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-sm btn-primary">💾 Save Feedback</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
     <?php endif; ?>
 
     <?php if ($sec === 'both' || $sec === 'training'): ?>
-    <!-- Employee Training (MC-QMS-F-16) -->
-    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
+    <!-- Employee Training Table (MC-QMS-F-16) -->
+    <div id="ft_pane_training" class="ft-pane" style="<?php echo ($default_tab !== 'training') ? 'display:none;' : ''; ?> background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-bottom:14px;">
         <div class="d-flex justify-content-between align-items-center mb-2">
             <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">🎓 Employee Training &amp; Induction Record (<code>MC-QMS-F-16</code> • Clause 7.2)</h5>
-            <a href="<?php echo base_url('index.php/Iso/print_report/training'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print</a>
-        </div>
-        <form id="isoTrForm" onsubmit="return isoSaveTr(event);" class="mb-2">
-            <div class="form-row">
-                <div class="col-md-2 mb-1"><input type="date" name="training_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
-                <div class="col-md-3 mb-1"><input name="topic" class="form-control form-control-sm" placeholder="Training Topic *" required></div>
-                <div class="col-md-2 mb-1"><select name="training_type" class="form-control form-control-sm"><option>Induction</option><option>On-the-Job</option><option selected>Quality / QC</option><option>Safety</option><option>ISO Awareness</option></select></div>
-                <div class="col-md-2 mb-1"><input name="trainer_name" class="form-control form-control-sm" placeholder="Trainer Name"></div>
-                <div class="col-md-2 mb-1"><input name="attendees" class="form-control form-control-sm" placeholder="Names (comma sep)"></div>
-                <div class="col-md-1 mb-1"><button type="submit" class="iso-btn iso-btn-primary w-100">+ Add</button></div>
+            <div style="display:flex; gap:6px;">
+                <button type="button" class="iso-btn iso-btn-sm iso-btn-primary" onclick="$('#isoTrForm')[0].reset(); $('#isoTrModal').modal('show');">+ Add Training</button>
+                <a href="<?php echo base_url('index.php/Iso/print_report/training'); ?>" target="_blank" class="iso-btn iso-btn-sm iso-btn-print">🖨 Print</a>
             </div>
-        </form>
+        </div>
         <div class="table-responsive">
             <table class="table table-sm table-bordered mb-0" style="font-size:12px;">
                 <thead style="background:var(--erp-surface-2);"><tr><th>Date</th><th>Topic</th><th>Type</th><th>Trainer</th><th>Attendees</th><th>Count</th><th>Effect.</th><th>Del</th></tr></thead>
                 <tbody>
                 <?php if (empty($trainings)): ?>
-                    <tr><td colspan="8" class="text-center text-muted py-2">No training records added yet.</td></tr>
+                    <tr><td colspan="8" class="text-center text-muted py-2">No training records added yet. Click "+ Add Training" to record one.</td></tr>
                 <?php else: foreach ($trainings as $t): ?>
                     <tr>
                         <td><?php echo $t['training_date'] ? date('d-m-Y', strtotime($t['training_date'])) : '-'; ?></td>
@@ -91,13 +130,35 @@
         </div>
     </div>
 
-    <!-- Operator x Machine Skill Matrix (TPM Pillar 6 — Education & Training) -->
-    <?php
-    $sm_emps = $skill_matrix['emps'] ?? array();
-    $sm_mcs  = $skill_matrix['mcs'] ?? array();
-    $sm_map  = $skill_matrix['map'] ?? array();
-    ?>
-    <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px; margin-top:14px;">
+    <!-- Modal: Add Employee Training -->
+    <div class="modal fade" id="isoTrModal" tabindex="-1" role="dialog" aria-hidden="true">
+      <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">
+          <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+            <h5 class="modal-title" style="margin:0; font-size:14.5px; font-weight:800;">+ Add Employee Training Record (MC-QMS-F-16)</h5>
+            <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>
+          </div>
+          <form id="isoTrForm" onsubmit="return isoSaveTr(event);">
+            <div class="modal-body" style="padding:14px 16px;">
+              <div class="form-row">
+                <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Training Date</label><input type="date" name="training_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>"></div>
+                <div class="col-md-8 mb-2"><label style="font-size:11px;font-weight:700;">Training Topic *</label><input name="topic" class="form-control form-control-sm" placeholder="e.g. Stranding Machine CLIT &amp; Safety" required></div>
+                <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Training Type</label><select name="training_type" class="form-control form-control-sm"><option>Induction</option><option>On-the-Job</option><option selected>Quality / QC</option><option>Safety</option><option>ISO Awareness</option></select></div>
+                <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Trainer Name</label><input name="trainer_name" class="form-control form-control-sm" placeholder="Trainer Name"></div>
+                <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:700;">Attendees (comma separated)</label><input name="attendees" class="form-control form-control-sm" placeholder="Rajesh, Amit, Sunil"></div>
+              </div>
+            </div>
+            <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Cancel</button>
+              <button type="submit" class="btn btn-sm btn-primary">💾 Save Training</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Operator x Machine Skill Matrix (TPM Pillar 6) -->
+    <div id="ft_pane_skill" class="ft-pane" style="display:none; background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:12px 14px;">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
             <div>
                 <h5 style="margin:0; font-size:13.5px; font-weight:800; color:var(--erp-text-strong);">🎯 Operator &times; Machine Skill Matrix (TPM Pillar 6)</h5>
@@ -169,9 +230,15 @@
     <?php endif; ?>
 </div>
 <script>
-function isoSaveFb(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/feedback_save'); ?>', $('#isoFbForm').serialize(), function(){ loadPage('<?php echo $sec==='feedback'?'Iso/customer_feedback':'Iso/feedback_training'; ?>'); }, 'json'); return false; }
+function ftSwitch(tab, btn){
+    $('.ft-pane').hide();
+    $('#ft_pane_' + tab).show();
+    $('.iso-ft-tab').removeClass('iso-btn-primary').addClass('iso-btn-sec');
+    $(btn).removeClass('iso-btn-sec').addClass('iso-btn-primary');
+}
+function isoSaveFb(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/feedback_save'); ?>', $('#isoFbForm').serialize(), function(){ $('#isoFbModal').modal('hide'); $('.modal-backdrop').remove(); loadPage('<?php echo $sec==='feedback'?'Iso/customer_feedback':'Iso/feedback_training'; ?>'); }, 'json'); return false; }
 function isoDelFb(id){ if(!confirm('Delete feedback?')) return; $.post('<?php echo base_url('index.php/Iso/feedback_delete'); ?>', {id:id}, function(){ loadPage('<?php echo $sec==='feedback'?'Iso/customer_feedback':'Iso/feedback_training'; ?>'); }, 'json'); }
-function isoSaveTr(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/training_save'); ?>', $('#isoTrForm').serialize(), function(){ loadPage('<?php echo $sec==='training'?'Iso/employee_training':'Iso/feedback_training'; ?>'); }, 'json'); return false; }
+function isoSaveTr(e){ e.preventDefault(); $.post('<?php echo base_url('index.php/Iso/training_save'); ?>', $('#isoTrForm').serialize(), function(){ $('#isoTrModal').modal('hide'); $('.modal-backdrop').remove(); loadPage('<?php echo $sec==='training'?'Iso/employee_training':'Iso/feedback_training'; ?>'); }, 'json'); return false; }
 function isoDelTr(id){ if(!confirm('Delete training?')) return; $.post('<?php echo base_url('index.php/Iso/training_delete'); ?>', {id:id}, function(){ loadPage('<?php echo $sec==='training'?'Iso/employee_training':'Iso/feedback_training'; ?>'); }, 'json'); }
 function isoCycleSkill(td){
     var $td = $(td);
