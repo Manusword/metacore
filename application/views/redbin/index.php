@@ -298,6 +298,7 @@ $flt       = $filters ?? array();
                             </td>
                             <td class="text-center"><span class="rb-badge <?php echo strcasecmp($l['status'], 'Closed') === 0 ? 'closed' : 'open'; ?>"><?php echo htmlspecialchars($l['status']); ?></span></td>
                             <td class="text-center" style="white-space:nowrap;">
+                                <button type="button" class="btn btn-xs btn-outline-warning" onclick='openWhyWhyModal("redbin", <?php echo intval($l["id"]); ?>, <?php echo json_encode(($l["defect_category"] ?? "") . " — " . ($l["product_name"] ?? "")); ?>, <?php echo json_encode($l["mc_name"] ?? ""); ?>)'>🔍 5-Why</button>
                                 <?php if (strcasecmp($l['status'], 'Closed') !== 0): ?>
                                     <button type="button" class="btn btn-xs btn-outline-success" onclick="rbClose(<?php echo intval($l['id']); ?>)">✓ Close</button>
                                 <?php endif; ?>

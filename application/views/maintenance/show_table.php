@@ -153,6 +153,7 @@ if (!function_exists('ml_fmt_mins')) {
                             <?php if ($is_open) { ?>
                                 <button type="button" class="ml-act resolve" onclick='openQuickResolve(<?php echo $mpid; ?>, <?php echo json_encode(!empty($r["mname"]) ? $r["mname"] : "M/C #" . $mc_id); ?>, <?php echo json_encode($r["problem"]); ?>);'>&#10003; Resolve</button>
                             <?php } ?>
+                            <button type="button" class="ml-act" style="background:rgba(245,158,11,0.16); color:#b45309; border-color:rgba(245,158,11,0.4);" onclick='openWhyWhyModal("breakdown", <?php echo $mpid; ?>, <?php echo json_encode($r["problem"] ?? ""); ?>, <?php echo json_encode(!empty($r["mname"]) ? $r["mname"] : "M/C #" . $mc_id); ?>)'>🔍 5-Why</button>
                             <a class="ml-act edit" href="<?php echo base_url() . 'index.php/Welcome/home?Maintenance/add_breakdown/' . $mpid; ?>">Edit</a>
                         </div>
                     </td>

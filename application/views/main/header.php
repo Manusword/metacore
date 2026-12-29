@@ -1129,6 +1129,99 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         jQuery(function() { setTimeout(refreshDwmBadge, 1100); });
                     }
                 })();
+
+                // Global Reusable 5-Why Root Cause Analysis Modal (CAPA / Red Bin / Breakdown)
+                (function() {
+                    var WW_BASE = "<?php echo base_url('index.php/Whywhy/'); ?>";
+                    function wwEnsureModal() {
+                        if (document.getElementById('whyWhyModal')) return;
+                        var html = ''
+                        + '<div class="modal fade" id="whyWhyModal" tabindex="-1" role="dialog" aria-hidden="true">'
+                        + '  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">'
+                        + '    <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">'
+                        + '      <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">'
+                        + '        <div>'
+                        + '          <h5 class="modal-title" style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin:0;">🔍 5-Why Root Cause Analysis (MCI-QMS-WWA-01)</h5>'
+                        + '          <div id="wwSubMeta" style="font-size:11px; color:var(--erp-text-muted);">Step-by-step Why 1 to Why 5 → Root Cause &amp; Permanent Countermeasure</div>'
+                        + '        </div>'
+                        + '        <div style="display:flex; align-items:center; gap:6px;">'
+                        + '          <a id="wwPrintBtn" href="#" target="_blank" class="btn btn-sm btn-outline-dark" style="display:none;">🖨 Print A4</a>'
+                        + '          <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>'
+                        + '        </div>'
+                        + '      </div>'
+                        + '      <form id="whyWhyForm" onsubmit="return saveWhyWhyForm(event);">'
+                        + '        <div class="modal-body" style="padding:12px 16px;">'
+                        + '          <input type="hidden" name="source_type" id="ww_st">'
+                        + '          <input type="hidden" name="source_id" id="ww_sid">'
+                        + '          <div class="form-row">'
+                        + '            <div class="col-md-7 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Problem Statement *</label><input name="problem_title" id="ww_prob" class="form-control form-control-sm" required></div>'
+                        + '            <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Machine / Item</label><input name="mc_or_item" id="ww_mc" class="form-control form-control-sm"></div>'
+                        + '            <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Status</label><select name="status" id="ww_status" class="form-control form-control-sm"><option value="Open">Open</option><option value="Closed">Closed</option></select></div>'
+                        + '          </div>'
+                        + '          <div class="form-row">'
+                        + '            <div class="col-md-6 mb-1"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">Why 1?</label><input name="why1" id="ww_w1" class="form-control form-control-sm" placeholder="First reason why problem happened..."></div>'
+                        + '            <div class="col-md-6 mb-1"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">Why 2?</label><input name="why2" id="ww_w2" class="form-control form-control-sm" placeholder="Why did Why 1 happen?"></div>'
+                        + '            <div class="col-md-6 mb-1"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">Why 3?</label><input name="why3" id="ww_w3" class="form-control form-control-sm" placeholder="Why did Why 2 happen?"></div>'
+                        + '            <div class="col-md-6 mb-1"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">Why 4?</label><input name="why4" id="ww_w4" class="form-control form-control-sm" placeholder="Why did Why 3 happen?"></div>'
+                        + '            <div class="col-md-12 mb-2"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">Why 5? (Deepest Cause)</label><input name="why5" id="ww_w5" class="form-control form-control-sm" placeholder="Why did Why 4 happen?"></div>'
+                        + '          </div>'
+                        + '          <div class="form-row">'
+                        + '            <div class="col-md-6 mb-2"><label style="font-size:11px;font-weight:800;color:#16a34a;margin-bottom:2px;">Verified Root Cause</label><textarea name="root_cause" id="ww_rc" rows="2" class="form-control form-control-sm" placeholder="Auto-filled from last Why if left blank"></textarea></div>'
+                        + '            <div class="col-md-6 mb-2"><label style="font-size:11px;font-weight:800;color:#0284c7;margin-bottom:2px;">Permanent Countermeasure / Action</label><textarea name="countermeasure" id="ww_cm" rows="2" class="form-control form-control-sm" placeholder="Action to prevent recurrence..."></textarea></div>'
+                        + '            <div class="col-md-4 mb-1"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Responsibility</label><input name="responsibility" id="ww_resp" class="form-control form-control-sm"></div>'
+                        + '            <div class="col-md-4 mb-1"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Target Date</label><input type="date" name="target_date" id="ww_td" class="form-control form-control-sm"></div>'
+                        + '            <div class="col-md-4 mb-1"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Analysis Date</label><input type="date" name="entry_date" id="ww_dt" class="form-control form-control-sm"></div>'
+                        + '          </div>'
+                        + '        </div>'
+                        + '        <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">'
+                        + '          <span id="wwMsg" style="margin-right:auto; font-size:11.5px; font-weight:700; color:#16a34a;"></span>'
+                        + '          <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Close</button>'
+                        + '          <button type="submit" class="btn btn-sm btn-primary">💾 Save 5-Why</button>'
+                        + '        </div>'
+                        + '      </form>'
+                        + '    </div>'
+                        + '  </div>'
+                        + '</div>';
+                        jQuery('body').append(html);
+                    }
+                    window.openWhyWhyModal = function(st, sid, title, mc) {
+                        wwEnsureModal();
+                        jQuery('#wwMsg').text('');
+                        jQuery('#ww_st').val(st || 'general');
+                        jQuery('#ww_sid').val(sid || 0);
+                        jQuery('#wwPrintBtn').attr('href', WW_BASE + 'print_sheet/' + encodeURIComponent(st || 'general') + '/' + encodeURIComponent(sid || 0)).show();
+                        jQuery('#whyWhyModal').modal('show');
+                        jQuery.getJSON(WW_BASE + 'get?source_type=' + encodeURIComponent(st || 'general') + '&source_id=' + encodeURIComponent(sid || 0) + '&title=' + encodeURIComponent(title || '') + '&mc=' + encodeURIComponent(mc || ''), function(res) {
+                            if (!res || !res.ok || !res.data) return;
+                            var d = res.data;
+                            jQuery('#ww_prob').val(d.problem_title || title || '');
+                            jQuery('#ww_mc').val(d.mc_or_item || mc || '');
+                            jQuery('#ww_status').val(d.status || 'Open');
+                            jQuery('#ww_w1').val(d.why1 || '');
+                            jQuery('#ww_w2').val(d.why2 || '');
+                            jQuery('#ww_w3').val(d.why3 || '');
+                            jQuery('#ww_w4').val(d.why4 || '');
+                            jQuery('#ww_w5').val(d.why5 || '');
+                            jQuery('#ww_rc').val(d.root_cause || '');
+                            jQuery('#ww_cm').val(d.countermeasure || '');
+                            jQuery('#ww_resp').val(d.responsibility || '');
+                            jQuery('#ww_td').val(d.target_date || '');
+                            jQuery('#ww_dt').val(d.entry_date || '<?php echo date("Y-m-d"); ?>');
+                        });
+                    };
+                    window.saveWhyWhyForm = function(e) {
+                        e.preventDefault();
+                        jQuery.post(WW_BASE + 'save', jQuery('#whyWhyForm').serialize(), function(res) {
+                            if (res && res.ok) {
+                                jQuery('#wwMsg').text('✔ ' + (res.message || 'Saved!'));
+                                if (res.print_url) jQuery('#wwPrintBtn').attr('href', res.print_url).show();
+                            } else {
+                                alert((res && res.message) || 'Could not save');
+                            }
+                        }, 'json');
+                        return false;
+                    };
+                })();
                 </script>
                 <script>
                 function refreshHeaderNotifs() {
@@ -1647,7 +1740,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
         var erpIndTimer = null;
         jQuery(document).ajaxComplete(function(evt, xhr, settings) {
             var u = (settings && settings.url) ? String(settings.url) : '';
-            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header|Dwm\//i.test(u)) return;
+            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header|Dwm\/|Whywhy\//i.test(u)) return;
             var ct = (xhr && xhr.getResponseHeader) ? String(xhr.getResponseHeader('Content-Type') || '') : '';
             if (ct.indexOf('application/json') !== -1) return;
             if (erpIndTimer) clearTimeout(erpIndTimer);

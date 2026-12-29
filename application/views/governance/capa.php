@@ -101,6 +101,7 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                             <td><?php echo htmlspecialchars($c['target_close_date']); ?><br><small><?php echo htmlspecialchars($c['owner_name']); ?></small></td>
                             <td><span class="mc-badge <?php echo $c['status'] === 'Closed' ? 'green' : 'amber'; ?>"><?php echo htmlspecialchars($c['status']); ?></span></td>
                             <td style="white-space:nowrap;">
+                                <button type="button" class="btn btn-xs btn-warning" onclick='openWhyWhyModal("capa", <?php echo intval($c["id"]); ?>, <?php echo json_encode($c["defect_desc"] ?? ""); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🔍 5-Why</button>
                                 <button type="button" class="btn btn-xs btn-info" onclick="openCapaTrace(<?php echo intval($c['id']); ?>, '', '', '', '')">🔍 Trace Prod &amp; QC</button>
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Governance/capa_print/' . $c['id']); ?>">🖨 8D PDF</a>
                                 <?php if ($c['status'] !== 'Closed'): ?>
