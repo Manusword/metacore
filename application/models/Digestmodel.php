@@ -456,6 +456,8 @@ class Digestmodel extends CI_Model
 
     /**
      * Unified live notification feed for Top Header Bell Icon.
+     * Shows ONLY actionable Pending Workflow Stages (no overlap with DWM Checklist).
+     * Badge count (`total_count`) always equals exact number of alert rows shown in dropdown.
      */
     public function get_header_notifications($cid = 1)
     {
@@ -463,6 +465,7 @@ class Digestmodel extends CI_Model
         $d = $this->build_factory_digest($cid);
         $items = array();
 
+        // 1. RM Purchase Invoice Entered -> Incoming RM QC Pending
         if (!empty($d['pending_rm_qc_invoices']) && $d['pending_rm_qc_invoices'] > 0) {
             $inv_labels = array();
             $c = 0;
@@ -470,7 +473,7 @@ class Digestmodel extends CI_Model
                 $inv_labels[] = $pq['invoice_no'];
                 if (++$c >= 3) break;
             }
-            $inv_sub = $d['pending_rm_qc_items'] . ' item(s) awaiting QC';
+            $inv_sub = $d['pending_rm_qc_items'] . ' item(s) awaiting Incoming QC';
             if (!empty($inv_labels)) {
                 $inv_sub .= ' — Inv: ' . implode(', ', $inv_labels);
                 if ($d['pending_rm_qc_invoices'] > 3) $inv_sub .= '...';
@@ -484,144 +487,201 @@ class Digestmodel extends CI_Model
             );
         }
 
+        // 2. PO Created -> Pending Approval
         if ($d['pending_pos'] > 0) {
             $items[] = array(
-                'type' => 'amber', 'icon' => '📝',
+                'type'  => 'amber', 'icon' => '📝',
                 'title' => "{$d['pending_pos']} Purchase Order(s) Pending Approval",
-                'sub' => 'Review & approve in PO Register',
+                'sub'   => 'PO created — approve to proceed',
                 'route' => 'Po/new_po_list',
                 'count' => $d['pending_pos'],
             );
         }
-        if (!empty($d['pending_rm_qc_list'])) {
-            $lines[] = "";
-            $lines[] = "🧪 *Pending Incoming RM QC Invoices:*";
-            $c = 0;
-            foreach ($d['pending_rm_qc_list'] as $pq) {
-                $pdt = !empty($pq['invoice_date']) ? date('d M', strtotime($pq['invoice_date'])) : '';
-                $lines[] = "  - *{$pq['invoice_no']}* ({$pq['supplier_name']}" . ($pdt ? ", {$pdt}" : "") . ") — {$pq['item_cnt']} item(s)";
-                if (++$c >= 8) break;
+
+        // 3. PO Approved -> Not Yet Sent to Supplier
+        if ($this->db->table_exists('po_entry')) {
+            $unsent = $this->db->query("
+                SELECT COUNT(*) AS cnt FROM po_entry
+                WHERE company_id = ? AND stage = '4'
+                  AND COALESCE(status,'Active') NOT IN ('Delete','Canceled','Closed','Completed')
+                  AND COALESCE(TRIM(mail_send_by),'') = ''
+            ", array($cid))->row_array();
+            $u_cnt = intval($unsent['cnt'] ?? 0);
+            if ($u_cnt > 0) {
+                $items[] = array(
+                    'type'  => 'amber', 'icon' => '📤',
+                    'title' => "{$u_cnt} Approved PO(s) Not Sent to Supplier",
+                    'sub'   => 'PO approved — send to supplier from PO List',
+                    'route' => 'Po/new_po_list',
+                    'count' => $u_cnt,
+                );
             }
         }
 
-        if (!empty($d['low_stock_items'])) {
-            $cnt = count($d['low_stock_items']);
-            $first = $d['low_stock_items'][0]['name'];
-            $items[] = array(
-                'type' => 'red', 'icon' => '📉',
-                'title' => "{$cnt} RM Wire Item(s) Below Reorder Level",
-                'sub' => "e.g. {$first} — Click to raise Indent",
-                'route' => 'Commercial/procurement',
-                'count' => $cnt,
-            );
+        // 4. Customer Order Schedule Entered -> Production Plan Pending
+        if ($this->db->table_exists('despatch_schedule_details') && $this->db->table_exists('despatch_schedule') && $this->db->table_exists('production_plan')) {
+            $unp = $this->db->query("
+                SELECT COUNT(DISTINCT D.details_id) AS cnt
+                FROM despatch_schedule_details D
+                INNER JOIN despatch_schedule S ON S.despatch_schedule_id = D.despatch_schedule_id
+                LEFT JOIN production_plan P ON P.schedule_details_id = D.details_id AND COALESCE(P.status,'Active') != 'Delete'
+                WHERE S.company_id = ? AND COALESCE(S.status,'Active') NOT IN ('Delete','Canceled','Closed')
+                  AND P.plan_id IS NULL
+            ", array($cid))->row_array();
+            $unp_cnt = intval($unp['cnt'] ?? 0);
+            if ($unp_cnt > 0) {
+                $items[] = array(
+                    'type'  => 'amber', 'icon' => '📋',
+                    'title' => "{$unp_cnt} Order Item(s) Pending Production Plan",
+                    'sub'   => 'Order received — create Production Plan & RM MRP',
+                    'route' => 'Production/plan',
+                    'count' => $unp_cnt,
+                );
+            }
         }
-        if ($d['overdue_rgp'] > 0) {
-            $items[] = array(
-                'type' => 'red', 'icon' => '🚪',
-                'title' => "{$d['overdue_rgp']} Overdue RGP Gate Pass(es)",
-                'sub' => 'Returnable material pending beyond due date',
-                'route' => 'Gatepass/list_all',
-                'count' => $d['overdue_rgp'],
-            );
+
+        // 5. Production Done (last 7d) -> Spool QC Pending
+        if ($this->db->table_exists('production_entry') && $this->db->table_exists('qc_test1')) {
+            $d7 = date('Y-m-d', strtotime('-7 days'));
+            $pqc = $this->db->query("
+                SELECT COUNT(*) AS cnt
+                FROM production_entry P
+                WHERE P.entry_date >= ? AND COALESCE(P.total_qty, 0) > 0
+                  AND NOT EXISTS (
+                      SELECT 1 FROM qc_test1 Q
+                      WHERE Q.entry_date >= P.entry_date AND (Q.mc_id = P.mc_id OR Q.plan_id = P.plan_id)
+                  )
+            ", array($d7))->row_array();
+            $pqc_cnt = intval($pqc['cnt'] ?? 0);
+            if ($pqc_cnt > 0) {
+                $items[] = array(
+                    'type'  => 'amber', 'icon' => '🔬',
+                    'title' => "{$pqc_cnt} Production Batch(es) Pending Spool QC",
+                    'sub'   => 'Production entered in last 7d — log Spool QC test',
+                    'route' => 'Qc/long_test_add',
+                    'count' => $pqc_cnt,
+                );
+            }
         }
+
+        // 6. Open Machine Breakdowns
         if ($d['open_breakdowns'] > 0) {
             $items[] = array(
-                'type' => 'red', 'icon' => '🛠️',
+                'type'  => 'red', 'icon' => '🛠️',
                 'title' => "{$d['open_breakdowns']} Open Machine Breakdown(s)",
-                'sub' => 'Pending maintenance resolution',
+                'sub'   => 'Pending repair & completion entry',
                 'route' => 'Maintenance/list_breakdown',
                 'count' => $d['open_breakdowns'],
             );
         }
-        if ($d['due_tasks_today'] > 0) {
+
+        // 7. Open Red Bin Internal Rejections
+        if (!empty($d['redbin_open']) && intval($d['redbin_open']) > 0) {
             $items[] = array(
-                'type' => 'cyan', 'icon' => '📌',
-                'title' => "{$d['due_tasks_today']} Task / Reminder(s) Due Today",
-                'sub' => 'Open Tasks & Notes Hub',
-                'route' => 'Meeting/add',
-                'count' => $d['due_tasks_today'],
+                'type'  => 'red', 'icon' => '🗑️',
+                'title' => "{$d['redbin_open']} Open Red Bin Defect(s)",
+                'sub'   => number_format(floatval($d['redbin_kg'] ?? 0), 1) . ' Kg awaiting root-cause / closure',
+                'route' => 'Redbin/index',
+                'count' => intval($d['redbin_open']),
             );
         }
+
+        // 8. Open Customer Complaints / CAPA
+        if ($this->db->table_exists('erp_capa')) {
+            $cp = $this->db->query("SELECT COUNT(*) AS cnt FROM erp_capa WHERE company_id = ? AND COALESCE(status,'Open') != 'Closed'", array($cid))->row_array();
+            $cp_cnt = intval($cp['cnt'] ?? 0);
+            if ($cp_cnt > 0) {
+                $items[] = array(
+                    'type'  => 'red', 'icon' => '🎯',
+                    'title' => "{$cp_cnt} Open Customer Complaint / CAPA(s)",
+                    'sub'   => 'Pending 8D / Fishbone / 5-Why closure',
+                    'route' => 'Governance/capa',
+                    'count' => $cp_cnt,
+                );
+            }
+        }
+
+        // 9. Overdue RGP Gate Passes
+        if ($d['overdue_rgp'] > 0) {
+            $items[] = array(
+                'type'  => 'red', 'icon' => '🚪',
+                'title' => "{$d['overdue_rgp']} Overdue RGP Gate Pass(es)",
+                'sub'   => 'Returnable material not received back yet',
+                'route' => 'Gatepass/list_all',
+                'count' => $d['overdue_rgp'],
+            );
+        }
+
+        // 10. Low-Stock RM Wires
+        if (!empty($d['low_stock_items'])) {
+            $cnt = count($d['low_stock_items']);
+            $first = $d['low_stock_items'][0]['name'];
+            $items[] = array(
+                'type'  => 'red', 'icon' => '📉',
+                'title' => "{$cnt} RM Wire Item(s) Below Reorder Level",
+                'sub'   => "e.g. {$first} — Click to raise PO / Indent",
+                'route' => 'Commercial/procurement',
+                'count' => $cnt,
+            );
+        }
+
+        // 11. Instrument MSA & Calibration Due (7d)
         if (!empty($d['due_msa']) && intval($d['due_msa']) > 0) {
             $items[] = array(
-                'type' => 'red', 'icon' => '📐',
+                'type'  => 'red', 'icon' => '📐',
                 'title' => "{$d['due_msa']} Instrument MSA Test(s) Due",
-                'sub' => 'Variable / Attribute MSA due within 7 days — click to log & auto-renew',
+                'sub'   => 'Due within 7 days — click to log & auto-renew',
                 'route' => 'Iso/calibration',
                 'count' => intval($d['due_msa']),
             );
         }
         if ($d['due_calibrations'] > 0) {
             $items[] = array(
-                'type' => 'amber', 'icon' => '📏',
+                'type'  => 'amber', 'icon' => '📏',
                 'title' => "{$d['due_calibrations']} Instrument Calibration(s) Due",
-                'sub' => 'Due within next 7 days',
+                'sub'   => 'Due within next 7 days',
                 'route' => 'Iso/calibration',
                 'count' => $d['due_calibrations'],
             );
         }
-        if (!empty($d['redbin_open']) && intval($d['redbin_open']) > 0) {
-            $items[] = array(
-                'type' => 'red', 'icon' => '🗑️',
-                'title' => "{$d['redbin_open']} Open Red Bin Defect(s)",
-                'sub' => number_format(floatval($d['redbin_kg'] ?? 0), 1) . ' Kg awaiting root-cause / closure',
-                'route' => 'Redbin/index',
-                'count' => intval($d['redbin_open']),
-            );
-        }
-        if (!empty($d['dwm_pending']) && intval($d['dwm_pending']) > 0) {
-            $items[] = array(
-                'type' => 'cyan', 'icon' => '☑️',
-                'title' => "{$d['dwm_pending']} DWM Checklist Task(s) Pending Today",
-                'sub' => intval($d['dwm_done'] ?? 0) . '/' . intval($d['dwm_total'] ?? 0) . ' completed — click to open Factory Calendar',
-                'route' => 'Dwm/calendar',
-                'count' => intval($d['dwm_pending']),
-            );
-        }
+
+        // 12. Expiring Statutory Licenses (30d)
         if ($d['expiring_licenses'] > 0) {
             $items[] = array(
-                'type' => 'amber', 'icon' => '📜',
+                'type'  => 'amber', 'icon' => '📜',
                 'title' => "{$d['expiring_licenses']} Statutory License(s) Expiring Soon",
-                'sub' => 'Check Compliance Tracker (30d)',
+                'sub'   => 'Check Compliance Tracker (30d)',
                 'route' => 'Governance/system_hub',
                 'count' => $d['expiring_licenses'],
             );
         }
 
-        // High-priority Data Health missing-data alert
+        // 13. Critical Red Data Health Missing-Data Gaps ONLY (no amber clutter)
         try {
             $this->load->model('Datahealthmodel');
             $dh = $this->Datahealthmodel->quick_counts($cid, 120);
             $dh_red = intval($dh['red'] ?? 0);
-            $dh_amber = intval($dh['amber'] ?? 0);
-            if ($dh_red > 0 || $dh_amber > 0) {
+            if ($dh_red > 0) {
                 $mods = array();
                 foreach (($dh['top'] ?? array()) as $tg) {
-                    $mods[] = $tg['module'] . ' (' . intval($tg['bad']) . ')';
+                    if (intval($tg['bad'] ?? 0) > 0) $mods[] = $tg['module'] . ' (' . intval($tg['bad']) . ')';
                     if (count($mods) >= 3) break;
                 }
-                $sub = ($dh_red > 0 ? "{$dh_red} Red" : '')
-                     . ($dh_red > 0 && $dh_amber > 0 ? ' + ' : '')
-                     . ($dh_amber > 0 ? "{$dh_amber} Amber" : '')
-                     . (!empty($mods) ? ' — ' . implode(', ', $mods) : ' — Open Data Health Center');
                 $items[] = array(
-                    'type'  => $dh_red > 0 ? 'red' : 'amber',
+                    'type'  => 'red',
                     'icon'  => '🩺',
-                    'title' => "Data Health {$dh['score']}% — " . ($dh_red > 0 ? "{$dh_red} Critical Missing-Data Gap(s)" : "{$dh_amber} Data Warning(s)"),
-                    'sub'   => $sub,
+                    'title' => "{$dh_red} Critical Missing-Data Gap(s) in ERP",
+                    'sub'   => !empty($mods) ? implode(', ', $mods) : 'Open Data Health Center to fix',
                     'route' => 'Datahealth/index',
-                    'count' => $dh_red > 0 ? $dh_red : $dh_amber,
+                    'count' => $dh_red,
                 );
             }
         } catch (Throwable $e) {
             log_message('error', 'Digestmodel Datahealth check: ' . $e->getMessage());
         }
 
-        $total_badge = 0;
-        foreach ($items as $it) $total_badge += intval($it['count']);
-
         return array(
-            'total_count' => $total_badge,
+            'total_count' => count($items),
             'items'       => $items,
             'digest'      => $d,
         );
