@@ -119,6 +119,19 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
 .rmqc-sum-store{ border-left: 4px solid #e37209; }
 .rmqc-ss-col { transition: opacity .2s; }
 .rmqc-ss-dim { opacity: 0.45; }
+.rmqc-pill-red {
+    background: #fee2e2 !important;
+    color: #b91c1c !important;
+    border: 1.5px solid #dc2626 !important;
+    font-weight: 800 !important;
+    box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.16);
+}
+html[data-theme="dark"] .rmqc-pill-red {
+    background: rgba(220, 38, 38, 0.24) !important;
+    color: #fca5a5 !important;
+    border: 1.5px solid #ef4444 !important;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22);
+}
 </style>
 
 <div class="main-content rmqc-wrap">
@@ -138,7 +151,7 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                     $rmqc_inv_cnt = count($rmqc_inv_ids);
                     $rmqc_item_cnt = count($pending_invoices);
                 ?>
-                    <span class="rmqc-pill rmqc-pill-grn"><?php echo $rmqc_inv_cnt; ?> Pending Invoice(s)<?php if ($rmqc_item_cnt > $rmqc_inv_cnt): ?> (<?php echo $rmqc_item_cnt; ?> items)<?php endif; ?></span>
+                    <span class="rmqc-pill <?php echo ($rmqc_inv_cnt > 0) ? 'rmqc-pill-red' : 'rmqc-pill-grn'; ?>"><?php echo $rmqc_inv_cnt; ?> Pending Invoice(s)<?php if ($rmqc_item_cnt > $rmqc_inv_cnt): ?> (<?php echo $rmqc_item_cnt; ?> items)<?php endif; ?></span>
                 <?php endif; ?>
             </h2>
             <p class="rmqc-sub">Supplier TC Chemical Composition + Coil-Wise Physical &amp; Mechanical Testing &bull; <strong>Pass &amp; Deviation &rarr; Store Stock</strong> &bull; <strong>Reject &rarr; Material Return (Held Out of Store)</strong></p>
