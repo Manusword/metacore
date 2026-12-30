@@ -718,14 +718,16 @@ $(document).ready(function(e) {
 				reqqty_arr.push(card.find('.reqqty').val() || '');
 				issueqty_arr.push(card.find('.issueqty').val() || '');
 				issuepkg_arr.push(card.find('.issuepkg').val() || '0');
-				receivedby_arr.push((card.find('.receivedby').val() || '').replace(/~/g, ' '));
+				var recVal = card.find('.receivedby').length ? (card.find('.receivedby').val() || '') : ($('#received_by_global').val() || '');
+				receivedby_arr.push(recVal.replace(/~/g, ' '));
 				rowremrks_arr.push((card.find('.rowremrks').val() || '').replace(/~/g, ' '));
 			});
 			
 			var comment=$('#comment').val() || '';
 			var indentor=$('#indentor').val();if(indentor==''){$('#indentor').focus();fun_message('warning','Warning','Enter Indentor','toast-bottom-right');return false;}
 			var request_by=$('#request_by').val();if(request_by==''){$('#request_by').focus();fun_message('warning','Warning','Enter Requested By','toast-bottom-right');return false;}
-			var issue_type=$('input[name="issue_type"]:checked').val() || 'RM';
+			var issue_type=$('#issue_type').length ? ($('#issue_type').val() || '') : ($('input[name="issue_type"]:checked').val() || '');
+			if(issue_type==''){$('#issue_type').focus();fun_message('warning','Warning','Select Issue Type','toast-bottom-right');return false;}
 			
 			//-------------------------------save								
 			$('#wait').show();						

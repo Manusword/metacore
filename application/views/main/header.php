@@ -2454,6 +2454,11 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         var rmRows = Array.prototype.slice.call(container.querySelectorAll('#rmCoilBody tr.rm-coil-row'));
         if (rmRows.length) return { type: 'rm_qc', rows: rmRows };
 
+        var issRows = Array.prototype.slice.call(container.querySelectorAll('#iss_items_container .iss-item-card')).filter(function(r) {
+            return r.id !== 'readrootjr' && !isInsideHiddenTemplate(r, container) && r.style.display !== 'none';
+        });
+        if (issRows.length) return { type: 'store_issue', rows: issRows };
+
         return { type: '', rows: [] };
     }
 
@@ -2671,8 +2676,8 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
             return;
         }
 
-        if ((rowMeta.type === 'po_inv' || rowMeta.type === 'po_add') && typeof window.moreFields1 === 'function') {
-            var sel = (rowMeta.type === 'po_inv') ? '.inv-item-row' : '.po-item-row';
+        if ((rowMeta.type === 'po_inv' || rowMeta.type === 'po_add' || rowMeta.type === 'store_issue') && typeof window.moreFields1 === 'function') {
+            var sel = (rowMeta.type === 'po_inv') ? '.inv-item-row' : ((rowMeta.type === 'store_issue') ? '#iss_items_container .iss-item-card' : '.po-item-row');
             var getVis = function() {
                 return Array.prototype.slice.call(container.querySelectorAll(sel)).filter(function(r) {
                     return r.id !== 'readrootjr' && !isInsideHiddenTemplate(r, container) && r.style.display !== 'none';
@@ -2714,8 +2719,8 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         waitForAjaxIdle(function() {
             if (activeRoute !== runRoute) { finish(); return; }
 
-            // Step 1: Restore parent trigger selects first (supplier_id, rmqc_inv_det_id, customer_id, etc.)
-            var parentIds = ['supplier_id', 'rmqc_inv_det_id', 'customer_id', 'party_id', 'company_id', 'machine_id'];
+            // Step 1: Restore parent trigger selects first (supplier_id, rmqc_inv_det_id, dept, customer_id, etc.)
+            var parentIds = ['supplier_id', 'rmqc_inv_det_id', 'dept', 'customer_id', 'party_id', 'company_id', 'machine_id'];
             var triggeredParent = false;
             if (draft.byId) {
                 parentIds.forEach(function(pid) {
@@ -2830,6 +2835,9 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                                 if (typeof window.checkChem === 'function') window.checkChem(false);
                                 if (typeof window.recheckAllCoils === 'function') window.recheckAllCoils(false);
                                 if (typeof window.recalcRmSummary === 'function') window.recalcRmSummary();
+                            } else if (rep.type === 'store_issue') {
+                                if (typeof window.applyIssueTypeFields === 'function') window.applyIssueTypeFields();
+                                if (typeof window.recalcIssueSummary === 'function') window.recalcIssueSummary();
                             } else if (typeof window.recalcRmSummary === 'function') {
                                 window.recalcRmSummary();
                             }
