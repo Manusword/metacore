@@ -2398,4 +2398,262 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         return false;
     };
 })();
+
+/* ================= UNIVERSAL FORM DRAFT AUTO-SAVE (localStorage) ================= */
+(function() {
+    var DRAFT_PREFIX = 'metalcore_erp_draft::';
+    var activeRoute = '';
+    var saveTimer = null;
+    var suppressSave = false;
+
+    function normalizeRoute(route) {
+        var r = String(route || '').trim();
+        if (!r) r = (window.location.search || '').replace(/^\?/, '');
+        r = r.split('&')[0].split('?')[0].replace(/^\/+|\/+$/g, '');
+        return r;
+    }
+
+    function isEntryFormRoute(r) {
+        if (!r) return false;
+        var lc = r.toLowerCase();
+        // Exclude pure list / dashboard / search / report / print screens
+        if (/(dashboard|list|report|register|summary|ageing|daybook|statement|balance_sheet|profit_loss|trial_balance|calendar|timeline|traceability|datahealth|ownerai|print|scorecard|pareto|trend|fifo_alerts|reliability|ai_hub|gst_hub|tally_export|cashflow)/i.test(lc)
+            && !/(add|entry|new|edit|save|plan|issue_request|voucher\/index|rewinding_production|rewinding_checksheet)/i.test(lc)) {
+            return false;
+        }
+        return true;
+    }
+
+    function getTrackedInputs(container) {
+        if (!container) return [];
+        var nodes = container.querySelectorAll('input, select, textarea');
+        var out = [];
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (el.disabled) continue;
+            var tp = String(el.type || '').toLowerCase();
+            if (tp === 'password' || tp === 'file' || tp === 'submit' || tp === 'button' || tp === 'reset' || tp === 'image') continue;
+            if (el.closest('#erpPageCopilotBar, #erpAiCopilotDrawer, .dataTables_filter, .dataTables_length')) continue;
+            var nm = el.getAttribute('name') || '';
+            var id = el.getAttribute('id') || '';
+            if (!nm && !id) continue;
+            // Skip pure search/filter inputs
+            if (/^(search|filter|search1|search_date|q$)/i.test(nm) || /^(search|filter)/i.test(id)) continue;
+            // Skip hidden system IDs that shouldn't clobber edit mode PKs
+            if (tp === 'hidden' && /^(id|po_id|entry_id|dispatch_id|schedule_id|rmqc_id)$/i.test(id || nm)) continue;
+            out.push(el);
+        }
+        return out;
+    }
+
+    function collectFormDraft(container) {
+        var inputs = getTrackedInputs(container);
+        if (!inputs.length) return null;
+        var byId = {};
+        var byName = {};
+        var filledCount = 0;
+        inputs.forEach(function(el) {
+            var tp = String(el.type || '').toLowerCase();
+            var val = (tp === 'checkbox' || tp === 'radio') ? (el.checked ? (el.value || '1') : '__UNCHECKED__') : el.value;
+            var nm = el.getAttribute('name') || '';
+            var id = el.getAttribute('id') || '';
+            if (val !== '' && val !== '__UNCHECKED__' && val !== '0') filledCount++;
+            if (nm && nm.slice(-2) === '[]') {
+                if (!byName[nm]) byName[nm] = [];
+                byName[nm].push(val);
+            } else if (id) {
+                byId[id] = val;
+            } else if (nm) {
+                if (!byName[nm]) byName[nm] = [];
+                byName[nm].push(val);
+            }
+        });
+        if (filledCount === 0) return null;
+        return {
+            saved_at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+            ts: Date.now(),
+            count: filledCount,
+            byId: byId,
+            byName: byName
+        };
+    }
+
+    function setElValue(el, val) {
+        var tp = String(el.type || '').toLowerCase();
+        if (tp === 'checkbox' || tp === 'radio') {
+            el.checked = (val !== '__UNCHECKED__' && val !== false);
+        } else {
+            if (el.value === val) return;
+            el.value = val;
+        }
+        try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+        try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+    }
+
+    function applyFormDraft(container, draft) {
+        if (!container || !draft) return;
+        suppressSave = true;
+        try {
+            // 1. Restore ID-based scalar fields first
+            if (draft.byId) {
+                Object.keys(draft.byId).forEach(function(id) {
+                    var el = container.querySelector('#' + CSS.escape(id));
+                    if (el) setElValue(el, draft.byId[id]);
+                });
+            }
+            // 2. Restore named fields (including multi-row [] arrays)
+            if (draft.byName) {
+                // Ensure enough rows for RM QC coil table if draft has more rows
+                var coilArr = draft.byName['coil_no[]'];
+                if (coilArr && coilArr.length && typeof window.addRmCoilRow === 'function') {
+                    var curRows = container.querySelectorAll('#rmCoilBody tr.rm-coil-row').length;
+                    for (var k = curRows; k < coilArr.length; k++) {
+                        window.addRmCoilRow();
+                    }
+                }
+                Object.keys(draft.byName).forEach(function(nm) {
+                    var arr = draft.byName[nm];
+                    var els = container.querySelectorAll('[name="' + nm.replace(/"/g, '\\"') + '"]');
+                    for (var i = 0; i < Math.min(arr.length, els.length); i++) {
+                        setElValue(els[i], arr[i]);
+                    }
+                });
+            }
+            if (typeof window.recalcRmSummary === 'function') window.recalcRmSummary();
+        } finally {
+            setTimeout(function() { suppressSave = false; }, 250);
+        }
+    }
+
+    function showDraftBanner(container, route, draft, restored) {
+        var old = document.getElementById('erpDraftNoticeBar');
+        if (old) old.remove();
+        var bar = document.createElement('div');
+        bar.id = 'erpDraftNoticeBar';
+        bar.className = 'no-print';
+        bar.style.cssText = 'margin:0 12px 8px 12px;padding:6px 12px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid #f59e0b;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;';
+        bar.innerHTML =
+            '<span><strong>💾 ' + (restored ? 'Unsaved Draft Auto-Restored' : 'Unsaved Draft Available') + '</strong> ' +
+            '<span style="opacity:0.8;">(Saved at ' + (draft.saved_at || 'recently') + ' • ' + (draft.count || 0) + ' fields)</span></span>' +
+            '<span style="display:flex;gap:6px;">' +
+                '<button type="button" onclick="erpRestoreDraftNow()" style="padding:2px 9px;border-radius:5px;border:1px solid #0284c7;background:#0284c7;color:#fff;font-size:11px;font-weight:700;cursor:pointer;">↺ Re-Apply Draft</button>' +
+                '<button type="button" onclick="erpDiscardDraftNow()" style="padding:2px 9px;border-radius:5px;border:1px solid #dc2626;background:rgba(220,38,38,0.12);color:#dc2626;font-size:11px;font-weight:700;cursor:pointer;">🗑 Discard &amp; Fresh Form</button>' +
+            '</span>';
+        container.insertBefore(bar, container.firstChild);
+    }
+
+    function flashDraftSavedToast() {
+        var t = document.getElementById('erpDraftSavedPill');
+        if (!t) {
+            t = document.createElement('div');
+            t.id = 'erpDraftSavedPill';
+            t.className = 'no-print';
+            t.style.cssText = 'position:fixed;bottom:14px;right:16px;z-index:10490;padding:4px 10px;border-radius:999px;background:#0f172a;color:#4ade80;border:1px solid rgba(74,222,128,0.45);font-size:11px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,0.3);opacity:0;pointer-events:none;transition:opacity 0.2s ease;';
+            t.textContent = '💾 Draft auto-saved';
+            document.body.appendChild(t);
+        }
+        t.style.opacity = '1';
+        clearTimeout(t._tm);
+        t._tm = setTimeout(function() { t.style.opacity = '0'; }, 1400);
+    }
+
+    window.erpClearFormDraft = function(route) {
+        var r = normalizeRoute(route || activeRoute);
+        if (!r) return;
+        try { localStorage.removeItem(DRAFT_PREFIX + r); } catch (e) {}
+        var bar = document.getElementById('erpDraftNoticeBar');
+        if (bar) bar.remove();
+    };
+
+    window.erpRestoreDraftNow = function() {
+        var c = document.getElementById('page_show');
+        if (!c || !activeRoute) return;
+        try {
+            var raw = localStorage.getItem(DRAFT_PREFIX + activeRoute);
+            if (!raw) return;
+            applyFormDraft(c, JSON.parse(raw));
+        } catch (e) {}
+    };
+
+    window.erpDiscardDraftNow = function() {
+        window.erpClearFormDraft(activeRoute);
+        if (typeof showPage === 'function' && activeRoute) {
+            showPage(activeRoute);
+        }
+    };
+
+    window.erpInitFormDraft = function(route) {
+        var r = normalizeRoute(route);
+        activeRoute = r;
+        var container = document.getElementById('page_show');
+        if (!container || !isEntryFormRoute(r)) return;
+
+        // Only enable if container actually has an entry form / inputs
+        if (getTrackedInputs(container).length < 2) return;
+
+        // 1. Check for existing saved draft (valid for 7 days)
+        try {
+            var raw = localStorage.getItem(DRAFT_PREFIX + r);
+            if (raw) {
+                var draft = JSON.parse(raw);
+                if (draft && draft.ts && (Date.now() - draft.ts) < 7 * 86400 * 1000) {
+                    setTimeout(function() {
+                        if (activeRoute !== r) return;
+                        applyFormDraft(container, draft);
+                        showDraftBanner(container, r, draft, true);
+                    }, 420);
+                } else {
+                    localStorage.removeItem(DRAFT_PREFIX + r);
+                }
+            }
+        } catch (e) {}
+
+        // 2. Auto-save on any input / change inside #page_show
+        if (!container._erpDraftBound) {
+            container._erpDraftBound = true;
+            var scheduleSave = function(ev) {
+                if (suppressSave || !activeRoute || !isEntryFormRoute(activeRoute)) return;
+                var tg = ev && ev.target;
+                if (!tg || tg.closest('#erpDraftNoticeBar, .dataTables_filter, .dataTables_length')) return;
+                clearTimeout(saveTimer);
+                saveTimer = setTimeout(function() {
+                    if (suppressSave || !activeRoute) return;
+                    var d = collectFormDraft(container);
+                    if (!d) return;
+                    try {
+                        localStorage.setItem(DRAFT_PREFIX + activeRoute, JSON.stringify(d));
+                        flashDraftSavedToast();
+                    } catch (e) {}
+                }, 400);
+            };
+            container.addEventListener('input', scheduleSave, true);
+            container.addEventListener('change', scheduleSave, true);
+        }
+    };
+
+    // 3. Auto-clear draft as soon as the form saves successfully via AJAX POST
+    if (typeof jQuery !== 'undefined' && !window._erpDraftAjaxClearBound) {
+        window._erpDraftAjaxClearBound = true;
+        jQuery(document).ajaxSuccess(function(evt, xhr, settings) {
+            if (!activeRoute) return;
+            var m = String((settings && settings.type) || 'GET').toUpperCase();
+            var u = String((settings && settings.url) || '');
+            if (m !== 'POST') return;
+            if (/Page\/pagename|notifications_json|Ownerai\/|Dwm\/|quick_sticky|poll_now|get_|check_|search|context|preview|autocomp|fetch/i.test(u)) return;
+            var txt = String((xhr && xhr.responseText) || '').trim();
+            var savedOk = false;
+            try {
+                var j = JSON.parse(txt);
+                if (j && (j.status === 'success' || j.status === 'ok' || j.ok === true)) savedOk = true;
+            } catch (e) {
+                if (/^(save|saved|update|updated|ok|success|insert|inserted)/i.test(txt) || /saved successfully/i.test(txt)) {
+                    savedOk = true;
+                }
+            }
+            if (savedOk) {
+                window.erpClearFormDraft(activeRoute);
+            }
+        });
+    }
+})();
 </script>
