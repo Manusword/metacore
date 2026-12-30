@@ -2416,7 +2416,6 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
     function isEntryFormRoute(r) {
         if (!r) return false;
         var lc = r.toLowerCase();
-        // Exclude pure list / dashboard / search / report / print screens
         if (/(dashboard|list|report|register|summary|ageing|daybook|statement|balance_sheet|profit_loss|trial_balance|calendar|timeline|traceability|datahealth|ownerai|print|scorecard|pareto|trend|fifo_alerts|reliability|ai_hub|gst_hub|tally_export|cashflow)/i.test(lc)
             && !/(add|entry|new|edit|save|plan|issue_request|voucher\/index|rewinding_production|rewinding_checksheet)/i.test(lc)) {
             return false;
@@ -2424,37 +2423,114 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         return true;
     }
 
+    function isInsideHiddenTemplate(el, container) {
+        var p = el ? el.parentElement : null;
+        while (p && p !== container) {
+            var pid = p.id || '';
+            if (pid === 'readrootjr' || /^readroot/i.test(pid)) {
+                var st = (p.style && p.style.display) ? p.style.display : '';
+                if (st === 'none') return true;
+                try {
+                    if (window.getComputedStyle(p).display === 'none') return true;
+                } catch (e) {}
+            }
+            p = p.parentElement;
+        }
+        return false;
+    }
+
+    function getVisibleRepeatRows(container) {
+        if (!container) return { type: '', rows: [] };
+        var invRows = Array.prototype.slice.call(container.querySelectorAll('.inv-item-row')).filter(function(r) {
+            return r.id !== 'readrootjr' && !isInsideHiddenTemplate(r, container) && r.style.display !== 'none';
+        });
+        if (invRows.length) return { type: 'po_inv', rows: invRows };
+
+        var poRows = Array.prototype.slice.call(container.querySelectorAll('.po-item-row')).filter(function(r) {
+            return r.id !== 'readrootjr' && !isInsideHiddenTemplate(r, container) && r.style.display !== 'none';
+        });
+        if (poRows.length) return { type: 'po_add', rows: poRows };
+
+        var rmRows = Array.prototype.slice.call(container.querySelectorAll('#rmCoilBody tr.rm-coil-row'));
+        if (rmRows.length) return { type: 'rm_qc', rows: rmRows };
+
+        return { type: '', rows: [] };
+    }
+
+    function getRowFieldKey(el) {
+        var nm = el.getAttribute('name') || '';
+        if (nm) return 'name:' + nm;
+        var id = el.getAttribute('id') || '';
+        if (id) return 'idpref:' + id.replace(/\d+$/, '');
+        var cls = String(el.className || '').trim().split(/\s+/)[0] || '';
+        if (cls) return 'cls:' + cls;
+        return '';
+    }
+
+    function shouldSkipInput(el, container) {
+        if (!el || el.disabled) return true;
+        if (isInsideHiddenTemplate(el, container)) return true;
+        var tp = String(el.type || '').toLowerCase();
+        if (tp === 'password' || tp === 'file' || tp === 'submit' || tp === 'button' || tp === 'reset' || tp === 'image') return true;
+        if (el.closest('#erpPageCopilotBar, #erpAiCopilotDrawer, #erpDraftNoticeBar, .dataTables_filter, .dataTables_length')) return true;
+        var nm = el.getAttribute('name') || '';
+        var id = el.getAttribute('id') || '';
+        if (!nm && !id) return true;
+        if (/^(search|filter|search1|search_date|q$)/i.test(nm) || /^(search|filter)/i.test(id)) return true;
+        if (tp === 'hidden' && /^(id|url|po_id|po_no|current_stage|entry_id|dispatch_id|schedule_id|rmqc_id|old_entry_date|old_invoice_no)$/i.test(id || nm)) return true;
+        return false;
+    }
+
     function getTrackedInputs(container) {
         if (!container) return [];
         var nodes = container.querySelectorAll('input, select, textarea');
         var out = [];
         for (var i = 0; i < nodes.length; i++) {
-            var el = nodes[i];
-            if (el.disabled) continue;
-            var tp = String(el.type || '').toLowerCase();
-            if (tp === 'password' || tp === 'file' || tp === 'submit' || tp === 'button' || tp === 'reset' || tp === 'image') continue;
-            if (el.closest('#erpPageCopilotBar, #erpAiCopilotDrawer, .dataTables_filter, .dataTables_length')) continue;
-            var nm = el.getAttribute('name') || '';
-            var id = el.getAttribute('id') || '';
-            if (!nm && !id) continue;
-            // Skip pure search/filter inputs
-            if (/^(search|filter|search1|search_date|q$)/i.test(nm) || /^(search|filter)/i.test(id)) continue;
-            // Skip hidden system IDs that shouldn't clobber edit mode PKs
-            if (tp === 'hidden' && /^(id|po_id|entry_id|dispatch_id|schedule_id|rmqc_id)$/i.test(id || nm)) continue;
-            out.push(el);
+            if (!shouldSkipInput(nodes[i], container)) out.push(nodes[i]);
         }
         return out;
+    }
+
+    function readElVal(el) {
+        var tp = String(el.type || '').toLowerCase();
+        if (tp === 'checkbox' || tp === 'radio') {
+            return el.checked ? (el.value || '1') : '__UNCHECKED__';
+        }
+        return el.value;
     }
 
     function collectFormDraft(container) {
         var inputs = getTrackedInputs(container);
         if (!inputs.length) return null;
+
+        var rep = getVisibleRepeatRows(container);
+        var rowElSet = new Set();
+        var rowsData = [];
+        var filledCount = 0;
+
+        if (rep.rows.length) {
+            rep.rows.forEach(function(row) {
+                var rObj = {};
+                var rNodes = row.querySelectorAll('input, select, textarea');
+                for (var j = 0; j < rNodes.length; j++) {
+                    var el = rNodes[j];
+                    if (shouldSkipInput(el, container)) continue;
+                    rowElSet.add(el);
+                    var key = getRowFieldKey(el);
+                    if (!key) continue;
+                    var v = readElVal(el);
+                    rObj[key] = v;
+                    if (v !== '' && v !== '__UNCHECKED__' && v !== '0') filledCount++;
+                }
+                rowsData.push(rObj);
+            });
+        }
+
         var byId = {};
         var byName = {};
-        var filledCount = 0;
         inputs.forEach(function(el) {
-            var tp = String(el.type || '').toLowerCase();
-            var val = (tp === 'checkbox' || tp === 'radio') ? (el.checked ? (el.value || '1') : '__UNCHECKED__') : el.value;
+            if (rowElSet.has(el)) return;
+            var val = readElVal(el);
             var nm = el.getAttribute('name') || '';
             var id = el.getAttribute('id') || '';
             if (val !== '' && val !== '__UNCHECKED__' && val !== '0') filledCount++;
@@ -2468,61 +2544,311 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                 byName[nm].push(val);
             }
         });
+
         if (filledCount === 0) return null;
         return {
+            v: 2,
             saved_at: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
             ts: Date.now(),
             count: filledCount,
             byId: byId,
-            byName: byName
+            byName: byName,
+            rowMeta: { type: rep.type, count: rowsData.length },
+            rows: rowsData
         };
     }
 
-    function setElValue(el, val) {
-        var tp = String(el.type || '').toLowerCase();
-        if (tp === 'checkbox' || tp === 'radio') {
-            el.checked = (val !== '__UNCHECKED__' && val !== false);
-        } else {
-            if (el.value === val) return;
-            el.value = val;
+    function hasSelectOption(sel, val) {
+        var sv = String(val);
+        for (var i = 0; i < sel.options.length; i++) {
+            if (String(sel.options[i].value) === sv) return true;
         }
-        try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
-        try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        return false;
     }
 
-    function applyFormDraft(container, draft) {
-        if (!container || !draft) return;
-        suppressSave = true;
-        try {
-            // 1. Restore ID-based scalar fields first
-            if (draft.byId) {
-                Object.keys(draft.byId).forEach(function(id) {
-                    var el = container.querySelector('#' + CSS.escape(id));
-                    if (el) setElValue(el, draft.byId[id]);
-                });
+    function setElValue(el, val, fireEvents) {
+        if (!el || typeof val === 'undefined' || val === null) return false;
+        var tp = String(el.type || '').toLowerCase();
+        var tag = String(el.tagName || '').toLowerCase();
+
+        if (tp === 'checkbox' || tp === 'radio') {
+            var want = (val !== '__UNCHECKED__' && val !== false);
+            if (el.checked === want) return false;
+            el.checked = want;
+            if (fireEvents) {
+                try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+                if (typeof jQuery !== 'undefined') try { jQuery(el).trigger('change'); } catch (e) {}
             }
-            // 2. Restore named fields (including multi-row [] arrays)
-            if (draft.byName) {
-                // Ensure enough rows for RM QC coil table if draft has more rows
-                var coilArr = draft.byName['coil_no[]'];
-                if (coilArr && coilArr.length && typeof window.addRmCoilRow === 'function') {
-                    var curRows = container.querySelectorAll('#rmCoilBody tr.rm-coil-row').length;
-                    for (var k = curRows; k < coilArr.length; k++) {
-                        window.addRmCoilRow();
+            return true;
+        }
+
+        if (tag === 'select') {
+            var sv = String(val);
+            if (!hasSelectOption(el, sv)) return 'PENDING';
+            var changed = (String(el.value) !== sv);
+            if (changed) el.value = sv;
+            if (fireEvents) {
+                try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+                if (typeof jQuery !== 'undefined') {
+                    try { jQuery(el).trigger('change'); } catch (e) {}
+                }
+            } else if (typeof jQuery !== 'undefined') {
+                // Keep Select2 UI visually synced without firing destructive onChange AJAX
+                try {
+                    if (jQuery(el).hasClass('select2-hidden-accessible')) {
+                        jQuery(el).trigger('change.select2');
+                    }
+                } catch (e) {}
+            }
+            return changed;
+        }
+
+        var strVal = String(val);
+        if (String(el.value) === strVal) return false;
+        el.value = strVal;
+        if (fireEvents) {
+            try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+            try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+        }
+        return true;
+    }
+
+    function waitForAjaxIdle(cb, maxWaitMs) {
+        var limit = maxWaitMs || 4000;
+        var start = Date.now();
+        var idleHits = 0;
+        setTimeout(function poll() {
+            var active = (typeof jQuery !== 'undefined' && typeof jQuery.active === 'number') ? jQuery.active : 0;
+            if (active === 0) {
+                idleHits++;
+                if (idleHits >= 2 || (Date.now() - start) >= limit) {
+                    cb();
+                    return;
+                }
+            } else {
+                idleHits = 0;
+            }
+            if ((Date.now() - start) >= limit) {
+                cb();
+                return;
+            }
+            setTimeout(poll, 80);
+        }, 140);
+    }
+
+    function findRowInput(row, key) {
+        if (key.indexOf('name:') === 0) {
+            var nm = key.slice(5);
+            return row.querySelector('[name="' + nm.replace(/"/g, '\\"') + '"]');
+        }
+        if (key.indexOf('idpref:') === 0) {
+            var pref = key.slice(7);
+            var list = row.querySelectorAll('input, select, textarea');
+            for (var i = 0; i < list.length; i++) {
+                var id = list[i].getAttribute('id') || '';
+                if (id && id.replace(/\d+$/, '') === pref) return list[i];
+            }
+        }
+        if (key.indexOf('cls:') === 0) {
+            return row.querySelector('.' + CSS.escape(key.slice(4)));
+        }
+        return null;
+    }
+
+    function ensureRowCount(container, rowMeta) {
+        if (!rowMeta || !rowMeta.type || !rowMeta.count) return;
+        var target = parseInt(rowMeta.count, 10) || 0;
+        if (target <= 0) return;
+
+        if (rowMeta.type === 'rm_qc' && typeof window.addRmCoilRow === 'function') {
+            var cur = container.querySelectorAll('#rmCoilBody tr.rm-coil-row');
+            for (var a = cur.length; a < target; a++) window.addRmCoilRow();
+            cur = container.querySelectorAll('#rmCoilBody tr.rm-coil-row');
+            for (var b = cur.length - 1; b >= target; b--) {
+                cur[b].remove();
+            }
+            if (typeof window.renumberRmCoils === 'function') window.renumberRmCoils();
+            return;
+        }
+
+        if ((rowMeta.type === 'po_inv' || rowMeta.type === 'po_add') && typeof window.moreFields1 === 'function') {
+            var sel = (rowMeta.type === 'po_inv') ? '.inv-item-row' : '.po-item-row';
+            var getVis = function() {
+                return Array.prototype.slice.call(container.querySelectorAll(sel)).filter(function(r) {
+                    return r.id !== 'readrootjr' && !isInsideHiddenTemplate(r, container) && r.style.display !== 'none';
+                });
+            };
+            var curRows = getVis();
+            var guard = 0;
+            while (curRows.length < target && guard < 40) {
+                window.moreFields1('readrootjr', 'writerootjr');
+                curRows = getVis();
+                guard++;
+            }
+            // Ensure cloned PO invoice rows inherit loaded goods options
+            if (rowMeta.type === 'po_inv' && curRows.length > 1) {
+                var firstGoods = curRows[0].querySelector('select.goods');
+                if (firstGoods && firstGoods.options.length > 1) {
+                    for (var i = 1; i < curRows.length; i++) {
+                        var g = curRows[i].querySelector('select.goods');
+                        if (g && g.options.length <= 1) g.innerHTML = firstGoods.innerHTML;
                     }
                 }
-                Object.keys(draft.byName).forEach(function(nm) {
-                    var arr = draft.byName[nm];
-                    var els = container.querySelectorAll('[name="' + nm.replace(/"/g, '\\"') + '"]');
-                    for (var i = 0; i < Math.min(arr.length, els.length); i++) {
-                        setElValue(els[i], arr[i]);
+            }
+        }
+    }
+
+    function applyFormDraft(container, draft, onDone) {
+        if (!container || !draft) { if (onDone) onDone(); return; }
+        var runRoute = activeRoute;
+        suppressSave = true;
+
+        var finish = function() {
+            setTimeout(function() {
+                suppressSave = false;
+                if (onDone) onDone();
+            }, 220);
+        };
+
+        // Step 0: Wait for any initial page-load AJAX (e.g. Qc/rm_qc_add auto-selecting single invoice)
+        waitForAjaxIdle(function() {
+            if (activeRoute !== runRoute) { finish(); return; }
+
+            // Step 1: Restore parent trigger selects first (supplier_id, rmqc_inv_det_id, customer_id, etc.)
+            var parentIds = ['supplier_id', 'rmqc_inv_det_id', 'customer_id', 'party_id', 'company_id', 'machine_id'];
+            var triggeredParent = false;
+            if (draft.byId) {
+                parentIds.forEach(function(pid) {
+                    if (typeof draft.byId[pid] !== 'undefined' && draft.byId[pid] !== '') {
+                        var el = container.querySelector('#' + CSS.escape(pid));
+                        if (el && String(el.value) !== String(draft.byId[pid])) {
+                            var res = setElValue(el, draft.byId[pid], true);
+                            if (res === true) triggeredParent = true;
+                        } else if (el && typeof jQuery !== 'undefined' && jQuery(el).hasClass('select2-hidden-accessible')) {
+                            try { jQuery(el).trigger('change.select2'); } catch (e) {}
+                        }
                     }
                 });
             }
-            if (typeof window.recalcRmSummary === 'function') window.recalcRmSummary();
-        } finally {
-            setTimeout(function() { suppressSave = false; }, 250);
-        }
+
+            var afterParent = function() {
+                if (activeRoute !== runRoute) { finish(); return; }
+
+                // Step 2: Ensure dynamic row count matches draft
+                ensureRowCount(container, draft.rowMeta);
+                var rep = getVisibleRepeatRows(container);
+
+                // Step 3A: For Po/add_invoice2, restore row goods[] -> triggers AJAX to load poid[]
+                var triggeredGoods = false;
+                if (draft.rows && draft.rows.length && rep.type === 'po_inv') {
+                    for (var i = 0; i < Math.min(draft.rows.length, rep.rows.length); i++) {
+                        var gVal = draft.rows[i]['name:goods[]'];
+                        if (gVal) {
+                            var gEl = findRowInput(rep.rows[i], 'name:goods[]');
+                            if (gEl) {
+                                var gRes = setElValue(gEl, gVal, true);
+                                if (gRes === true) triggeredGoods = true;
+                            }
+                        }
+                    }
+                }
+
+                var afterGoods = function() {
+                    if (activeRoute !== runRoute) { finish(); return; }
+
+                    // Step 3B: For Po/add_invoice2, restore row poid[] -> triggers AJAX to load PO qty/rate/GST
+                    var triggeredPoid = false;
+                    if (draft.rows && draft.rows.length && rep.type === 'po_inv') {
+                        for (var i = 0; i < Math.min(draft.rows.length, rep.rows.length); i++) {
+                            var pVal = draft.rows[i]['name:poid[]'];
+                            if (pVal) {
+                                var pEl = findRowInput(rep.rows[i], 'name:poid[]');
+                                if (pEl) {
+                                    var pRes = setElValue(pEl, pVal, true);
+                                    if (pRes === true) triggeredPoid = true;
+                                }
+                            }
+                        }
+                    }
+
+                    var afterPoid = function() {
+                        if (activeRoute !== runRoute) { finish(); return; }
+
+                        // Step 4: Final exact-value pass across ALL scalar fields, ALL row fields, and ALL generic byName fields
+                        if (draft.byId) {
+                            Object.keys(draft.byId).forEach(function(id) {
+                                if (parentIds.indexOf(id) !== -1) return; // already synced
+                                var el = container.querySelector('#' + CSS.escape(id));
+                                if (el) setElValue(el, draft.byId[id], false);
+                            });
+                        }
+
+                        if (draft.rows && draft.rows.length) {
+                            var repFinal = getVisibleRepeatRows(container);
+                            for (var r = 0; r < Math.min(draft.rows.length, repFinal.rows.length); r++) {
+                                var rMap = draft.rows[r];
+                                var rNode = repFinal.rows[r];
+                                Object.keys(rMap).forEach(function(k) {
+                                    if (repFinal.type === 'po_inv' && (k === 'name:goods[]' || k === 'name:poid[]')) {
+                                        var sEl = findRowInput(rNode, k);
+                                        if (sEl && String(sEl.value) !== String(rMap[k])) setElValue(sEl, rMap[k], false);
+                                        return;
+                                    }
+                                    var inp = findRowInput(rNode, k);
+                                    if (inp) setElValue(inp, rMap[k], false);
+                                });
+                            }
+                        }
+
+                        if (draft.byName) {
+                            // Legacy v1 RM QC compatibility + generic ERP forms
+                            var coilArr = draft.byName['coil_no[]'];
+                            if (coilArr && coilArr.length && typeof window.addRmCoilRow === 'function') {
+                                var curRows = container.querySelectorAll('#rmCoilBody tr.rm-coil-row').length;
+                                for (var k = curRows; k < coilArr.length; k++) window.addRmCoilRow();
+                            }
+                            Object.keys(draft.byName).forEach(function(nm) {
+                                var arr = draft.byName[nm];
+                                var els = Array.prototype.slice.call(container.querySelectorAll('[name="' + nm.replace(/"/g, '\\"') + '"]')).filter(function(el) {
+                                    return !isInsideHiddenTemplate(el, container);
+                                });
+                                for (var j = 0; j < Math.min(arr.length, els.length); j++) {
+                                    setElValue(els[j], arr[j], false);
+                                }
+                            });
+                        }
+
+                        // Step 5: Re-run live form recalculations / validations
+                        try {
+                            if (rep.type === 'po_inv') {
+                                if (typeof window.fun_invoice_net_weight === 'function') window.fun_invoice_net_weight();
+                                if (typeof window.fun_invoice_net_total === 'function') window.fun_invoice_net_total();
+                                if (typeof window.fun_invoice_grand_total === 'function') window.fun_invoice_grand_total();
+                            } else if (rep.type === 'po_add') {
+                                if (typeof window.fun_grand_total === 'function') window.fun_grand_total();
+                            } else if (rep.type === 'rm_qc') {
+                                if (typeof window.checkChem === 'function') window.checkChem(false);
+                                if (typeof window.recheckAllCoils === 'function') window.recheckAllCoils(false);
+                                if (typeof window.recalcRmSummary === 'function') window.recalcRmSummary();
+                            } else if (typeof window.recalcRmSummary === 'function') {
+                                window.recalcRmSummary();
+                            }
+                        } catch (e) {}
+
+                        finish();
+                    };
+
+                    if (triggeredPoid) waitForAjaxIdle(afterPoid, 4000);
+                    else afterPoid();
+                };
+
+                if (triggeredGoods) waitForAjaxIdle(afterGoods, 4000);
+                else afterGoods();
+            };
+
+            if (triggeredParent) waitForAjaxIdle(afterParent, 4000);
+            else afterParent();
+        }, 3500);
     }
 
     function showDraftBanner(container, route, draft, restored) {
@@ -2561,8 +2887,10 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         var r = normalizeRoute(route || activeRoute);
         if (!r) return;
         try { localStorage.removeItem(DRAFT_PREFIX + r); } catch (e) {}
-        var bar = document.getElementById('erpDraftNoticeBar');
-        if (bar) bar.remove();
+        if (r === activeRoute) {
+            var bar = document.getElementById('erpDraftNoticeBar');
+            if (bar) bar.remove();
+        }
     };
 
     window.erpRestoreDraftNow = function() {
@@ -2582,13 +2910,26 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         }
     };
 
+    function scheduleDraftSave(container) {
+        if (suppressSave || !activeRoute || !isEntryFormRoute(activeRoute)) return;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function() {
+            if (suppressSave || !activeRoute) return;
+            var d = collectFormDraft(container);
+            if (!d) return;
+            try {
+                localStorage.setItem(DRAFT_PREFIX + activeRoute, JSON.stringify(d));
+                flashDraftSavedToast();
+            } catch (e) {}
+        }, 420);
+    }
+
     window.erpInitFormDraft = function(route) {
         var r = normalizeRoute(route);
         activeRoute = r;
         var container = document.getElementById('page_show');
         if (!container || !isEntryFormRoute(r)) return;
 
-        // Only enable if container actually has an entry form / inputs
         if (getTrackedInputs(container).length < 2) return;
 
         // 1. Check for existing saved draft (valid for 7 days)
@@ -2599,43 +2940,64 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                 if (draft && draft.ts && (Date.now() - draft.ts) < 7 * 86400 * 1000) {
                     setTimeout(function() {
                         if (activeRoute !== r) return;
-                        applyFormDraft(container, draft);
-                        showDraftBanner(container, r, draft, true);
-                    }, 420);
+                        applyFormDraft(container, draft, function() {
+                            if (activeRoute === r) showDraftBanner(container, r, draft, true);
+                        });
+                    }, 300);
                 } else {
                     localStorage.removeItem(DRAFT_PREFIX + r);
                 }
             }
         } catch (e) {}
 
-        // 2. Auto-save on any input / change inside #page_show
+        // 2. Auto-save on input, change, Select2 change, autocomplete click, and row action buttons
         if (!container._erpDraftBound) {
             container._erpDraftBound = true;
-            var scheduleSave = function(ev) {
+            var onEv = function(ev) {
                 if (suppressSave || !activeRoute || !isEntryFormRoute(activeRoute)) return;
                 var tg = ev && ev.target;
-                if (!tg || tg.closest('#erpDraftNoticeBar, .dataTables_filter, .dataTables_length')) return;
-                clearTimeout(saveTimer);
-                saveTimer = setTimeout(function() {
-                    if (suppressSave || !activeRoute) return;
-                    var d = collectFormDraft(container);
-                    if (!d) return;
-                    try {
-                        localStorage.setItem(DRAFT_PREFIX + activeRoute, JSON.stringify(d));
-                        flashDraftSavedToast();
-                    } catch (e) {}
-                }, 400);
+                if (!tg || (tg.closest && tg.closest('#erpDraftNoticeBar, .dataTables_filter, .dataTables_length'))) return;
+                scheduleDraftSave(container);
             };
-            container.addEventListener('input', scheduleSave, true);
-            container.addEventListener('change', scheduleSave, true);
+            container.addEventListener('input', onEv, true);
+            container.addEventListener('change', onEv, true);
+            container.addEventListener('focusout', onEv, true);
+            container.addEventListener('click', function(ev) {
+                var tg = ev && ev.target;
+                if (!tg || !tg.closest) return;
+                if (tg.closest('#erpDraftNoticeBar')) return;
+                if (tg.closest('button, a.btn, .rmqc-cell-cp, #moreFields')) {
+                    scheduleDraftSave(container);
+                }
+            }, true);
+
+            // Also catch Select2 selections (keyboard or mouse) & jQuery-triggered changes
+            if (typeof jQuery !== 'undefined') {
+                jQuery(container).on('change.erpDraft select2:select.erpDraft', 'input, select, textarea', function() {
+                    if (suppressSave || !activeRoute || !isEntryFormRoute(activeRoute)) return;
+                    scheduleDraftSave(container);
+                });
+            }
+
+            // Also catch jQuery UI Autocomplete selections (rendered outside #page_show in <body>)
+            document.addEventListener('click', function(ev) {
+                var tg = ev && ev.target;
+                if (tg && tg.closest && tg.closest('.ui-autocomplete, .select2-results')) {
+                    setTimeout(function() { scheduleDraftSave(container); }, 180);
+                }
+            }, true);
         }
     };
 
     // 3. Auto-clear draft as soon as the form saves successfully via AJAX POST
     if (typeof jQuery !== 'undefined' && !window._erpDraftAjaxClearBound) {
         window._erpDraftAjaxClearBound = true;
+        jQuery(document).ajaxSend(function(evt, xhr, settings) {
+            if (settings) settings._erpDraftRoute = activeRoute;
+        });
         jQuery(document).ajaxSuccess(function(evt, xhr, settings) {
-            if (!activeRoute) return;
+            var reqRoute = (settings && settings._erpDraftRoute) ? settings._erpDraftRoute : activeRoute;
+            if (!reqRoute) return;
             var m = String((settings && settings.type) || 'GET').toUpperCase();
             var u = String((settings && settings.url) || '');
             if (m !== 'POST') return;
@@ -2651,7 +3013,7 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                 }
             }
             if (savedOk) {
-                window.erpClearFormDraft(activeRoute);
+                window.erpClearFormDraft(reqRoute);
             }
         });
     }
