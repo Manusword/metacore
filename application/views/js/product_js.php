@@ -770,11 +770,13 @@ $(document).ready(function(e) {
 							var resp = $.trim(data);
 							if(resp=='Save')
 							{
+								if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
 								fun_message('success',resp,'Issue Slip Saved Successfully','toast-bottom-right');
 								showPage(url);
 							}
 							else if(resp=='Update')
 							{
+								if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
 								fun_message('success',resp,'Issue Slip Updated Successfully','toast-bottom-right');
 								showPage(url);
 							}

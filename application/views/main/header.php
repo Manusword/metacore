@@ -2912,13 +2912,18 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
     }
 
     window.erpClearFormDraft = function(route) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        suppressSave = true;
+        setTimeout(function() { suppressSave = false; }, 1200);
         var r = normalizeRoute(route || activeRoute);
-        if (!r) return;
-        try { localStorage.removeItem(DRAFT_PREFIX + r); } catch (e) {}
-        if (r === activeRoute) {
-            var bar = document.getElementById('erpDraftNoticeBar');
-            if (bar) bar.remove();
-        }
+        var cur = normalizeRoute(activeRoute);
+        try {
+            if (r) localStorage.removeItem(DRAFT_PREFIX + r);
+            if (cur && cur !== r) localStorage.removeItem(DRAFT_PREFIX + cur);
+        } catch (e) {}
+        var bar = document.getElementById('erpDraftNoticeBar');
+        if (bar) bar.remove();
     };
 
     window.erpRestoreDraftNow = function() {
@@ -2994,7 +2999,11 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                 var tg = ev && ev.target;
                 if (!tg || !tg.closest) return;
                 if (tg.closest('#erpDraftNoticeBar')) return;
-                if (tg.closest('button, a.btn, .rmqc-cell-cp, #moreFields')) {
+                var btn = tg.closest('button, a.btn, .rmqc-cell-cp, #moreFields');
+                if (btn) {
+                    var bType = String(btn.getAttribute('type') || '').toLowerCase();
+                    var bMeta = String(btn.id || '') + ' ' + String(btn.textContent || '');
+                    if (bType === 'submit' || /\b(save|update|submit|cancel|discard)\b/i.test(bMeta)) return;
                     scheduleDraftSave(container);
                 }
             }, true);

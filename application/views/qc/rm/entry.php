@@ -1230,6 +1230,7 @@ html[data-theme="dark"] .rmqc-pill-red {
                 btn.disabled = false;
                 btn.innerHTML = origHtml;
                 if (res && res.status === 'success') {
+                    if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                     alert(res.message);
                     showPage('Qc/rm_qc_list');
                 } else {

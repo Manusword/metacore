@@ -685,12 +685,14 @@ $(document).ready(function(e) {
 						{	
 							if(data=='Save')
 							{
+									if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
 									//fun_message('success',data,'Save Successfully','toast-bottom-right');
 									fun_message_popup('success','Save Successfully','','btn btn-lg btn-success','');
 									showPage(url);
 							}
 							else if(data=='Update')
 							{
+									if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
 									//fun_message('success',data,'Updated Successfully','toast-bottom-right');
 									fun_message_popup('success','Updated Successfully','','btn btn-lg btn-success','');
 									showPage(url);
@@ -1469,12 +1471,14 @@ $(document).ready(function(e) {
 							  {	
 									if(data=='Save')
 									{
+											if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
 											//fun_message('success',data,'Save Successfully','toast-bottom-right');
 											fun_message_popup('success','Save Successfully','','btn btn-lg btn-success','');
 											showPage(url);
 									}
 									else if(data=='Update')
 									{
+											if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
 											//fun_message('success',data,'Updated Successfully','toast-bottom-right');
 											fun_message_popup('success','Updated Successfully','','btn btn-lg btn-success','');
 											showPage(url);
