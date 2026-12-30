@@ -960,11 +960,19 @@ class Qc extends CI_Controller
 		}
 		$full = ($edit_id > 0) ? $this->Qcmodel->get_rm_qc_full($edit_id) : null;
 		$inc_det = !empty($full['header']['invoice_details_id']) ? intval($full['header']['invoice_details_id']) : $prefill_det_id;
+		$spec_ovality_max = 0.005;
+		if ($inc_det > 0) {
+			$ctx_ov = $this->Qcmodel->get_rm_invoice_context($inc_det);
+			if (!empty($ctx_ov['preset']['ovality_max']) && floatval($ctx_ov['preset']['ovality_max']) > 0) {
+				$spec_ovality_max = floatval($ctx_ov['preset']['ovality_max']);
+			}
+		}
 
 		$result = array(
 			'edit_id'          => $edit_id,
 			'prefill_det_id'   => $prefill_det_id,
 			'rm_qc'            => $full,
+			'spec_ovality_max' => $spec_ovality_max,
 			'pending_invoices' => $this->Qcmodel->get_pending_rm_invoices_for_qc($inc_det),
 			'grade_presets'    => $this->Qcmodel->get_rm_grade_presets(),
 		);

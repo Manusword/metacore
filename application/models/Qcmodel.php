@@ -902,6 +902,7 @@ class Qcmodel extends CI_Model
         $presets = $this->get_rm_grade_presets();
         $gk = strtoupper($gname);
         $preset = isset($presets[$gk]) ? $presets[$gk] : ($mat === 'SS' ? $presets['G304'] : $presets['62A']);
+        $preset['ovality_max'] = 0.005;
 
         // Lookup Master RM Spec from qc_spec1 (Internal + External Supplier override if configured!)
         $db_spec = null;
@@ -931,6 +932,15 @@ class Qcmodel extends CI_Model
             $use = !empty($db_ext) ? $db_ext : $db_spec;
             if (floatval($use['min_size']) > 0) $preset['dia_min'] = floatval($use['min_size']);
             if (floatval($use['max_size']) > 0) $preset['dia_max'] = floatval($use['max_size']);
+            if (floatval($use['ovality_max'] ?? 0) > 0) {
+                $preset['ovality_max'] = floatval($use['ovality_max']);
+            } elseif (floatval($use['ovality_size_max'] ?? 0) > 0) {
+                $preset['ovality_max'] = floatval($use['ovality_size_max']);
+            } elseif (floatval($db_spec['ovality_max'] ?? 0) > 0) {
+                $preset['ovality_max'] = floatval($db_spec['ovality_max']);
+            } elseif (floatval($db_spec['ovality_size_max'] ?? 0) > 0) {
+                $preset['ovality_max'] = floatval($db_spec['ovality_size_max']);
+            }
             if (floatval($use['uts_min']) > 0)  $preset['uts_min'] = round(floatval($use['uts_min']) / 9.80665, 1);
             if (floatval($use['uts_max']) > 0)  $preset['uts_max'] = round(floatval($use['uts_max']) / 9.80665, 1);
             if (intval($use['torsion_min']) > 0) $preset['torsion'] = intval($use['torsion_min']);
