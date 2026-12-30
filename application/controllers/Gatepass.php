@@ -47,15 +47,23 @@ class Gatepass extends CI_Controller
         }
 
         $masters = $this->Gatepassmodel->get_dropdown_masters();
+        $active_employees = $this->db->table_exists('employee')
+            ? $this->db->query("SELECT id, emp_code, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS emp_name FROM employee WHERE status = 'Active' ORDER BY first_name ASC, last_name ASC")->result_array()
+            : array();
+        $units = $this->Base->get_all_unit();
+        $departments = $this->Base->get_all_dept();
         $result = array(
-            'gp'           => $gp,
-            'default_type' => $default_type,
-            'suppliers'    => $masters['suppliers'],
-            'customers'    => $masters['customers'],
-            'machines'     => $masters['machines'],
-            'products'     => $masters['products'],
-            'next_rgp_no'  => $this->Gatepassmodel->generate_pass_no('RGP'),
-            'next_nrgp_no' => $this->Gatepassmodel->generate_pass_no('NRGP'),
+            'gp'               => $gp,
+            'default_type'     => $default_type,
+            'suppliers'        => $masters['suppliers'],
+            'customers'        => $masters['customers'],
+            'machines'         => $masters['machines'],
+            'products'         => $masters['products'],
+            'active_employees' => $active_employees,
+            'units'            => $units,
+            'departments'      => $departments,
+            'next_rgp_no'      => $this->Gatepassmodel->generate_pass_no('RGP'),
+            'next_nrgp_no'     => $this->Gatepassmodel->generate_pass_no('NRGP'),
         );
         $this->load->view('gatepass/entry', $result);
     }

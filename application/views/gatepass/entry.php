@@ -29,17 +29,32 @@ foreach ($customers as $c) {
         'contact' => $c['name'], 'mobile' => $c['telphone']
     );
 }
+$emp_list  = isset($active_employees) && is_array($active_employees) ? $active_employees : array();
+$unit_rows = isset($units) && is_array($units) ? $units : array();
+$unit_id_to_name = array();
+$unit_names = array();
+foreach ($unit_rows as $_u) {
+    $un = trim((string)($_u['name'] ?? ''));
+    if ($un !== '') {
+        $unit_id_to_name[intval($_u['unit_id'])] = $un;
+        $unit_names[] = $un;
+    }
+}
+if (empty($unit_names)) $unit_names = array('Nos','Kgs','Set','Pcs','Mtr','Roll','Box','Pair');
+
 $prod_map = array();
 $prod_list = array();
 foreach ($products as $pr) {
+    $u_name = isset($unit_id_to_name[intval($pr['unit_id'] ?? 0)]) ? $unit_id_to_name[intval($pr['unit_id'])] : '';
     $prod_map[strtolower(trim($pr['name']))] = array(
-        'id' => intval($pr['product_id']), 'hsn' => $pr['hsn_code'], 'type' => $pr['product_type']
+        'id' => intval($pr['product_id']), 'hsn' => $pr['hsn_code'], 'type' => $pr['product_type'], 'unit' => $u_name
     );
     $prod_list[] = array(
         'id'   => intval($pr['product_id']),
         'name' => (string)$pr['name'],
         'type' => (string)($pr['product_type'] ?: 'Other'),
         'hsn'  => (string)($pr['hsn_code'] ?: ''),
+        'unit' => $u_name,
     );
 }
 ?>
@@ -88,7 +103,22 @@ foreach ($products as $pr) {
     background: var(--erp-input-bg, #f8fafc); color: var(--erp-text-strong, #0f172a);
     border: 1px solid var(--erp-border-strong, #cbd5e1);
 }
-.gp-inp:focus { border-color: #e37209; outline: none; }
+html[data-theme="dark"] .gp-inp {
+    background: var(--erp-surface-2, #1e293b);
+    color: var(--erp-text-strong, #f8fafc);
+}
+.gp-inp:focus { border-color: #e37209; outline: none; box-shadow: 0 0 0 2px rgba(227,114,9,0.18); }
+.gp-mode-badge {
+    display: inline-block; float: right; font-size: 10px; font-weight: 800; padding: 2px 8px;
+    border-radius: 999px; background: rgba(22,163,74,0.15); color: #15803d;
+}
+html[data-theme="dark"] .gp-mode-badge { color: #4ade80; }
+.gp-mode-card:not(.active-rgp):not(.active-nrgp) .gp-mode-badge { display: none; }
+.gp-ewb-warn {
+    display: none; font-size: 10px; font-weight: 800; color: #b45309;
+    background: rgba(245,158,11,0.16); padding: 1px 6px; border-radius: 4px; margin-left: 5px;
+}
+html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
 
 .gp-tbl-wrap { overflow-x: auto; border: 1px solid var(--erp-border, #e2e8f0); border-radius: 9px; }
 .gp-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -145,10 +175,12 @@ foreach ($products as $pr) {
         <!-- RGP / NRGP Mode Selector -->
         <div class="gp-mode-bar">
             <div class="gp-mode-card <?php echo $ptype === 'RGP' ? 'active-rgp' : ''; ?>" id="mode_card_RGP" onclick="setGpMode('RGP')">
+                <span class="gp-mode-badge">✓ Active</span>
                 <div class="mt">RGP &mdash; Returnable Gate Pass</div>
                 <div class="ms">Item bahar bhej rahe hain aur <strong>wapas aayega</strong> (Machine Repair, Motor Rewinding, Calibration, Job Work, Warranty Repair). Returns Dashboard par live track hoga.</div>
             </div>
             <div class="gp-mode-card <?php echo $ptype === 'NRGP' ? 'active-nrgp' : ''; ?>" id="mode_card_NRGP" onclick="setGpMode('NRGP')">
+                <span class="gp-mode-badge">✓ Active</span>
                 <div class="mt">NRGP &mdash; Non-Returnable Gate Pass</div>
                 <div class="ms">Item bahar ja raha hai aur <strong>wapas nahi aayega</strong> (Scrap Disposal, Sample, Free Replacement, Empty Spools/Drums, Old Dead Asset).</div>
             </div>
@@ -217,7 +249,7 @@ foreach ($products as $pr) {
                 </div>
                 <div class="col-md-3">
                     <label class="gp-lbl">Party GSTIN</label>
-                    <input type="text" name="party_gst" id="gp_party_gst" class="gp-inp" placeholder="GSTIN (Optional)" value="<?php echo $is_edit ? htmlspecialchars($hdr['party_gst']) : ''; ?>">
+                    <input type="text" name="party_gst" id="gp_party_gst" class="gp-inp" style="text-transform:uppercase;" placeholder="GSTIN (Optional)" value="<?php echo $is_edit ? htmlspecialchars($hdr['party_gst']) : ''; ?>">
                 </div>
                 <div class="col-md-2">
                     <label class="gp-lbl">Contact Person</label>
@@ -314,28 +346,76 @@ foreach ($products as $pr) {
             <div class="row" style="row-gap:10px;margin-bottom:14px;">
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Department</label>
-                    <select name="department" class="gp-inp">
-                        <?php $v_dept = $is_edit ? $hdr['department'] : 'Maintenance';
-                        foreach (array('Maintenance','Production','Store','QC Lab','Dispatch','Admin / Utility') as $dp): ?>
-                            <option value="<?php echo $dp; ?>" <?php echo $v_dept === $dp ? 'selected' : ''; ?>><?php echo $dp; ?></option>
+                    <select name="department" id="gp_department" class="gp-inp">
+                        <?php
+                        $v_dept = $is_edit ? trim((string)$hdr['department']) : 'Maintenance';
+                        $dept_names = array();
+                        if (!empty($departments) && is_array($departments)) {
+                            foreach ($departments as $_dp) {
+                                $dn = trim((string)($_dp['name'] ?? ''));
+                                if ($dn !== '') $dept_names[$dn] = $dn;
+                            }
+                        }
+                        foreach (array('Maintenance','Production','Store','QC Lab','Dispatch','Admin / Utility') as $_fdp) {
+                            $dept_names[$_fdp] = $_fdp;
+                        }
+                        if ($v_dept !== '' && !isset($dept_names[$v_dept])) $dept_names[$v_dept] = $v_dept;
+                        foreach ($dept_names as $dp): ?>
+                            <option value="<?php echo htmlspecialchars($dp); ?>" <?php echo $v_dept === $dp ? 'selected' : ''; ?>><?php echo htmlspecialchars($dp); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Requested By</label>
-                    <input type="text" name="requested_by" class="gp-inp" placeholder="Engg / Supervisor" value="<?php echo $is_edit ? htmlspecialchars($hdr['requested_by']) : ''; ?>">
+                    <?php $v_req_by = $is_edit ? trim((string)$hdr['requested_by']) : ''; ?>
+                    <select name="requested_by" id="gp_requested_by" class="gp-inp">
+                        <option value="">-- Select Employee --</option>
+                        <?php
+                        $req_matched = false;
+                        foreach ($emp_list as $em):
+                            $en = trim((string)($em['emp_name'] ?? ''));
+                            $ec = trim((string)($em['emp_code'] ?? ''));
+                            if ($en === '' && $ec === '') continue;
+                            $el = $en . ($ec !== '' ? ' (' . $ec . ')' : '');
+                            $sel = ($v_req_by !== '' && ($v_req_by === $el || $v_req_by === $en || $v_req_by === $ec)) ? 'selected' : '';
+                            if ($sel) $req_matched = true;
+                        ?>
+                            <option value="<?php echo htmlspecialchars($el); ?>" <?php echo $sel; ?>><?php echo htmlspecialchars($el); ?></option>
+                        <?php endforeach; ?>
+                        <?php if ($v_req_by !== '' && !$req_matched): ?>
+                            <option value="<?php echo htmlspecialchars($v_req_by); ?>" selected><?php echo htmlspecialchars($v_req_by); ?></option>
+                        <?php endif; ?>
+                    </select>
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Authorized By (HOD)</label>
-                    <input type="text" name="authorized_by" class="gp-inp" placeholder="Manager / Plant Head" value="<?php echo $is_edit ? htmlspecialchars($hdr['authorized_by']) : ''; ?>">
+                    <?php $v_auth_by = $is_edit ? trim((string)$hdr['authorized_by']) : ''; ?>
+                    <select name="authorized_by" id="gp_authorized_by" class="gp-inp">
+                        <option value="">-- Select HOD / Owner --</option>
+                        <?php
+                        $auth_matched = false;
+                        foreach ($emp_list as $em):
+                            $en = trim((string)($em['emp_name'] ?? ''));
+                            $ec = trim((string)($em['emp_code'] ?? ''));
+                            if ($en === '' && $ec === '') continue;
+                            $el = $en . ($ec !== '' ? ' (' . $ec . ')' : '');
+                            $sel = ($v_auth_by !== '' && ($v_auth_by === $el || $v_auth_by === $en || $v_auth_by === $ec)) ? 'selected' : '';
+                            if ($sel) $auth_matched = true;
+                        ?>
+                            <option value="<?php echo htmlspecialchars($el); ?>" <?php echo $sel; ?>><?php echo htmlspecialchars($el); ?></option>
+                        <?php endforeach; ?>
+                        <?php if ($v_auth_by !== '' && !$auth_matched): ?>
+                            <option value="<?php echo htmlspecialchars($v_auth_by); ?>" selected><?php echo htmlspecialchars($v_auth_by); ?></option>
+                        <?php endif; ?>
+                    </select>
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Security Gate Officer</label>
-                    <input type="text" name="security_officer" class="gp-inp" placeholder="Main Gate Guard" value="<?php echo $is_edit ? htmlspecialchars($hdr['security_officer']) : ''; ?>">
+                    <input type="text" name="security_officer" id="gp_security_officer" class="gp-inp" placeholder="Main Gate Guard" value="<?php echo $is_edit ? htmlspecialchars($hdr['security_officer']) : ''; ?>">
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Transport Mode</label>
-                    <select name="transport_mode" class="gp-inp">
+                    <select name="transport_mode" id="gp_transport_mode" class="gp-inp">
                         <?php $v_tm = $is_edit ? $hdr['transport_mode'] : 'Party Vehicle';
                         foreach (array('Party Vehicle','Own Vehicle','Hand Carry / Staff','Local Tempo / Auto','Transport / Courier') as $tm): ?>
                             <option value="<?php echo $tm; ?>" <?php echo $v_tm === $tm ? 'selected' : ''; ?>><?php echo $tm; ?></option>
@@ -344,33 +424,34 @@ foreach ($products as $pr) {
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Vehicle No.</label>
-                    <input type="text" name="vehicle_no" class="gp-inp" placeholder="HR55AB1234" value="<?php echo $is_edit ? htmlspecialchars($hdr['vehicle_no']) : ''; ?>">
+                    <input type="text" name="vehicle_no" id="gp_vehicle_no" class="gp-inp" style="text-transform:uppercase;" placeholder="RJ14AB1234" value="<?php echo $is_edit ? htmlspecialchars($hdr['vehicle_no']) : ''; ?>">
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Driver / Carrier Name</label>
-                    <input type="text" name="driver_name" class="gp-inp" placeholder="Name" value="<?php echo $is_edit ? htmlspecialchars($hdr['driver_name']) : ''; ?>">
+                    <input type="text" name="driver_name" id="gp_driver_name" class="gp-inp" placeholder="Name" value="<?php echo $is_edit ? htmlspecialchars($hdr['driver_name']) : ''; ?>">
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Driver Mobile</label>
-                    <input type="text" name="driver_mobile" class="gp-inp" placeholder="Phone" value="<?php echo $is_edit ? htmlspecialchars($hdr['driver_mobile']) : ''; ?>">
+                    <input type="text" name="driver_mobile" id="gp_driver_mobile" class="gp-inp" placeholder="Phone" value="<?php echo $is_edit ? htmlspecialchars($hdr['driver_mobile']) : ''; ?>">
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">LR / Courier No.</label>
-                    <input type="text" name="lr_no" class="gp-inp" placeholder="Optional" value="<?php echo $is_edit ? htmlspecialchars($hdr['lr_no']) : ''; ?>">
+                    <input type="text" name="lr_no" id="gp_lr_no" class="gp-inp" placeholder="Optional" value="<?php echo $is_edit ? htmlspecialchars($hdr['lr_no']) : ''; ?>">
                 </div>
                 <div class="col-md-2 col-6">
-                    <label class="gp-lbl">E-Way Bill / Challan Ref</label>
-                    <input type="text" name="eway_bill_no" class="gp-inp" placeholder="If > ₹50k" value="<?php echo $is_edit ? htmlspecialchars($hdr['eway_bill_no']) : ''; ?>">
+                    <label class="gp-lbl">E-Way Bill Ref <span id="gp_ewb_warn" class="gp-ewb-warn">Required &ge; ₹50k</span></label>
+                    <input type="text" name="eway_bill_no" id="gp_eway_bill_no" class="gp-inp" placeholder="If > ₹50k" oninput="recalcGpTotals()" value="<?php echo $is_edit ? htmlspecialchars($hdr['eway_bill_no']) : ''; ?>">
                 </div>
                 <div class="col-md-4 col-12">
                     <label class="gp-lbl">Overall Remarks / Instructions</label>
-                    <input type="text" name="remarks" class="gp-inp" placeholder="Special handling / urgency / warranty note" value="<?php echo $is_edit ? htmlspecialchars($hdr['remarks']) : ''; ?>">
+                    <input type="text" name="remarks" id="gp_remarks" class="gp-inp" placeholder="Special handling / urgency / warranty note" value="<?php echo $is_edit ? htmlspecialchars($hdr['remarks']) : ''; ?>">
                 </div>
             </div>
 
             <div class="gp-sum-strip">
                 <div class="gp-sum-box" style="border-left:4px solid #e37209;"><div class="k">Total Line Items</div><div class="v" id="gp_sum_items">0</div></div>
                 <div class="gp-sum-box" style="border-left:4px solid #2563eb;"><div class="k">Total Outgoing Qty</div><div class="v" id="gp_sum_qty">0.00</div></div>
+                <div class="gp-sum-box" style="border-left:4px solid #0284c7;"><div class="k">Total Weight (Kg)</div><div class="v" id="gp_sum_wt">0.00 Kg</div></div>
                 <div class="gp-sum-box" style="border-left:4px solid #16a34a;"><div class="k">Total Approx Value</div><div class="v" id="gp_sum_val">₹0.00</div></div>
             </div>
 
@@ -396,6 +477,7 @@ foreach ($products as $pr) {
     var CUST_MAP   = <?php echo json_encode($cust_map); ?>;
     var PROD_MAP   = <?php echo json_encode($prod_map); ?>;
     var PROD_LIST  = <?php echo json_encode($prod_list); ?>;
+    var UNIT_LIST  = <?php echo json_encode($unit_names); ?>;
     var EDIT_ITEMS = <?php echo json_encode($edit_items); ?>;
     var SAVED_PURP = "<?php echo $is_edit ? htmlspecialchars($hdr['purpose_category'], ENT_QUOTES) : ''; ?>";
     var SAVED_BD   = <?php echo intval($v_bd_id); ?>;
@@ -542,6 +624,17 @@ foreach ($products as $pr) {
         if (tr) {
             tr.querySelector('.gp-pid').value = item.id || 0;
             if (item.hsn) tr.querySelector('.gp-hsn').value = item.hsn;
+            if (item.unit) {
+                var uSel = tr.querySelector('select[name="item_unit[]"]');
+                if (uSel) {
+                    for (var ui = 0; ui < uSel.options.length; ui++) {
+                        if (uSel.options[ui].value.toLowerCase() === String(item.unit).toLowerCase()) {
+                            uSel.selectedIndex = ui;
+                            break;
+                        }
+                    }
+                }
+            }
         }
         hideGpAc();
     }
@@ -618,8 +711,10 @@ foreach ($products as $pr) {
         var idx = tbody.querySelectorAll('tr').length + 1;
         var srcOpts = ['Machine Part','Store Item','Tool / Die','Spool / Bobbin','Equipment / Asset','Sample','Scrap / Other'];
         var srcHtml = srcOpts.map(function(o){ return '<option value="' + o + '"' + (o === (d.item_source || 'Machine Part') ? ' selected' : '') + '>' + o + '</option>'; }).join('');
-        var unitOpts = ['Nos','Kgs','Set','Pcs','Mtr','Roll','Box','Pair'];
-        var uHtml = unitOpts.map(function(o){ return '<option value="' + o + '"' + (o === (d.unit || 'Nos') ? ' selected' : '') + '>' + o + '</option>'; }).join('');
+        var unitOpts = (UNIT_LIST && UNIT_LIST.length) ? UNIT_LIST.slice() : ['Nos','Kgs','Set','Pcs','Mtr','Roll','Box','Pair'];
+        var defUnit = d.unit || unitOpts[0] || 'Nos';
+        if (unitOpts.indexOf(defUnit) === -1) unitOpts.unshift(defUnit);
+        var uHtml = unitOpts.map(function(o){ return '<option value="' + esc(o) + '"' + (o === defUnit ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('');
 
         var tr = document.createElement('tr');
         tr.innerHTML =
@@ -633,7 +728,7 @@ foreach ($products as $pr) {
             '<td><input type="text" name="item_serial[]" class="gp-inp" style="height:31px;font-size:11.5px;" placeholder="Sr / Tag No." value="' + esc(d.part_serial_no || '') + '"></td>' +
             '<td><input type="number" step="0.01" min="0.01" name="item_qty[]" class="gp-inp gp-qty" style="height:31px;font-weight:800;" value="' + (d.qty != null ? d.qty : '1') + '" oninput="recalcGpTotals()" required></td>' +
             '<td><select name="item_unit[]" class="gp-inp" style="height:31px;font-size:11.5px;">' + uHtml + '</select></td>' +
-            '<td><input type="number" step="0.01" min="0" name="item_weight[]" class="gp-inp" style="height:31px;" placeholder="0" value="' + (d.weight_kg && parseFloat(d.weight_kg) > 0 ? d.weight_kg : '') + '"></td>' +
+            '<td><input type="number" step="0.01" min="0" name="item_weight[]" class="gp-inp gp-wt" style="height:31px;" placeholder="0" value="' + (d.weight_kg && parseFloat(d.weight_kg) > 0 ? d.weight_kg : '') + '" oninput="recalcGpTotals()"></td>' +
             '<td><input type="number" step="0.01" min="0" name="item_value[]" class="gp-inp gp-val" style="height:31px;" placeholder="0" value="' + (d.approx_value && parseFloat(d.approx_value) > 0 ? d.approx_value : '') + '" oninput="recalcGpTotals()"></td>' +
             '<td class="rgp-only-col" style="' + (mode === 'NRGP' ? 'display:none;' : '') + '"><input type="text" name="item_fault[]" class="gp-inp" style="height:31px;font-size:11.5px;" placeholder="Bearing jam / Winding burnt" value="' + esc(d.fault_description || '') + '"></td>' +
             '<td class="rgp-only-col" style="' + (mode === 'NRGP' ? 'display:none;' : '') + '"><input type="text" name="item_work[]" class="gp-inp" style="height:31px;font-size:11.5px;" placeholder="Rewinding / Shaft machining" value="' + esc(d.work_to_be_done || '') + '"></td>' +
@@ -673,14 +768,22 @@ foreach ($products as $pr) {
 
     window.recalcGpTotals = function() {
         var rows = document.querySelectorAll('#gpItemsBody tr');
-        var q = 0, v = 0;
+        var q = 0, w = 0, v = 0;
         rows.forEach(function(tr){
             q += parseFloat((tr.querySelector('.gp-qty') || {}).value || 0) || 0;
+            w += parseFloat((tr.querySelector('.gp-wt') || {}).value || 0) || 0;
             v += parseFloat((tr.querySelector('.gp-val') || {}).value || 0) || 0;
         });
         document.getElementById('gp_sum_items').textContent = rows.length;
-        document.getElementById('gp_sum_qty').textContent   = q.toFixed(2);
+        document.getElementById('gp_sum_qty').textContent   = q.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+        var wtEl = document.getElementById('gp_sum_wt');
+        if (wtEl) wtEl.textContent = w.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' Kg';
         document.getElementById('gp_sum_val').textContent   = '₹' + v.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+        var ewbWarn = document.getElementById('gp_ewb_warn');
+        var ewbInp  = document.getElementById('gp_eway_bill_no');
+        if (ewbWarn) {
+            ewbWarn.style.display = (v >= 50000 && (!ewbInp || !ewbInp.value.trim())) ? 'inline-block' : 'none';
+        }
     };
 
     window.saveGatePass = function(e) {
