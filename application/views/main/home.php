@@ -70,6 +70,8 @@
 								if (window.erpHighlightActiveMenu) window.erpHighlightActiveMenu(name);
 								if (window.erpApplyIndianNumbers) window.erpApplyIndianNumbers(document.getElementById('page_show'));
 								if (window.erpLoadPageCopilot) window.erpLoadPageCopilot(name);
+								if (window.refreshHeaderNotifs) window.refreshHeaderNotifs();
+								if (window.refreshDwmBadge) window.refreshDwmBadge();
 							});
 				});
 	}//function close

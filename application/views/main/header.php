@@ -1297,9 +1297,13 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 })();
                 </script>
                 <script>
+                var _hdrNotifBusy = false;
+                var _hdrNotifPostTimer = null;
                 function refreshHeaderNotifs() {
-                    if (typeof jQuery === 'undefined') return;
-                    jQuery.getJSON("<?php echo base_url('index.php/Welcome/notifications_json'); ?>", function(res) {
+                    if (typeof jQuery === 'undefined' || _hdrNotifBusy) return;
+                    _hdrNotifBusy = true;
+                    jQuery.getJSON("<?php echo base_url('index.php/Welcome/notifications_json'); ?>?_t=" + Date.now(), function(res) {
+                        _hdrNotifBusy = false;
                         if (!res) return;
                         var cnt = parseInt(res.total_count, 10) || 0;
                         var $b = jQuery('#hdrNotifBadge');
@@ -1319,6 +1323,8 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                   + '</a>';
                         }
                         jQuery('#hdrNotifList').html(html);
+                    }).fail(function() {
+                        _hdrNotifBusy = false;
                     });
                 }
                 function pushFactoryDigestNow(btn) {
@@ -1337,11 +1343,39 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     });
                 }
                 (function() {
+                    function wireLiveNotifTriggers() {
+                        if (typeof jQuery === 'undefined') return;
+                        var btn = document.getElementById('hdrNotifBtn');
+                        if (btn && !btn._notifBound) {
+                            btn._notifBound = true;
+                            btn.addEventListener('click', function() { refreshHeaderNotifs(); });
+                        }
+                        // Refresh alerts & DWM immediately after any AJAX POST save in the same tab
+                        if (!window._hdrNotifAjaxBound) {
+                            window._hdrNotifAjaxBound = true;
+                            jQuery(document).ajaxComplete(function(evt, xhr, settings) {
+                                var m = String((settings && settings.type) || 'GET').toUpperCase();
+                                var u = String((settings && settings.url) || '');
+                                if (m !== 'POST') return;
+                                if (/Page\/pagename|notifications_json|Ownerai\/page_context|Ownerai\/ask_page_ai|Dwm\/|quick_sticky|poll_now|bots_list/i.test(u)) return;
+                                if (_hdrNotifPostTimer) clearTimeout(_hdrNotifPostTimer);
+                                _hdrNotifPostTimer = setTimeout(function() {
+                                    refreshHeaderNotifs();
+                                    if (window.refreshDwmBadge) window.refreshDwmBadge();
+                                }, 450);
+                            });
+                        }
+                        window.addEventListener('popstate', function() {
+                            refreshHeaderNotifs();
+                            if (window.refreshDwmBadge) window.refreshDwmBadge();
+                        });
+                    }
                     function bootNotifs() {
                         if (typeof jQuery !== 'undefined') {
+                            wireLiveNotifTriggers();
                             refreshHeaderNotifs();
                         } else if (typeof fetch === 'function') {
-                            fetch("<?php echo base_url('index.php/Welcome/notifications_json'); ?>", { credentials: 'same-origin' })
+                            fetch("<?php echo base_url('index.php/Welcome/notifications_json'); ?>?_t=" + Date.now(), { credentials: 'same-origin' })
                                 .then(function(r){ return r.json(); })
                                 .then(function(res){
                                     if (!res) return;
@@ -1359,7 +1393,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                     } else {
                         window.addEventListener('load', function() {
                             setTimeout(bootNotifs, 400);
-                            setInterval(refreshHeaderNotifs, 300000);
+                            setInterval(refreshHeaderNotifs, 60000);
                         });
                     }
                 })();
