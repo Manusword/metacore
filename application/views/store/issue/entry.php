@@ -48,7 +48,10 @@ $issue_types = array(
 );
 
 $purposes = array('Production', 'Maintenance', 'General / Office', 'Tool Room', 'R&D / Sample', 'Packing / Dispatch', 'Other');
-$shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
+$shifts = array('General', 'Shift A', 'Shift B');
+$units_list = isset($unit) && is_array($unit) ? $unit : array();
+$emp_list = isset($active_employees) && is_array($active_employees) ? $active_employees : array();
+$is_rm_initial = ($cur_issue_type === 'RM');
 ?>
 
 <style>
@@ -157,11 +160,16 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
     }
     .iss-item-grid {
         display: grid;
-        grid-template-columns: minmax(195px, 2.2fr) minmax(120px, 1.15fr) 62px 92px 76px 84px 88px 80px minmax(135px, 1.3fr) 36px;
+        grid-template-columns: minmax(185px, 2.1fr) minmax(175px, 1.6fr) 78px 92px 76px 82px 86px 78px minmax(125px, 1.2fr) 36px;
         gap: 8px; align-items: end;
     }
+    #iss_items_container.iss-hide-lot .iss-lot-col { display: none !important; }
+    #iss_items_container.iss-hide-lot .iss-item-grid {
+        grid-template-columns: minmax(215px, 2.5fr) 82px 96px 82px 86px 90px 82px minmax(150px, 1.5fr) 36px;
+    }
     @media (max-width: 1200px) {
-        .iss-item-grid { grid-template-columns: repeat(5, minmax(115px, 1fr)); }
+        .iss-item-grid,
+        #iss_items_container.iss-hide-lot .iss-item-grid { grid-template-columns: repeat(4, minmax(125px, 1fr)); }
     }
     @media (max-width: 768px) {
         .iss-item-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
@@ -378,7 +386,7 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
             </div>
         </div>
 
-        <div id="iss_items_container">
+        <div id="iss_items_container" class="<?php echo $is_rm_initial ? '' : 'iss-hide-lot'; ?>">
             <?php
             if (isset($res3) && count($res3) > 0) {
                 $k = 1000;
@@ -388,13 +396,14 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
                     $pname = isset($product2[0]['name']) ? $product2[0]['name'] : '';
 
                     $cpro = $this->Productmodel->get_product_column_data_with_id($product_id2, 'unit_id');
-                    $current_unit_name = isset($cpro[0]['unit_id']) ? $this->Base->get_unit_name_from_id($cpro[0]['unit_id']) : '';
+                    $current_unit_id = isset($cpro[0]['unit_id']) ? intval($cpro[0]['unit_id']) : 0;
                     $row_req_qty = isset($w['qunt']) ? $w['qunt'] : '';
                     $row_rem = isset($w['rowremrks']) ? $w['rowremrks'] : '';
+                    $row_lot = isset($w['lotno']) ? trim((string)$w['lotno']) : '';
             ?>
                     <div id="readrootjr<?php echo $k; ?>" class="iss-item-card">
                         <input type="hidden" class="oldproductid" id="oldproductid_<?php echo $k; ?>" value="<?php echo htmlspecialchars($product_id2); ?>" />
-                        <input type="hidden" class="oldlotno" id="oldlotno_<?php echo $k; ?>" value="<?php echo htmlspecialchars($w['lotno']); ?>" />
+                        <input type="hidden" class="oldlotno" id="oldlotno_<?php echo $k; ?>" value="<?php echo htmlspecialchars($row_lot); ?>" />
                         <input type="hidden" class="oldgrade" id="oldgrade_<?php echo $k; ?>" value="<?php echo htmlspecialchars($w['grade']); ?>" />
                         <input type="hidden" class="oldqty" id="oldqty_<?php echo $k; ?>" value="<?php echo htmlspecialchars($w['issuequnt']); ?>" />
                         <input type="hidden" class="oldamt" id="oldamt_<?php echo $k; ?>" value="<?php echo htmlspecialchars($w['amt']); ?>" />
@@ -407,16 +416,27 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
                         <div class="iss-item-grid">
                             <div>
                                 <label class="iss-field-lbl">Product / Item *</label>
-                                <input type="text" class="form-control goods2" id="goods2_<?php echo $k; ?>" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.40 38B..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" value="<?php echo htmlspecialchars($pname); ?>" />
+                                <input type="text" class="form-control goods2" id="goods2_<?php echo $k; ?>" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.370 62A..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" value="<?php echo htmlspecialchars($pname); ?>" />
                             </div>
-                            <div>
+                            <div class="iss-lot-col">
                                 <label class="iss-field-lbl">Heat / Lot No.</label>
-                                <input type="text" class="form-control lotno" name="lotno[]" id="lotno_<?php echo $k; ?>" list="lotlist_<?php echo $k; ?>" autocomplete="off" placeholder="Auto / Heat No." value="<?php echo isset($w['lotno']) ? htmlspecialchars($w['lotno']) : ''; ?>" />
-                                <datalist id="lotlist_<?php echo $k; ?>"></datalist>
+                                <select class="form-control lotno" name="lotno[]" id="lotno_<?php echo $k; ?>" data-saved-lot="<?php echo htmlspecialchars($row_lot); ?>" onchange="onIssueLotChange(this)">
+                                    <option value="">-- Select Lot --</option>
+                                    <?php if ($row_lot !== ''): ?>
+                                        <option value="<?php echo htmlspecialchars($row_lot); ?>" selected><?php echo htmlspecialchars($row_lot); ?></option>
+                                    <?php endif; ?>
+                                </select>
                             </div>
                             <div>
                                 <label class="iss-field-lbl">UOM</label>
-                                <input type="text" readonly class="form-control uom" id="uom_<?php echo $k; ?>" value="<?php echo htmlspecialchars($current_unit_name); ?>" />
+                                <select class="form-control uom" name="uom[]" id="uom_<?php echo $k; ?>">
+                                    <option value="">Unit</option>
+                                    <?php foreach ($units_list as $u): ?>
+                                        <option value="<?php echo intval($u['unit_id']); ?>" <?php if ($current_unit_id === intval($u['unit_id'])) echo 'selected'; ?>>
+                                            <?php echo htmlspecialchars($u['name']); ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
                             <div>
                                 <label class="iss-field-lbl">Avail. Qty</label>
@@ -468,16 +488,22 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
                     <div class="iss-item-grid">
                         <div>
                             <label class="iss-field-lbl">Product / Item *</label>
-                            <input type="text" class="form-control goods2" id="goods2_101" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.40 38B..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" />
+                            <input type="text" class="form-control goods2" id="goods2_101" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.370 62A..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" />
                         </div>
-                        <div>
+                        <div class="iss-lot-col">
                             <label class="iss-field-lbl">Heat / Lot No.</label>
-                            <input type="text" class="form-control lotno" name="lotno[]" id="lotno_101" list="lotlist_101" autocomplete="off" placeholder="Auto / Heat No." value="" />
-                            <datalist id="lotlist_101"></datalist>
+                            <select class="form-control lotno" name="lotno[]" id="lotno_101" onchange="onIssueLotChange(this)">
+                                <option value="">-- Select Lot --</option>
+                            </select>
                         </div>
                         <div>
                             <label class="iss-field-lbl">UOM</label>
-                            <input type="text" readonly class="form-control uom" id="uom_101" placeholder="-" />
+                            <select class="form-control uom" name="uom[]" id="uom_101">
+                                <option value="">Unit</option>
+                                <?php foreach ($units_list as $u): ?>
+                                    <option value="<?php echo intval($u['unit_id']); ?>"><?php echo htmlspecialchars($u['name']); ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div>
                             <label class="iss-field-lbl">Avail. Qty</label>
@@ -530,16 +556,22 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
             <div class="iss-item-grid">
                 <div>
                     <label class="iss-field-lbl">Product / Item *</label>
-                    <input type="text" class="form-control goods2" id="goods2_" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.40 38B..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" />
+                    <input type="text" class="form-control goods2" id="goods2_" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.370 62A..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" />
                 </div>
-                <div>
+                <div class="iss-lot-col">
                     <label class="iss-field-lbl">Heat / Lot No.</label>
-                    <input type="text" class="form-control lotno" name="lotno[]" id="lotno_" autocomplete="off" placeholder="Auto / Heat No." value="" />
-                    <datalist id="lotlist_"></datalist>
+                    <select class="form-control lotno" name="lotno[]" id="lotno_" onchange="onIssueLotChange(this)">
+                        <option value="">-- Select Lot --</option>
+                    </select>
                 </div>
                 <div>
                     <label class="iss-field-lbl">UOM</label>
-                    <input type="text" readonly class="form-control uom" id="uom_" placeholder="-" />
+                    <select class="form-control uom" name="uom[]" id="uom_">
+                        <option value="">Unit</option>
+                        <?php foreach ($units_list as $u): ?>
+                            <option value="<?php echo intval($u['unit_id']); ?>"><?php echo htmlspecialchars($u['name']); ?></option>
+                        <?php endforeach; ?>
+                    </select>
                 </div>
                 <div>
                     <label class="iss-field-lbl">Avail. Qty</label>
@@ -613,7 +645,24 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
 
             <div class="col-md-3 col-sm-6 mb-3">
                 <label class="iss-label" for="received_by_global">Received By</label>
-                <input type="text" class="form-control" id="received_by_global" placeholder="Operator / receiver name..." onKeyUp="op_search(this.id)" value="<?php echo htmlspecialchars($cur_received_by); ?>">
+                <select class="form-control" id="received_by_global" name="received_by_global">
+                    <option value="">-- Select Employee --</option>
+                    <?php
+                    $rec_found = false;
+                    foreach ($emp_list as $em):
+                        $ename = trim((string)($em['emp_name'] ?? ''));
+                        $ecode = trim((string)($em['emp_code'] ?? ''));
+                        if ($ename === '' && $ecode === '') continue;
+                        $elbl = $ename . ($ecode !== '' ? ' (' . $ecode . ')' : '');
+                        $sel = ($cur_received_by !== '' && ($cur_received_by === $elbl || $cur_received_by === $ename || $cur_received_by === $ecode)) ? 'selected' : '';
+                        if ($sel) $rec_found = true;
+                    ?>
+                        <option value="<?php echo htmlspecialchars($elbl); ?>" <?php echo $sel; ?>><?php echo htmlspecialchars($elbl); ?></option>
+                    <?php endforeach; ?>
+                    <?php if ($cur_received_by !== '' && !$rec_found): ?>
+                        <option value="<?php echo htmlspecialchars($cur_received_by); ?>" selected><?php echo htmlspecialchars($cur_received_by); ?></option>
+                    <?php endif; ?>
+                </select>
             </div>
 
             <div class="col-md-3 col-sm-6 mb-3">
@@ -661,6 +710,11 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
     }
 
     function applyIssueTypeFields() {
+        var isRm = ($('#issue_type').val() === 'RM');
+        $('#iss_items_container').toggleClass('iss-hide-lot', !isRm);
+        if (!isRm) {
+            $('#iss_items_container select.lotno').val('');
+        }
         $('#iss_items_container [id^="goods2_"]').each(function() {
             var idAttr = $(this).attr('id');
             if (!idAttr) return;
@@ -668,6 +722,35 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
             if (id_no !== '' && $('#goods_' + id_no).val()) {
                 fun_issue_product_get_qty('goods2_' + id_no);
             }
+        });
+    }
+
+    function onIssueLotChange(sel) {
+        var idAttr = $(sel).attr('id') || '';
+        var id_no = idAttr.indexOf('_') !== -1 ? idAttr.substring(idAttr.indexOf('_') + 1) : '';
+        if (!id_no) return;
+        var opt = sel.options[sel.selectedIndex];
+        var lotVal = $(sel).val() || '';
+        if (lotVal && opt && opt.getAttribute('data-qty') !== null) {
+            var q = parseFloat(opt.getAttribute('data-qty')) || 0;
+            var p = parseFloat(opt.getAttribute('data-pkg')) || 0;
+            $('#totalqty_' + id_no).val(q.toFixed(2));
+            $('#availpkg_' + id_no).val(Number(p.toFixed(2)));
+            checkRowStockState(id_no);
+            return;
+        }
+        // If no lot selected, show overall product stock
+        var product_id = $('#goods_' + id_no).val();
+        if (!product_id) return;
+        jQuery.post("<?php echo base_url() . 'index.php/Store/get_total_qty_with_product_id_grade_lotno'; ?>",
+        { product_id: product_id, lotno_val: lotVal, grade_val: '' },
+        function(data) {
+            var raw = $.trim(String(data || ''));
+            var qtyMatch = raw.match(/^-?\d+(?:\.\d+)?/);
+            var pkgMatch = raw.match(/P:\s*(-?\d+(?:\.\d+)?)/i);
+            $('#totalqty_' + id_no).val((qtyMatch ? parseFloat(qtyMatch[0]) : 0).toFixed(2));
+            $('#availpkg_' + id_no).val(Number((pkgMatch ? parseFloat(pkgMatch[1]) : 0).toFixed(2)));
+            checkRowStockState(id_no);
         });
     }
 
@@ -719,61 +802,68 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
     }
 
     function fun_auto_issue_product_uom(id_no, product_id) {
-        var uom_id = '#uom_' + id_no;
-        jQuery.post("<?php echo base_url() . 'index.php/Product/get_unit_name_from_id'; ?>",
-        {
-            product_id: product_id,
-        },
-        function(data) {
-            $(uom_id).val(data);
-            fun_issue_product_get_qty('goods2_' + id_no);
-            recalcIssueSummary();
-        });
+        // UOM select + Lot dropdown + Stock are all fetched together in fun_issue_product_get_qty
+        fun_issue_product_get_qty('goods2_' + id_no);
+        recalcIssueSummary();
     }
 
-    // Fetch stock split cleanly into Avail. Qty (#totalqty_) and Avail. Pkg (#availpkg_) + Heat/Lot datalist
+    // Fetch UOM (from invoice entry / product master), Lot dropdown (with qty & coil/pkg), and live Avail. Qty & Avail. Pkg
     function fun_issue_product_get_qty(id) {
         var id_no = id.substring(id.indexOf('_') + 1);
         var product_id = $('#goods_' + id_no).val();
         if (!product_id) return;
 
-        jQuery.post("<?php echo base_url() . 'index.php/Store/get_total_qty_with_product_id_grade_lotno'; ?>",
-        {
-            product_id: product_id,
-            lotno_val: '',
-            grade_val: '',
-        },
-        function(data) {
-            var raw = $.trim(String(data || ''));
-            var qtyMatch = raw.match(/^-?\d+(?:\.\d+)?/);
-            var pkgMatch = raw.match(/P:\s*(-?\d+(?:\.\d+)?)/i);
-            var qNum = qtyMatch ? parseFloat(qtyMatch[0]) : 0;
-            var pNum = pkgMatch ? parseFloat(pkgMatch[1]) : 0;
-            $('#totalqty_' + id_no).val(qNum.toFixed(2));
-            $('#availpkg_' + id_no).val(Number(pNum.toFixed(2)));
-            checkRowStockState(id_no);
-        });
+        var isRm = ($('#issue_type').val() === 'RM');
+        var lotSel = $('#lotno_' + id_no);
+        var uomSel = $('#uom_' + id_no);
+        var prevLot = lotSel.val() || lotSel.attr('data-saved-lot') || '';
 
-        var lotInp = $('#lotno_' + id_no);
-        var dlId = 'lotlist_' + id_no;
-        if (lotInp.length) {
-            lotInp.attr('list', dlId);
-            if (!$('#' + dlId).length) {
-                lotInp.after('<datalist id="' + dlId + '"></datalist>');
+        $.getJSON("<?php echo base_url() . 'index.php/Store/get_product_lotno_options_json'; ?>", { product_id: product_id }, function(res) {
+            if (!res) return;
+
+            // 1. Auto-select UOM from unit table (invoice entry unit -> product unit)
+            if (uomSel.length && res.unit_id && parseInt(res.unit_id, 10) > 0) {
+                uomSel.val(String(res.unit_id));
             }
-            $.getJSON("<?php echo base_url() . 'index.php/Store/get_product_lotno_options_json'; ?>", { product_id: product_id }, function(res) {
-                var dl = $('#' + dlId);
-                dl.empty();
-                if (res && res.lots && res.lots.length > 0) {
-                    res.lots.forEach(function(it) {
-                        dl.append($('<option></option>').attr('value', it.lotno).text(it.label || it.lotno));
-                    });
-                    if (!$.trim(lotInp.val()) && res.default_lot) {
-                        lotInp.val(res.default_lot);
+
+            // 2. Populate Heat / Lot No. select box with qty & coil/pkg
+            if (lotSel.length) {
+                lotSel.empty();
+                lotSel.append($('<option></option>').attr('value', '').text('-- Select Lot --'));
+                var lots = res.lots || [];
+                var matchedPrev = false;
+                lots.forEach(function(it) {
+                    var opt = $('<option></option>')
+                        .attr('value', it.lotno)
+                        .attr('data-qty', it.qty)
+                        .attr('data-pkg', it.pkg || 0)
+                        .text(it.label || it.lotno);
+                    if (prevLot && it.lotno === prevLot) {
+                        opt.prop('selected', true);
+                        matchedPrev = true;
                     }
+                    lotSel.append(opt);
+                });
+                if (prevLot && !matchedPrev) {
+                    lotSel.append($('<option></option>').attr('value', prevLot).prop('selected', true).text(prevLot));
+                } else if (!prevLot && isRm && lots.length === 1) {
+                    lotSel.val(lots[0].lotno);
                 }
-            });
-        }
+                lotSel.removeAttr('data-saved-lot');
+            }
+
+            // 3. Set Avail. Qty & Avail. Pkg (lot-specific if RM & lot selected, else total product stock)
+            var selLot = isRm && lotSel.length ? (lotSel.val() || '') : '';
+            if (selLot && lotSel.length) {
+                onIssueLotChange(lotSel[0]);
+            } else {
+                var tq = parseFloat(res.total_qty || 0) || 0;
+                var tp = parseFloat(res.total_pkg || 0) || 0;
+                $('#totalqty_' + id_no).val(tq.toFixed(2));
+                $('#availpkg_' + id_no).val(Number(tp.toFixed(2)));
+                checkRowStockState(id_no);
+            }
+        });
     }
 
     $(document).ready(function() {

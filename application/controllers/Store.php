@@ -87,24 +87,20 @@ class Store extends CI_Controller {
 	{
   		if(isset($_REQUEST['product_id']))
 		{
-			$product_id = $_REQUEST['product_id'];
-			//$lotno_val = isset($_REQUEST['lotno_val']) ? $_REQUEST['lotno_val'] : '';
-			//$grade_val = isset($_REQUEST['grade_val']) ? $_REQUEST['grade_val'] : '';
+			$product_id = intval($_REQUEST['product_id']);
+			$lotno_val = isset($_REQUEST['lotno_val']) ? trim((string)$_REQUEST['lotno_val']) : '';
 			
 			// Build query dynamically based on parameters
-			$this->db->select('SUM(recive_stock_level) as qty, SUM(pkg) as pkg');
+			$this->db->select('SUM(recive_stock_level) as qty, SUM(COALESCE(pkg, 0)) as pkg');
 			$this->db->where('product_id', $product_id);
-			// if (!empty($lotno_val)) {
-			// 	$this->db->where('lotno', $lotno_val);
-			// }
-			// if (!empty($grade_val)) {
-			// 	$this->db->where('product_grade_id', $grade_val);
-			// }
+			if ($lotno_val !== '') {
+				$this->db->where('lotno', $lotno_val);
+			}
 			$res = $this->db->get('product_stock')->row_array();
 			
 			if(!empty($res) && $res['qty'] !== null){
 				$qty = number_format(round(floatval($res['qty']), 2), 2, '.', '');
-				$pkg = intval($res['pkg']);
+				$pkg = round(floatval($res['pkg']), 2);
 			}else{
 				$qty = '0.00'; $pkg = 0;
 			}
@@ -112,15 +108,36 @@ class Store extends CI_Controller {
 		}//product id
 	}//function close
 
-	// AJAX: Fetch active Heat / Lot No. options for a Store Product (product_stock + qc_rm_inspection fallback)
+	// AJAX: Fetch active Heat / Lot No. options (with qty & pkg) + UOM unit_id for a Store Product
 	public function get_product_lotno_options_json()
 	{
 		header('Content-Type: application/json');
 		$pid = intval($this->input->get_post('product_id'));
 		if ($pid <= 0) {
-			echo json_encode(array('lots' => array(), 'default_lot' => ''));
+			echo json_encode(array('lots' => array(), 'default_lot' => '', 'unit_id' => 0, 'total_qty' => 0, 'total_pkg' => 0));
 			return;
 		}
+
+		// Resolve unit_id: prefer latest purchase invoice entry unitname_id, fallback to product.unit_id
+		$unit_id = 0;
+		if ($this->db->table_exists('product_invoice_entry_details')) {
+			$inv_u = $this->db->query("
+				SELECT unitname_id FROM product_invoice_entry_details
+				WHERE product_id = ? AND COALESCE(unitname_id, 0) > 0
+				ORDER BY details_id DESC LIMIT 1
+			", array($pid))->row_array();
+			if (!empty($inv_u['unitname_id'])) $unit_id = intval($inv_u['unitname_id']);
+		}
+		if ($unit_id <= 0 && $this->db->table_exists('product')) {
+			$pu = $this->db->select('unit_id')->from('product')->where('product_id', $pid)->get()->row_array();
+			if (!empty($pu['unit_id'])) $unit_id = intval($pu['unit_id']);
+		}
+
+		$tot_row = $this->db->select('SUM(recive_stock_level) AS qty, SUM(COALESCE(pkg, 0)) AS pkg')
+			->from('product_stock')->where('product_id', $pid)->get()->row_array();
+		$total_qty = !empty($tot_row['qty']) ? round(floatval($tot_row['qty']), 2) : 0;
+		$total_pkg = !empty($tot_row['pkg']) ? round(floatval($tot_row['pkg']), 2) : 0;
+
 		$rows = $this->Storemodel->get_all_lotno_list_with_product_id($pid);
 		$lots = array();
 		$seen = array();
@@ -128,10 +145,13 @@ class Store extends CI_Controller {
 			$ln = trim((string)($r['lotno'] ?? ''));
 			if ($ln !== '' && !isset($seen[strtolower($ln)])) {
 				$seen[strtolower($ln)] = true;
+				$lqty = round(floatval($r['qty'] ?? 0), 2);
+				$lpkg = round(floatval($r['pkg'] ?? 0), 2);
 				$lots[] = array(
 					'lotno' => $ln,
-					'qty'   => round(floatval($r['qty'] ?? 0), 2),
-					'label' => $ln . ' (' . number_format(floatval($r['qty'] ?? 0), 2) . ' Kg' . (!empty($r['sname']) ? ' • ' . $r['sname'] : '') . ')',
+					'qty'   => $lqty,
+					'pkg'   => $lpkg,
+					'label' => $ln . ' — ' . number_format($lqty, 2) . ' Kg | ' . $lpkg . ' Coil/Pkg' . (!empty($r['sname']) ? ' (' . $r['sname'] . ')' : ''),
 				);
 			}
 		}
@@ -158,7 +178,8 @@ class Store extends CI_Controller {
 					$lots[] = array(
 						'lotno' => $hn,
 						'qty'   => round($q_wt, 2),
-						'label' => $hn . ' (' . $qr['rm_qc_no'] . ($q_wt > 0 ? ' • ' . number_format($q_wt, 2) . ' Kg' : '') . ')',
+						'pkg'   => 0,
+						'label' => $hn . ' — ' . number_format($q_wt, 2) . ' Kg | 0 Coil/Pkg (' . $qr['rm_qc_no'] . ')',
 					);
 				}
 			}
@@ -166,6 +187,9 @@ class Store extends CI_Controller {
 		echo json_encode(array(
 			'lots'        => $lots,
 			'default_lot' => !empty($lots[0]['lotno']) ? $lots[0]['lotno'] : '',
+			'unit_id'     => $unit_id,
+			'total_qty'   => $total_qty,
+			'total_pkg'   => $total_pkg,
 		));
 	}
 
@@ -463,6 +487,10 @@ class Store extends CI_Controller {
 		}//strlen
 		$result['dept']=$this->Base->get_all_dept();
 		$result['grade']=$this->Base->get_all_grade();
+		$result['unit']=$this->Base->get_all_unit();
+		$result['active_employees'] = $this->db->table_exists('employee')
+			? $this->db->query("SELECT id, emp_code, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS emp_name FROM employee WHERE status = 'Active' ORDER BY first_name ASC, last_name ASC")->result_array()
+			: array();
 		$this->load->view('store/issue/entry',$result);
 	}//function close
 

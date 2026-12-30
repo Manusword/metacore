@@ -417,10 +417,11 @@ class Storemodel extends CI_Model
     public function get_all_lotno_list_with_product_id($product_id)
 	{
         $pid = (int)$product_id;
-        $sql = "SELECT A.lotno, A.product_grade_id, A.qty, S.name AS sname, B.invoice_date
+        $sql = "SELECT A.lotno, A.product_grade_id, A.qty, A.pkg, S.name AS sname, B.invoice_date
                 FROM (
                     SELECT product_id, lotno, MAX(product_grade_id) AS product_grade_id,
-                           ROUND(SUM(recive_stock_level), 2) AS qty
+                           ROUND(SUM(recive_stock_level), 2) AS qty,
+                           ROUND(SUM(COALESCE(pkg, 0)), 2) AS pkg
                     FROM product_stock
                     WHERE product_id = '$pid' AND recive_stock_level > 0
                     GROUP BY product_id, lotno

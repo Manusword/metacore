@@ -2719,8 +2719,8 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         waitForAjaxIdle(function() {
             if (activeRoute !== runRoute) { finish(); return; }
 
-            // Step 1: Restore parent trigger selects first (supplier_id, rmqc_inv_det_id, dept, customer_id, etc.)
-            var parentIds = ['supplier_id', 'rmqc_inv_det_id', 'dept', 'customer_id', 'party_id', 'company_id', 'machine_id'];
+            // Step 1: Restore parent trigger selects first (supplier_id, rmqc_inv_det_id, issue_type, dept, customer_id, etc.)
+            var parentIds = ['issue_type', 'supplier_id', 'rmqc_inv_det_id', 'dept', 'customer_id', 'party_id', 'company_id', 'machine_id'];
             var triggeredParent = false;
             if (draft.byId) {
                 parentIds.forEach(function(pid) {
@@ -2836,8 +2836,28 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                                 if (typeof window.recheckAllCoils === 'function') window.recheckAllCoils(false);
                                 if (typeof window.recalcRmSummary === 'function') window.recalcRmSummary();
                             } else if (rep.type === 'store_issue') {
+                                // Trigger lot/stock fetch for restored product rows, then re-apply saved lotno & uom once AJAX finishes
                                 if (typeof window.applyIssueTypeFields === 'function') window.applyIssueTypeFields();
                                 if (typeof window.recalcIssueSummary === 'function') window.recalcIssueSummary();
+                                if (draft.rows && draft.rows.length) {
+                                    waitForAjaxIdle(function() {
+                                        if (activeRoute !== runRoute) return;
+                                        var rf2 = getVisibleRepeatRows(container);
+                                        for (var si = 0; si < Math.min(draft.rows.length, rf2.rows.length); si++) {
+                                            var svLot = draft.rows[si]['name:lotno[]'];
+                                            var lotEl = findRowInput(rf2.rows[si], 'name:lotno[]');
+                                            if (svLot && lotEl && hasSelectOption(lotEl, svLot)) {
+                                                setElValue(lotEl, svLot, true);
+                                            }
+                                            var svUom = draft.rows[si]['name:uom[]'];
+                                            var uomEl = findRowInput(rf2.rows[si], 'name:uom[]');
+                                            if (svUom && uomEl && hasSelectOption(uomEl, svUom)) {
+                                                setElValue(uomEl, svUom, false);
+                                            }
+                                        }
+                                        if (typeof window.recalcIssueSummary === 'function') window.recalcIssueSummary();
+                                    }, 3000);
+                                }
                             } else if (typeof window.recalcRmSummary === 'function') {
                                 window.recalcRmSummary();
                             }
