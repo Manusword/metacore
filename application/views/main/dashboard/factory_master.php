@@ -114,6 +114,21 @@ $monthStart = date('Y-m-01');
     .fmd-b.warn { background: var(--erp-amber-soft); color: var(--erp-amber); }
     .fmd-b.bad  { background: var(--erp-red-soft);   color: var(--erp-red); }
     .fmd-b.info { background: var(--erp-cyan-soft);  color: var(--erp-cyan); }
+    .fmd-card .apexcharts-tooltip {
+        background: #0f172a !important;
+        color: #f8fafc !important;
+        border: 1px solid #334155 !important;
+        box-shadow: 0 10px 26px rgba(0,0,0,0.42) !important;
+        z-index: 99 !important;
+        opacity: 1 !important;
+    }
+    html[data-theme="light"] .fmd-card .apexcharts-tooltip {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: 0 10px 24px rgba(15,23,42,0.16) !important;
+    }
+    .fmd-card .apexcharts-tooltip * { color: inherit !important; }
 </style>
 
 <div class="main-content fmd-wrap">
@@ -458,6 +473,31 @@ function reloadFmDash() {
         }).render();
     }
 
+    // Helper for guaranteed-visible rich Donut hover tooltip (works in all ApexCharts versions & both themes)
+    function makeDonutTooltip(unitSuffix) {
+        return {
+            enabled: true,
+            fillSeriesColor: false,
+            theme: isLight ? 'light' : 'dark',
+            custom: function(opts) {
+                var idx = opts.seriesIndex;
+                var val = parseFloat((opts.series && opts.series[idx]) || 0);
+                var tot = (opts.series || []).reduce(function(a, b){ return a + (parseFloat(b) || 0); }, 0);
+                var pct = tot > 0 ? ((val / tot) * 100).toFixed(1) : '0.0';
+                var lbl = (opts.w && opts.w.globals && opts.w.globals.labels && opts.w.globals.labels[idx]) ? opts.w.globals.labels[idx] : '';
+                var clr = (opts.w && opts.w.globals && opts.w.globals.colors && opts.w.globals.colors[idx]) ? opts.w.globals.colors[idx] : '#e37209';
+                var valStr = (unitSuffix === 'Kg') ? (val.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Kg') : (Math.round(val).toLocaleString('en-IN') + (unitSuffix ? ' ' + unitSuffix : ''));
+                return '<div style="padding:8px 11px; font-size:12px; line-height:1.45;">' +
+                       '<div style="display:flex; align-items:center; gap:6px; font-weight:800; margin-bottom:2px;">' +
+                       '<span style="width:9px; height:9px; border-radius:50%; background:' + clr + '; display:inline-block;"></span>' +
+                       '<span>' + lbl + '</span></div>' +
+                       '<div>Value: <b style="color:' + clr + ';">' + valStr + '</b> &bull; Share: <b>' + pct + '%</b></div>' +
+                       '<div style="font-size:10.5px; opacity:0.75;">Total Pool: ' + (unitSuffix === 'Kg' ? tot.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Kg' : Math.round(tot).toLocaleString('en-IN')) + '</div>' +
+                       '</div>';
+            }
+        };
+    }
+
     // 2. Inventory Pool Donut (RM / WIP / FG)
     var el2 = document.querySelector('#fmStockDonut');
     if (el2) {
@@ -471,7 +511,20 @@ function reloadFmDash() {
                 colors: ['#e37209', '#f59e0b', '#10b981'],
                 legend: { position: 'bottom' },
                 dataLabels: { enabled: true },
-                tooltip: { y: { formatter: function(v){ return v.toLocaleString('en-IN') + ' Kg'; } } }
+                plotOptions: {
+                    pie: {
+                        donut: {
+                            size: '62%',
+                            labels: {
+                                show: true,
+                                name: { show: true, fontSize: '12px', fontWeight: 700 },
+                                value: { show: true, fontSize: '15px', fontWeight: 800, formatter: function(v){ return parseFloat(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Kg'; } },
+                                total: { show: true, label: 'Total Stock', formatter: function(w){ var t = w.globals.seriesTotals.reduce(function(a,b){ return a + b; }, 0); return t.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Kg'; } }
+                            }
+                        }
+                    }
+                },
+                tooltip: makeDonutTooltip('Kg')
             }).render();
         } else {
             el2.innerHTML = '<div style="text-align:center; padding:60px 10px; color:var(--erp-text-muted); font-size:12px;">No stock recorded yet.</div>';
@@ -491,7 +544,21 @@ function reloadFmDash() {
                 labels: ['Covered by FG Ready', 'In Running Plan', 'Net Shortage (Unplanned)'],
                 colors: ['#10b981', '#06b6d4', '#ef4444'],
                 legend: { position: 'bottom' },
-                tooltip: { y: { formatter: function(v){ return v.toLocaleString('en-IN') + ' Kg'; } } }
+                dataLabels: { enabled: true },
+                plotOptions: {
+                    pie: {
+                        donut: {
+                            size: '62%',
+                            labels: {
+                                show: true,
+                                name: { show: true, fontSize: '12px', fontWeight: 700 },
+                                value: { show: true, fontSize: '15px', fontWeight: 800, formatter: function(v){ return parseFloat(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Kg'; } },
+                                total: { show: true, label: 'Pending Orders', formatter: function(w){ var t = w.globals.seriesTotals.reduce(function(a,b){ return a + b; }, 0); return t.toLocaleString('en-IN', { maximumFractionDigits: 1 }) + ' Kg'; } }
+                            }
+                        }
+                    }
+                },
+                tooltip: makeDonutTooltip('Kg')
             }).render();
         } else {
             el3.innerHTML = '<div style="text-align:center; padding:60px 10px; color:var(--erp-text-muted); font-size:12px;">No pending customer orders.</div>';
@@ -533,7 +600,21 @@ function reloadFmDash() {
                 series: [oOn, oAch, oRisk],
                 labels: ['On Track', 'Achieved', 'At Risk'],
                 colors: ['#0ea5e9', '#10b981', '#ef4444'],
-                legend: { position: 'bottom' }
+                legend: { position: 'bottom' },
+                plotOptions: {
+                    pie: {
+                        donut: {
+                            size: '62%',
+                            labels: {
+                                show: true,
+                                name: { show: true, fontSize: '11.5px', fontWeight: 700 },
+                                value: { show: true, fontSize: '14px', fontWeight: 800 },
+                                total: { show: true, label: 'Objectives' }
+                            }
+                        }
+                    }
+                },
+                tooltip: makeDonutTooltip('KPIs')
             }).render();
         } else {
             elIsoObj.innerHTML = '<div style="text-align:center; padding:55px 10px; color:var(--erp-text-muted); font-size:12px;">No ISO objectives logged yet.</div>';
