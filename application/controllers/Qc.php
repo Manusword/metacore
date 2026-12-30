@@ -1094,11 +1094,28 @@ class Qc extends CI_Controller
 			$tot_coil_wt += floatval($cs['coil_weight']);
 		}
 		$tot_coil_wt = round($tot_coil_wt, 2);
-		if ($inv_net_wt > 0 && $tot_coil_wt > $inv_net_wt) {
-			$ex_wt = round($tot_coil_wt - $inv_net_wt, 2);
+		if ($inv_net_wt > 0 && abs($tot_coil_wt - $inv_net_wt) > 0.001) {
+			$df_wt = round($tot_coil_wt - $inv_net_wt, 2);
+			$sign  = ($df_wt > 0) ? '+' : '';
 			echo json_encode(array(
 				'status'  => 'error',
-				'message' => "Total Inspected Weight ({$tot_coil_wt} Kg) cannot exceed Invoiced Net Wt ({$inv_net_wt} Kg) by +{$ex_wt} Kg. Please adjust coil weights.",
+				'message' => "Total Inspected Weight (Pass + Deviation + Reject = {$tot_coil_wt} Kg) must exactly equal Invoiced Net Wt ({$inv_net_wt} Kg). Difference: {$sign}{$df_wt} Kg. Neither less nor more can be saved.",
+			));
+			return;
+		}
+
+		$inv_net_wt = round(floatval($inv['net'] ?? 0), 2);
+		$tot_coil_wt = 0.0;
+		foreach ($coils_save as $cs) {
+			$tot_coil_wt += floatval($cs['coil_weight']);
+		}
+		$tot_coil_wt = round($tot_coil_wt, 2);
+		if ($inv_net_wt > 0 && abs($tot_coil_wt - $inv_net_wt) > 0.001) {
+			$df_wt = round($tot_coil_wt - $inv_net_wt, 2);
+			$sign  = ($df_wt > 0) ? '+' : '';
+			echo json_encode(array(
+				'status'  => 'error',
+				'message' => "Total Inspected Weight (Pass + Deviation + Reject = {$tot_coil_wt} Kg) must exactly equal Invoiced Net Wt ({$inv_net_wt} Kg). Difference: {$sign}{$df_wt} Kg. Neither less nor more can be saved.",
 			));
 			return;
 		}

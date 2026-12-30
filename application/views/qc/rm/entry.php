@@ -469,7 +469,12 @@ html[data-theme="dark"] .rmqc-pill-red {
                 <div class="rmqc-sum-box rmqc-sum-store">
                     <div class="lbl">Net Posted to Store</div>
                     <div class="val" id="sum_store_wt" style="color:#e37209;">0.00 Kg</div>
-                    <div class="sub" id="sum_vs_inv">Total Inspected: 0.00 Kg</div>
+                    <div class="sub" id="sum_store_sub">Pass + Deviation</div>
+                </div>
+                <div class="rmqc-sum-box" id="sum_total_box" style="border-left:4px solid #0284c7;">
+                    <div class="lbl">Total (Pass + Dev + Reject)</div>
+                    <div class="val" id="sum_total_wt" style="color:#0284c7;">0.00 Kg</div>
+                    <div class="sub" id="sum_vs_inv">Must equal Invoiced Wt: 0.00 Kg</div>
                 </div>
             </div>
 
@@ -1050,24 +1055,32 @@ html[data-theme="dark"] .rmqc-pill-red {
         document.getElementById('sum_rej_wt').textContent   = rw.toFixed(2) + ' Kg';
         document.getElementById('sum_rej_cnt').textContent  = rc + ' Coil(s) Held for Return';
         document.getElementById('sum_store_wt').textContent = st.toFixed(2) + ' Kg';
+        var totWtEl = document.getElementById('sum_total_wt');
+        var totBoxEl = document.getElementById('sum_total_box');
+        if (totWtEl) totWtEl.textContent = tot.toFixed(2) + ' Kg';
 
         var diffEl = document.getElementById('sum_vs_inv');
-        var diffTxt = 'Inspected: ' + tot.toFixed(2) + ' Kg';
-        var isOverInv = false;
+        var diffTxt = 'Invoiced: ' + inv.toFixed(2) + ' Kg';
+        var isMismatch = false;
         if (inv > 0) {
             var diff = +(tot - inv).toFixed(2);
             if (diff > 0) {
-                isOverInv = true;
-                diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg (Exceeds by +' + diff.toFixed(2) + ' Kg! Cannot exceed Invoiced Wt)';
+                isMismatch = true;
+                diffTxt = 'Invoiced: ' + inv.toFixed(2) + ' Kg • Over by +' + diff.toFixed(2) + ' Kg!';
             } else if (diff < 0) {
-                diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg (Short: ' + diff.toFixed(2) + ' Kg)';
+                isMismatch = true;
+                diffTxt = 'Invoiced: ' + inv.toFixed(2) + ' Kg • Short by ' + diff.toFixed(2) + ' Kg!';
             } else {
-                diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg ✓';
+                diffTxt = 'Invoiced: ' + inv.toFixed(2) + ' Kg • Exact Match ✓';
             }
         }
-        diffEl.textContent = diffTxt;
-        diffEl.style.color = isOverInv ? '#dc2626' : '';
-        diffEl.style.fontWeight = isOverInv ? '800' : '';
+        if (diffEl) {
+            diffEl.innerHTML = diffTxt + (isMismatch ? ' <button type="button" onclick="splitInvoicedWeight()" style="margin-left:4px;padding:1px 6px;font-size:10px;font-weight:800;border-radius:4px;border:1px solid #dc2626;background:#fee2e2;color:#b91c1c;cursor:pointer;">Re-Split Wt</button>' : '');
+            diffEl.style.color = isMismatch ? '#dc2626' : '#16a34a';
+            diffEl.style.fontWeight = '800';
+        }
+        if (totWtEl) totWtEl.style.color = isMismatch ? '#dc2626' : '#16a34a';
+        if (totBoxEl) totBoxEl.style.borderLeftColor = isMismatch ? '#dc2626' : '#16a34a';
     };
 
     window.saveRmQcForm = function(e) {
@@ -1077,9 +1090,9 @@ html[data-theme="dark"] .rmqc-pill-red {
         document.querySelectorAll('#rmCoilBody tr.rm-coil-row .rm-wt').forEach(function(el){
             totWt += (parseFloat(el.value || 0) || 0);
         });
-        if (invWt > 0 && +(totWt - invWt).toFixed(2) > 0) {
-            var ex = +(totWt - invWt).toFixed(2);
-            alert('Total Inspected Coil Weight (' + totWt.toFixed(2) + ' Kg) cannot exceed Invoiced Net Wt (' + invWt.toFixed(2) + ' Kg) by +' + ex.toFixed(2) + ' Kg.\n\nPlease adjust coil weights or click "Split Invoiced Wt".');
+        if (invWt > 0 && Math.abs(+(totWt - invWt).toFixed(2)) > 0) {
+            var df = +(totWt - invWt).toFixed(2);
+            alert('Total Inspected Qty (Pass + Deviation + Reject = ' + totWt.toFixed(2) + ' Kg) MUST exactly equal Invoiced Net Wt (' + invWt.toFixed(2) + ' Kg).\n\nCurrent Difference: ' + (df > 0 ? '+' : '') + df.toFixed(2) + ' Kg.\nNeither less nor more can be saved. Please add/adjust coils or click "Re-Split Wt".');
             return false;
         }
         var btn = document.getElementById('rmqcSaveBtn');
