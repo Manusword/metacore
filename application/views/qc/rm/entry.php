@@ -310,21 +310,49 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
             </div>
 
             <style>
-                .rmqc-col-cp {
-                    display: inline-flex; align-items: center; justify-content: center;
-                    margin-left: 3px; padding: 0 4px; height: 16px; line-height: 1;
-                    border-radius: 3px; border: 1px solid rgba(227,114,9,0.45);
-                    background: rgba(227,114,9,0.12); color: #e37209;
-                    font-size: 10px; font-weight: 800; cursor: pointer; vertical-align: middle;
+                #rmCoilTable tbody td.rm-cp-td { position: relative; }
+                .rmqc-cell-cp {
+                    display: none;
+                    position: absolute;
+                    top: 2px;
+                    right: 2px;
+                    z-index: 5;
+                    width: 15px;
+                    height: 15px;
+                    padding: 0;
+                    line-height: 13px;
+                    text-align: center;
+                    border-radius: 3px;
+                    border: 1px solid rgba(227,114,9,0.55);
+                    background: #fff7ed;
+                    color: #e37209;
+                    font-size: 10px;
+                    font-weight: 900;
+                    cursor: pointer;
+                    box-shadow: 0 1px 3px rgba(0,0,0,0.18);
                 }
-                .rmqc-col-cp:hover { background: #e37209; color: #fff; }
+                html[data-theme="dark"] .rmqc-cell-cp { background: #1e293b; color: #fb923c; }
+                .rmqc-cell-cp:hover { background: #e37209 !important; color: #fff !important; }
+                #rmCoilTable tbody tr.rm-coil-row:not(:first-child) td.rm-cp-td:hover .rmqc-cell-cp,
+                #rmCoilTable tbody tr.rm-coil-row:not(:first-child) td.rm-cp-td:focus-within .rmqc-cell-cp {
+                    display: inline-block;
+                }
+                .rmqc-row-cp, .rmqc-row-undo {
+                    border-radius: 4px; padding: 1px 5px;
+                    font-size: 10.5px; font-weight: 800; cursor: pointer; line-height: 1.2;
+                }
                 .rmqc-row-cp {
                     border: 1px solid rgba(14,165,233,0.45); background: rgba(14,165,233,0.12);
-                    color: #0284c7; border-radius: 4px; padding: 1px 5px;
-                    font-size: 10.5px; font-weight: 800; cursor: pointer; line-height: 1.2;
+                    color: #0284c7;
                 }
                 .rmqc-row-cp:hover { background: #0284c7; color: #fff; }
                 html[data-theme="dark"] .rmqc-row-cp { color: #38bdf8; }
+                .rmqc-row-undo {
+                    border: 1px solid rgba(245,158,11,0.55); background: rgba(245,158,11,0.16);
+                    color: #d97706; display: none;
+                }
+                .rmqc-row-undo:hover { background: #d97706; color: #fff; }
+                html[data-theme="dark"] .rmqc-row-undo { color: #fbbf24; }
             </style>
 
             <div class="rmqc-tbl-wrap">
@@ -333,23 +361,23 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                         <tr>
                             <th style="width:28px;">#</th>
                             <th style="min-width:86px;">Coil No. *</th>
-                            <th style="min-width:86px;">Heat No. <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_heat[]')" title="Copy Heat No. from upper row down">&#8595;</button></th>
-                            <th style="min-width:74px;">Wt (Kg) * <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_weight[]')" title="Copy Weight from upper row down">&#8595;</button></th>
-                            <th style="min-width:72px;">Dia (mm) <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_dia[]')" title="Copy Dia from upper row down">&#8595;</button></th>
-                            <th style="min-width:66px;">Ovality <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_ovality[]')" title="Copy Ovality from upper row down">&#8595;</button></th>
-                            <th style="min-width:70px;">BL (kgf) <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_bl_kgf[]')" title="Copy BL from upper row down">&#8595;</button></th>
-                            <th style="min-width:76px;">UTS<br>(kgf/mm²) <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_uts_kgf[]')" title="Copy UTS (kgf/mm²) from upper row down">&#8595;</button></th>
-                            <th style="min-width:74px;">UTS<br>(MPa) <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_uts_mpa[]')" title="Copy UTS (MPa) from upper row down">&#8595;</button></th>
-                            <th style="min-width:64px;">Torsion<br>(Turns) <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_torsion[]')" title="Copy Torsion from upper row down">&#8595;</button></th>
-                            <th style="min-width:60px;">% RA <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_ra[]')" title="Copy % RA from upper row down">&#8595;</button></th>
-                            <th style="min-width:68px;">Zinc<br>(g/m²) <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_zinc[]')" title="Copy Zinc from upper row down">&#8595;</button></th>
-                            <th style="min-width:58px;">Bend <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_bend[]')" title="Copy Bend from upper row down">&#8595;</button></th>
-                            <th style="min-width:62px;">Elong % <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_elong[]')" title="Copy Elong % from upper row down">&#8595;</button></th>
-                            <th style="min-width:76px;">Wrap Test <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_wrap[]')" title="Copy Wrap Test from upper row down">&#8595;</button></th>
-                            <th style="min-width:96px;">Surface <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_surface[]')" title="Copy Surface from upper row down">&#8595;</button></th>
-                            <th style="min-width:110px;">QC Decision * <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_decision[]')" title="Copy QC Decision from upper row down">&#8595;</button></th>
-                            <th style="min-width:120px;">Remarks / Reason <button type="button" class="rmqc-col-cp" onclick="copyRmColDown('coil_remarks[]')" title="Copy Remarks from upper row down">&#8595;</button></th>
-                            <th style="width:54px;" title="Copy row from above / Delete row">Act</th>
+                            <th style="min-width:86px;">Heat No.</th>
+                            <th style="min-width:74px;">Wt (Kg) *</th>
+                            <th style="min-width:72px;">Dia (mm)</th>
+                            <th style="min-width:66px;">Ovality</th>
+                            <th style="min-width:70px;">BL (kgf)</th>
+                            <th style="min-width:76px;">UTS<br>(kgf/mm²)</th>
+                            <th style="min-width:74px;">UTS<br>(MPa)</th>
+                            <th style="min-width:64px;">Torsion<br>(Turns)</th>
+                            <th style="min-width:60px;">% RA</th>
+                            <th style="min-width:68px;">Zinc<br>(g/m²)</th>
+                            <th style="min-width:58px;">Bend</th>
+                            <th style="min-width:62px;">Elong %</th>
+                            <th style="min-width:76px;">Wrap Test</th>
+                            <th style="min-width:96px;">Surface</th>
+                            <th style="min-width:110px;">QC Decision *</th>
+                            <th style="min-width:120px;">Remarks / Reason</th>
+                            <th style="width:72px;" title="Copy row from above / Undo / Delete row">Act</th>
                         </tr>
                     </thead>
                     <tbody id="rmCoilBody">
@@ -394,6 +422,7 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                                 <td><input type="text" name="coil_remarks[]" class="rmqc-cell" style="text-align:left;" placeholder="Reason / note" value="<?php echo htmlspecialchars($c['remarks']); ?>"></td>
                                 <td class="text-center" style="white-space:nowrap;">
                                     <button type="button" class="rmqc-row-cp" onclick="copyRmRowFromAbove(this)" title="Copy all values from row above (except Coil No.)" style="<?php echo ($idx === 0) ? 'visibility:hidden;' : ''; ?>">&#8679;</button>
+                                    <button type="button" class="rmqc-row-undo" onclick="undoRmRowCopy(this)" title="Undo last copy &amp; restore original row values">&#8617;</button>
                                     <button type="button" onclick="removeRmCoilRow(this)" style="border:none;background:none;color:#dc2626;font-weight:900;cursor:pointer;" title="Remove">&times;</button>
                                 </td>
                             </tr>
@@ -402,7 +431,7 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                 </table>
             </div>
             <div style="font-size:11px;color:var(--erp-text-muted,#64748b);margin-top:8px;">
-                <strong>Auto-Formula:</strong> Enter <strong>Dia + BL (kgf)</strong> or <strong>UTS (kgf/mm²)</strong> or <strong>UTS (MPa)</strong> &mdash; all 3 sync automatically. &bull; <strong>Quick Copy:</strong> Click <b>&#8595;</b> in any column header to fill that column from upper row, click <b>&#8679;</b> on any row to copy the entire upper row (except Coil No.), or press <b>Ctrl+D</b> inside any cell to copy the cell above it.
+                <strong>Auto-Formula:</strong> Enter <strong>Dia + BL (kgf)</strong> or <strong>UTS (kgf/mm²)</strong> or <strong>UTS (MPa)</strong> &mdash; all 3 sync automatically. &bull; <strong>Quick Copy &amp; Undo:</strong> Hover/focus any cell (Row 2+) &amp; click <b>&#8595;</b> (or press <b>Ctrl+D</b>) to copy <b>ONLY</b> from the cell right above it without touching other rows; click <b>&#8679;</b> to copy the full upper row (except Coil No.), and click <b>&#8617;</b> anytime to restore the row's original values.
             </div>
         </div>
 
@@ -622,9 +651,11 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
             '<td><input type="text" name="coil_remarks[]" class="rmqc-cell" style="text-align:left;" placeholder="Reason / note"></td>' +
             '<td class="text-center" style="white-space:nowrap;">' +
                 '<button type="button" class="rmqc-row-cp" onclick="copyRmRowFromAbove(this)" title="Copy all values from row above (except Coil No.)" style="' + (idx === 1 ? 'visibility:hidden;' : '') + '">&#8679;</button> ' +
+                '<button type="button" class="rmqc-row-undo" onclick="undoRmRowCopy(this)" title="Undo last copy &amp; restore original row values">&#8617;</button> ' +
                 '<button type="button" onclick="removeRmCoilRow(this)" style="border:none;background:none;color:#dc2626;font-weight:900;cursor:pointer;">&times;</button>' +
             '</td>';
         tbody.appendChild(tr);
+        attachRmCellCopyIcons(tr);
         checkCoilRow(tr, false);
         recalcRmSummary();
     };
@@ -637,47 +668,82 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
         recalcRmSummary();
     };
 
-    // Copy ANY single column down from the row above (blanks filled from nearest upper row; if no blanks, Row #1 copies to all)
-    window.copyRmColDown = function(fieldName) {
-        var rows = document.querySelectorAll('#rmCoilBody tr.rm-coil-row');
-        if (rows.length < 2) return;
-        var hasEmptyBelow = false;
-        for (var i = 1; i < rows.length; i++) {
-            var elChk = rows[i].querySelector('[name="' + fieldName + '"]');
-            if (elChk && String(elChk.value || '').trim() === '') { hasEmptyBelow = true; break; }
-        }
-        for (var r = 1; r < rows.length; r++) {
-            var prevEl = rows[r - 1].querySelector('[name="' + fieldName + '"]');
-            var curEl  = rows[r].querySelector('[name="' + fieldName + '"]');
-            if (!prevEl || !curEl) continue;
-            if (!hasEmptyBelow || String(curEl.value || '').trim() === '') {
-                if (String(prevEl.value || '').trim() !== '') {
-                    curEl.value = prevEl.value;
-                    if (fieldName === 'coil_dia[]') onRmRowCalc(curEl, 'dia');
-                    else if (fieldName === 'coil_bl_kgf[]') onRmRowCalc(curEl, 'bl');
-                    else if (fieldName === 'coil_uts_kgf[]') onRmRowCalc(curEl, 'utsk');
-                    else if (fieldName === 'coil_uts_mpa[]') onRmRowCalc(curEl, 'utsm');
-                    else if (fieldName === 'coil_decision[]') onDecisionChange(curEl);
-                    else checkCoilRow(rows[r], true);
-                }
-            }
-        }
-        recalcRmSummary();
-    };
+    var RM_COPY_FIELDS = [
+        'coil_heat[]','coil_weight[]','coil_dia[]','coil_ovality[]',
+        'coil_bl_kgf[]','coil_uts_kgf[]','coil_uts_mpa[]',
+        'coil_torsion[]','coil_ra[]','coil_zinc[]','coil_bend[]','coil_elong[]',
+        'coil_wrap[]','coil_surface[]','coil_decision[]','coil_remarks[]'
+    ];
 
-    // Copy ENTIRE row from the row immediately above (all columns EXCEPT Coil No.)
+    function saveRmRowSnapshot(tr) {
+        if (!tr) return;
+        var snap = {};
+        RM_COPY_FIELDS.forEach(function(fn){
+            var el = tr.querySelector('[name="' + fn + '"]');
+            if (el) snap[fn] = el.value;
+        });
+        tr._rmPrevSnap = snap;
+        var uBtn = tr.querySelector('.rmqc-row-undo');
+        if (uBtn) uBtn.style.display = 'inline-block';
+    }
+
+    function applySingleCellCopy(curTr, fieldName) {
+        if (!curTr || !fieldName || fieldName === 'coil_no[]') return;
+        var prevTr = curTr.previousElementSibling;
+        if (!prevTr || !prevTr.classList.contains('rm-coil-row')) return;
+        var prevEl = prevTr.querySelector('[name="' + fieldName + '"]');
+        var curEl  = curTr.querySelector('[name="' + fieldName + '"]');
+        if (!prevEl || !curEl) return;
+
+        saveRmRowSnapshot(curTr);
+        curEl.value = prevEl.value;
+        if (fieldName === 'coil_dia[]') onRmRowCalc(curEl, 'dia');
+        else if (fieldName === 'coil_bl_kgf[]') onRmRowCalc(curEl, 'bl');
+        else if (fieldName === 'coil_uts_kgf[]') onRmRowCalc(curEl, 'utsk');
+        else if (fieldName === 'coil_uts_mpa[]') onRmRowCalc(curEl, 'utsm');
+        else if (fieldName === 'coil_decision[]') onDecisionChange(curEl);
+        else checkCoilRow(curTr, true);
+        recalcRmSummary();
+    }
+
+    function attachRmCellCopyIcons(scope) {
+        var root = scope || document.getElementById('rmCoilBody');
+        if (!root) return;
+        var rows = root.classList && root.classList.contains('rm-coil-row') ? [root] : root.querySelectorAll('tr.rm-coil-row');
+        rows.forEach(function(tr){
+            RM_COPY_FIELDS.forEach(function(fn){
+                var inp = tr.querySelector('[name="' + fn + '"]');
+                if (!inp) return;
+                var td = inp.closest('td');
+                if (!td) return;
+                td.classList.add('rm-cp-td');
+                if (!td.querySelector('.rmqc-cell-cp')) {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'rmqc-cell-cp';
+                    b.tabIndex = -1;
+                    b.innerHTML = '&#8595;';
+                    b.title = 'Copy ONLY from upper cell into this cell (Ctrl+D)';
+                    b.addEventListener('mousedown', function(ev){ ev.preventDefault(); });
+                    b.addEventListener('click', function(ev){
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        applySingleCellCopy(tr, fn);
+                    });
+                    td.appendChild(b);
+                }
+            });
+        });
+    }
+
+    // Copy ENTIRE row from the row immediately above (all columns EXCEPT Coil No.) with Undo snapshot
     window.copyRmRowFromAbove = function(btn) {
         var curRow = btn.closest('tr.rm-coil-row');
         if (!curRow) return;
         var prevRow = curRow.previousElementSibling;
         if (!prevRow || !prevRow.classList.contains('rm-coil-row')) return;
-        var copyFields = [
-            'coil_heat[]','coil_weight[]','coil_dia[]','coil_ovality[]',
-            'coil_bl_kgf[]','coil_uts_kgf[]','coil_uts_mpa[]',
-            'coil_torsion[]','coil_ra[]','coil_zinc[]','coil_bend[]','coil_elong[]',
-            'coil_wrap[]','coil_surface[]','coil_decision[]','coil_remarks[]'
-        ];
-        copyFields.forEach(function(fn){
+        saveRmRowSnapshot(curRow);
+        RM_COPY_FIELDS.forEach(function(fn){
             var pEl = prevRow.querySelector('[name="' + fn + '"]');
             var cEl = curRow.querySelector('[name="' + fn + '"]');
             if (pEl && cEl) {
@@ -689,7 +755,25 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
         recalcRmSummary();
     };
 
-    // Keyboard shortcut: Ctrl+D in any cell (except Coil No.) copies the exact cell right above it!
+    // Undo last row/cell copy and restore the row's exact original values
+    window.undoRmRowCopy = function(btn) {
+        var curRow = btn.closest('tr.rm-coil-row');
+        if (!curRow || !curRow._rmPrevSnap) return;
+        var snap = curRow._rmPrevSnap;
+        RM_COPY_FIELDS.forEach(function(fn){
+            var cEl = curRow.querySelector('[name="' + fn + '"]');
+            if (cEl && Object.prototype.hasOwnProperty.call(snap, fn)) {
+                cEl.value = snap[fn];
+                if (fn === 'coil_decision[]') onDecisionChange(cEl);
+            }
+        });
+        delete curRow._rmPrevSnap;
+        btn.style.display = 'none';
+        checkCoilRow(curRow, false);
+        recalcRmSummary();
+    };
+
+    // Keyboard shortcut: Ctrl+D in any cell (except Coil No.) copies ONLY from the exact cell right above it!
     var rmTbl = document.getElementById('rmCoilTable');
     if (rmTbl) {
         rmTbl.addEventListener('keydown', function(e) {
@@ -698,20 +782,12 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                 if (!target || !target.name || target.name === 'coil_no[]') return;
                 var curTr = target.closest('tr.rm-coil-row');
                 if (!curTr || !curTr.previousElementSibling) return;
-                var prevEl = curTr.previousElementSibling.querySelector('[name="' + target.name + '"]');
-                if (!prevEl) return;
                 e.preventDefault();
-                target.value = prevEl.value;
-                if (target.name === 'coil_dia[]') onRmRowCalc(target, 'dia');
-                else if (target.name === 'coil_bl_kgf[]') onRmRowCalc(target, 'bl');
-                else if (target.name === 'coil_uts_kgf[]') onRmRowCalc(target, 'utsk');
-                else if (target.name === 'coil_uts_mpa[]') onRmRowCalc(target, 'utsm');
-                else if (target.name === 'coil_decision[]') onDecisionChange(target);
-                else checkCoilRow(curTr, true);
-                recalcRmSummary();
+                applySingleCellCopy(curTr, target.name);
             }
         });
     }
+    attachRmCellCopyIcons();
 
     window.copyHeatToCoils = function() {
         var h = document.getElementById('rmqc_heat_no').value.trim();
