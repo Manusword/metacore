@@ -1010,7 +1010,8 @@ class Qcmodel extends CI_Model
 
     // Atomic Store Stock Synchronization for Incoming RM QC:
     // Pass + Deviation => Added to Store (product_stock); Reject => Held out of Store (or reversed if previously Deviation!)
-    public function sync_rm_qc_to_store($rm_qc_id)
+    // On Edit: handles Weight/Decision deltas, Heat/Lot renames (reverse old lot -> post new lot), and exact Coil/Pkg deltas!
+    public function sync_rm_qc_to_store($rm_qc_id, $prev_meta = null)
     {
         $rm_qc_id = intval($rm_qc_id);
         $hdr = $this->db->get_where('qc_rm_inspection', array('id' => $rm_qc_id))->row_array();
@@ -1031,11 +1032,13 @@ class Qcmodel extends CI_Model
         $target_qty = round($p_qty + $d_qty, 2);
         $rate = floatval($hdr['unit_rate']);
         $target_amt = round($target_qty * $rate, 2);
+        $new_pkg    = $p_cnt + $d_cnt;
 
         $old_qty = floatval($hdr['posted_store_qty']);
         $old_amt = floatval($hdr['posted_store_amt']);
-        $delta_qty = round($target_qty - $old_qty, 2);
-        $delta_amt = round($target_amt - $old_amt, 2);
+        $old_pkg = (is_array($prev_meta) && isset($prev_meta['old_pkg']))
+            ? intval($prev_meta['old_pkg'])
+            : (intval($hdr['pass_coils'] ?? 0) + intval($hdr['deviation_coils'] ?? 0));
 
         $this->load->model('Storemodel');
         $pid = intval($hdr['product_id']);
@@ -1049,20 +1052,52 @@ class Qcmodel extends CI_Model
             }
             if (!empty($ch_arr)) $lot_heat = substr(implode(', ', $ch_arr), 0, 100);
         }
+        $old_heat = (is_array($prev_meta) && array_key_exists('old_heat', $prev_meta))
+            ? trim((string)$prev_meta['old_heat'])
+            : $lot_heat;
 
-        if ($pid > 0 && abs($delta_qty) >= 0.01) {
-            if ($delta_qty > 0) {
-                $this->Storemodel->update_stock(
-                    "ADD",
-                    "Incoming RM QC " . $hdr['rm_qc_no'] . " (Inv " . $hdr['invoice_no'] . ")",
-                    array($pid, $lot_heat, $gid, $delta_qty, max(0, $delta_amt), ($p_cnt + $d_cnt), 0)
-                );
-            } else {
+        if ($pid > 0) {
+            // Case A: Heat / Lot No. was edited on an already-posted RM QC -> reverse old lot cleanly & post to new lot!
+            if ($old_qty > 0 && $old_heat !== $lot_heat) {
                 $this->Storemodel->update_stock(
                     "SUB",
-                    "RM QC Reject/Reversal " . $hdr['rm_qc_no'],
-                    array($pid, $lot_heat, $gid, abs($delta_qty), abs($delta_amt), 0, 0)
+                    "RM QC Edit Lot Change Reversal " . $hdr['rm_qc_no'] . " (Old Lot: " . ($old_heat ?: 'Blank') . ")",
+                    array($pid, $old_heat, $gid, $old_qty, max(0, $old_amt), $old_pkg, 0)
                 );
+                if ($target_qty > 0) {
+                    $this->Storemodel->update_stock(
+                        "ADD",
+                        "RM QC Edit Lot Transfer " . $hdr['rm_qc_no'] . " (New Lot: " . ($lot_heat ?: 'Blank') . ")",
+                        array($pid, $lot_heat, $gid, $target_qty, max(0, $target_amt), $new_pkg, 0)
+                    );
+                }
+            } else {
+                // Case B: Same Lot -> adjust exact weight, amount & coil/pkg delta
+                $delta_qty = round($target_qty - $old_qty, 2);
+                $delta_amt = round($target_amt - $old_amt, 2);
+                $delta_pkg = $new_pkg - $old_pkg;
+
+                if (abs($delta_qty) >= 0.01) {
+                    if ($delta_qty > 0) {
+                        $this->Storemodel->update_stock(
+                            "ADD",
+                            "Incoming RM QC " . $hdr['rm_qc_no'] . " (Inv " . $hdr['invoice_no'] . ")",
+                            array($pid, $lot_heat, $gid, $delta_qty, max(0, $delta_amt), max(0, $delta_pkg), 0)
+                        );
+                    } else {
+                        $this->Storemodel->update_stock(
+                            "SUB",
+                            "RM QC Edit / Reject Reversal " . $hdr['rm_qc_no'],
+                            array($pid, $lot_heat, $gid, abs($delta_qty), abs($delta_amt), max(0, -$delta_pkg), 0)
+                        );
+                    }
+                } elseif ($delta_pkg !== 0) {
+                    $this->Storemodel->update_stock(
+                        $delta_pkg > 0 ? "ADD" : "SUB",
+                        "RM QC Coil Count Edit " . $hdr['rm_qc_no'],
+                        array($pid, $lot_heat, $gid, 0, 0, abs($delta_pkg), 0)
+                    );
+                }
             }
         }
 

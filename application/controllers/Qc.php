@@ -1146,7 +1146,15 @@ class Qc extends CI_Controller
 		);
 
 		$this->db->trans_start();
+		$prev_sync_meta = null;
 		if ($id > 0) {
+			$old_hdr_snap = $this->db->get_where('qc_rm_inspection', array('id' => $id))->row_array();
+			if (!empty($old_hdr_snap)) {
+				$prev_sync_meta = array(
+					'old_heat' => trim((string)($old_hdr_snap['heat_no'] ?? '')),
+					'old_pkg'  => intval($old_hdr_snap['pass_coils'] ?? 0) + intval($old_hdr_snap['deviation_coils'] ?? 0),
+				);
+			}
 			$hdr['update_by'] = $user;
 			$hdr['update_date'] = $today;
 			$this->db->where('id', $id)->update('qc_rm_inspection', $hdr);
@@ -1203,7 +1211,7 @@ class Qc extends CI_Controller
 			$this->db->where('details_id', $inv_det_id)->update('product_invoice_entry_details', array('lotno' => $sync_heat));
 		}
 
-		$this->Qcmodel->sync_rm_qc_to_store($rm_qc_id);
+		$this->Qcmodel->sync_rm_qc_to_store($rm_qc_id, $prev_sync_meta);
 		$this->db->trans_complete();
 
 		$updated = $this->db->get_where('qc_rm_inspection', array('id' => $rm_qc_id))->row_array();
