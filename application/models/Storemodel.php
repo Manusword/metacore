@@ -658,7 +658,7 @@ class Storemodel extends CI_Model
 					SELECT 
 					
                     A.product_stock_id,A.product_id,A.product_grade_id,A.lotno,A.recive_stock_level,A.recive_stock_level_cost,A.pkg,A.status,
-                    P.name as pname,P.economic,P.reorder,P.max_level,P.details,P.size,P.no_of_days,
+                    P.name as pname,P.product_type,P.economic,P.reorder,P.max_level,P.details,P.size,P.no_of_days,
 					C.name as cname,C.category_id,
 					U.name as uname
 					

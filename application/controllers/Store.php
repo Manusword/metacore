@@ -308,11 +308,159 @@ class Store extends CI_Controller {
 	}//function close
 
 
-	//store->list_stock 
+	//store->raw_material_stock (Grade-wise RM Stock Matrix)
 	public function raw_material_stock()
 	{
-		$result = array();
-		$this->load->view('store/raw_material_stock',$result);
+		$grades = $this->db->query("SELECT id, name FROM product_grade WHERE COALESCE(status,'Active') != 'Delete' ORDER BY name ASC")->result_array();
+		$grade_by_id = array();
+		$grade_by_name = array();
+		foreach ($grades as $g) {
+			$gn = strtoupper(trim((string)$g['name']));
+			if ($gn === '') continue;
+			$grade_by_id[intval($g['id'])] = $gn;
+			$grade_by_name[$gn] = intval($g['id']);
+		}
+
+		// Ensure core Wire Rope & Strand RM grades exist in columns even if not yet in product_grade
+		$core_grades = array('G304', '38B', '51A', '52B', '62A', '62B');
+		$col_grades = array();
+		foreach ($core_grades as $cg) {
+			$col_grades[$cg] = $cg;
+		}
+		foreach ($grade_by_id as $gn) {
+			if (!isset($col_grades[$gn])) $col_grades[$gn] = $gn;
+		}
+
+		// Single fast query for all active RM products + their stock rows
+		$rm_products = $this->db->query("
+			SELECT P.product_id, P.name, P.size, P.outer_dia_1, P.hsn_code, P.product_type,
+			       P.reorder, P.economic, P.max_level, COALESCE(U.name, 'Kg') AS uname
+			FROM product P
+			LEFT JOIN unit U ON U.unit_id = P.unit_id
+			WHERE P.status = 'Active'
+			  AND (P.product_type IN ('RM', 'Raw Material') OR P.row_mat_puc = 1)
+			ORDER BY P.name ASC
+		")->result_array();
+
+		$stock_rows = $this->db->query("
+			SELECT S.product_id, S.product_grade_id, S.lotno,
+			       ROUND(SUM(COALESCE(S.recive_stock_level, 0)), 2) AS qty,
+			       ROUND(SUM(COALESCE(S.pkg, 0)), 2) AS pkg,
+			       ROUND(SUM(COALESCE(S.recive_stock_level_cost, 0)), 2) AS cost
+			FROM product_stock S
+			INNER JOIN product P ON P.product_id = S.product_id
+			WHERE P.status = 'Active'
+			  AND (P.product_type IN ('RM', 'Raw Material') OR P.row_mat_puc = 1)
+			  AND COALESCE(S.status, 0) = 0
+			GROUP BY S.product_id, S.product_grade_id, S.lotno
+		")->result_array();
+
+		$stock_by_prod = array();
+		foreach ($stock_rows as $sr) {
+			$stock_by_prod[intval($sr['product_id'])][] = $sr;
+		}
+
+		$matrix = array();
+		$col_totals = array();
+		$col_pkgs   = array();
+		foreach ($col_grades as $cg) {
+			$col_totals[$cg] = 0.0;
+			$col_pkgs[$cg]   = 0.0;
+		}
+		$tot_ss = 0.0; $tot_gi = 0.0; $tot_all = 0.0; $tot_pkg = 0.0; $tot_cost = 0.0;
+		$used_grades = array();
+
+		foreach ($rm_products as $p) {
+			$pid = intval($p['product_id']);
+			$pname = trim((string)$p['name']);
+			$mat_type = (stripos($pname, 'SS') === 0 || stripos($pname, 'G304') !== false || stripos($pname, '304') !== false || stripos($pname, '316') !== false) ? 'SS' : 'GI';
+
+			// Detect grade embedded in product name (e.g. "GI 0.370 62A" -> "62A", "SS 0.30 G304" -> "G304")
+			$embedded_grade = '';
+			foreach ($col_grades as $cg) {
+				if (preg_match('/\b' . preg_quote($cg, '/') . '\b/i', $pname)) {
+					$embedded_grade = $cg;
+					break;
+				}
+			}
+
+			$cells = array();
+			$row_qty = 0.0; $row_pkg = 0.0; $row_cost = 0.0;
+			$lots = array();
+			$slist = isset($stock_by_prod[$pid]) ? $stock_by_prod[$pid] : array();
+
+			foreach ($slist as $sr) {
+				$q = floatval($sr['qty']);
+				$pk = floatval($sr['pkg']);
+				$cs = floatval($sr['cost']);
+				$gid = intval($sr['product_grade_id']);
+				$gname = isset($grade_by_id[$gid]) ? $grade_by_id[$gid] : ($embedded_grade !== '' ? $embedded_grade : 'Other');
+				if (!isset($col_grades[$gname])) {
+					$col_grades[$gname] = $gname;
+					$col_totals[$gname] = 0.0;
+					$col_pkgs[$gname]   = 0.0;
+				}
+				if (!isset($cells[$gname])) $cells[$gname] = array('qty' => 0.0, 'pkg' => 0.0);
+				$cells[$gname]['qty'] += $q;
+				$cells[$gname]['pkg'] += $pk;
+				if ($q > 0) $used_grades[$gname] = true;
+
+				$col_totals[$gname] += $q;
+				$col_pkgs[$gname]   += $pk;
+				$row_qty += $q;
+				$row_pkg += $pk;
+				$row_cost += $cs;
+
+				$ln = trim((string)($sr['lotno'] ?? ''));
+				if ($ln !== '' && $q > 0) $lots[$ln] = $ln;
+			}
+
+			$tot_all  += $row_qty;
+			$tot_pkg  += $row_pkg;
+			$tot_cost += $row_cost;
+			if ($mat_type === 'SS') $tot_ss += $row_qty;
+			else $tot_gi += $row_qty;
+
+			$matrix[] = array(
+				'product_id' => $pid,
+				'name'       => $pname,
+				'mat_type'   => $mat_type,
+				'dia'        => !empty($p['outer_dia_1']) ? $p['outer_dia_1'] : $p['size'],
+				'hsn'        => $p['hsn_code'],
+				'uname'      => $p['uname'],
+				'reorder'    => floatval($p['reorder']),
+				'grade_tag'  => $embedded_grade,
+				'cells'      => $cells,
+				'total_qty'  => round($row_qty, 2),
+				'total_pkg'  => round($row_pkg, 2),
+				'total_cost' => round($row_cost, 2),
+				'lots'       => array_values($lots),
+			);
+		}
+
+		// Show core grades + any extra grade that actually has stock
+		$display_grades = array();
+		foreach ($col_grades as $cg) {
+			if (in_array($cg, $core_grades, true) || !empty($used_grades[$cg])) {
+				$display_grades[] = $cg;
+			}
+		}
+
+		$result = array(
+			'display_grades' => $display_grades,
+			'matrix'         => $matrix,
+			'col_totals'     => $col_totals,
+			'col_pkgs'       => $col_pkgs,
+			'kpi'            => array(
+				'total_skus' => count($matrix),
+				'total_qty'  => round($tot_all, 2),
+				'ss_qty'     => round($tot_ss, 2),
+				'gi_qty'     => round($tot_gi, 2),
+				'total_pkg'  => round($tot_pkg, 2),
+				'total_cost' => round($tot_cost, 2),
+			),
+		);
+		$this->load->view('store/raw_material_stock', $result);
 	}//function close
 
 
@@ -320,47 +468,106 @@ class Store extends CI_Controller {
 	//store->list_stock_update 
 	public function list_stock_update()
 	{
-		$result['cat2']=$this->Base->get_all_category();
-		$result['grade']=$this->Base->get_all_grade();
-		if(isset($_REQUEST['search1']))
-		{
-			$where = "";
-			if(!empty($_REQUEST['cat'])){$cat=$_REQUEST['cat'];$where.=" and  P.category_id='$cat'   ";}
-			if(!empty($_REQUEST['product_id'])){$product_id=$_REQUEST['product_id']; $where.="and A.product_id='$product_id'  ";}
-			$where.="  ORDER by P.name,P.size ASC ";
-			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search_without_group_by($where);
-			$this->load->view('store/show_table2',$result);
+		$result['cat2']  = $this->Base->get_all_category();
+		$result['grade'] = $this->Base->get_all_grade();
+		$where = "";
+		if (!empty($_REQUEST['product_type'])) {
+			$pt_raw = trim((string)$_REQUEST['product_type']);
+			$pt = $this->db->escape_str($pt_raw);
+			if (strtoupper($pt_raw) === 'RM') {
+				$where .= " AND (P.product_type IN ('RM','Raw Material') OR P.row_mat_puc = 1) ";
+			} elseif (strtoupper($pt_raw) === 'FG') {
+				$where .= " AND P.product_type IN ('FG','Finished Goods') ";
+			} elseif (strtolower($pt_raw) === 'other') {
+				$where .= " AND (P.product_type = 'Other' OR P.product_type = '' OR P.product_type IS NULL) ";
+			} else {
+				$where .= " AND P.product_type = '$pt' ";
+			}
 		}
-		else
-		{
-			$default_category =  $this->Productmodel->get_default_category_product_search();
-			$where = "  and P.category_id ='$default_category'  ORDER by P.name,P.size ASC ";
-			$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search_without_group_by($where);
-			$this->load->view('store/show2',$result);
+		if (!empty($_REQUEST['cat'])) {
+			$cat = intval($_REQUEST['cat']);
+			$where .= " AND P.category_id = $cat ";
+		}
+		if (!empty($_REQUEST['product_id'])) {
+			$product_id = intval($_REQUEST['product_id']);
+			$where .= " AND A.product_id = $product_id ";
+		} elseif (!empty($_REQUEST['search_text'])) {
+			$st = $this->db->escape_like_str(trim((string)$_REQUEST['search_text']));
+			$where .= " AND (P.name LIKE '%$st%' OR A.lotno LIKE '%$st%' OR P.details LIKE '%$st%') ";
+		}
+		if (!empty($_REQUEST['hide_zero']) && intval($_REQUEST['hide_zero']) === 1) {
+			$where .= " AND COALESCE(A.recive_stock_level, 0) > 0 ";
+		}
+		$where .= " ORDER BY P.name ASC, A.lotno ASC, A.product_stock_id ASC ";
+		$result['res2'] = $this->Storemodel->get_all_product_form_store_with_search_without_group_by($where);
+
+		if (isset($_REQUEST['search1'])) {
+			$this->load->view('store/show_table2', $result);
+		} else {
+			$this->load->view('store/show2', $result);
 		}
 	}//function close
 
 	
 	public function stock_update_direct_save()
 	{
-		if(isset($_REQUEST['productid_id']))
-		{
-			$productid_id = $_REQUEST['productid_id'];
-			if(isset($_REQUEST['totalgrade_val'])){$totalgrade_val = $_REQUEST['totalgrade_val'];}else{$totalgrade_val ='';}
-			if(isset($_REQUEST['totalqty_val'])){$totalqty_val = $_REQUEST['totalqty_val'];}else{$totalqty_val ='';}
-			if(isset($_REQUEST['totalcost_val'])){$totalcost_val = $_REQUEST['totalcost_val'];}else{$totalcost_val ='';}
-			if(isset($_REQUEST['totalpkg_val'])){$totalpkg_val = $_REQUEST['totalpkg_val'];}else{$totalpkg_val ='';}
-			if(isset($_REQUEST['status_val'])){$status_val = $_REQUEST['status_val'];}else{$status_val ='';}
-			
-			$data = array($productid_id,'',$totalgrade_val,$totalqty_val,$totalcost_val,$totalpkg_val,$status_val);
-			$this->Storemodel->update_stock("RESET","Reset direct via row",$data);
+		$stock_id      = isset($_REQUEST['stock_id']) ? intval($_REQUEST['stock_id']) : 0;
+		$productid_id  = isset($_REQUEST['productid_id']) ? intval($_REQUEST['productid_id']) : 0;
+		$lotno_val     = isset($_REQUEST['lotno_val']) ? trim((string)$_REQUEST['lotno_val']) : '';
+		$totalgrade_val = isset($_REQUEST['totalgrade_val']) ? trim((string)$_REQUEST['totalgrade_val']) : '';
+		$totalqty_val  = isset($_REQUEST['totalqty_val']) ? round(floatval($_REQUEST['totalqty_val']), 2) : 0.0;
+		$totalcost_val = isset($_REQUEST['totalcost_val']) ? round(floatval($_REQUEST['totalcost_val']), 2) : 0.0;
+		$totalpkg_val  = isset($_REQUEST['totalpkg_val']) ? round(floatval($_REQUEST['totalpkg_val']), 2) : 0.0;
+		$status_val    = isset($_REQUEST['status_val']) ? intval($_REQUEST['status_val']) : 0;
+		$remark_val    = isset($_REQUEST['remark_val']) ? trim((string)$_REQUEST['remark_val']) : '';
+
+		if ($stock_id > 0) {
+			$old = $this->db->get_where('product_stock', array('product_stock_id' => $stock_id))->row_array();
+			if (empty($old)) {
+				echo "Stock row not found.";
+				return;
+			}
+			$now = date('Y-m-d H:i:s');
+			$uid = (string)($this->session->userdata('login_emp_id') ?: 'Owner');
+			$this->db->where('product_stock_id', $stock_id)->update('product_stock', array(
+				'product_grade_id'        => $totalgrade_val,
+				'lotno'                   => $lotno_val,
+				'recive_stock_level'      => $totalqty_val,
+				'recive_stock_level_cost' => $totalcost_val,
+				'pkg'                     => $totalpkg_val,
+				'status'                  => $status_val,
+				'update_by'               => $uid,
+				'update_date'             => $now,
+			));
+			if ($this->db->table_exists('product_stock_details')) {
+				$note = 'Manual Stock Adjust (Row #' . $stock_id . '): Qty ' . floatval($old['recive_stock_level']) . '->' . $totalqty_val
+					. ', Cost ₹' . floatval($old['recive_stock_level_cost']) . '->₹' . $totalcost_val
+					. ', Pkg ' . floatval($old['pkg']) . '->' . $totalpkg_val
+					. ($remark_val !== '' ? (' | ' . $remark_val) : '');
+				$this->db->insert('product_stock_details', array(
+					'product_id'              => intval($old['product_id']),
+					'lotno'                   => $lotno_val,
+					'product_grade_id'        => $totalgrade_val,
+					'recive_stock_level'      => $totalqty_val,
+					'recive_stock_level_cost' => $totalcost_val,
+					'pkg'                     => $totalpkg_val,
+					'task_status'             => 'UPDATE',
+					'comment_status'          => $note,
+					'save_by'                 => $uid,
+					'save_date'               => date('Y-m-d'),
+				));
+			}
 			echo "Save";
+			return;
 		}
-		else{
+
+		if ($productid_id > 0) {
+			$data = array($productid_id, $lotno_val, $totalgrade_val, $totalqty_val, $totalcost_val, $totalpkg_val, $status_val);
+			$this->Storemodel->update_stock("RESET", "Reset direct via row", $data);
+			echo "Save";
+		} else {
 			echo "No Row ID found.";
-			exit;
 		}
-		
 	}//function close
 
 
@@ -1454,205 +1661,196 @@ class Store extends CI_Controller {
 	
 	public function issue_consumption_report()
 	{
-		$search_date1 = isset($_REQUEST['search_date1']) ? $_REQUEST['search_date1'] : date('01-m-Y');
-		$search_date2 = isset($_REQUEST['search_date2']) ? $_REQUEST['search_date2'] : date('t-m-Y');
+		$sel_month = isset($_REQUEST['month']) && intval($_REQUEST['month']) >= 1 && intval($_REQUEST['month']) <= 12
+			? intval($_REQUEST['month'])
+			: intval(date('m'));
+		$sel_year = isset($_REQUEST['year']) && intval($_REQUEST['year']) >= 2020 && intval($_REQUEST['year']) <= 2035
+			? intval($_REQUEST['year'])
+			: intval(date('Y'));
+		$sel_ptype = isset($_REQUEST['product_type']) ? trim((string)$_REQUEST['product_type']) : 'All';
+		if (!in_array($sel_ptype, array('All', 'RM', 'Consumable', 'FG', 'Other'), true)) {
+			$sel_ptype = 'All';
+		}
+		$sel_cat = isset($_REQUEST['category_id']) ? intval($_REQUEST['category_id']) : 0;
 
-		$first_date = $this->Base->change_date_ymd($search_date1);
-		$last_date = $this->Base->change_date_ymd($search_date2);
+		$first_date = sprintf('%04d-%02d-01', $sel_year, $sel_month);
+		$last_date  = date('Y-m-t', strtotime($first_date));
 
-		// Calculate 3 months range
-		$first_dt_obj = new DateTime($first_date);
-		$first_day_curr_month = $first_dt_obj->format('Y-m-01');
-		$three_months_start = date('Y-m-d', strtotime('-3 month', strtotime($first_day_curr_month)));
-		$three_months_end = date('Y-m-d', strtotime('-1 day', strtotime($first_day_curr_month)));
-
-		// Calculate last month range
-		$last_month_start = date('Y-m-d', strtotime('-1 month', strtotime($first_day_curr_month)));
-		$last_month_end = date('Y-m-d', strtotime('-1 day', strtotime($first_day_curr_month)));
+		$three_months_start = date('Y-m-d', strtotime('-3 month', strtotime($first_date)));
+		$three_months_end   = date('Y-m-d', strtotime('-1 day', strtotime($first_date)));
+		$last_month_start   = date('Y-m-d', strtotime('-1 month', strtotime($first_date)));
+		$last_month_end     = date('Y-m-d', strtotime('-1 day', strtotime($first_date)));
 
 		// 1. Fetch 3 Month issue sums
 		$query_3m = $this->db->query("
-			SELECT A.product_id, SUM(A.issuequnt) as qty 
-			FROM indent_store_req_details as A 
-			LEFT JOIN indent_store_req as B on B.indent_store_req_id = A.indent_store_req_id
-			WHERE B.entry_date BETWEEN '$three_months_start' AND '$three_months_end'
+			SELECT A.product_id, SUM(A.issuequnt) AS qty
+			FROM indent_store_req_details AS A
+			LEFT JOIN indent_store_req AS B ON B.indent_store_req_id = A.indent_store_req_id
+			WHERE B.entry_date BETWEEN ? AND ? AND COALESCE(B.stage, 2) != 9
 			GROUP BY A.product_id
-		")->result_array();
-		$map_3m = [];
-		foreach ($query_3m as $row) {
-			$map_3m[$row['product_id']] = floatval($row['qty']);
-		}
+		", array($three_months_start, $three_months_end))->result_array();
+		$map_3m = array();
+		foreach ($query_3m as $row) $map_3m[intval($row['product_id'])] = floatval($row['qty']);
 
 		// 2. Fetch Last Month issue sums
 		$query_1m = $this->db->query("
-			SELECT A.product_id, SUM(A.issuequnt) as qty 
-			FROM indent_store_req_details as A 
-			LEFT JOIN indent_store_req as B on B.indent_store_req_id = A.indent_store_req_id
-			WHERE B.entry_date BETWEEN '$last_month_start' AND '$last_month_end'
+			SELECT A.product_id, SUM(A.issuequnt) AS qty
+			FROM indent_store_req_details AS A
+			LEFT JOIN indent_store_req AS B ON B.indent_store_req_id = A.indent_store_req_id
+			WHERE B.entry_date BETWEEN ? AND ? AND COALESCE(B.stage, 2) != 9
 			GROUP BY A.product_id
-		")->result_array();
-		$map_1m = [];
-		foreach ($query_1m as $row) {
-			$map_1m[$row['product_id']] = floatval($row['qty']);
-		}
+		", array($last_month_start, $last_month_end))->result_array();
+		$map_1m = array();
+		foreach ($query_1m as $row) $map_1m[intval($row['product_id'])] = floatval($row['qty']);
 
-		// 3. Fetch Current Period issues per date
+		// 3. Fetch Selected Month issues per date
 		$query_curr = $this->db->query("
-			SELECT A.product_id, B.entry_date, SUM(A.issuequnt) as qty 
-			FROM indent_store_req_details as A 
-			LEFT JOIN indent_store_req as B on B.indent_store_req_id = A.indent_store_req_id
-			WHERE B.entry_date BETWEEN '$first_date' AND '$last_date'
+			SELECT A.product_id, B.entry_date, SUM(A.issuequnt) AS qty
+			FROM indent_store_req_details AS A
+			LEFT JOIN indent_store_req AS B ON B.indent_store_req_id = A.indent_store_req_id
+			WHERE B.entry_date BETWEEN ? AND ? AND COALESCE(B.stage, 2) != 9
 			GROUP BY A.product_id, B.entry_date
-		")->result_array();
-		$map_curr = [];
-		$map_curr_totals = [];
+		", array($first_date, $last_date))->result_array();
+		$map_curr = array();
+		$map_curr_totals = array();
 		foreach ($query_curr as $row) {
-			$map_curr[$row['product_id']][$row['entry_date']] = floatval($row['qty']);
-			if (!isset($map_curr_totals[$row['product_id']])) {
-				$map_curr_totals[$row['product_id']] = 0;
-			}
-			$map_curr_totals[$row['product_id']] += floatval($row['qty']);
+			$pid = intval($row['product_id']);
+			$map_curr[$pid][$row['entry_date']] = floatval($row['qty']);
+			if (!isset($map_curr_totals[$pid])) $map_curr_totals[$pid] = 0.0;
+			$map_curr_totals[$pid] += floatval($row['qty']);
 		}
 
-		// 4. Fetch Current Stocks
+		// 4. Fetch Current Store Stock
 		$query_stock = $this->db->query("
-			SELECT product_id, SUM(recive_stock_level) as stock 
-			FROM product_stock 
+			SELECT product_id, SUM(COALESCE(recive_stock_level, 0)) AS stock
+			FROM product_stock
+			WHERE COALESCE(status, 0) = 0
 			GROUP BY product_id
 		")->result_array();
-		$map_stock = [];
-		foreach ($query_stock as $row) {
-			$map_stock[$row['product_id']] = floatval($row['stock']);
-		}
+		$map_stock = array();
+		foreach ($query_stock as $row) $map_stock[intval($row['product_id'])] = floatval($row['stock']);
 
-		// 5. Fetch all active products
+		// 5. Fetch active products with category & unit
 		$products = $this->db->query("
-			SELECT product_id, name, reorder, economic, max_level, product_type, row_mat_puc, con_mat_puc 
-			FROM product 
-			WHERE status='Active' 
-			ORDER BY name ASC
+			SELECT P.product_id, P.name, P.reorder, P.economic, P.max_level,
+			       P.product_type, P.category_id, P.row_mat_puc, P.con_mat_puc,
+			       COALESCE(C.name, 'Uncategorized') AS category_name,
+			       COALESCE(U.name, '') AS unit_name
+			FROM product P
+			LEFT JOIN category C ON C.category_id = P.category_id
+			LEFT JOIN unit U ON U.unit_id = P.unit_id
+			WHERE P.status = 'Active'
+			ORDER BY P.name ASC
 		")->result_array();
 
-		// Compile list of dates in the range
 		$period = new DatePeriod(
 			new DateTime($first_date),
 			new DateInterval('P1D'),
 			(new DateTime($last_date))->modify('+1 day')
 		);
-		$dates_list = [];
-		foreach ($period as $date_val) {
-			$dates_list[] = $date_val->format('Y-m-d');
-		}
+		$dates_list = array();
+		foreach ($period as $date_val) $dates_list[] = $date_val->format('Y-m-d');
+		$days_in_period = max(1, count($dates_list));
 
-		// Separate products into tabs
-		$tabs = [
-			'RM' => [],
-			'Consumable' => [],
-			'Other' => []
-		];
+		$rows = array();
+		$type_counts = array('All' => 0, 'RM' => 0, 'Consumable' => 0, 'FG' => 0, 'Other' => 0);
+		$kpi = array('skus' => 0, 'month_issued' => 0.0, 'curr_stock' => 0.0, 'alerts' => 0);
 
 		foreach ($products as $p) {
-			$pid = $p['product_id'];
-			
-			// Determine product tab category
-			$type = 'Other';
-			if ($p['row_mat_puc'] == 1 || $p['product_type'] == 'RM') {
-				$type = 'RM';
-			} elseif ($p['con_mat_puc'] == 1 || $p['product_type'] == 'Consumable') {
-				$type = 'Consumable';
+			$pid = intval($p['product_id']);
+			$pt_raw = strtoupper(trim((string)($p['product_type'] ?? '')));
+			if ($pt_raw === 'RM' || $pt_raw === 'RAW MATERIAL' || intval($p['row_mat_puc']) === 1) {
+				$norm_type = 'RM';
+			} elseif ($pt_raw === 'FG' || $pt_raw === 'FINISHED GOODS') {
+				$norm_type = 'FG';
+			} elseif ($pt_raw === 'CONSUMABLE' || intval($p['con_mat_puc']) === 1) {
+				$norm_type = 'Consumable';
+			} else {
+				$norm_type = 'Other';
 			}
 
-			// Compile calculations
+			$type_counts['All']++;
+			$type_counts[$norm_type]++;
+
+			if ($sel_ptype !== 'All' && $norm_type !== $sel_ptype) continue;
+			if ($sel_cat > 0 && intval($p['category_id']) !== $sel_cat) continue;
+
 			$three_month_avg = isset($map_3m[$pid]) ? round($map_3m[$pid] / 3, 2) : 0.00;
-			$last_month_qty = isset($map_1m[$pid]) ? $map_1m[$pid] : 0.00;
-			$current_total = isset($map_curr_totals[$pid]) ? $map_curr_totals[$pid] : 0.00;
-			
-			// Comparison
+			$last_month_qty  = isset($map_1m[$pid]) ? round($map_1m[$pid], 2) : 0.00;
+			$current_total   = isset($map_curr_totals[$pid]) ? round($map_curr_totals[$pid], 2) : 0.00;
+			$current_stock   = isset($map_stock[$pid]) ? round($map_stock[$pid], 2) : 0.00;
+
 			$diff = $current_total - $three_month_avg;
 			if ($three_month_avg > 0) {
-				$change_pct = round(($diff / $three_month_avg) * 100, 2);
-				$comparison_text = ($diff > 0) ? "Higher (+$change_pct%)" : "Lower ($change_pct%)";
-				$comparison_class = ($diff > 0) ? "text-warning font-weight-bold" : "text-success";
+				$change_pct = round(($diff / $three_month_avg) * 100, 1);
+				$comparison_text  = ($diff > 0) ? ("+$change_pct%") : ("$change_pct%");
+				$comparison_state = ($diff > 0) ? 'up' : 'down';
 			} else {
-				$comparison_text = ($current_total > 0) ? "Higher (+100%)" : "Normal";
-				$comparison_class = ($current_total > 0) ? "text-warning font-weight-bold" : "text-muted";
+				$comparison_text  = ($current_total > 0) ? 'New' : 'Normal';
+				$comparison_state = ($current_total > 0) ? 'up' : 'flat';
 			}
 
-			// Current stock
-			$current_stock = isset($map_stock[$pid]) ? $map_stock[$pid] : 0.00;
+			$daily_avg = ($three_month_avg > 0) ? ($three_month_avg / 30) : (($current_total > 0) ? ($current_total / $days_in_period) : 0.0);
+			$days_left = ($daily_avg > 0) ? round($current_stock / $daily_avg, 1) : 'N/A';
 
-			// Daily avg for stock duration
-			$daily_avg = 0.00;
-			if ($three_month_avg > 0) {
-				$daily_avg = $three_month_avg / 30;
-			} elseif ($current_total > 0) {
-				$days_in_period = count($dates_list);
-				if ($days_in_period > 0) {
-					$daily_avg = $current_total / $days_in_period;
-				}
-			}
-
-			// Days left
-			$days_left = 'N/A';
-			if ($daily_avg > 0) {
-				$days_left = round($current_stock / $daily_avg, 1);
-			}
-
-			// Reorder recommendation
 			$reorder_level = floatval($p['reorder']);
-			
-			// Assess levels
-			$is_days_low = ($days_left !== 'N/A' && $days_left < 7);
-			$is_stock_low = ($reorder_level > 0 && $current_stock <= $reorder_level);
+			$is_days_low   = ($days_left !== 'N/A' && $days_left < 7);
+			$is_stock_low  = ($reorder_level > 0 && $current_stock <= $reorder_level);
 
 			if ($is_days_low && $is_stock_low) {
 				$reorder_status = 'critical';
-				$badge_text = 'CRITICAL REORDER';
-				$badge_class = 'badge-danger';
-				$badge_style = 'animation: pulse 2s infinite; font-weight: bold; text-transform: uppercase; background-color: #ef4444 !important; color: #ffffff !important;';
+				$badge_text     = 'CRITICAL';
 			} elseif ($is_stock_low) {
 				$reorder_status = 'low_stock';
-				$badge_text = 'LOW STOCK';
-				$badge_class = 'badge-warning';
-				$badge_style = 'font-weight: bold; text-transform: uppercase; background-color: #f97316 !important; color: #ffffff !important;'; // Orange
+				$badge_text     = 'LOW STOCK';
 			} elseif ($is_days_low) {
 				$reorder_status = 'low_days';
-				$badge_text = 'LOW DAYS';
-				$badge_class = 'badge-info';
-				$badge_style = 'font-weight: bold; text-transform: uppercase; background-color: #3b82f6 !important; color: #ffffff !important;'; // Blue
+				$badge_text     = 'LOW DAYS';
 			} else {
 				$reorder_status = 'safe';
-				$badge_text = 'SAFE';
-				$badge_class = 'badge-success';
-				$badge_style = 'font-weight: bold; text-transform: uppercase; background-color: #10b981 !important; color: #ffffff !important;'; // Green
+				$badge_text     = 'SAFE';
 			}
 
-			$tabs[$type][] = [
-				'product_id' => $pid,
-				'name' => $p['name'],
-				'reorder' => $reorder_level,
-				'economic' => $p['economic'],
-				'max_level' => $p['max_level'],
-				'three_month_avg' => $three_month_avg,
-				'last_month_qty' => $last_month_qty,
-				'current_total' => $current_total,
-				'comparison_text' => $comparison_text,
-				'comparison_class' => $comparison_class,
-				'current_stock' => $current_stock,
-				'days_left' => $days_left,
-				'reorder_status' => $reorder_status,
-				'badge_text' => $badge_text,
-				'badge_class' => $badge_class,
-				'badge_style' => $badge_style,
-				'daily_issues' => isset($map_curr[$pid]) ? $map_curr[$pid] : []
-			];
+			$kpi['skus']++;
+			$kpi['month_issued'] += $current_total;
+			$kpi['curr_stock']   += $current_stock;
+			if ($reorder_status !== 'safe') $kpi['alerts']++;
+
+			$rows[] = array(
+				'product_id'       => $pid,
+				'name'             => $p['name'],
+				'product_type'     => $norm_type,
+				'category_id'      => intval($p['category_id']),
+				'category_name'    => $p['category_name'],
+				'unit_name'        => $p['unit_name'],
+				'reorder'          => $reorder_level,
+				'economic'         => floatval($p['economic']),
+				'max_level'        => floatval($p['max_level']),
+				'three_month_avg'  => $three_month_avg,
+				'last_month_qty'   => $last_month_qty,
+				'current_total'    => $current_total,
+				'comparison_text'  => $comparison_text,
+				'comparison_state' => $comparison_state,
+				'current_stock'    => $current_stock,
+				'days_left'        => $days_left,
+				'reorder_status'   => $reorder_status,
+				'badge_text'       => $badge_text,
+				'daily_issues'     => isset($map_curr[$pid]) ? $map_curr[$pid] : array(),
+			);
 		}
 
-		$result['tabs'] = $tabs;
-		$result['dates_list'] = $dates_list;
-		$result['search_date1'] = $search_date1;
-		$result['search_date2'] = $search_date2;
-
+		$result = array(
+			'rows'                  => $rows,
+			'dates_list'            => $dates_list,
+			'categories'            => $this->Base->get_all_category(),
+			'selected_month'        => $sel_month,
+			'selected_year'         => $sel_year,
+			'selected_product_type' => $sel_ptype,
+			'selected_category_id'  => $sel_cat,
+			'month_label'           => date('F Y', strtotime($first_date)),
+			'type_counts'           => $type_counts,
+			'kpi'                   => $kpi,
+		);
 		$this->load->view('store/issue/consumption_report', $result);
 	}
 
