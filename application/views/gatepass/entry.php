@@ -698,6 +698,7 @@ foreach ($products as $pr) {
                 btn.disabled = false;
                 btn.innerHTML = orig;
                 if (res && res.status === 'success') {
+                    if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                     if (confirm(res.message + '\n\nPrint Gate Pass Challan now?')) {
                         window.open(URL_PRINT + '/' + res.id, '_blank');
                     }

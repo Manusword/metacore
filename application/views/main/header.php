@@ -2459,6 +2459,9 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         });
         if (issRows.length) return { type: 'store_issue', rows: issRows };
 
+        var gpRows = Array.prototype.slice.call(container.querySelectorAll('#gpItemsBody tr'));
+        if (gpRows.length) return { type: 'gatepass', rows: gpRows };
+
         return { type: '', rows: [] };
     }
 
@@ -2676,6 +2679,16 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
             return;
         }
 
+        if (rowMeta.type === 'gatepass' && typeof window.addGpItemRow === 'function') {
+            var gCur = container.querySelectorAll('#gpItemsBody tr');
+            for (var ga = gCur.length; ga < target; ga++) window.addGpItemRow();
+            gCur = container.querySelectorAll('#gpItemsBody tr');
+            for (var gb = gCur.length - 1; gb >= target; gb--) {
+                gCur[gb].remove();
+            }
+            return;
+        }
+
         if ((rowMeta.type === 'po_inv' || rowMeta.type === 'po_add' || rowMeta.type === 'store_issue') && typeof window.moreFields1 === 'function') {
             var sel = (rowMeta.type === 'po_inv') ? '.inv-item-row' : ((rowMeta.type === 'store_issue') ? '#iss_items_container .iss-item-card' : '.po-item-row');
             var getVis = function() {
@@ -2719,8 +2732,18 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
         waitForAjaxIdle(function() {
             if (activeRoute !== runRoute) { finish(); return; }
 
-            // Step 1: Restore parent trigger selects first (supplier_id, rmqc_inv_det_id, issue_type, dept, customer_id, etc.)
-            var parentIds = ['issue_type', 'supplier_id', 'rmqc_inv_det_id', 'dept', 'customer_id', 'party_id', 'company_id', 'machine_id'];
+            // Step 1: Restore parent trigger selects / mode switches first
+            if (draft.byId && draft.byId['gp_pass_type'] && typeof window.setGpMode === 'function') {
+                window.setGpMode(draft.byId['gp_pass_type']);
+            }
+            if (draft.byId && typeof draft.byId['gp_is_mc'] !== 'undefined') {
+                var gpMcChk = container.querySelector('#gp_is_mc');
+                if (gpMcChk) {
+                    setElValue(gpMcChk, draft.byId['gp_is_mc'], false);
+                    if (typeof window.toggleMachinePanel === 'function') window.toggleMachinePanel();
+                }
+            }
+            var parentIds = ['issue_type', 'supplier_id', 'rmqc_inv_det_id', 'dept', 'customer_id', 'party_id', 'company_id', 'machine_id', 'gp_party_type', 'gp_machine_id'];
             var triggeredParent = false;
             if (draft.byId) {
                 parentIds.forEach(function(pid) {
@@ -2858,6 +2881,10 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                                         if (typeof window.recalcIssueSummary === 'function') window.recalcIssueSummary();
                                     }, 3000);
                                 }
+                            } else if (rep.type === 'gatepass') {
+                                if (typeof window.onGpPartyTypeChange === 'function') window.onGpPartyTypeChange();
+                                if (typeof window.toggleMachinePanel === 'function') window.toggleMachinePanel();
+                                if (typeof window.recalcGpTotals === 'function') window.recalcGpTotals();
                             } else if (typeof window.recalcRmSummary === 'function') {
                                 window.recalcRmSummary();
                             }
@@ -2999,6 +3026,10 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                 var tg = ev && ev.target;
                 if (!tg || !tg.closest) return;
                 if (tg.closest('#erpDraftNoticeBar')) return;
+                if (tg.closest('.gp-mode-card')) {
+                    setTimeout(function() { scheduleDraftSave(container); }, 120);
+                    return;
+                }
                 var btn = tg.closest('button, a.btn, .rmqc-cell-cp, #moreFields');
                 if (btn) {
                     var bType = String(btn.getAttribute('type') || '').toLowerCase();
@@ -3016,10 +3047,10 @@ html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
                 });
             }
 
-            // Also catch jQuery UI Autocomplete selections (rendered outside #page_show in <body>)
+            // Also catch jQuery UI Autocomplete, Select2, and Gatepass Floating AC selections (rendered in <body>)
             document.addEventListener('click', function(ev) {
                 var tg = ev && ev.target;
-                if (tg && tg.closest && tg.closest('.ui-autocomplete, .select2-results')) {
+                if (tg && tg.closest && tg.closest('.ui-autocomplete, .select2-results, .gp-ac-menu')) {
                     setTimeout(function() { scheduleDraftSave(container); }, 180);
                 }
             }, true);
