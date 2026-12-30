@@ -73,6 +73,8 @@ class Digestmodel extends CI_Model
             'pending_pos'       => 0,
             'low_stock_items'   => array(),
             'overdue_rgp'       => 0,
+            'due_today_rgp'     => 0,
+            'rgp_due_list'      => array(),
             'open_breakdowns'   => 0,
             'due_calibrations'  => 0,
             'expiring_licenses' => 0,
@@ -149,10 +151,27 @@ class Digestmodel extends CI_Model
         // 7. Low-Stock RM items
         $d['low_stock_items'] = $this->get_low_stock_rm(10);
 
-        // 8. Overdue RGP
+        // 8. Overdue & Due-Today RGP Gate Passes
         if ($this->db->table_exists('gate_pass')) {
-            $rg = $this->db->query("SELECT COUNT(*) AS cnt FROM gate_pass WHERE pass_type='RGP' AND status='Active' AND return_status NOT IN ('Returned','Cancelled') AND expected_return_date IS NOT NULL AND expected_return_date < ?", array($today))->row_array();
-            $d['overdue_rgp'] = intval($rg['cnt'] ?? 0);
+            $rg = $this->db->query("
+                SELECT id, pass_no, party_name, expected_return_date, purpose_category
+                FROM gate_pass
+                WHERE pass_type='RGP' AND status='Active'
+                  AND return_status NOT IN ('Returned','Cancelled')
+                  AND expected_return_date IS NOT NULL
+                  AND expected_return_date != '0000-00-00'
+                  AND expected_return_date <= ?
+                ORDER BY expected_return_date ASC
+                LIMIT 20
+            ", array($today))->result_array();
+            $over_c = 0; $today_c = 0;
+            foreach ($rg as $rgr) {
+                if ($rgr['expected_return_date'] < $today) $over_c++;
+                elseif ($rgr['expected_return_date'] === $today) $today_c++;
+            }
+            $d['overdue_rgp']   = $over_c;
+            $d['due_today_rgp'] = $today_c;
+            $d['rgp_due_list']  = $rg;
         }
 
         // 9. Open Breakdowns
@@ -283,7 +302,7 @@ class Digestmodel extends CI_Model
             "• Pending PO Approvals: *{$d['pending_pos']}*",
             "• Low-Stock RM Wires: *" . count($d['low_stock_items']) . "*",
             "• Open Machine Breakdowns: *{$d['open_breakdowns']}*",
-            "• Overdue RGP Gate Passes: *{$d['overdue_rgp']}*",
+            "• RGP Gate Passes: *" . intval($d['due_today_rgp'] ?? 0) . " Due Today* | *" . intval($d['overdue_rgp'] ?? 0) . " Overdue*",
             "• Calibrations Due (7d): *{$d['due_calibrations']}*",
             "• Instrument MSA Tests Due (7d): *" . intval($d['due_msa'] ?? 0) . "*",
             "• Open Red Bin Defects: *" . intval($d['redbin_open'] ?? 0) . ($d['redbin_kg'] > 0 ? " ({$d['redbin_kg']} Kg)" : "") . "*",
@@ -643,14 +662,37 @@ class Digestmodel extends CI_Model
             }
         }
 
-        // 9. Overdue RGP Gate Passes
+        // 9. Overdue & Due-Today RGP Gate Passes
         if ($d['overdue_rgp'] > 0) {
+            $ov_names = array();
+            foreach (($d['rgp_due_list'] ?? array()) as $_rg) {
+                if ($_rg['expected_return_date'] < $d['date']) {
+                    $ov_names[] = $_rg['pass_no'] . ' (' . $_rg['party_name'] . ')';
+                    if (count($ov_names) >= 2) break;
+                }
+            }
             $items[] = array(
                 'type'  => 'red', 'icon' => '🚪',
                 'title' => "{$d['overdue_rgp']} Overdue RGP Gate Pass(es)",
-                'sub'   => 'Returnable material not received back yet',
+                'sub'   => !empty($ov_names) ? ('Overdue: ' . implode(', ', $ov_names)) : 'Returnable material past due date',
                 'route' => 'Gatepass/list_all',
                 'count' => $d['overdue_rgp'],
+            );
+        }
+        if (!empty($d['due_today_rgp']) && intval($d['due_today_rgp']) > 0) {
+            $td_names = array();
+            foreach (($d['rgp_due_list'] ?? array()) as $_rg) {
+                if ($_rg['expected_return_date'] === $d['date']) {
+                    $td_names[] = $_rg['pass_no'] . ' (' . $_rg['party_name'] . ')';
+                    if (count($td_names) >= 2) break;
+                }
+            }
+            $items[] = array(
+                'type'  => 'amber', 'icon' => '🚪',
+                'title' => "{$d['due_today_rgp']} RGP Gate Pass(es) Due Today",
+                'sub'   => !empty($td_names) ? ('Expected back today: ' . implode(', ', $td_names)) : 'Expected return date is today — follow up',
+                'route' => 'Gatepass/list_all',
+                'count' => intval($d['due_today_rgp']),
             );
         }
 

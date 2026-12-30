@@ -421,6 +421,7 @@ class Dwmmodel extends CI_Model
                 FROM mom
                 WHERE company_id = ? AND target_date BETWEEN ? AND ?
                   AND COALESCE(status,'') != 'Delete'
+                  AND COALESCE(review,'') NOT LIKE '%[GP_ID:%'
                 ORDER BY target_date ASC, mom_id DESC
             ", array($cid, $first, $last))->result_array();
             foreach ($moms as $m) {
@@ -432,6 +433,30 @@ class Dwmmodel extends CI_Model
                     'route'  => 'Meeting/list_mom',
                     'done'   => in_array($st, array('completed', 'done', 'closed'), true),
                     'badge'  => $m['entry_type'] ?: 'Reminder',
+                ));
+            }
+        }
+
+        // 2B. Returnable Gate Pass (RGP) Expected Return Dates
+        if ($this->db->table_exists('gate_pass')) {
+            $rgps = $this->db->query("
+                SELECT id, pass_no, party_name, purpose_category, expected_return_date, return_status
+                FROM gate_pass
+                WHERE pass_type = 'RGP' AND status = 'Active'
+                  AND return_status NOT IN ('Cancelled')
+                  AND expected_return_date BETWEEN ? AND ?
+                ORDER BY expected_return_date ASC
+            ", array($first, $last))->result_array();
+            foreach ($rgps as $gp) {
+                $is_ret = ($gp['return_status'] === 'Returned');
+                $add($gp['expected_return_date'], array(
+                    'type'  => 'reminder',
+                    'layer' => 'reminder',
+                    'title' => '🚪 RGP Return: ' . $gp['pass_no'] . ' — ' . $gp['party_name'],
+                    'dept'  => 'Gate Pass (RGP)',
+                    'route' => 'Gatepass/list_all',
+                    'done'  => $is_ret,
+                    'badge' => $is_ret ? 'RGP Returned' : 'RGP Due',
                 ));
             }
         }

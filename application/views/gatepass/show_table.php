@@ -3,7 +3,28 @@ $sum = isset($summary) ? $summary : array();
 $open_cnt = intval($sum['rgp_out_cnt'] ?? 0) + intval($sum['rgp_partial_cnt'] ?? 0);
 $over_cnt = intval($sum['rgp_overdue_cnt'] ?? 0);
 $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M Y', strtotime($d)) : '-'; };
+$today_ymd = date('Y-m-d');
 ?>
+<style>
+.gpr-row-overdue td { background: rgba(220, 38, 38, 0.08) !important; }
+.gpr-row-overdue td:first-child { border-left: 4px solid #dc2626 !important; }
+.gpr-row-duetoday td { background: rgba(245, 158, 11, 0.11) !important; }
+.gpr-row-duetoday td:first-child { border-left: 4px solid #f59e0b !important; }
+html[data-theme="dark"] .gpr-row-overdue td { background: rgba(220, 38, 38, 0.16) !important; }
+html[data-theme="dark"] .gpr-row-duetoday td { background: rgba(245, 158, 11, 0.18) !important; }
+.gpr-b-today { background: rgba(245, 158, 11, 0.22); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.5); }
+html[data-theme="dark"] .gpr-b-today { color: #fbbf24; }
+.gpr-due-pill {
+    display: inline-block; margin-top: 4px; padding: 2px 7px; border-radius: 5px;
+    font-size: 11px; font-weight: 800;
+}
+.gpr-due-pill.over  { background: #fee2e2; color: #b91c1c; border: 1px solid #ef4444; }
+.gpr-due-pill.today { background: #fef3c7; color: #b45309; border: 1px solid #f59e0b; }
+.gpr-due-pill.ok    { background: rgba(14,165,233,0.12); color: #0369a1; border: 1px solid rgba(14,165,233,0.35); }
+html[data-theme="dark"] .gpr-due-pill.over  { background: rgba(220,38,38,0.28); color: #fca5a5; }
+html[data-theme="dark"] .gpr-due-pill.today { background: rgba(245,158,11,0.28); color: #fde68a; }
+html[data-theme="dark"] .gpr-due-pill.ok    { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+</style>
 <div class="gpr-kpis">
     <div class="gpr-kpi" style="border-left:4px solid #e37209;">
         <div class="k">RGP Outside Factory (Open)</div>
@@ -58,10 +79,14 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M 
                         $is_rgp  = ($r['pass_type'] === 'RGP');
                         $is_canc = ($r['status'] === 'Cancelled');
                         $is_open = ($is_rgp && !$is_canc && in_array($r['return_status'], array('Out - Pending Return', 'Partial Returned'), true));
+                        $exp_raw = (!empty($r['expected_return_date']) && $r['expected_return_date'] !== '0000-00-00') ? $r['expected_return_date'] : '';
+                        $is_due_today = ($is_open && $exp_raw !== '' && $exp_raw === $today_ymd);
+                        $is_overdue   = ($is_open && (!empty($r['is_overdue']) || ($exp_raw !== '' && $exp_raw < $today_ymd)));
                         $rs = $r['return_status'];
-                        $bcls = $is_canc ? 'gpr-b-canc' : ($rs === 'Returned' ? 'gpr-b-ret' : ($r['is_overdue'] ? 'gpr-b-over' : ($is_rgp ? 'gpr-b-out' : 'gpr-b-nrgp')));
+                        $bcls = $is_canc ? 'gpr-b-canc' : ($rs === 'Returned' ? 'gpr-b-ret' : ($is_overdue ? 'gpr-b-over' : ($is_due_today ? 'gpr-b-today' : ($is_rgp ? 'gpr-b-out' : 'gpr-b-nrgp'))));
+                        $row_cls = $is_overdue ? 'gpr-row-overdue' : ($is_due_today ? 'gpr-row-duetoday' : '');
                     ?>
-                    <tr style="<?php echo $is_canc ? 'opacity:0.55;' : ''; ?>">
+                    <tr class="<?php echo $row_cls; ?>" style="<?php echo $is_canc ? 'opacity:0.55;' : ''; ?>">
                         <td style="white-space:nowrap;">
                             <div>
                                 <span class="gpr-badge <?php echo $is_rgp ? 'gpr-b-rgp' : 'gpr-b-nrgp'; ?>"><?php echo htmlspecialchars($r['pass_type']); ?></span>
@@ -70,10 +95,17 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M 
                             <div style="font-size:11px;color:var(--erp-text-muted);margin-top:3px;">
                                 Out: <?php echo $fmt_dt($r['pass_date']); ?><?php echo !empty($r['out_time']) ? (' ' . htmlspecialchars($r['out_time'])) : ''; ?>
                             </div>
-                            <?php if ($is_rgp && !empty($r['expected_return_date'])): ?>
-                                <div style="font-size:11px;font-weight:700;color:<?php echo $r['is_overdue'] ? '#dc2626' : 'var(--erp-text-muted)'; ?>;">
-                                    Due: <?php echo $fmt_dt($r['expected_return_date']); ?>
-                                    <?php if ($r['is_overdue']): ?> (Overdue <?php echo intval($r['overdue_days']); ?>d!)<?php endif; ?>
+                            <?php if ($is_rgp && $exp_raw !== ''): ?>
+                                <div>
+                                    <span class="gpr-due-pill <?php echo $is_overdue ? 'over' : ($is_due_today ? 'today' : 'ok'); ?>">
+                                        <?php if ($is_overdue): ?>
+                                            ⚠ Return Due: <?php echo $fmt_dt($exp_raw); ?> (Overdue <?php echo intval($r['overdue_days']); ?>d)
+                                        <?php elseif ($is_due_today): ?>
+                                            🔔 Return Due: TODAY (<?php echo $fmt_dt($exp_raw); ?>)
+                                        <?php else: ?>
+                                            📅 Return Due: <?php echo $fmt_dt($exp_raw); ?>
+                                        <?php endif; ?>
+                                    </span>
                                 </div>
                             <?php endif; ?>
                             <?php if (!empty($r['vehicle_no'])): ?>
@@ -130,8 +162,13 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M 
                         </td>
                         <td>
                             <span class="gpr-badge <?php echo $bcls; ?>">
-                                <?php echo $r['is_overdue'] ? 'OVERDUE (' . intval($r['overdue_days']) . 'd)' : htmlspecialchars($rs === 'Not Applicable' ? 'NRGP Issued' : $rs); ?>
+                                <?php echo $is_overdue ? ('OVERDUE (' . intval($r['overdue_days']) . 'd)') : ($is_due_today ? 'DUE TODAY' : htmlspecialchars($rs === 'Not Applicable' ? 'NRGP Issued' : $rs)); ?>
                             </span>
+                            <?php if (!empty($r['remarks']) && stripos($r['remarks'], 'Follow-up') !== false): ?>
+                                <div style="font-size:10.5px;color:#0284c7;font-weight:700;margin-top:3px;max-width:220px;white-space:normal;">
+                                    <?php echo htmlspecialchars($r['remarks']); ?>
+                                </div>
+                            <?php endif; ?>
                             <?php if (!empty($r['returns'])):
                                 $last = $r['returns'][0];
                             ?>
@@ -161,6 +198,11 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M 
                                     <button type="button" class="gpr-btn gpr-btn-green" style="padding:4px 9px;font-size:11px;"
                                         onclick="openGpReturnModal(<?php echo intval($r['id']); ?>)">
                                         Receive Return
+                                    </button>
+                                    <button type="button" class="gpr-btn" style="padding:4px 9px;font-size:11px;border-color:#d97706;color:#d97706;background:rgba(245,158,11,0.1);"
+                                        onclick="openGpRescheduleModal(<?php echo intval($r['id']); ?>, '<?php echo htmlspecialchars($r['pass_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($r['party_name'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($exp_raw, ENT_QUOTES); ?>')"
+                                        title="Update Next Expected Return Date (e.g. Next Monday) &amp; re-schedule Notification/Calendar/Telegram reminder">
+                                        📅 Next Return Date
                                     </button>
                                 <?php endif; ?>
                                 <?php if (!empty($r['returns'])): ?>

@@ -205,8 +205,8 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
                     <input type="time" name="out_time" class="gp-inp" value="<?php echo $is_edit && !empty($hdr['out_time']) ? htmlspecialchars($hdr['out_time']) : date('H:i'); ?>">
                 </div>
                 <div class="col-md-3 col-6 rgp-only-fld" style="<?php echo $ptype === 'NRGP' ? 'display:none;' : ''; ?>">
-                    <label class="gp-lbl">Expected Return Date (RGP) *</label>
-                    <input type="date" name="expected_return_date" id="gp_exp_ret" class="gp-inp" value="<?php echo htmlspecialchars($v_exp_ret); ?>">
+                    <label class="gp-lbl">Approx / Expected Return Date (RGP) <span style="color:#dc2626;">*</span></label>
+                    <input type="date" name="expected_return_date" id="gp_exp_ret" class="gp-inp" value="<?php echo htmlspecialchars($v_exp_ret); ?>" <?php echo $ptype === 'RGP' ? 'required' : ''; ?>>
                 </div>
                 <div class="col-md-3 col-12">
                     <label class="gp-lbl">Purpose / Reason Category *</label>
@@ -389,7 +389,7 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
                 </div>
                 <div class="col-md-2 col-6">
                     <label class="gp-lbl">Authorized By (HOD)</label>
-                    <?php $v_auth_by = $is_edit ? trim((string)$hdr['authorized_by']) : ''; ?>
+                    <?php $v_auth_by = ($is_edit && trim((string)$hdr['authorized_by']) !== '') ? trim((string)$hdr['authorized_by']) : (isset($default_authorized_by) ? trim((string)$default_authorized_by) : ''); ?>
                     <select name="authorized_by" id="gp_authorized_by" class="gp-inp">
                         <option value="">-- Select HOD / Owner --</option>
                         <?php
@@ -529,6 +529,8 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
         document.querySelectorAll('.rgp-only-fld').forEach(function(el){ el.style.display = (mode === 'RGP') ? '' : 'none'; });
         document.querySelectorAll('.rgp-only-col').forEach(function(el){ el.style.display = (mode === 'RGP') ? '' : 'none'; });
         document.querySelectorAll('.nrgp-only-col').forEach(function(el){ el.style.display = (mode === 'NRGP') ? '' : 'none'; });
+        var expEl = document.getElementById('gp_exp_ret');
+        if (expEl) expEl.required = (mode === 'RGP');
         populatePurposes(mode);
     };
 
@@ -788,6 +790,13 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
 
     window.saveGatePass = function(e) {
         e.preventDefault();
+        var curMode = document.getElementById('gp_pass_type').value;
+        var expInp = document.getElementById('gp_exp_ret');
+        if (curMode === 'RGP' && (!expInp || !expInp.value.trim())) {
+            alert('Please select Approx / Expected Return Date — Returnable Gate Pass (RGP) cannot be saved without a return date.');
+            if (expInp) expInp.focus();
+            return false;
+        }
         var btn = document.getElementById('gpSaveBtn');
         var orig = btn.innerHTML;
         btn.disabled = true;

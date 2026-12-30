@@ -278,6 +278,44 @@ html[data-theme="dark"] .gpr-b-ret  { color: #86efac; }
     </div>
 </div>
 
+<!-- NEXT RETURN DATE (RESCHEDULE) MODAL -->
+<div class="gpr-modal-bg" id="gpRescheduleModal">
+    <div class="gpr-modal-box" style="max-width:480px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;border-bottom:1px solid var(--erp-border,#e2e8f0);padding-bottom:8px;">
+            <h4 style="margin:0;font-size:15px;font-weight:900;color:var(--erp-text-strong,#0f172a);">📅 Update Next Expected Return Date</h4>
+            <button type="button" onclick="closeGpRescheduleModal()" style="border:none;background:none;font-size:22px;cursor:pointer;color:var(--erp-text-muted);">&times;</button>
+        </div>
+        <div id="gpReschInfo" style="padding:8px 11px;border-radius:8px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.4);font-size:12px;margin-bottom:12px;"></div>
+        <form id="gpRescheduleForm" onsubmit="return submitGpReschedule(event);">
+            <input type="hidden" name="gate_pass_id" id="resch_gp_id" value="0">
+            <div style="margin-bottom:10px;">
+                <label class="gpr-lbl">Quick Pick Date</label>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                    <button type="button" class="gpr-btn" style="padding:3px 9px;font-size:11px;" onclick="pickReschQuick(1)">Tomorrow</button>
+                    <button type="button" class="gpr-btn" style="padding:3px 9px;font-size:11px;" onclick="pickReschQuick(3)">+3 Days</button>
+                    <button type="button" class="gpr-btn" style="padding:3px 9px;font-size:11px;border-color:#e37209;color:#e37209;" onclick="pickReschNextMonday()">Next Monday</button>
+                    <button type="button" class="gpr-btn" style="padding:3px 9px;font-size:11px;" onclick="pickReschQuick(7)">+7 Days</button>
+                </div>
+            </div>
+            <div style="margin-bottom:10px;">
+                <label class="gpr-lbl">New Expected Return Date <span style="color:#dc2626;">*</span></label>
+                <input type="date" name="new_return_date" id="resch_new_date" class="gpr-inp" required>
+            </div>
+            <div style="margin-bottom:12px;">
+                <label class="gpr-lbl">Follow-up / Call Note</label>
+                <input type="text" name="followup_note" id="resch_note" class="gpr-inp" placeholder="e.g. Called party, promised delivery on Next Monday">
+            </div>
+            <div style="font-size:11px;color:var(--erp-text-muted,#64748b);margin-bottom:12px;">
+                🔔 Save karte hi naye date par <strong>Notification, Reminder, Calendar &amp; Telegram</strong> alert automatically set ho jayega.
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+                <button type="button" class="gpr-btn" onclick="closeGpRescheduleModal()">Cancel</button>
+                <button type="submit" class="gpr-btn gpr-btn-primary" id="gpReschSaveBtn">Save Next Return Date</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- RETURN HISTORY MODAL -->
 <div class="gpr-modal-bg" id="gpHistoryModal">
     <div class="gpr-modal-box">
@@ -298,6 +336,7 @@ html[data-theme="dark"] .gpr-b-ret  { color: #86efac; }
     var URL_RECSAV = "<?php echo site_url('Gatepass/receive_return_save'); ?>";
     var URL_DELRET = "<?php echo site_url('Gatepass/delete_return_log'); ?>";
     var URL_CANCEL = "<?php echo site_url('Gatepass/cancel_pass'); ?>";
+    var URL_RESCH  = "<?php echo site_url('Gatepass/update_return_date'); ?>";
     var CUR_INVS   = {};
 
     window.reloadGatepassList = function() {
@@ -391,6 +430,63 @@ html[data-theme="dark"] .gpr-b-ret  { color: #86efac; }
 
     window.closeGpReturnModal = function() {
         document.getElementById('gpReturnModal').style.display = 'none';
+    };
+
+    function fmtIsoDate(dt) {
+        var y = dt.getFullYear();
+        var m = String(dt.getMonth() + 1).padStart(2, '0');
+        var d = String(dt.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + d;
+    }
+
+    window.pickReschQuick = function(days) {
+        var dt = new Date();
+        dt.setDate(dt.getDate() + days);
+        document.getElementById('resch_new_date').value = fmtIsoDate(dt);
+    };
+
+    window.pickReschNextMonday = function() {
+        var dt = new Date();
+        var day = dt.getDay(); // 0=Sun, 1=Mon
+        var diff = (day === 0) ? 1 : (8 - day);
+        dt.setDate(dt.getDate() + diff);
+        document.getElementById('resch_new_date').value = fmtIsoDate(dt);
+    };
+
+    window.openGpRescheduleModal = function(gpId, passNo, partyName, curDue) {
+        document.getElementById('resch_gp_id').value = gpId;
+        document.getElementById('resch_note').value = '';
+        document.getElementById('gpReschInfo').innerHTML =
+            '<strong>' + $('<div>').text(passNo).html() + '</strong> &bull; ' + $('<div>').text(partyName).html() +
+            (curDue ? ('<br><span style="opacity:0.85;">Current Due Date: <strong>' + $('<div>').text(curDue).html() + '</strong></span>') : '');
+        pickReschNextMonday();
+        document.getElementById('gpRescheduleModal').style.display = 'flex';
+    };
+
+    window.closeGpRescheduleModal = function() {
+        document.getElementById('gpRescheduleModal').style.display = 'none';
+    };
+
+    window.submitGpReschedule = function(e) {
+        e.preventDefault();
+        var btn = document.getElementById('gpReschSaveBtn');
+        btn.disabled = true;
+        $.post(URL_RESCH, $('#gpRescheduleForm').serialize(), function(res) {
+            btn.disabled = false;
+            if (res && res.status === 'success') {
+                closeGpRescheduleModal();
+                if (typeof fun_message === 'function') fun_message('success', 'Return Date Updated', res.message, 'toast-bottom-right');
+                else alert(res.message);
+                reloadGatepassList();
+                if (typeof window.refreshHeaderNotifs === 'function') window.refreshHeaderNotifs();
+            } else {
+                alert((res && res.message) ? res.message : 'Unable to update Next Return Date.');
+            }
+        }, 'json').fail(function() {
+            btn.disabled = false;
+            alert('Server error while updating Next Return Date.');
+        });
+        return false;
     };
 
     window.submitGpReturn = function(e) {

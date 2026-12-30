@@ -22,6 +22,101 @@ class Gatepass extends CI_Controller
         $this->add('NRGP');
     }
 
+    private function _get_logged_in_actor_label()
+    {
+        $sess_emp = trim((string)$this->session->userdata('login_emp_id'));
+        if ($sess_emp !== '' && $this->db->table_exists('employee')) {
+            $erow = $this->db->query(
+                "SELECT TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS fn, emp_code
+                 FROM employee WHERE emp_code = ? OR CAST(id AS CHAR) = ? LIMIT 1",
+                array($sess_emp, $sess_emp)
+            )->row_array();
+            if (!empty($erow)) {
+                $fn = trim((string)($erow['fn'] ?? ''));
+                $ec = trim((string)($erow['emp_code'] ?? ''));
+                if ($fn !== '') return $fn . ($ec !== '' ? (' (' . $ec . ')') : '');
+                if ($ec !== '') return $ec;
+            }
+        }
+        $nm = trim((string)$this->session->userdata('login_emp_name'));
+        if ($nm === '') $nm = trim((string)$this->session->userdata('user_name'));
+        if ($nm === '') $nm = $sess_emp ?: 'Owner';
+        return $nm;
+    }
+
+    private function _sync_rgp_reminder($gp_id, $pass_no, $party_name, $exp_ret, $purpose = '', $status = 'Pending', $note = '')
+    {
+        if (!$this->db->table_exists('mom')) return;
+        $gp_id = intval($gp_id);
+        if ($gp_id <= 0) return;
+        $cid   = intval($this->session->userdata('company_id')) ?: 1;
+        $user  = $this->_get_logged_in_actor_label();
+        $tag   = '[GP_ID:' . $gp_id . ']';
+        $today = date('Y-m-d');
+
+        $existing = $this->db->query(
+            "SELECT mom_id FROM mom WHERE company_id = ? AND (review LIKE ? OR title LIKE ?) ORDER BY mom_id DESC LIMIT 1",
+            array($cid, '%' . $tag . '%', 'RGP Return Due: ' . $pass_no . '%')
+        )->row_array();
+
+        $title = 'RGP Return Due: ' . $pass_no . ' — ' . $party_name . ($purpose !== '' ? (' (' . $purpose . ')') : '');
+        $rev   = $tag . ' Returnable Gate Pass expected return follow-up' . ($note !== '' ? (' | ' . $note) : '');
+
+        if ($status === 'Delete' || $status === 'Completed') {
+            if (!empty($existing['mom_id'])) {
+                $this->db->where('mom_id', intval($existing['mom_id']))->update('mom', array(
+                    'current_status' => ($status === 'Delete') ? 'Cancelled' : 'Completed',
+                    'status'         => ($status === 'Delete') ? 'Delete' : 'Completed',
+                    'comp_date'      => ($status === 'Completed') ? $today : null,
+                    'action_taken'   => ($status === 'Delete') ? 'Gate Pass Cancelled' : 'RGP Material Returned & Closed',
+                    'update_by'      => $user,
+                    'update_date'    => $today,
+                ));
+            }
+            return;
+        }
+
+        if (empty($exp_ret) || $exp_ret === '0000-00-00') return;
+
+        if (!empty($existing['mom_id'])) {
+            $this->db->where('mom_id', intval($existing['mom_id']))->update('mom', array(
+                'title'          => $title,
+                'target_date'    => $exp_ret,
+                'review'         => $rev,
+                'action_taken'   => $note,
+                'current_status' => 'Pending',
+                'status'         => 'Pending',
+                'comp_date'      => null,
+                'update_by'      => $user,
+                'update_date'    => $today,
+            ));
+        } else {
+            $this->db->insert('mom', array(
+                'company_id'     => $cid,
+                'entry_type'     => 'Reminder',
+                'title'          => $title,
+                'department'     => 'Gate Pass / RGP',
+                'entry_date'     => $today,
+                'chair_person'   => $user,
+                'participants'   => $party_name,
+                'review'         => $rev,
+                'current_status' => 'Pending',
+                'action_taken'   => $note,
+                'resp'           => $user,
+                'target_date'    => $exp_ret,
+                'reminder_time'  => '09:00',
+                'status'         => 'Pending',
+                'md_review'      => '',
+                'priority'       => 1,
+                'priority_label' => 'High',
+                'save_by'        => $user,
+                'save_date'      => $today,
+                'update_by'      => $user,
+                'update_date'    => $today,
+            ));
+        }
+    }
+
     public function add($arg1 = '', $arg2 = '')
     {
         $default_type = 'RGP';
@@ -59,8 +154,9 @@ class Gatepass extends CI_Controller
             'customers'        => $masters['customers'],
             'machines'         => $masters['machines'],
             'products'         => $masters['products'],
-            'active_employees' => $active_employees,
-            'units'            => $units,
+            'active_employees'      => $active_employees,
+            'default_authorized_by' => $this->_get_logged_in_actor_label(),
+            'units'                 => $units,
             'departments'      => $departments,
             'next_rgp_no'      => $this->Gatepassmodel->generate_pass_no('RGP'),
             'next_nrgp_no'     => $this->Gatepassmodel->generate_pass_no('NRGP'),
@@ -103,6 +199,11 @@ class Gatepass extends CI_Controller
         $pass_date = trim((string)$this->input->post('pass_date')) ?: date('Y-m-d');
         $out_time  = trim((string)$this->input->post('out_time')) ?: date('H:i');
         $exp_ret   = ($pass_type === 'RGP') ? (trim((string)$this->input->post('expected_return_date')) ?: null) : null;
+
+        if ($pass_type === 'RGP' && (empty($exp_ret) || $exp_ret === '0000-00-00' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp_ret))) {
+            echo json_encode(array('status' => 'error', 'message' => 'Expected Return Date (Approx Return Date) is mandatory for Returnable Gate Pass (RGP).'));
+            return;
+        }
 
         $party_type = trim((string)$this->input->post('party_type'));
         if (!in_array($party_type, array('Supplier', 'Customer', 'Vendor / Other'), true)) {
@@ -217,7 +318,7 @@ class Gatepass extends CI_Controller
             'breakdown_ref'        => $breakdown_ref,
             'department'           => trim((string)$this->input->post('department')),
             'requested_by'         => trim((string)$this->input->post('requested_by')),
-            'authorized_by'        => trim((string)$this->input->post('authorized_by')),
+            'authorized_by'        => trim((string)$this->input->post('authorized_by')) ?: $this->_get_logged_in_actor_label(),
             'security_officer'     => trim((string)$this->input->post('security_officer')),
             'transport_mode'       => trim((string)$this->input->post('transport_mode')),
             'vehicle_no'           => strtoupper(trim((string)$this->input->post('vehicle_no'))),
@@ -331,6 +432,13 @@ class Gatepass extends CI_Controller
             }
         }
         $this->db->trans_complete();
+
+        // Sync RGP expected return date to Reminders (mom) for Calendar, Notifications & Telegram
+        if ($pass_type === 'RGP') {
+            $this->_sync_rgp_reminder($gp_id, $pass_no, $party_name, $exp_ret, $hdr['purpose_category'], 'Pending');
+        } else {
+            $this->_sync_rgp_reminder($gp_id, $pass_no, $party_name, null, '', 'Delete');
+        }
 
         $action_word = ($id > 0) ? 'updated' : 'created';
         echo json_encode(array(
@@ -509,6 +617,9 @@ class Gatepass extends CI_Controller
         $this->db->trans_complete();
 
         $updated = $this->db->get_where('gate_pass', array('id' => $gp_id))->row_array();
+        if (!empty($updated) && $updated['return_status'] === 'Returned') {
+            $this->_sync_rgp_reminder($gp_id, $updated['pass_no'], $updated['party_name'], $updated['expected_return_date'], $updated['purpose_category'], 'Completed');
+        }
         $inv_msg = ($billing_type === 'With Repair Invoice')
             ? (' | Invoice: ' . $invoice_no . ($linked_inv_id > 0 ? ' (Linked to Purchase Invoice #' . $linked_inv_id . ')' : ' (Recorded)'))
             : (' | Direct Return (' . $no_inv_reason . ')');
@@ -569,7 +680,51 @@ class Gatepass extends CI_Controller
             'update_date'   => date('Y-m-d H:i:s'),
         ));
         $this->db->trans_complete();
+        $this->_sync_rgp_reminder($id, $hdr['pass_no'], $hdr['party_name'], null, '', 'Delete');
         echo json_encode(array('status' => 'success', 'message' => 'Gate Pass ' . $hdr['pass_no'] . ' cancelled successfully.'));
+    }
+
+    // Update / Reschedule Next Expected Return Date (e.g. after calling party who promised Next Monday)
+    public function update_return_date()
+    {
+        header('Content-Type: application/json');
+        $gp_id    = intval($this->input->post('gate_pass_id'));
+        $new_date = trim((string)$this->input->post('new_return_date'));
+        $note     = trim((string)$this->input->post('followup_note'));
+
+        if ($gp_id <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $new_date)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Please select a valid Next Return Date.'));
+            return;
+        }
+        $hdr = $this->db->get_where('gate_pass', array('id' => $gp_id))->row_array();
+        if (empty($hdr) || $hdr['pass_type'] !== 'RGP' || $hdr['status'] !== 'Active') {
+            echo json_encode(array('status' => 'error', 'message' => 'Active Returnable Gate Pass (RGP) not found.'));
+            return;
+        }
+        if (in_array($hdr['return_status'], array('Returned', 'Cancelled'), true)) {
+            echo json_encode(array('status' => 'error', 'message' => 'This RGP is already ' . $hdr['return_status'] . '.'));
+            return;
+        }
+
+        $old_disp = (!empty($hdr['expected_return_date']) && $hdr['expected_return_date'] !== '0000-00-00')
+            ? date('d-M-Y', strtotime($hdr['expected_return_date'])) : 'None';
+        $new_disp = date('d-M-Y', strtotime($new_date));
+        $log_entry = '[Follow-up ' . date('d-M') . ': Next Return ' . $old_disp . ' -> ' . $new_disp . ($note !== '' ? (' | ' . $note) : '') . ']';
+        $new_rem = trim(((string)$hdr['remarks'] !== '' ? ($hdr['remarks'] . ' ') : '') . $log_entry);
+
+        $this->db->where('id', $gp_id)->update('gate_pass', array(
+            'expected_return_date' => $new_date,
+            'remarks'              => $new_rem,
+            'update_by'            => (string)$this->session->userdata('login_emp_id'),
+            'update_date'          => date('Y-m-d H:i:s'),
+        ));
+
+        $this->_sync_rgp_reminder($gp_id, $hdr['pass_no'], $hdr['party_name'], $new_date, $hdr['purpose_category'], 'Pending', $note);
+
+        echo json_encode(array(
+            'status'  => 'success',
+            'message' => 'Next Return Date updated to ' . $new_disp . '! Reminder, Calendar, Notification & Telegram alert synced.',
+        ));
     }
 
     public function print_pass($id = '')
