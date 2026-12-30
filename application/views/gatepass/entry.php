@@ -192,11 +192,11 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
                 <h4><span class="gp-step">1</span> Gate Pass Details &amp; Party (Supplier / Customer / Workshop)</h4>
             </div>
             <div class="row" style="row-gap:10px;">
-                <div class="col-md-2 col-6">
+                <div class="col-md-3 col-6">
                     <label class="gp-lbl">Gate Pass No.</label>
                     <input type="text" name="pass_no" id="gp_pass_no" class="gp-inp" value="<?php echo $is_edit ? htmlspecialchars($hdr['pass_no']) : htmlspecialchars($ptype === 'NRGP' ? $next_nrgp_no : $next_rgp_no); ?>">
                 </div>
-                <div class="col-md-2 col-6">
+                <div class="col-md-3 col-6">
                     <label class="gp-lbl">Out Date *</label>
                     <input type="date" name="pass_date" id="gp_pass_date" class="gp-inp" value="<?php echo $is_edit ? htmlspecialchars($hdr['pass_date']) : date('Y-m-d'); ?>" required>
                 </div>
@@ -204,11 +204,7 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
                     <label class="gp-lbl">Out Time</label>
                     <input type="time" name="out_time" class="gp-inp" value="<?php echo $is_edit && !empty($hdr['out_time']) ? htmlspecialchars($hdr['out_time']) : date('H:i'); ?>">
                 </div>
-                <div class="col-md-3 col-6 rgp-only-fld" style="<?php echo $ptype === 'NRGP' ? 'display:none;' : ''; ?>">
-                    <label class="gp-lbl">Approx / Expected Return Date (RGP) <span style="color:#dc2626;">*</span></label>
-                    <input type="date" name="expected_return_date" id="gp_exp_ret" class="gp-inp" value="<?php echo htmlspecialchars($v_exp_ret); ?>" <?php echo $ptype === 'RGP' ? 'required' : ''; ?>>
-                </div>
-                <div class="col-md-3 col-12">
+                <div class="col-md-4 col-12">
                     <label class="gp-lbl">Purpose / Reason Category *</label>
                     <select name="purpose_category" id="gp_purpose" class="gp-inp"></select>
                 </div>
@@ -445,6 +441,10 @@ html[data-theme="dark"] .gp-ewb-warn { color: #fbbf24; }
                 <div class="col-md-4 col-12">
                     <label class="gp-lbl">Overall Remarks / Instructions</label>
                     <input type="text" name="remarks" id="gp_remarks" class="gp-inp" placeholder="Special handling / urgency / warranty note" value="<?php echo $is_edit ? htmlspecialchars($hdr['remarks']) : ''; ?>">
+                </div>
+                <div class="col-md-3 col-6 rgp-only-fld" style="<?php echo $ptype === 'NRGP' ? 'display:none;' : ''; ?>">
+                    <label class="gp-lbl" style="color:#c25e00;">Approx / Expected Return Date (RGP) <span style="color:#dc2626;">*</span></label>
+                    <input type="date" name="expected_return_date" id="gp_exp_ret" class="gp-inp" style="border-color:#e37209;font-weight:700;" value="<?php echo htmlspecialchars($v_exp_ret); ?>" <?php echo $ptype === 'RGP' ? 'required' : ''; ?>>
                 </div>
             </div>
 
