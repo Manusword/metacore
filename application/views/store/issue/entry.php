@@ -203,6 +203,19 @@ $is_rm_initial = ($cur_issue_type === 'RM');
     html[data-theme="dark"] .iss-stock-zero { color: #f87171 !important; }
     .iss-pkg-ok { color: #0284c7 !important; font-weight: 800 !important; text-align: center; }
     html[data-theme="dark"] .iss-pkg-ok { color: #38bdf8 !important; }
+    .iss-wrap input.reqqty {
+        border: 1.5px solid #0284c7 !important;
+        background-color: rgba(2, 132, 199, 0.06) !important;
+        font-weight: 700;
+    }
+    .iss-wrap input.reqqty:focus {
+        border-color: #0369a1 !important;
+        box-shadow: 0 0 0 2.5px rgba(2, 132, 199, 0.24) !important;
+    }
+    html[data-theme="dark"] .iss-wrap input.reqqty {
+        border-color: #38bdf8 !important;
+        background-color: rgba(56, 189, 248, 0.1) !important;
+    }
 
     /* Redesigned KPI Summary Grid */
     .iss-kpi-grid {
