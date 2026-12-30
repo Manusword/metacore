@@ -685,6 +685,10 @@ class Company extends CI_Model
             if (!empty($e_chk) && ($e_chk['status'] !== 'Active' || $e_chk['show_in_list'] !== 'Yes')) {
                 $this->db->query("UPDATE erp_sub_menu SET main_menu_id = 1, status = 'Active', show_in_list = 'Yes' WHERE id = ?", array((int)$e_chk['id']));
             }
+            $rgp_chk = $this->db->query("SELECT id, status, show_in_list, name FROM erp_sub_menu WHERE id_name = 'Welcome/returns_dashboard' LIMIT 1")->row_array();
+            if (!empty($rgp_chk) && ($rgp_chk['status'] !== 'Active' || $rgp_chk['show_in_list'] !== 'Yes' || $rgp_chk['name'] !== 'RGP / NRGP & Returns Dashboard')) {
+                $this->db->query("UPDATE erp_sub_menu SET main_menu_id = 1, name = 'RGP / NRGP & Returns Dashboard', status = 'Active', show_in_list = 'Yes' WHERE id = ?", array((int)$rgp_chk['id']));
+            }
         }
 
         $sql = "

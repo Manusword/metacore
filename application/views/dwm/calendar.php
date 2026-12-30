@@ -82,6 +82,7 @@
 .fcal-chip.production { background: rgba(234,88,12,0.28);  color: #fed7aa; }
 .fcal-chip.scrap      { background: rgba(245,158,11,0.28); color: #fde68a; }
 .fcal-chip.breakdown  { background: rgba(239,68,68,0.28);  color: #fecaca; }
+.fcal-chip.gatepass   { background: rgba(20,184,166,0.26); color: #99f6e4; border: 1px solid rgba(45,212,191,0.4); }
 
 /* High-Contrast Light Theme Chips */
 html[data-theme="light"] .fcal-chip.dwm_w      { background: #f3e8ff; color: #581c87; border: 1px solid #d8b4fe; }
@@ -94,6 +95,7 @@ html[data-theme="light"] .fcal-chip.sale       { background: #d1fae5; color: #04
 html[data-theme="light"] .fcal-chip.production { background: #ffedd5; color: #9a3412; }
 html[data-theme="light"] .fcal-chip.scrap      { background: #fef3c7; color: #92400e; }
 html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b91c1c; }
+html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f766e; border: 1px solid #5eead4; }
 
 .fcal-chip.done       { opacity: 0.6; text-decoration: line-through; }
 
@@ -144,6 +146,7 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="production" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#e37209;"></i> Production (Kg)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="scrap" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#f59e0b;"></i> Scrap (Kg)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="breakdown" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#ef4444;"></i> Breakdown</label>
+        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="gatepass" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#14b8a6;"></i> RGP / NRGP</label>
         <div style="display:inline-flex; gap:4px; margin-left:4px;">
             <button type="button" class="btn btn-xs btn-outline-primary" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="fcalToggleAll(true)">Check All</button>
             <button type="button" class="btn btn-xs btn-outline-secondary" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="fcalToggleAll(false)">Uncheck All</button>
@@ -197,7 +200,7 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
                 <button type="button" class="btn btn-xs btn-primary fcal-cm" data-mode="auto" onclick="fcalSetChartMode('auto', this)">All Checked</button>
                 <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="rs" onclick="fcalSetChartMode('rs', this)">₹ Purchase vs Sale</button>
                 <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="kg" onclick="fcalSetChartMode('kg', this)">Kg Production vs Scrap</button>
-                <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="cnt" onclick="fcalSetChartMode('cnt', this)">Breakdown &amp; DWM</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="cnt" onclick="fcalSetChartMode('cnt', this)">Breakdown, RGP/NRGP &amp; DWM</button>
             </div>
         </div>
         <div id="fcalStatsStrip" class="fcal-stat-grid"></div>
@@ -218,7 +221,7 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
 
     function fmtInd(n, unit) {
         var num = Number(n || 0);
-        var s = num.toLocaleString('en-IN', { maximumFractionDigits: (unit === '₹' || unit === 'BD' || unit === 'Tasks') ? 0 : 1 });
+        var s = num.toLocaleString('en-IN', { maximumFractionDigits: (unit === '₹' || unit === 'BD' || unit === 'Tasks' || unit === 'GP') ? 0 : 1 });
         if (unit === '₹') return '₹' + s;
         return s + (unit ? ' ' + unit : '');
     }
@@ -353,9 +356,9 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
         var keys = [];
         if (chartMode === 'rs') keys = ['purchase', 'sale'];
         else if (chartMode === 'kg') keys = ['production', 'scrap'];
-        else if (chartMode === 'cnt') keys = ['breakdown', 'dwm'];
+        else if (chartMode === 'cnt') keys = ['breakdown', 'gatepass', 'dwm'];
         else {
-            ['purchase', 'sale', 'production', 'scrap', 'breakdown', 'dwm'].forEach(function(k) {
+            ['purchase', 'sale', 'production', 'scrap', 'breakdown', 'gatepass', 'dwm'].forEach(function(k) {
                 if (active[k] && allSeries[k]) keys.push(k);
             });
         }

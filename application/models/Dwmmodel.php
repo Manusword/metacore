@@ -437,8 +437,34 @@ class Dwmmodel extends CI_Model
             }
         }
 
-        // 2B. Returnable Gate Pass (RGP) Expected Return Dates
+        // 2B. Returnable & Non-Returnable Gate Pass (RGP / NRGP) Outward + RGP Expected Return Dates
+        $s_gatepass = array();
+        for ($gi = 1; $gi <= $days_in_month; $gi++) $s_gatepass[$gi] = 0.0;
         if ($this->db->table_exists('gate_pass')) {
+            // Outward RGP & NRGP passes issued in this month
+            $gp_out = $this->db->query("
+                SELECT id, pass_type, pass_no, party_name, purpose_category, pass_date, return_status
+                FROM gate_pass
+                WHERE status = 'Active'
+                  AND return_status != 'Cancelled'
+                  AND pass_date BETWEEN ? AND ?
+                ORDER BY pass_date ASC, id ASC
+            ", array($first, $last))->result_array();
+            foreach ($gp_out as $gp) {
+                $d = intval(substr($gp['pass_date'], 8, 2));
+                if ($d >= 1 && $d <= $days_in_month) $s_gatepass[$d] += 1;
+                $pt = strtoupper(trim((string)$gp['pass_type'])) === 'NRGP' ? 'NRGP' : 'RGP';
+                $add($gp['pass_date'], array(
+                    'type'  => 'gatepass',
+                    'layer' => 'gatepass',
+                    'title' => '🚪 ' . $pt . ' Out: ' . $gp['pass_no'] . ' — ' . $gp['party_name'],
+                    'dept'  => 'Gate Pass (' . $pt . ')',
+                    'route' => 'Gatepass/list_all',
+                    'done'  => ($gp['return_status'] === 'Returned'),
+                    'badge' => $pt . ' Out',
+                ));
+            }
+            // RGP Expected Return Dates in this month
             $rgps = $this->db->query("
                 SELECT id, pass_no, party_name, purpose_category, expected_return_date, return_status
                 FROM gate_pass
@@ -450,9 +476,9 @@ class Dwmmodel extends CI_Model
             foreach ($rgps as $gp) {
                 $is_ret = ($gp['return_status'] === 'Returned');
                 $add($gp['expected_return_date'], array(
-                    'type'  => 'reminder',
-                    'layer' => 'reminder',
-                    'title' => '🚪 RGP Return: ' . $gp['pass_no'] . ' — ' . $gp['party_name'],
+                    'type'  => 'gatepass',
+                    'layer' => 'gatepass',
+                    'title' => '🔔 RGP Return Due: ' . $gp['pass_no'] . ' — ' . $gp['party_name'],
                     'dept'  => 'Gate Pass (RGP)',
                     'route' => 'Gatepass/list_all',
                     'done'  => $is_ret,
@@ -755,6 +781,7 @@ class Dwmmodel extends CI_Model
                 'production' => $calc_stats($s_production, 'Kg',    'Production',  '#e37209'),
                 'scrap'      => $calc_stats($s_scrap,      'Kg',    'Scrap',       '#f59e0b'),
                 'breakdown'  => $calc_stats($s_breakdown,  'BD',    'Breakdown',   '#ef4444'),
+                'gatepass'   => $calc_stats($s_gatepass,   'GP',    'RGP / NRGP',  '#14b8a6'),
                 'dwm'        => $calc_stats($s_dwm_done,   'Tasks', 'DWM Done',    '#7c3aed'),
             ),
         );
