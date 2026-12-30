@@ -643,16 +643,25 @@ class Store extends CI_Controller {
 			$store_req_id = $id;
 			if($store_req_id>0)
 			{
+				// Load authoritative existing DB rows so any edited, replaced, zeroed, or deleted item reverses Store & WIP stock 100% accurately
+				$existing_db_rows = $this->db->get_where('indent_store_req_details', array('indent_store_req_id' => $store_req_id))->result_array();
+				$existing_by_id = array();
+				foreach ($existing_db_rows as $erow) {
+					$existing_by_id[intval($erow['details_id'])] = $erow;
+				}
+				$processed_det_ids = array();
+
 				for($i=0;$i<$no_of_row;$i++)
 				{
 					$cur_qty = isset($issueqty[$i]) ? floatval($issueqty[$i]) : 0;
 					$cur_prod = isset($goods[$i]) ? intval($goods[$i]) : 0;
+					$cur_det_id = isset($detailsid[$i]) ? intval($detailsid[$i]) : 0;
 					if($cur_qty > 0 && $cur_prod > 0)
 					{
 						$product_id = $cur_prod;
 						$lot_raw = isset($lotno[$i]) ? trim($lotno[$i]) : '';
 						$grade_raw = isset($grade[$i]) ? trim($grade[$i]) : '';
-						$lotno2 = ($lot_raw == 'None') ? '' : $lot_raw;
+						$lotno2 = ($issue_type === 'RM' && $lot_raw !== 'None') ? $lot_raw : '';
 						$grade2 = ($grade_raw == 'None') ? '' : $grade_raw;
 						if ($grade2 === '') {
 							$auto_gid = $this->Storemodel->resolve_grade_id_from_product($product_id, '');
@@ -667,24 +676,24 @@ class Store extends CI_Controller {
 						$last_rate = $this->Pomodel->get_product_last_rate_form_invoice($product_id,$lotno2,$grade2,'');
 						if($last_rate>0){$amt = round(($cur_qty*$last_rate), 2);}else{$amt=0;}
 						
-						$cur_det_id = isset($detailsid[$i]) ? intval($detailsid[$i]) : 0;
-						//update
-						if($cur_det_id > 0)
+						//update existing row
+						if($cur_det_id > 0 && isset($existing_by_id[$cur_det_id]))
 						{
-							//update row
 							$detailsid2 = $cur_det_id;
+							$processed_det_ids[$detailsid2] = true;
+							$db_old = $existing_by_id[$detailsid2];
 
-							$oldproductid2 = isset($oldproductid[$i]) ? intval($oldproductid[$i]) : 0;
-							$oldlotno2 = isset($oldlotno[$i]) ? trim($oldlotno[$i]) : '';
-							$oldgrade2 = isset($oldgrade[$i]) ? trim($oldgrade[$i]) : '';
-							$oldqty2 = isset($oldqty[$i]) ? floatval($oldqty[$i]) : 0;
-							$oldamt2 = isset($oldamt[$i]) ? floatval($oldamt[$i]) : 0;
-							$oldpkg2 = isset($oldpkg[$i]) ? floatval($oldpkg[$i]) : 0;
+							$oldproductid2 = intval($db_old['product_id'] ?? 0);
+							$oldlotno2 = trim((string)($db_old['lotno'] ?? ''));
+							$oldgrade2 = trim((string)($db_old['grade'] ?? ''));
+							$oldqty2 = floatval($db_old['issuequnt'] ?? 0);
+							$oldamt2 = floatval($db_old['amt'] ?? 0);
+							$oldpkg2 = floatval($db_old['pkg'] ?? 0);
 							
-							//reverse previous stock using previous stage & previous issue_type!
-							if($prev_stage==2){
+							// Reverse previous stock & WIP using authoritative DB values + previous stage & previous issue_type
+							if($prev_stage==2 && $oldproductid2 > 0 && $oldqty2 > 0){
 								$data7 = array($oldproductid2,$oldlotno2,$oldgrade2,$oldqty2,$oldamt2,$oldpkg2,0);
-								$this->Storemodel->update_stock("ADD","Add form issue update time details no $detailsid2",$data7);
+								$this->Storemodel->update_stock("ADD","Reversed on issue edit details no $detailsid2",$data7);
 								if ($prev_issue_type === 'RM') {
 									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, 'Coil', $oldlotno2);
 								}
@@ -745,6 +754,25 @@ class Store extends CI_Controller {
 						}//if($cur_det_id>0)
 					}//amount
 				}//for loop
+
+				// Reverse Store & WIP stock and delete any previously saved item rows that were removed or zeroed out during edit
+				foreach ($existing_by_id as $del_det_id => $db_old) {
+					if (isset($processed_det_ids[$del_det_id])) continue;
+					$oldproductid2 = intval($db_old['product_id'] ?? 0);
+					$oldlotno2 = trim((string)($db_old['lotno'] ?? ''));
+					$oldgrade2 = trim((string)($db_old['grade'] ?? ''));
+					$oldqty2 = floatval($db_old['issuequnt'] ?? 0);
+					$oldamt2 = floatval($db_old['amt'] ?? 0);
+					$oldpkg2 = floatval($db_old['pkg'] ?? 0);
+					if ($prev_stage == 2 && $oldproductid2 > 0 && $oldqty2 > 0) {
+						$data7 = array($oldproductid2, $oldlotno2, $oldgrade2, $oldqty2, $oldamt2, $oldpkg2, 0);
+						$this->Storemodel->update_stock("ADD", "Reversed deleted row on issue edit details no $del_det_id", $data7);
+						if ($prev_issue_type === 'RM') {
+							$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, 'Coil', $oldlotno2);
+						}
+					}
+					$this->db->where('details_id', $del_det_id)->delete('indent_store_req_details');
+				}
 			}//id
 			echo "Update";
 		}//update

@@ -476,7 +476,7 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                                 <input type="text" class="form-control rowremrks" id="rowremrks_<?php echo $k; ?>" placeholder="Optional note..." value="<?php echo htmlspecialchars($row_rem); ?>" />
                             </div>
                             <div>
-                                <button type="button" class="iss-rm-btn locked" title="Saved item cannot be deleted directly; set qty or edit" id="closebutton_<?php echo $k; ?>">&times;</button>
+                                <button type="button" class="iss-rm-btn" title="Remove row (old stock &amp; WIP will reverse automatically on Update)" onclick="removeIssueRow(this);" id="closebutton_<?php echo $k; ?>">&times;</button>
                             </div>
                         </div>
                         <div class="iss-stock-warn" id="stockwarn_<?php echo $k; ?>">Issue qty exceeds available store stock!</div>
@@ -772,7 +772,12 @@ $is_rm_initial = ($cur_issue_type === 'RM');
         var card = $('#issueqty_' + id_no).closest('.iss-item-card');
         var totalStr = ($('#totalqty_' + id_no).val() || '0').toString();
         var avail = parseFloat(totalStr.split(' ')[0]) || 0;
-        var oldQty = parseFloat($('#oldqty_' + id_no).val()) || 0;
+        var curProd = String($('#goods_' + id_no).val() || '');
+        var oldProd = String($('#oldproductid_' + id_no).val() || '');
+        var curLot = String($('#lotno_' + id_no).val() || '');
+        var oldLot = String($('#oldlotno_' + id_no).val() || '');
+        var sameStockBucket = (oldProd !== '' && curProd === oldProd && (curLot === oldLot || $('#issue_type').val() !== 'RM'));
+        var oldQty = sameStockBucket ? (parseFloat($('#oldqty_' + id_no).val()) || 0) : 0;
         var maxAllow = avail + oldQty;
         var issueVal = parseFloat($('#issueqty_' + id_no).val()) || 0;
 

@@ -679,7 +679,12 @@ $(document).ready(function(e) {
 				if (issue_val <= 0) return;
 				var total_qty_str = (card.find('.totalqty').val() || '0.00').toString();
 				var avail_qty = parseFloat(total_qty_str.split(' ')[0]) || 0;
-				var old_qty = parseFloat(card.find('.oldqty').val()) || 0;
+				var cur_pid = String(card.find('.goods').val() || '');
+				var old_pid = String(card.find('.oldproductid').val() || '');
+				var cur_lot = String(card.find('.lotno').val() || '');
+				var old_lot = String(card.find('.oldlotno').val() || '');
+				var same_bucket = (old_pid !== '' && cur_pid === old_pid && (cur_lot === old_lot || ($('#issue_type').val() || '') !== 'RM'));
+				var old_qty = same_bucket ? (parseFloat(card.find('.oldqty').val()) || 0) : 0;
 				var max_allow = avail_qty + old_qty;
 				if (issue_val > max_allow) {
 					qty_err_card = card;
