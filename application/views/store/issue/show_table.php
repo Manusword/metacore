@@ -309,9 +309,12 @@ if (!function_exists('iss_stage_pill')) {
                                 <?php } ?>
                             </td>
                             <td><?php echo iss_stage_pill($slip['stage']); ?></td>
-                            <td class="text-center">
+                            <td class="text-center" style="white-space:nowrap;">
                                 <a class="iss-edit-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Store/issue_request/' . $sid; ?>">
                                     Edit
+                                </a>
+                                <a class="iss-edit-btn" style="margin-left:3px; border-color:rgba(56,189,248,0.45); color:#0284c7 !important;" href="javascript:void(0)" onclick="showPage('Production/list')" title="Open Connected Production Register">
+                                    ⚙ Prod
                                 </a>
                             </td>
                         </tr>

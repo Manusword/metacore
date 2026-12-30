@@ -58,6 +58,8 @@
                 <span class="rmrep-badge rmrep-b-pass">Pass: <?php echo number_format(floatval($b['pass_qty']), 2); ?> Kg</span>
                 <span class="rmrep-badge rmrep-b-dev">Dev: <?php echo number_format(floatval($b['deviation_qty']), 2); ?> Kg</span>
                 <span class="rmrep-badge rmrep-b-rej">Fail: <?php echo number_format(floatval($b['reject_qty']), 2); ?> Kg</span>
+                <button type="button" class="rmrep-btn" style="padding:4px 9px;" onclick="showPage('Store/raw_material_stock')" title="Open Connected RM Store Stock">📦 Store Stock</button>
+                <a target="_blank" class="rmrep-btn" style="padding:4px 9px;text-decoration:none;" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode((string)($b['heat_no'] ?: $b['rm_qc_no']))); ?>" title="Trace Heat Lot Forward to Spools & Dispatch">🔗 Trace Heat</a>
                 <button type="button" class="rmrep-btn" style="padding:4px 10px;" onclick="showPage('Qc/rm_qc_add/<?php echo intval($b['id']); ?>')">Edit</button>
                 <button type="button" class="rmrep-btn rmrep-btn-danger" style="padding:4px 10px;" onclick="deleteRmQcBatch(<?php echo intval($b['id']); ?>,'<?php echo htmlspecialchars($b['rm_qc_no'], ENT_QUOTES); ?>')">Delete</button>
             </div>

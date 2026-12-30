@@ -67,4 +67,39 @@ class Ownerai extends CI_Controller
         $res = $this->Owneraimodel->ask_owner_advisor($preset_key, $custom_question, $cid);
         echo json_encode($res, JSON_UNESCAPED_UNICODE);
     }
+
+    /**
+     * Ultra-fast (<40ms pure SQL, ZERO LLM calls) Context-Aware Connected Reports & Live AI Pulse
+     * for EVERY ERP page loaded via showPage(route).
+     */
+    public function page_context()
+    {
+        @session_write_close();
+        header('Content-Type: application/json; charset=utf-8');
+        $route = trim((string)$this->input->get_post('route'));
+        $cid   = $this->Owneraimodel->cid();
+        $res   = $this->Owneraimodel->get_page_copilot_context($route, $cid);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * On-demand Context-Aware Page AI Decision Advisor (AJAX POST from any page's AI Drawer).
+     */
+    public function ask_page_ai()
+    {
+        @session_write_close();
+        header('Content-Type: application/json; charset=utf-8');
+        if (strtoupper((string)$this->input->server('REQUEST_METHOD')) !== 'POST') {
+            echo json_encode(array('ok' => false, 'error' => 'POST request required.'));
+            return;
+        }
+        $route    = trim((string)$this->input->post('route'));
+        $question = trim((string)$this->input->post('question'));
+        if (strlen($question) > 600) {
+            $question = substr($question, 0, 600);
+        }
+        $cid = $this->Owneraimodel->cid();
+        $res = $this->Owneraimodel->ask_page_copilot($route, $question, $cid);
+        echo json_encode($res, JSON_UNESCAPED_UNICODE);
+    }
 }

@@ -573,6 +573,11 @@ ksort($grade_summary);
                             <span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>%</span>
                         </div>
                         <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($pnode['schedule_id']); ?>" class="scht-act-btn scht-act-edit" style="padding:3px 8px;">✏ Edit PO</a>
+                        <a href="javascript:void(0)" onclick="showPage('Production/plan')" class="scht-act-btn" style="padding:3px 8px; border:1px solid rgba(56,189,248,0.45); color:#0284c7;" title="Open Connected Production Plan">⚙ Plan</a>
+                        <?php if ($pnode['send_qty'] > 0) { ?>
+                        <a href="javascript:void(0)" onclick="showPage('Dispatch/dispatch_list')" class="scht-act-btn" style="padding:3px 8px; border:1px solid rgba(34,197,94,0.45); color:#16a34a;" title="View Connected Dispatch Invoices">🧾 Bills</a>
+                        <?php } ?>
+                        <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode($pnode['po_no'])); ?>" class="scht-act-btn" style="padding:3px 8px; border:1px solid rgba(99,102,241,0.45); color:#6366f1;" title="End-to-End Order-to-RM Traceability">🔗 Trace</a>
                         <?php if ($pnode['rem_qty'] > 0) { ?>
                         <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>" class="scht-act-btn scht-act-dispatch" style="padding:3px 8px;">🚚 Dispatch</a>
                         <?php } ?>

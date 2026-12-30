@@ -88,10 +88,11 @@ class Whywhy extends CI_Controller
                 'status'         => 'Open',
             );
             // Prefill existing root cause / corrective action from parent record if present
-            if ($st === 'capa' && $sid > 0 && $this->db->table_exists('erp_capa')) {
-                $p = $this->db->get_where('erp_capa', array('id' => $sid))->row_array();
+            if ($st === 'capa' && $sid > 0 && $this->db->table_exists('erp_capa_complaints')) {
+                $p = $this->db->get_where('erp_capa_complaints', array('id' => $sid))->row_array();
                 if (!empty($p)) {
-                    $row['problem_title']  = $row['problem_title'] ?: ($p['defect_desc'] ?? '');
+                    $row['problem_title']  = $row['problem_title'] ?: ($p['d2_problem_desc'] ?? ($p['defect_category'] ?? ''));
+                    $row['mc_or_item']     = $row['mc_or_item'] ?: ($p['product_name'] ?? '');
                     $row['root_cause']     = $p['d4_root_cause'] ?? '';
                     $row['countermeasure'] = $p['d5_corrective_action'] ?? '';
                 }
@@ -176,11 +177,11 @@ class Whywhy extends CI_Controller
                 $parts = array_filter(array($w1 ? "W1: $w1" : '', $w2 ? "W2: $w2" : '', $w3 ? "W3: $w3" : '', $w4 ? "W4: $w4" : '', $w5 ? "W5: $w5" : ''));
                 $summary = implode(" -> ", $parts) . ($rc !== '' ? "\nRoot Cause: {$rc}" : '');
             }
-            if ($st === 'capa' && $this->db->table_exists('erp_capa')) {
+            if ($st === 'capa' && $this->db->table_exists('erp_capa_complaints')) {
                 $upd = array();
                 if ($summary !== '') $upd['d4_root_cause'] = $summary;
                 if ($cm !== '') $upd['d5_corrective_action'] = $cm;
-                if (!empty($upd)) $this->db->where('id', $sid)->update('erp_capa', $upd);
+                if (!empty($upd)) $this->db->where('id', $sid)->update('erp_capa_complaints', $upd);
             } elseif ($st === 'redbin' && $this->db->table_exists('erp_red_bin_logs')) {
                 $upd = array();
                 if ($rc !== '') $upd['root_cause'] = $rc;
@@ -547,10 +548,11 @@ class Whywhy extends CI_Controller
                 'env_causes'         => '',
                 'suspected_root'     => '',
             );
-            if ($capa_id > 0 && $this->db->table_exists('erp_capa')) {
-                $p = $this->db->get_where('erp_capa', array('id' => $capa_id))->row_array();
+            if ($capa_id > 0 && $this->db->table_exists('erp_capa_complaints')) {
+                $p = $this->db->get_where('erp_capa_complaints', array('id' => $capa_id))->row_array();
                 if (!empty($p)) {
-                    $row['effect_title']   = $row['effect_title'] ?: ($p['defect_desc'] ?? '');
+                    $row['effect_title']   = $row['effect_title'] ?: ($p['d2_problem_desc'] ?? ($p['defect_category'] ?? ''));
+                    $row['mc_or_item']     = $row['mc_or_item'] ?: ($p['product_name'] ?? '');
                     $row['suspected_root'] = $p['d4_root_cause'] ?? '';
                 }
             }

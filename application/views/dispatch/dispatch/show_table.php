@@ -309,6 +309,21 @@ foreach ($rows as $r) {
                             <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_add/0/' . $did; ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(227,114,9,0.45);color:#e37209 !important;" title="Record Customer Sales Return">
                                 ↩ Ret
                             </a>
+                            <?php
+                                $dl_trace_q = $tc !== '' ? $tc : ('L' . str_pad((string)($r['dispatch_no'] ?? $did), 4, '0', STR_PAD_LEFT));
+                                if (!empty($items[0]['spool_nos'])) {
+                                    $dl_trace_q = trim(explode(',', (string)$items[0]['spool_nos'])[0]);
+                                }
+                            ?>
+                            <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode($dl_trace_q)); ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(99,102,241,0.5);color:#6366f1 !important;" title="Trace Invoice Spools Backward to Production & Mill Heat TC">
+                                🔗 Trace
+                            </a>
+                            <a href="javascript:void(0)" onclick="showPage('Sales/costing')" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(16,185,129,0.5);color:#059669 !important;" title="Check Order Margin & Product Costing">
+                                💰 Profit
+                            </a>
+                            <a href="javascript:void(0)" onclick="showPage('Commercial/ageing')" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(245,158,11,0.5);color:#d97706 !important;" title="Open Customer AR Ageing & 1-Click WhatsApp Payment Reminder">
+                                💳 Ageing
+                            </a>
                             <button type="button" onclick="fun_cancel_dispatch_bill(<?php echo $did; ?>);" class="dl-act-btn cancel" style="grid-column:1 / -1;padding:2px 6px;font-size:10.5px;justify-content:center;" title="Cancel Bill &amp; Revert Stock">
                                 &times; Cancel Bill
                             </button>

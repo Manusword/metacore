@@ -427,6 +427,12 @@
                         <a href="<?php echo base_url();?>index.php/Po/invoice_receive_print/<?php echo $inv_id; ?>" target="_blank" class="btn btn-sm btn-info" title="Print / View">
                             🖨 Print
                         </a>
+                        <a href="javascript:void(0)" onclick="showPage('Qc/rm_qc_list')" class="btn btn-sm btn-outline-primary" style="font-size:11px; padding:3px 7px;" title="View Connected Incoming RM QC Report">
+                            🔬 RM QC
+                        </a>
+                        <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode((string)($r['invoice_no'] ?? ''))); ?>" class="btn btn-sm btn-outline-secondary" style="font-size:11px; padding:3px 7px;" title="Trace GRN Invoice -> Heat -> Spool -> Customer">
+                            🔗 Trace
+                        </a>
                         <?php if ($status === 'Active'): ?>
                             <button type="button" onclick="fun_cancel_purchase_invoice(<?php echo $inv_id; ?>)" class="btn btn-sm btn-danger" title="Cancel Invoice">
                                 <i class="nav-icon i-Close-Window"></i>

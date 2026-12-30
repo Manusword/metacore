@@ -3562,12 +3562,13 @@ class Qc extends CI_Controller
 
 		$capas = array();
 		if ($this->db->table_exists('erp_capa_complaints')) {
+			$capa_spool_col = $this->db->field_exists('spool_batch_no', 'erp_capa_complaints') ? 'spool_batch_no' : 'spool_lot_no';
 			$capas = $this->db->query("
-				SELECT id, capa_no, complaint_date, customer_name, product_name, spool_lot_no, severity, status, d2_problem_desc
+				SELECT id, capa_no, complaint_date, customer_name, product_name, {$capa_spool_col} AS spool_lot_no, severity, status, d2_problem_desc
 				FROM erp_capa_complaints
-				WHERE spool_lot_no LIKE ? OR capa_no LIKE ?
+				WHERE {$capa_spool_col} LIKE ? OR capa_no LIKE ? OR invoice_no LIKE ?
 				ORDER BY id DESC LIMIT 10
-			", array($like, $like))->result_array();
+			", array($like, $like, $like))->result_array();
 		}
 
 		echo json_encode(array(

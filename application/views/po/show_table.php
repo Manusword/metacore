@@ -473,6 +473,14 @@
                             <?php else: ?>
                                 <span class="badge badge-danger">Disabled</span>
                             <?php endif; ?>
+                            <?php if ($po_stage >= 4): ?>
+                                <a href="javascript:void(0)" onclick="showPage('Po/invoice_list')" class="po-act-btn" style="border-color:rgba(56,189,248,0.5); color:#0284c7 !important;" title="Open Connected GRN / Purchase Invoices">
+                                    📥 GRN
+                                </a>
+                                <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode($po_no)); ?>" class="po-act-btn" style="border-color:rgba(99,102,241,0.5); color:#6366f1 !important;" title="Trace PO -> GRN -> RM QC -> Production -> Dispatch">
+                                    🔗 Trace
+                                </a>
+                            <?php endif; ?>
                         </div>
                     </td>
                 </tr>

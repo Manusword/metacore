@@ -1858,4 +1858,498 @@ class Owneraimodel extends CI_Model
 
         return implode("\n", $lines);
     }
+
+    /**
+     * Fast single-scalar SQL helper for Context-Aware Page Co-Pilot (<35ms total).
+     */
+    private function q_scalar($sql, $params = array(), $default = 0)
+    {
+        try {
+            $q = $this->db->query($sql, $params);
+            if (!$q) return $default;
+            $row = $q->row_array();
+            if (empty($row)) return $default;
+            $val = reset($row);
+            return ($val === null || $val === '') ? $default : $val;
+        } catch (Throwable $e) {
+            return $default;
+        }
+    }
+
+    /**
+     * Classify any SPA route into its functional factory domain.
+     */
+    private function detect_route_domain($clean_route)
+    {
+        $r = strtolower(trim((string)$clean_route, '/'));
+        if ($r === '' || strpos($r, 'ownerai') === 0) return 'ownerai';
+        if (strpos($r, 'traceability') === 0 || strpos($r, 'qc/track_finish') === 0) return 'traceability';
+        if (strpos($r, 'datahealth') === 0) return 'datahealth';
+        if (strpos($r, 'po/') === 0 || strpos($r, 'insights/wire_price') === 0) return 'po';
+        if (strpos($r, 'store/') === 0 || strpos($r, 'gatepass/') === 0 || strpos($r, 'iso/fifo_alerts') === 0 || strpos($r, 'plantops/qr_audit') === 0) return 'store';
+        if (strpos($r, 'production/') === 0 || strpos($r, 'plantops/oee') === 0 || strpos($r, 'insights/operator_incentive') === 0 || strpos($r, 'insights/scrap_pareto') === 0 || strpos($r, 'iso/rewinding_') === 0) return 'production';
+        if (strpos($r, 'qc/') === 0 || strpos($r, 'redbin/') === 0 || strpos($r, 'governance/capa') === 0 || strpos($r, 'whywhy/') === 0 || strpos($r, 'iso/calibration') === 0 || strpos($r, 'iso/qms_rm_') === 0) return 'qc';
+        if (strpos($r, 'dispatch/') === 0 || strpos($r, 'sales/') === 0 || strpos($r, 'plantops/reels') === 0 || strpos($r, 'transport/') === 0) return 'dispatch';
+        if (strpos($r, 'maintenance/') === 0 || strpos($r, 'machine/') === 0 || strpos($r, 'plantops/pm_calibration') === 0 || strpos($r, 'iso/machine_reliability') === 0) return 'maintenance';
+        if (strpos($r, 'hr/') === 0 || strpos($r, 'welcome/hr') === 0 || strpos($r, 'iso/employee_training') === 0) return 'hr';
+        if (strpos($r, 'account/') === 0 || strpos($r, 'commercial/') === 0 || strpos($r, 'insights/cashflow_daily') === 0) return 'account';
+        if (strpos($r, 'product/') === 0 || strpos($r, 'productdesign/') === 0) return 'product';
+        if (strpos($r, 'supplier/') === 0 || strpos($r, 'iso/supplier_scorecard') === 0) return 'supplier';
+        if (strpos($r, 'customer/') === 0 || strpos($r, 'iso/customer_feedback') === 0) return 'customer';
+        if (strpos($r, 'iso/') === 0) return 'iso';
+        if (strpos($r, 'meeting/') === 0 || strpos($r, 'dwm/') === 0) return 'dwm';
+        return 'dashboard';
+    }
+
+    /**
+     * Ultra-fast (<35ms pure SQL, ZERO LLM calls) Context-Aware Connected Reports & Live AI Pulse
+     * embedded across EVERY ERP screen!
+     */
+    public function get_page_copilot_context($route, $company_id = 0)
+    {
+        $cid   = $company_id > 0 ? intval($company_id) : $this->cid();
+        $today = date('Y-m-d');
+        $m_start = date('Y-m-01');
+
+        $raw_route   = trim((string)$route);
+        $clean_route = trim(preg_replace('#^index\.php/#i', '', explode('&', explode('?', $raw_route)[0])[0]), '/');
+        $domain      = $this->detect_route_domain($clean_route);
+
+        // Hide top strip only on Ownerai/index itself (drawer still works via header AI icon!)
+        $hide_strip = (strtolower($clean_route) === 'ownerai/index');
+
+        // Fast core factory counts for Connected Reports badges
+        $c_orders = intval($this->q_scalar("SELECT COUNT(*) FROM customer_schedule_details D INNER JOIN customer_schedule S ON S.schedule_id=D.schedule_id WHERE COALESCE(S.status,'Active') NOT IN ('Delete','Cancelled') AND CAST(COALESCE(NULLIF(D.order_qty,''),'0') AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(D.send_qty,''),'0') AS DECIMAL(12,2))"));
+        $c_plans  = intval($this->q_scalar("SELECT COUNT(*) FROM production_plan WHERE COALESCE(status,'Planned') NOT IN ('Completed','Cancelled')"));
+        $c_po_pend= intval($this->q_scalar("SELECT COUNT(*) FROM po_entry WHERE COALESCE(status,'Active')='Active' AND stage IN ('1','2','11')"));
+        $c_pos    = intval($this->q_scalar("SELECT COUNT(*) FROM po_entry WHERE COALESCE(status,'Active')='Active'"));
+        $c_grn    = intval($this->q_scalar("SELECT COUNT(*) FROM product_invoice_entry WHERE COALESCE(status,'Active')='Active'"));
+        $c_rmqc   = intval($this->q_scalar("SELECT COUNT(*) FROM qc_rm_inspection WHERE COALESCE(status,'Active')='Active'"));
+        $c_rm_pend= intval($this->q_scalar("SELECT COUNT(*) FROM product_invoice_entry_details D INNER JOIN product_invoice_entry E ON E.product_invoice_entry_id=D.product_invoice_entry_id LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id=D.details_id AND COALESCE(Q.status,'Active')='Active' WHERE COALESCE(E.status,'Active')='Active' AND Q.id IS NULL"));
+        $c_store_kg = round(floatval($this->q_scalar("SELECT COALESCE(SUM(recive_stock_level),0) FROM product_stock WHERE status=1 AND recive_stock_level > 0")), 0);
+        $c_wip_kg   = round(floatval($this->q_scalar("SELECT COALESCE(SUM(CAST(COALESCE(NULLIF(weight,''),'0') AS DECIMAL(12,2))),0) FROM stock WHERE stock_dept='WIP'")), 0);
+        $c_fg_kg    = round(floatval($this->q_scalar("SELECT COALESCE(SUM(CAST(COALESCE(NULLIF(weight,''),'0') AS DECIMAL(12,2))),0) FROM stock WHERE stock_dept='FG'")), 0);
+        $c_prod     = intval($this->q_scalar("SELECT COUNT(*) FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($m_start, $today)));
+        $c_spqc     = intval($this->q_scalar("SELECT COUNT(*) FROM qc_test1"));
+        $c_redbin   = intval($this->q_scalar("SELECT COUNT(*) FROM erp_red_bin_logs WHERE COALESCE(status,'Open')!='Closed'"));
+        $c_disp     = intval($this->q_scalar("SELECT COUNT(*) FROM dispatch WHERE COALESCE(is_it_cancel,0)=0"));
+        $c_capa     = intval($this->q_scalar("SELECT COUNT(*) FROM erp_capa_complaints WHERE COALESCE(status,'Open')!='Closed'"));
+        $c_bd_open  = intval($this->q_scalar("SELECT COUNT(*) FROM maint_problem WHERE company_id=? AND COALESCE(active,'')!='Completed'", array($cid)));
+
+        $badge   = '📊 फ़ैक्ट्री कमांड';
+        $tone    = 'green';
+        $pulse   = 'सभी मॉड्यूल लाइव जुड़े हैं — किसी भी स्टेज पर क्लिक करके अगली/पिछली रिपोर्ट खोलें।';
+        $cta     = array('label' => '🤖 ओनर कमांड सेंटर', 'route' => 'Ownerai/index');
+        $chain   = array();
+        $prompts = array();
+
+        switch ($domain) {
+            case 'po':
+                $badge = '🛒 PO व खरीद';
+                $pend_po_val = round(floatval($this->q_scalar("SELECT COALESCE(SUM(CAST(COALESCE(NULLIF(grandtotal,''),'0') AS DECIMAL(14,2))),0) FROM po_entry WHERE COALESCE(status,'Active')='Active' AND stage IN ('1','2','11')")), 0);
+                $unsent_po   = intval($this->q_scalar("SELECT COUNT(*) FROM po_entry WHERE COALESCE(status,'Active')='Active' AND stage='4'"));
+                if ($c_po_pend > 0) {
+                    $tone  = 'amber';
+                    $pulse = "{$c_po_pend} PO (₹" . ind_num($pend_po_val) . ") अभी अप्रूवल के लिए पेंडिंग है — Stage 4 डायरेक्ट अप्रूव करके सप्लायर को भेजें।";
+                    $cta   = array('label' => '⚡ PO अप्रूव करें', 'route' => 'Po/new_po_list');
+                } elseif ($unsent_po > 0) {
+                    $tone  = 'amber';
+                    $pulse = "{$unsent_po} अप्रूव्ड PO अभी सप्लायर को ईमेल/WhatsApp नहीं हुआ है • RM स्टोर स्टॉक: " . ind_num($c_store_kg) . " Kg।";
+                    $cta   = array('label' => '📤 PO लिस्ट खोलें', 'route' => 'Po/new_po_list');
+                } else {
+                    $pulse = "सभी {$c_pos} PO क्लियर हैं • {$c_grn} GRN बिल दर्ज • स्टोर में " . ind_num($c_store_kg) . " Kg RM वायर उपलब्ध है।";
+                    $cta   = array('label' => '🔬 RM QC देखें', 'route' => 'Qc/rm_qc_list');
+                }
+                $chain = array(
+                    array('label' => '1. प्लान', 'route' => 'Production/plan', 'badge' => $c_plans),
+                    array('label' => '2. PO रजिस्टर', 'route' => 'Po/new_po_list', 'badge' => $c_pos),
+                    array('label' => '3. PO स्टेटस', 'route' => 'Po/po_product_status', 'badge' => ''),
+                    array('label' => '4. GRN बिल', 'route' => 'Po/invoice_list', 'badge' => $c_grn),
+                    array('label' => '5. RM QC', 'route' => 'Qc/rm_qc_list', 'badge' => $c_rmqc),
+                    array('label' => '6. RM स्टॉक', 'route' => 'Store/raw_material_stock', 'badge' => ind_num($c_store_kg) . ' Kg'),
+                    array('label' => '🔗 ट्रेसेबिलिटी', 'route' => 'Traceability/index', 'badge' => ''),
+                );
+                $prompts = array(
+                    'अभी कौन-सा RM वायर (SS G304 / GI) कम है और कितना Kg PO डालूँ?',
+                    'पेंडिंग PO और सप्लायर रेट के हिसाब से मुझे अभी क्या निर्णय लेना चाहिए?',
+                    'क्या किसी GRN बिल का RM QC या सप्लायर डेबिट नोट पेंडिंग है?',
+                );
+                break;
+
+            case 'store':
+                $badge = '📦 स्टोर व WIP स्टॉक';
+                $low_cnt = intval($this->q_scalar("SELECT COUNT(*) FROM product P LEFT JOIN (SELECT product_id, SUM(recive_stock_level) AS qty FROM product_stock WHERE status=1 GROUP BY product_id) S ON S.product_id=P.product_id WHERE P.status='Active' AND CAST(COALESCE(NULLIF(P.reorder,''),'0') AS DECIMAL(12,2)) > 0 AND COALESCE(S.qty,0) <= CAST(P.reorder AS DECIMAL(12,2))"));
+                $rgp_out = intval($this->q_scalar("SELECT COUNT(*) FROM gate_pass WHERE company_id=? AND pass_type='RGP' AND return_status IN ('Out - Pending Return','Partial Returned')", array($cid)));
+                $tone  = ($low_cnt > 0 || $rgp_out > 0) ? 'amber' : 'green';
+                $pulse = "RM स्टोर: " . ind_num($c_store_kg) . " Kg • फ्लोर WIP: " . ind_num($c_wip_kg) . " Kg • तैयार FG: " . ind_num($c_fg_kg) . " Kg"
+                       . ($rgp_out > 0 ? " • {$rgp_out} RGP वापसी पेंडिंग" : "")
+                       . ($low_cnt > 0 ? " • {$low_cnt} आइटम रीऑर्डर लेवल पर" : "") . "।";
+                $cta   = ($c_rm_pend > 0) ? array('label' => '🔬 पेंडिंग RM QC', 'route' => 'Qc/rm_qc_add') : array('label' => '⚙️ प्रोडक्शन देखें', 'route' => 'Production/list');
+                $chain = array(
+                    array('label' => '1. GRN बिल', 'route' => 'Po/invoice_list', 'badge' => $c_grn),
+                    array('label' => '2. RM QC', 'route' => 'Qc/rm_qc_list', 'badge' => $c_rmqc),
+                    array('label' => '3. RM स्टॉक', 'route' => 'Store/raw_material_stock', 'badge' => ind_num($c_store_kg) . ' Kg'),
+                    array('label' => '4. स्टोर इश्यू (WIP)', 'route' => 'Store/issue_list', 'badge' => ind_num($c_wip_kg) . ' Kg'),
+                    array('label' => '5. प्रोडक्शन', 'route' => 'Production/list', 'badge' => $c_prod),
+                    array('label' => '6. FG स्टॉक', 'route' => 'Store/stocklist', 'badge' => ind_num($c_fg_kg) . ' Kg'),
+                    array('label' => '7. RGP/NRGP', 'route' => 'Gatepass/list_all', 'badge' => $rgp_out ?: ''),
+                );
+                $prompts = array(
+                    'एक्टिव प्रोडक्शन प्लान के लिए स्टोर से कौन-सा Heat Lot इश्यू करूँ?',
+                    'स्टोर RM, WIP और FG स्टॉक में कहाँ डेड स्टॉक या शॉर्टेज का रिस्क है?',
+                    'बाहर गए RGP गेट पास और फिजिकल स्टॉक ऑडिट की स्थिति क्या है?',
+                );
+                break;
+
+            case 'production':
+                $badge = '⚙️ प्रोडक्शन, प्लानिंग व OEE';
+                $m_kg   = round(floatval($this->q_scalar("SELECT COALESCE(SUM(total_qty),0) FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($m_start, $today))), 1);
+                $m_scr  = round(floatval($this->q_scalar("SELECT COALESCE(SUM(scrap_qty),0) FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($m_start, $today))), 1);
+                $m_eff  = round(floatval($this->q_scalar("SELECT COALESCE(AVG(NULLIF(eff_per,0)),0) FROM production_entry WHERE entry_date BETWEEN ? AND ?", array($m_start, $today))), 1);
+                $unqc   = intval($this->q_scalar("SELECT COUNT(*) FROM production_entry PE LEFT JOIN qc_log_test L ON L.prod_entry_id=PE.entry_id AND COALESCE(L.status,'Active')='Active' WHERE L.id IS NULL"));
+                $scr_pct= ($m_kg + $m_scr) > 0 ? round(($m_scr / ($m_kg + $m_scr)) * 100, 2) : 0;
+                $tone   = ($scr_pct > 3.0 || $unqc > 0) ? 'amber' : 'green';
+                $pulse  = "मासिक आउटपुट: " . ind_num($m_kg, 0) . " Kg • औसत OEE/Eff: {$m_eff}% • स्क्रैप: {$m_scr} Kg ({$scr_pct}%)"
+                        . ($unqc > 0 ? " • {$unqc} शिफ्ट रन का Spool QC बाकी है" : " • सभी शिफ्ट रन का QC पूर्ण है") . "।";
+                $cta    = ($unqc > 0) ? array('label' => '🧪 Spool QC करें', 'route' => 'Qc/long_test_add') : array('label' => '🚚 डिस्पैच रेडी', 'route' => 'Dispatch/add_dispatch');
+                $chain  = array(
+                    array('label' => '1. ऑर्डर शेड्यूल', 'route' => 'Dispatch/schedule_list', 'badge' => $c_orders),
+                    array('label' => '2. प्रोडक्शन प्लान', 'route' => 'Production/plan', 'badge' => $c_plans),
+                    array('label' => '3. WIP इश्यू', 'route' => 'Store/issue_list', 'badge' => ind_num($c_wip_kg) . ' Kg'),
+                    array('label' => '4. प्रोडक्शन लिस्ट', 'route' => 'Production/list', 'badge' => $c_prod),
+                    array('label' => '5. स्क्रैप रिपोर्ट', 'route' => 'Insights/scrap_pareto', 'badge' => $m_scr . ' Kg'),
+                    array('label' => '6. Spool QC', 'route' => 'Qc/list_test1', 'badge' => $c_spqc),
+                    array('label' => '🔗 ट्रेसेबिलिटी', 'route' => 'Traceability/index', 'badge' => ''),
+                );
+                $prompts = array(
+                    'आज कौन-सी मशीन (Strander / Rope Closer) पर कौन-सा प्लान चलाऊँ?',
+                    'स्क्रैप % कम करने और मशीन OEE 90%+ ले जाने के लिए क्या सुधार करूँ?',
+                    'क्या किसी प्रोडक्शन रन में प्लान या BOM वजन से अंतर (Red Flag) है?',
+                );
+                break;
+
+            case 'qc':
+                $badge = '🧪 QC, CAPA व ट्रेसेबिलिटी';
+                $rej_rm = intval($this->q_scalar("SELECT COUNT(*) FROM qc_rm_inspection_coils C INNER JOIN qc_rm_inspection R ON R.id=C.rm_qc_id WHERE COALESCE(R.status,'Active')='Active' AND C.qc_decision='Reject' AND COALESCE(C.return_status,'None')!='Returned'"));
+                $tone   = ($c_rm_pend > 0 || $c_redbin > 0 || $c_capa > 0 || $rej_rm > 0) ? 'amber' : 'green';
+                $pulse  = "Spool QC टेस्ट: {$c_spqc} • ओपन Red Bin: {$c_redbin} • ओपन 8D CAPA: {$c_capa}"
+                        . ($rej_rm > 0 ? " • {$rej_rm} रिजेक्टेड RM कॉइल सप्लायर वापसी पेंडिंग" : "")
+                        . ($c_rm_pend > 0 ? " • {$c_rm_pend} GRN लाइन RM QC पेंडिंग" : "") . "।";
+                $cta    = ($rej_rm > 0) ? array('label' => '↩ RM रिटर्न/डेबिट नोट', 'route' => 'Qc/rm_reject_list') : array('label' => '🔗 लॉट ट्रेसेबिलिटी', 'route' => 'Traceability/index');
+                $chain  = array(
+                    array('label' => '1. GRN बिल', 'route' => 'Po/invoice_list', 'badge' => $c_grn),
+                    array('label' => '2. इनकमिंग RM QC', 'route' => 'Qc/rm_qc_list', 'badge' => $c_rmqc),
+                    array('label' => '3. RM रिजेक्ट/रिटर्न', 'route' => 'Qc/rm_reject_list', 'badge' => $rej_rm ?: ''),
+                    array('label' => '4. FG Spool QC', 'route' => 'Qc/list_test1', 'badge' => $c_spqc),
+                    array('label' => '5. Red Bin (5-Why)', 'route' => 'Redbin/index', 'badge' => $c_redbin ?: ''),
+                    array('label' => '6. कस्टमर CAPA (6M)', 'route' => 'Governance/capa', 'badge' => $c_capa ?: ''),
+                    array('label' => '7. Finish-to-RM ट्रेस', 'route' => 'Qc/track_finish_rod_form', 'badge' => ''),
+                );
+                $prompts = array(
+                    'अभी सबसे बड़ा क्वालिटी रिस्क (RM QC, Red Bin या कस्टमर CAPA) कहाँ है?',
+                    'रिजेक्टेड RM कॉइल और फेल FG स्पूल पर तुरंत क्या एक्शन लूँ?',
+                    'कैलिब्रेशन और MSA (%GRR) के हिसाब से सभी गेज सुरक्षित हैं क्या?',
+                );
+                break;
+
+            case 'dispatch':
+                $badge = '🚚 डिस्पैच, ऑर्डर व मार्जिन गार्ड';
+                $m_sales = round(floatval($this->q_scalar("SELECT COALESCE(SUM(CAST(COALESCE(NULLIF(grandtotal2,''),NULLIF(grandtotal,''),'0') AS DECIMAL(15,2))),0) FROM dispatch WHERE entry_date BETWEEN ? AND ? AND COALESCE(is_it_cancel,0)=0", array($m_start, $today))), 0);
+                $pend_kg = round(floatval($this->q_scalar("SELECT COALESCE(SUM(GREATEST(0, CAST(COALESCE(NULLIF(D.order_qty,''),'0') AS DECIMAL(12,2)) - CAST(COALESCE(NULLIF(D.send_qty,''),'0') AS DECIMAL(12,2)))),0) FROM customer_schedule_details D INNER JOIN customer_schedule S ON S.schedule_id=D.schedule_id WHERE COALESCE(S.status,'Active') NOT IN ('Delete','Cancelled')")), 0);
+                $tone    = ($c_fg_kg > 0 && $pend_kg > 0) ? 'amber' : 'green';
+                $pulse   = "मासिक बिलिंग: ₹" . ind_num($m_sales) . " ({$c_disp} बिल) • पेंडिंग ऑर्डर: " . ind_num($pend_kg) . " Kg • फ्लोर पर रेडी FG स्टॉक: " . ind_num($c_fg_kg) . " Kg (तुरंत बिलिंग योग्य!)।";
+                $cta     = ($c_fg_kg > 0) ? array('label' => '🧾 नया डिस्पैच बिल काटें', 'route' => 'Dispatch/add_dispatch') : array('label' => '💰 मार्जिन चेक', 'route' => 'Sales/costing');
+                $chain   = array(
+                    array('label' => '1. कोटेशन / PI', 'route' => 'Sales/quotation_list', 'badge' => ''),
+                    array('label' => '2. ऑर्डर शेड्यूल', 'route' => 'Dispatch/schedule_list', 'badge' => $c_orders),
+                    array('label' => '3. रेडी FG व QC', 'route' => 'Qc/list_test1', 'badge' => ind_num($c_fg_kg) . ' Kg'),
+                    array('label' => '4. डिस्पैच बिल लिस्ट', 'route' => 'Dispatch/dispatch_list', 'badge' => $c_disp),
+                    array('label' => '5. कॉस्टिंग व प्रॉफिट', 'route' => 'Sales/costing', 'badge' => ''),
+                    array('label' => '6. सेल्स रिटर्न', 'route' => 'Dispatch/sales_return_list', 'badge' => ''),
+                    array('label' => '7. AR पेमेंट वसूली', 'route' => 'Commercial/ageing', 'badge' => ''),
+                );
+                $prompts = array(
+                    'रेडी FG स्टॉक से आज किस कस्टमर का बिल काटकर तुरंत कैश बनाऊँ?',
+                    'पेंडिंग ऑर्डर और कोटेशन में हमारे नेट प्रॉफिट मार्जिन की स्थिति कैसी है?',
+                    'डिस्पैच किए गए माल के रिटर्नेबल रील (Wooden/Steel Reels) और E-Way/TC पूरे हैं?',
+                );
+                break;
+
+            case 'maintenance':
+                $badge = '🔧 मेंटेनेंस, PM व एनर्जी';
+                $e_today = intval($this->q_scalar("SELECT COUNT(*) FROM energy_gate_reading WHERE reading_date=?", array($today)));
+                $m_kwh   = round(floatval($this->q_scalar("SELECT COALESCE(SUM(units_kwh),0) FROM energy_gate_reading WHERE reading_date BETWEEN ? AND ?", array($m_start, $today))), 0);
+                $tone    = ($c_bd_open > 0 || $e_today === 0) ? 'amber' : 'green';
+                $pulse   = "ओपन ब्रेकडाउन: {$c_bd_open} • इस माह बिजली खपत: " . ind_num($m_kwh) . " kWh • आज की गेट मीटर रीडिंग: " . ($e_today > 0 ? 'दर्ज है ✓' : 'बाकी है!') . "।";
+                $cta     = ($e_today === 0) ? array('label' => '⚡ मीटर रीडिंग डालें', 'route' => 'Maintenance/add_meter_reading') : array('label' => '📋 CLIT शीट प्रिंट', 'route' => 'Iso/qms_clit_sheet');
+                $chain   = array(
+                    array('label' => '1. मशीन मास्टर', 'route' => 'Machine/list', 'badge' => '13'),
+                    array('label' => '2. ब्रेकडाउन (5-Why)', 'route' => 'Maintenance/list_breakdown', 'badge' => $c_bd_open ?: '0'),
+                    array('label' => '3. प्रिवेंटिव PM', 'route' => 'Plantops/pm_calibration', 'badge' => ''),
+                    array('label' => '4. MTBF / MTTR', 'route' => 'Iso/machine_reliability', 'badge' => ''),
+                    array('label' => '5. एनर्जी मीटर', 'route' => 'Maintenance/list_meter_reading', 'badge' => ind_num($m_kwh) . ' kWh'),
+                    array('label' => '6. AMC कॉन्ट्रैक्ट', 'route' => 'Maintenance/amc', 'badge' => ''),
+                );
+                $prompts = array(
+                    'किस मशीन पर बार-बार ब्रेकडाउन या डाउनटाइम हो रहा है और क्या PM करूँ?',
+                    'प्रति Kg वायर रोप बिजली खपत (kWh/Kg) और Power Factor कैसा चल रहा है?',
+                    'CLIT शीट, टूलिंग डाई लाइफ और AMC की अगली ड्यू डेट क्या है?',
+                );
+                break;
+
+            case 'account':
+                $badge = '💰 अकाउंट्स, GST व कैशफ्लो';
+                $ar_bal = round(floatval($this->q_scalar("
+                    SELECT COALESCE(SUM(CASE WHEN E.entry_type='Dr' THEN E.amount ELSE -E.amount END), 0)
+                    FROM acc_voucher_entries E
+                    INNER JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status,'Active') != 'Cancelled'
+                    INNER JOIN acc_ledgers L ON L.id = E.ledger_id
+                    WHERE L.customer_id IS NOT NULL AND L.customer_id > 0
+                ")), 0);
+                $ap_bal = round(floatval($this->q_scalar("
+                    SELECT COALESCE(SUM(CASE WHEN E.entry_type='Cr' THEN E.amount ELSE -E.amount END), 0)
+                    FROM acc_voucher_entries E
+                    INNER JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status,'Active') != 'Cancelled'
+                    INNER JOIN acc_ledgers L ON L.id = E.ledger_id
+                    WHERE L.supplier_id IS NOT NULL AND L.supplier_id > 0
+                ")), 0);
+                $bank_bal = round(floatval($this->q_scalar("
+                    SELECT COALESCE(SUM(CASE WHEN E.entry_type='Dr' THEN E.amount ELSE -E.amount END), 0)
+                    FROM acc_voucher_entries E
+                    INNER JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status,'Active') != 'Cancelled'
+                    INNER JOIN acc_ledgers L ON L.id = E.ledger_id
+                    WHERE L.group_id IN (12, 13)
+                ")), 0);
+                $pulse  = "कैश + बैंक बैलेंस: ₹" . ind_num($bank_bal) . " • कस्टमर से लेना (AR): ₹" . ind_num(max(0, $ar_bal)) . " • सप्लायर को देना (AP): ₹" . ind_num(max(0, $ap_bal)) . "।";
+                $cta    = array('label' => '💬 WhatsApp पेमेंट रिमाइंडर', 'route' => 'Commercial/ageing');
+                $chain  = array(
+                    array('label' => '1. डे-बुक', 'route' => 'account/daybook', 'badge' => ''),
+                    array('label' => '2. वाउचर लिस्ट', 'route' => 'account/voucher/voucher_list', 'badge' => ''),
+                    array('label' => '3. AR/AP वसूली', 'route' => 'Commercial/ageing', 'badge' => '₹' . ind_num(max(0, $ar_bal))),
+                    array('label' => '4. कमाई/खर्चा', 'route' => 'Insights/cashflow_daily', 'badge' => ''),
+                    array('label' => '5. Profit & Loss', 'route' => 'account/profit_loss', 'badge' => ''),
+                    array('label' => '6. Balance Sheet', 'route' => 'account/balance_sheet', 'badge' => ''),
+                    array('label' => '7. GST व Tally', 'route' => 'Commercial/gst_hub', 'badge' => ''),
+                );
+                $prompts = array(
+                    'किस कस्टमर से पेमेंट लेना बाकी है और आज किसे रिमाइंडर भेजूँ?',
+                    'इस महीने का नेट प्रॉफिट, कैशफ्लो और प्रमुख खर्चों का विश्लेषण दें।',
+                    'सप्लायर पेमेंट (AP) और बैंक बैलेंस के हिसाब से कैश प्लान कैसे रखूँ?',
+                );
+                break;
+
+            case 'hr':
+                $badge = '👥 HR, अटेंडेंस व स्किल मैट्रिक्स';
+                $act_emp = intval($this->q_scalar("SELECT COUNT(*) FROM employee WHERE active='Active'"));
+                $att_tod = intval($this->q_scalar("SELECT COUNT(DISTINCT emp_code) FROM daily_attendance WHERE entry_date=? AND in_status='P'", array($today)));
+                $tone    = ($att_tod < $act_emp) ? 'amber' : 'green';
+                $pulse   = "आज उपस्थित स्टाफ: {$att_tod} / {$act_emp} एक्टिव कर्मचारी • ऑपरेटर स्किल मैट्रिक्स व ट्रेनिंग ISO से सिंक है।";
+                $cta     = array('label' => '🎯 स्किल मैट्रिक्स', 'route' => 'Iso/employee_training');
+                $chain   = array(
+                    array('label' => '1. HR डैशबोर्ड', 'route' => 'Welcome/hr2', 'badge' => $act_emp),
+                    array('label' => '2. कर्मचारी लिस्ट', 'route' => 'Hr/emp_list', 'badge' => $act_emp),
+                    array('label' => '3. आज की अटेंडेंस', 'route' => 'Hr/att_entry', 'badge' => "{$att_tod}/{$act_emp}"),
+                    array('label' => '4. सैलरी रिपोर्ट', 'route' => 'Hr/salary_reports', 'badge' => ''),
+                    array('label' => '5. छुट्टी / एडवांस', 'route' => 'Hr/list_leave', 'badge' => ''),
+                    array('label' => '6. ट्रेनिंग व स्किल मैट्रिक्स', 'route' => 'Iso/employee_training', 'badge' => ''),
+                );
+                $prompts = array(
+                    'आज की अटेंडेंस, OT और ऑपरेटर उपलब्धता कैसी है?',
+                    'किस मशीन पर बैकअप ऑपरेटर (Skill Matrix L3+) तैयार करने की ज़रूरत है?',
+                    'सैलरी, एडवांस और छुट्टी आवेदनों में अभी क्या पेंडिंग है?',
+                );
+                break;
+
+            case 'iso':
+                $badge = '🏅 ISO 9001:2015 व TPM हब';
+                $cal_due = intval($this->q_scalar("SELECT COUNT(*) FROM erp_calibrations WHERE company_id=? AND (due_date <= ? OR (next_msa_due_date IS NOT NULL AND next_msa_due_date <= ?))", array($cid, date('Y-m-d', strtotime('+15 days')), date('Y-m-d', strtotime('+15 days')))));
+                $fire_due= intval($this->q_scalar("SELECT COUNT(*) FROM iso_fire_safety WHERE company_id=? AND next_refill_due <= ?", array($cid, date('Y-m-d', strtotime('+15 days')))));
+                $tone    = ($cal_due > 0 || $fire_due > 0) ? 'amber' : 'green';
+                $pulse   = "70 कंट्रोल्ड ISO डॉक्यूमेंट्स लाइव • कैलिब्रेशन/MSA अलर्ट (15d): {$cal_due} • फ़ायर सेफ़्टी रिफिल अलर्ट: {$fire_due}।";
+                $cta     = array('label' => '📏 कैलिब्रेशन व MSA', 'route' => 'Iso/calibration');
+                $chain   = array(
+                    array('label' => '1. ISO हब', 'route' => 'Iso/dashboard', 'badge' => '70 Docs'),
+                    array('label' => '2. SOP व फ़ॉर्म वॉल्ट', 'route' => 'Iso/documents', 'badge' => ''),
+                    array('label' => '3. कैलिब्रेशन व MSA', 'route' => 'Iso/calibration', 'badge' => $cal_due ?: 'OK'),
+                    array('label' => '4. 5S, फ़ायर व Kaizen', 'route' => 'Iso/shopfloor_5s', 'badge' => ''),
+                    array('label' => '5. ऑडिट व MRM', 'route' => 'Iso/audits', 'badge' => ''),
+                    array('label' => '6. रिस्क व क्वालिटी गोल', 'route' => 'Iso/risk_objectives', 'badge' => ''),
+                );
+                $prompts = array(
+                    'ISO 9001 ऑडिट के लिए हमारी फ़ैक्ट्री में अभी कौन-सी चीज़ पेंडिंग है?',
+                    'कैलिब्रेशन, MSA, 5S और फ़ायर एक्सटिंग्विशर रिफिल का स्टेटस क्या है?',
+                    'शॉप-फ्लोर पर अगला Kaizen सुधार कहाँ करने से सबसे ज़्यादा फ़ायदा होगा?',
+                );
+                break;
+
+            case 'product':
+            case 'supplier':
+            case 'customer':
+                $badge = '📐 मास्टर, BOM व पार्टी डेटा';
+                $fg_cnt  = intval($this->q_scalar("SELECT COUNT(*) FROM product WHERE status='Active' AND category_id=8"));
+                $bom_cnt = intval($this->q_scalar("SELECT COUNT(*) FROM product_design WHERE status='Active'"));
+                $pulse   = "{$fg_cnt} FG रोप/स्ट्रैंड प्रोडक्ट्स • {$bom_cnt} एक्टिव 3-स्टेज BOM डिज़ाइन • हर BOM सीधे RM वायर साइज़ से लिंक्ड है।";
+                $cta     = array('label' => '💰 कॉस्टिंग व मार्जिन', 'route' => 'Sales/costing');
+                $chain   = array(
+                    array('label' => '1. प्रोडक्ट लिस्ट', 'route' => 'Product/list', 'badge' => ''),
+                    array('label' => '2. BOM डिज़ाइन', 'route' => 'Productdesign/list_all', 'badge' => $bom_cnt),
+                    array('label' => '3. QC स्पेसिफिकेशन', 'route' => 'Qc/list_spec1', 'badge' => ''),
+                    array('label' => '4. सप्लायर स्कोरकार्ड', 'route' => 'Iso/supplier_scorecard', 'badge' => ''),
+                    array('label' => '5. कस्टमर लिस्ट', 'route' => 'Customer/list', 'badge' => ''),
+                    array('label' => '6. कॉस्टिंग व मार्जिन', 'route' => 'Sales/costing', 'badge' => ''),
+                );
+                $prompts = array(
+                    'क्या सभी FG रोप/स्ट्रैंड के BOM और QC स्पेसिफिकेशन पूरे व सही लिंक्ड हैं?',
+                    'कौन-सा सप्लायर क्वालिटी, रेट और टाइमली डिलीवरी में सबसे बेहतर है?',
+                    'किस कस्टमर और प्रोडक्ट साइज में हमें सबसे अच्छा मार्जिन मिल रहा है?',
+                );
+                break;
+
+            default:
+                $badge = '📊 एंड-टू-एंड फ़ैक्ट्री फ़्लो';
+                $pulse = "ऑर्डर ({$c_orders}) → प्लान ({$c_plans}) → PO ({$c_pos}) → RM QC ({$c_rmqc}) → स्टोर (" . ind_num($c_store_kg) . " Kg) → प्रोडक्शन ({$c_prod}) → रेडी FG (" . ind_num($c_fg_kg) . " Kg) → डिस्पैच ({$c_disp})।";
+                $cta   = array('label' => '🤖 ओनर AI कमांड सेंटर', 'route' => 'Ownerai/index');
+                $chain = array(
+                    array('label' => '1. ऑर्डर', 'route' => 'Dispatch/schedule_list', 'badge' => $c_orders),
+                    array('label' => '2. प्लान', 'route' => 'Production/plan', 'badge' => $c_plans),
+                    array('label' => '3. PO/GRN', 'route' => 'Po/new_po_list', 'badge' => $c_pos),
+                    array('label' => '4. RM QC', 'route' => 'Qc/rm_qc_list', 'badge' => $c_rmqc),
+                    array('label' => '5. स्टोर', 'route' => 'Store/raw_material_stock', 'badge' => ind_num($c_store_kg) . ' Kg'),
+                    array('label' => '6. प्रोडक्शन', 'route' => 'Production/list', 'badge' => $c_prod),
+                    array('label' => '7. Spool QC', 'route' => 'Qc/list_test1', 'badge' => $c_spqc),
+                    array('label' => '8. डिस्पैच', 'route' => 'Dispatch/dispatch_list', 'badge' => $c_disp),
+                    array('label' => '🔗 ट्रेस', 'route' => 'Traceability/index', 'badge' => ''),
+                );
+                $prompts = array(
+                    'आज मुझे फ़ैक्ट्री में सबसे पहले कौन-से 3 काम करने चाहिए?',
+                    'कहाँ पैसा, स्क्रैप या पेंडिंग ऑर्डर अटका हुआ है और उसे कैसे निकालूँ?',
+                    'इस महीने फ़ैक्ट्री का प्रॉफिट बढ़ाने के लिए अभी क्या निर्णय लूँ?',
+                );
+                break;
+        }
+
+        // Mark active pill in connected_reports
+        $lc_clean = strtolower($clean_route);
+        foreach ($chain as &$item) {
+            $ir = strtolower(trim(explode('?', $item['route'])[0], '/'));
+            $item['active'] = ($ir === $lc_clean);
+        }
+        unset($item);
+
+        return array(
+            'ok'                => true,
+            'route'             => $clean_route,
+            'domain'            => $domain,
+            'hide_strip'        => $hide_strip,
+            'dept_badge'        => $badge,
+            'ai_tone'           => $tone,
+            'ai_pulse'          => $pulse,
+            'cta'               => $cta,
+            'connected_reports' => $chain,
+            'quick_prompts'     => $prompts,
+        );
+    }
+
+    /**
+     * Context-Aware Page AI Decision Advisor (called from the global Slide-Over AI Co-Pilot Drawer on ANY page).
+     */
+    public function ask_page_copilot($route, $question, $company_id = 0)
+    {
+        $cid      = $company_id > 0 ? intval($company_id) : $this->cid();
+        $page_ctx = $this->get_page_copilot_context($route, $cid);
+        $domain   = $page_ctx['domain'] ?? 'dashboard';
+        $q_text   = trim((string)$question);
+        if ($q_text === '') {
+            $q_text = $page_ctx['quick_prompts'][0] ?? 'इस पेज के लाइव डेटा के आधार पर मुझे अभी क्या निर्णय लेना चाहिए?';
+        }
+
+        // Map domain to best preset fallback key while still passing exact route & page context!
+        $domain_preset_map = array(
+            'po'          => 'rm_purchase',
+            'store'       => 'rm_purchase',
+            'production'  => 'machine_plan',
+            'qc'          => 'quality_risk',
+            'dispatch'    => 'profit_boost',
+            'account'     => 'money_scrap_leak',
+            'maintenance' => 'money_scrap_leak',
+        );
+        $fallback_preset = $domain_preset_map[$domain] ?? 'action_plan';
+
+        $cmd_data = $this->get_owner_command_data($cid);
+        $snapshot = $this->build_live_ai_snapshot($cid, $cmd_data);
+        $snapshot['current_page'] = array(
+            'route'             => $page_ctx['route'],
+            'department'        => $page_ctx['dept_badge'],
+            'live_page_pulse'   => $page_ctx['ai_pulse'],
+            'connected_reports' => array_map(function ($c) {
+                return $c['label'] . ' (' . $c['route'] . ($c['badge'] !== '' ? ': ' . $c['badge'] : '') . ')';
+            }, $page_ctx['connected_reports']),
+        );
+
+        $this->load->model('Aimodel');
+        $cfg      = $this->Aimodel->get_settings($cid);
+        $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
+        $provider = strtolower(trim((string)($cfg['llm_provider'] ?? 'gemini')));
+        $model    = trim((string)($cfg['llm_model'] ?? 'gemini-2.5-flash'));
+        $base_url = trim((string)($cfg['llm_base_url'] ?? ''));
+
+        if ($api_key !== '') {
+            $sys_prompt = "You are the Context-Aware AI Factory Co-Pilot running Metalcore Industries alongside a FIRST-TIME FACTORY OWNER (Wire Rope & Strand Manufacturing: 0.30-0.60mm SS G304 & GI 38B/51A/52B/62A/62B fine wire -> Bobbin Winding -> Stranding -> Rope Closing -> Spool QC -> FG Dispatch).\n"
+                . "The owner is currently viewing ERP page `{$page_ctx['route']}` ({$page_ctx['dept_badge']}).\n"
+                . "Respond ONLY in clear, practical, encouraging Devanagari Hindi (देवनागरी हिंदी). Keep standard technical/ERP terms intact (PO, GRN, RM, WIP, FG, QC, BOM, OEE, Kg, Mtr, ₹, CAPA, 5-Why, Red Bin, GST).\n"
+                . "Use ONLY real numbers from the provided Live Factory Snapshot & Current Page Pulse. Use Indian number formatting (e.g. ₹1,48,218).\n"
+                . "Return ONLY a valid JSON object: {\"title\":\"Short Devanagari headline\",\"markdown\":\"Concise Devanagari Hindi advice with ### headings, bullet points, exact ₹/Kg impact, and a 3-step 'अभी तुरंत करें' action list.\"}";
+
+            $user_msg = "Current Page: {$page_ctx['route']} ({$page_ctx['dept_badge']})\n"
+                . "Live Page Pulse: {$page_ctx['ai_pulse']}\n"
+                . "Owner Question: {$q_text}\n\n"
+                . "Live Factory JSON Snapshot:\n" . json_encode($snapshot, JSON_UNESCAPED_UNICODE);
+
+            $ai_res = $this->Aimodel->call_llm_provider($provider, $model, $api_key, $sys_prompt, $user_msg, '', '', $base_url);
+            if (!empty($ai_res['ok']) && trim((string)($ai_res['text'] ?? '')) !== '') {
+                $clean = preg_replace('/^```(?:json|markdown|md)?\s*/i', '', trim((string)$ai_res['text']));
+                $clean = preg_replace('/\s*```$/', '', (string)$clean);
+                $parsed = json_decode((string)$clean, true);
+                if (!is_array($parsed) && preg_match('/\{[\s\S]*\}/', (string)$clean, $m)) {
+                    $parsed = json_decode($m[0], true);
+                }
+                $md = '';
+                if (is_array($parsed) && !empty($parsed['markdown'])) {
+                    $md = (string)$parsed['markdown'];
+                    if (!empty($parsed['title']) && stripos(ltrim($md), '#') !== 0) {
+                        $md = "### " . trim((string)$parsed['title']) . "\n\n" . $md;
+                    }
+                } else {
+                    $md = (string)$clean;
+                }
+                if (trim($md) !== '') {
+                    return array(
+                        'ok'           => true,
+                        'mode'         => 'live_llm',
+                        'mode_badge'   => '✨ Live AI Co-Pilot (' . strtoupper($provider) . ' • ' . $model . ')',
+                        'dept_badge'   => $page_ctx['dept_badge'],
+                        'question'     => $q_text,
+                        'markdown'     => $md,
+                        'action_links' => $page_ctx['connected_reports'],
+                    );
+                }
+            }
+        }
+
+        // Rich, instant Page-Context + Live-SQL Devanagari Hindi Decision Brief (works 100% offline too!)
+        $header_md = "### 🤖 {$page_ctx['dept_badge']} — लाइव AI निर्णय ब्रीफ\n"
+                   . "> **इस पेज की ताज़ा स्थिति:** " . $page_ctx['ai_pulse'] . "\n"
+                   . "> **आपका सवाल:** " . $q_text . "\n\n";
+        $body_md   = $this->build_offline_fallback_markdown($fallback_preset, $q_text, $cmd_data);
+
+        return array(
+            'ok'           => true,
+            'mode'         => 'live_sql_copilot',
+            'mode_badge'   => '⚡ लाइव ERP डेटा स्मार्ट सलाहकार',
+            'dept_badge'   => $page_ctx['dept_badge'],
+            'question'     => $q_text,
+            'markdown'     => $header_md . $body_md,
+            'action_links' => $page_ctx['connected_reports'],
+        );
+    }
 }

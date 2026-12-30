@@ -280,7 +280,10 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                 <span class="prt-pill <?php echo ($st === 'FG') ? 'prt-fg' : 'prt-wip'; ?>"><?php echo htmlspecialchars($st); ?></span>
                             </td>
                             <td class="text-center" style="white-space:nowrap;">
-                                <a class="prt-act-edit" style="background:var(--erp-green-soft); color:var(--erp-green); border-color:rgba(34,197,94,0.4);" href="<?php echo base_url() . 'index.php/Welcome/home?Qc/long_test_add/0/' . (int)$r['entry_id']; ?>" title="Spool-Wise QC Inspection">QC</a>
+                                <a class="prt-act-edit" style="background:var(--erp-green-soft); color:var(--erp-green); border-color:rgba(34,197,94,0.4);" href="<?php echo base_url() . 'index.php/Welcome/home?Qc/long_test_add/0/' . (int)$r['entry_id']; ?>" title="Spool-Wise QC Inspection">+QC</a>
+                                <a class="prt-act-edit" style="background:rgba(56,189,248,0.14); color:#0284c7 !important; border-color:rgba(56,189,248,0.4);" href="javascript:void(0)" onclick="showPage('Qc/list_test1')" title="Open Connected QC Inspection Report">🧪 Rep</a>
+                                <?php $tr_q_prod = !empty($r['plan_code']) ? $r['plan_code'] : (!empty($r['rm_heat_nos']) ? trim(explode(',', $r['rm_heat_nos'])[0]) : $spec); ?>
+                                <a target="_blank" class="prt-act-edit" style="background:rgba(99,102,241,0.14); color:#6366f1 !important; border-color:rgba(99,102,241,0.4);" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode((string)$tr_q_prod)); ?>" title="Trace Production Run End-to-End">🔗 Trace</a>
                                 <a class="prt-act-edit" href="<?php echo base_url() . 'index.php/Welcome/home?Production/rope_pro_add/' . (int)$r['entry_id']; ?>">Edit</a>
                                 <button type="button" class="prt-act-del" onclick="deleteRopeProdEntry(<?php echo (int)$r['entry_id']; ?>);">&times;</button>
                             </td>

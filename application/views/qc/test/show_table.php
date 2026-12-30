@@ -94,6 +94,11 @@ $batches = isset($batches) ? $batches : array();
                         <td class="text-right" style="font-weight:800;"><?php echo number_format(floatval($b['avg_bl_kn']), 3); ?> kN</td>
                         <td class="text-center" style="white-space:nowrap;">
                             <a target="_blank" class="qcr-act" style="text-decoration:none; background:var(--erp-accent-soft); border-color:rgba(227,114,9,0.45); color:var(--erp-accent-text) !important;" href="<?php echo base_url() . 'index.php/Welcome/print_qc_stickers/' . intval($b['id']); ?>" title="Print 2x1 inch QR Stickers for all spools in this batch">Print Stickers (QR)</a>
+                            <a target="_blank" class="qcr-act" style="text-decoration:none; border-color:rgba(99,102,241,0.45); color:#6366f1 !important;" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode((string)$b['qc_batch_no'])); ?>" title="Trace Batch -> RM Heat & Customer Dispatch">🔗 Trace</a>
+                            <button type="button" class="qcr-act" onclick="showPage('Dispatch/dispatch_list')" title="Open Connected Dispatch Register">🧾 Dispatch</button>
+                            <?php if (intval($b['fail']) > 0): ?>
+                            <button type="button" class="qcr-act" style="border-color:rgba(239,68,68,0.45); color:#dc2626 !important;" onclick="showPage('Redbin/index')" title="Open Connected Red Bin Rejection Analysis">🗑 Red Bin</button>
+                            <?php endif; ?>
                             <button type="button" class="qcr-act" onclick="qcrGo('Qc/long_test_add/<?php echo intval($b['id']); ?>')">Edit Spools</button>
                             <button type="button" class="qcr-act del" onclick="deleteQcBatch(<?php echo intval($b['id']); ?>, '<?php echo htmlspecialchars(addslashes($b['qc_batch_no'])); ?>')">Del</button>
                         </td>

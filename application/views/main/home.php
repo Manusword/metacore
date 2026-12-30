@@ -1,7 +1,10 @@
 
 
-	<div class="main-content-wrap d-flex flex-column"  id="page_show">
-        <?php //$this->load->view('main/blank');?>
+	<div class="main-content-wrap d-flex flex-column">
+		<div id="erpPageCopilotBar" class="no-print" style="display:none;"></div>
+		<div class="d-flex flex-column" id="page_show">
+			<?php //$this->load->view('main/blank');?>
+		</div>
 	</div>
 
 	
@@ -27,8 +30,8 @@
 	$(document).ready(function(e) {
 		
 		var pageURL = $(location). attr("href");
-		var id2 = pageURL.split("?");
-		var url2=id2[1];
+		var qIdx = pageURL.indexOf("?");
+		var url2 = (qIdx !== -1 && qIdx < pageURL.length - 1) ? pageURL.substring(qIdx + 1) : undefined;
 		//alert(pageURL);
 		if(url2 === undefined)
 		{
@@ -66,6 +69,7 @@
 								$('.loader').hide();
 								if (window.erpHighlightActiveMenu) window.erpHighlightActiveMenu(name);
 								if (window.erpApplyIndianNumbers) window.erpApplyIndianNumbers(document.getElementById('page_show'));
+								if (window.erpLoadPageCopilot) window.erpLoadPageCopilot(name);
 							});
 				});
 	}//function close

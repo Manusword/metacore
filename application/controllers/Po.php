@@ -1654,23 +1654,8 @@ class Po extends CI_Controller {
 	public function po_print()
 	{
 		if(strlen($this->uri->segment(3))>0){
-			$id = $this->uri->segment(3);
-			if(strlen($this->uri->segment(4))>0){$no = $this->uri->segment(4);}else{$no=0;}
-			if(strlen($this->uri->segment(5))>0){$no_of_item = $this->uri->segment(5);}else{$no_of_item=10;}
-			if(strlen($this->uri->segment(6))>0){$page_no = $this->uri->segment(6);}else{$page_no=1;}
-			if(strlen($this->uri->segment(7))>0){$last_page = $this->uri->segment(7);}else{$last_page=0;}
-
-			$result['page_no']=$page_no;
-			$result['no_start']=$no;
-			$result['last_page']=$last_page;
-
-			$where="po_id='$id'  ";
-			$result['res2']=$this->Mymodel->select_where('po_entry',$where);
-
-			$where=" po_entry_id='$id'  LIMIT $no,$no_of_item   ";
-			$result['res3']=$this->Mymodel->select_where('po_entry_details',$where);
-
-			$this->load->view('po/print/po_print',$result);
+			$id = intval($this->uri->segment(3));
+			redirect('Welcome/print_po/' . $id);
 		}
 		else{redirect('Welcome/');}
 	}//function close

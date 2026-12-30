@@ -774,6 +774,9 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                 <!-- 2. Quick Sticky Note -->
                 <button type="button" class="hdr-ico-btn" onclick="hdrOpenSticky()" title="Quick Sticky Note (syncs with Tasks & Notes)">📝</button>
 
+                <!-- 2b. Context-Aware AI Factory Co-Pilot Drawer -->
+                <button type="button" class="hdr-ico-btn" onclick="erpOpenCopilotDrawer()" title="AI Factory Co-Pilot — इस पेज पर AI से निर्णय पूछें" style="background:rgba(227,114,9,0.18); border-color:rgba(227,114,9,0.5);">🤖</button>
+
                 <!-- 3. My Daily Checklist (DWM) — Icon Only + Badge -->
                 <button type="button" id="hdrDwmBtn" class="hdr-ico-btn" onclick="openDwmModal()" title="My Daily Checklist (DWM)" style="position:relative;">
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -1821,7 +1824,7 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
         var erpIndTimer = null;
         jQuery(document).ajaxComplete(function(evt, xhr, settings) {
             var u = (settings && settings.url) ? String(settings.url) : '';
-            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header|Dwm\/|Whywhy\//i.test(u)) return;
+            if (/notifications_json|poll_now|bots_list|toggle_master|quick_sticky|bot_save|bot_set_webhook|get_header|Dwm\/|Whywhy\/|Ownerai\/page_context|Ownerai\/ask_page_ai/i.test(u)) return;
             var ct = (xhr && xhr.getResponseHeader) ? String(xhr.getResponseHeader('Content-Type') || '') : '';
             if (ct.indexOf('application/json') !== -1) return;
             if (erpIndTimer) clearTimeout(erpIndTimer);
@@ -1895,4 +1898,460 @@ html[data-theme="dark"] .layout-horizontal-bar .header-topnav .topnav ul ul li.h
     color: #fb923c !important;
     font-weight: 800 !important;
 }
+
+/* ================= CONNECTED REPORTS & CONTEXT-AWARE AI CO-PILOT BAR + DRAWER ================= */
+#erpPageCopilotBar {
+    margin: 4px 12px 6px 12px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    background: linear-gradient(90deg, rgba(227,114,9,0.10) 0%, rgba(99,102,241,0.08) 100%);
+    border: 1px solid rgba(227,114,9,0.32);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 7px;
+    font-size: 11.5px;
+    line-height: 1.3;
+}
+html[data-theme="light"] #erpPageCopilotBar {
+    background: linear-gradient(90deg, #fff7ed 0%, #eef2ff 100%);
+    border-color: #fdba74;
+}
+.ecp-flow-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+.ecp-dept-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 11px;
+    background: #e37209;
+    color: #ffffff;
+    white-space: nowrap;
+}
+.ecp-flow-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    text-decoration: none !important;
+    cursor: pointer;
+    border: 1px solid rgba(148,163,184,0.38);
+    background: rgba(15,23,42,0.38);
+    color: #e2e8f0 !important;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+}
+html[data-theme="light"] .ecp-flow-pill {
+    background: #ffffff;
+    color: #1e293b !important;
+    border-color: #cbd5e1;
+}
+.ecp-flow-pill:hover {
+    border-color: #e37209;
+    color: #fb923c !important;
+    transform: translateY(-0.5px);
+}
+html[data-theme="light"] .ecp-flow-pill:hover {
+    color: #c2410c !important;
+    background: #fff7ed;
+}
+.ecp-flow-pill.active {
+    background: rgba(227,114,9,0.24) !important;
+    border-color: #e37209 !important;
+    color: #fdba74 !important;
+    box-shadow: 0 0 0 1px rgba(227,114,9,0.25);
+}
+html[data-theme="light"] .ecp-flow-pill.active {
+    background: #ffedd5 !important;
+    color: #9a3412 !important;
+}
+.ecp-flow-cnt {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    background: rgba(255,255,255,0.14);
+}
+html[data-theme="light"] .ecp-flow-cnt {
+    background: #f1f5f9;
+    color: #334155;
+}
+.ecp-flow-arr {
+    color: #94a3b8;
+    font-size: 10px;
+    font-weight: 800;
+}
+.ecp-pulse-wrap {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 280px;
+    justify-content: flex-end;
+}
+.ecp-pulse-txt {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--erp-text-strong, #f1f5f9);
+}
+html[data-theme="light"] .ecp-pulse-txt { color: #0f172a; }
+.ecp-ask-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(135deg, #e37209, #ea580c);
+    color: #ffffff !important;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(227,114,9,0.32);
+}
+.ecp-ask-btn:hover { filter: brightness(1.07); }
+.ecp-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(99,102,241,0.5);
+    background: rgba(99,102,241,0.16);
+    color: #a5b4fc !important;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-decoration: none !important;
+    cursor: pointer;
+    white-space: nowrap;
+}
+html[data-theme="light"] .ecp-cta-btn {
+    background: #e0e7ff;
+    color: #3730a3 !important;
+    border-color: #818cf8;
+}
+
+/* Slide-Over AI Co-Pilot Drawer */
+#erpAiDrawerBackdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15,23,42,0.55);
+    z-index: 10540;
+}
+#erpAiCopilotDrawer {
+    position: fixed;
+    top: 0;
+    right: -460px;
+    width: 440px;
+    max-width: 94vw;
+    height: 100vh;
+    z-index: 10550;
+    background: #18181b;
+    color: #f1f5f9;
+    border-left: 2px solid #e37209;
+    box-shadow: -12px 0 38px rgba(0,0,0,0.48);
+    display: flex;
+    flex-direction: column;
+    transition: right 0.22s ease;
+}
+#erpAiCopilotDrawer.open { right: 0; }
+html[data-theme="light"] #erpAiCopilotDrawer {
+    background: #ffffff;
+    color: #0f172a;
+}
+.ecp-drw-hdr {
+    padding: 11px 14px;
+    background: linear-gradient(135deg, #1e1b4b, #312e81);
+    color: #ffffff;
+    border-bottom: 1px solid rgba(255,255,255,0.14);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.ecp-drw-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 1.55;
+}
+.ecp-q-chip {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin-bottom: 6px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    border: 1px solid rgba(227,114,9,0.4);
+    background: rgba(227,114,9,0.10);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+.ecp-q-chip:hover {
+    background: rgba(227,114,9,0.22);
+    border-color: #e37209;
+}
+.ecp-ans-box h3 {
+    font-size: 14px;
+    font-weight: 800;
+    color: #fb923c;
+    margin: 10px 0 6px 0;
+}
+html[data-theme="light"] .ecp-ans-box h3 { color: #c2410c; }
+.ecp-ans-box ul, .ecp-ans-box ol { padding-left: 18px; margin-bottom: 8px; }
+.ecp-ans-box li { margin-bottom: 4px; }
+.ecp-ans-box blockquote {
+    border-left: 3px solid #e37209;
+    padding: 5px 10px;
+    margin: 6px 0 10px 0;
+    background: rgba(227,114,9,0.08);
+    border-radius: 0 6px 6px 0;
+    font-size: 11.5px;
+}
+@media print {
+    #erpPageCopilotBar, #erpAiCopilotDrawer, #erpAiDrawerBackdrop { display: none !important; }
+}
 </style>
+
+<!-- ================= GLOBAL SLIDE-OVER AI FACTORY CO-PILOT DRAWER ================= -->
+<div id="erpAiDrawerBackdrop" class="no-print" onclick="erpCloseCopilotDrawer()"></div>
+<div id="erpAiCopilotDrawer" class="no-print" aria-hidden="true">
+    <div class="ecp-drw-hdr">
+        <div>
+            <div style="font-size:14px; font-weight:800;">🤖 AI फ़ैक्ट्री सह-पायलट (Co-Pilot)</div>
+            <div id="ecpDrwSub" style="font-size:11px; color:#c7d2fe;">लाइव पेज डेटा व प्रॉफिट निर्णय सलाहकार</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px;">
+            <a href="javascript:void(0)" onclick="erpCloseCopilotDrawer();showPage('Ownerai/index');" style="font-size:11px; font-weight:800; color:#fdba74; text-decoration:none; border:1px solid rgba(253,186,116,0.45); padding:2px 8px; border-radius:6px;">कमांड सेंटर ↗</a>
+            <button type="button" onclick="erpCloseCopilotDrawer()" style="background:transparent; border:none; color:#fff; font-size:20px; line-height:1; cursor:pointer;">&times;</button>
+        </div>
+    </div>
+    <div class="ecp-drw-body">
+        <div id="ecpDrwPulseBox" style="padding:8px 10px; border-radius:8px; background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.35); margin-bottom:10px; font-size:12px;">
+            <strong>📡 लाइव पेज स्टेटस:</strong> <span id="ecpDrwPulseTxt">डेटा लोड हो रहा है...</span>
+        </div>
+
+        <div style="margin-bottom:10px;">
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; opacity:0.75; margin-bottom:5px;">⚡ इस पेज के स्मार्ट सवाल (1-Click):</div>
+            <div id="ecpDrwPrompts"></div>
+        </div>
+
+        <form onsubmit="return erpSubmitPageAi(event);" style="margin-bottom:12px;">
+            <div style="display:flex; gap:6px;">
+                <input type="text" id="ecpCustomQ" class="form-control form-control-sm" placeholder="हिंदी या English में कुछ भी पूछें (उदा. आज क्या चलाऊँ, प्रॉफिट कैसे बढ़ाऊँ)..." style="font-size:12px;">
+                <button type="submit" id="ecpSendBtn" class="ecp-ask-btn" style="border-radius:6px; padding:4px 12px;">पूछें</button>
+            </div>
+        </form>
+
+        <div id="ecpDrwAnswer" class="ecp-ans-box" style="padding:10px; border-radius:8px; border:1px solid rgba(148,163,184,0.28); min-height:120px;">
+            <div style="opacity:0.72; font-size:12px;">ऊपर दिए किसी भी सवाल पर क्लिक करें या अपना सवाल लिखें — AI आपके लाइव ERP डेटा से तुरंत सटीक निर्णय और अगले कदम बताएगा।</div>
+        </div>
+
+        <div style="margin-top:12px;">
+            <div style="font-size:11px; font-weight:800; opacity:0.75; margin-bottom:5px;">🔗 इस पेज से जुड़ी रिपोर्ट्स (1-Click Jump):</div>
+            <div id="ecpDrwLinks" class="ecp-flow-wrap"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function(){
+    var curCopilotRoute = '';
+    var curCopilotCtx   = null;
+
+    function escH(s) {
+        var d = document.createElement('div');
+        d.textContent = String(s == null ? '' : s);
+        return d.innerHTML;
+    }
+
+    function renderMdLite(md) {
+        var lines = String(md || '').split('\n');
+        var out = [], inUl = false, inOl = false;
+        function closeLists() {
+            if (inUl) { out.push('</ul>'); inUl = false; }
+            if (inOl) { out.push('</ol>'); inOl = false; }
+        }
+        function fmtInline(t) {
+            return escH(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        }
+        for (var i = 0; i < lines.length; i++) {
+            var ln = lines[i].trim();
+            if (!ln) { closeLists(); continue; }
+            if (ln.indexOf('### ') === 0 || ln.indexOf('## ') === 0) {
+                closeLists();
+                out.push('<h3>' + fmtInline(ln.replace(/^#+\s*/, '')) + '</h3>');
+            } else if (ln.indexOf('> ') === 0) {
+                closeLists();
+                out.push('<blockquote>' + fmtInline(ln.slice(2)) + '</blockquote>');
+            } else if (/^[-*]\s+/.test(ln)) {
+                if (inOl) { out.push('</ol>'); inOl = false; }
+                if (!inUl) { out.push('<ul>'); inUl = true; }
+                out.push('<li>' + fmtInline(ln.replace(/^[-*]\s+/, '')) + '</li>');
+            } else if (/^\d+\.\s+/.test(ln)) {
+                if (inUl) { out.push('</ul>'); inUl = false; }
+                if (!inOl) { out.push('<ol>'); inOl = true; }
+                out.push('<li>' + fmtInline(ln.replace(/^\d+\.\s+/, '')) + '</li>');
+            } else {
+                closeLists();
+                out.push('<p style="margin:0 0 6px 0;">' + fmtInline(ln) + '</p>');
+            }
+        }
+        closeLists();
+        return out.join('');
+    }
+
+    function buildFlowPillsHtml(list, closeDrawerOnJump) {
+        if (!list || !list.length) return '';
+        var parts = [];
+        for (var i = 0; i < list.length; i++) {
+            var it = list[i];
+            var cls = 'ecp-flow-pill' + (it.active ? ' active' : '');
+            var rtJs = String(it.route || '').replace(/'/g, "\\'");
+            var oc = (closeDrawerOnJump ? 'erpCloseCopilotDrawer();' : '') + "showPage('" + rtJs + "');";
+            var bdg = (it.badge !== undefined && it.badge !== '' && it.badge !== null)
+                ? ' <span class="ecp-flow-cnt">' + escH(it.badge) + '</span>' : '';
+            parts.push('<a href="javascript:void(0)" class="' + cls + '" onclick="' + oc + '">' + escH(it.label) + bdg + '</a>');
+            if (i < list.length - 1) parts.push('<span class="ecp-flow-arr">&rarr;</span>');
+        }
+        return parts.join('');
+    }
+
+    function applyCopilotCtx(ctx) {
+        curCopilotCtx = ctx;
+        var bar = document.getElementById('erpPageCopilotBar');
+        if (bar) {
+            if (!ctx || !ctx.ok || ctx.hide_strip) {
+                bar.style.display = 'none';
+            } else {
+                var ctaHtml = '';
+                if (ctx.cta && ctx.cta.route && ctx.cta.label) {
+                    var cRt = String(ctx.cta.route).replace(/'/g, "\\'");
+                    ctaHtml = '<a href="javascript:void(0)" class="ecp-cta-btn" onclick="showPage(\'' + cRt + '\')">' + escH(ctx.cta.label) + '</a>';
+                }
+                bar.innerHTML =
+                    '<div class="ecp-flow-wrap">' +
+                        '<span class="ecp-dept-tag">' + escH(ctx.dept_badge || 'ERP') + '</span>' +
+                        buildFlowPillsHtml(ctx.connected_reports || [], false) +
+                    '</div>' +
+                    '<div class="ecp-pulse-wrap">' +
+                        '<span class="ecp-pulse-txt">🤖 ' + escH(ctx.ai_pulse || '') + '</span>' +
+                        ctaHtml +
+                        '<button type="button" class="ecp-ask-btn" onclick="erpOpenCopilotDrawer(true)">✨ AI सलाह</button>' +
+                    '</div>';
+                bar.style.display = 'flex';
+            }
+        }
+
+        // Sync Drawer Header, Pulse, Quick Prompts & Links
+        var sub = document.getElementById('ecpDrwSub');
+        if (sub && ctx) sub.textContent = (ctx.dept_badge || '') + ' • ' + (ctx.route || '');
+        var ptxt = document.getElementById('ecpDrwPulseTxt');
+        if (ptxt && ctx) ptxt.textContent = ctx.ai_pulse || '';
+        var pbox = document.getElementById('ecpDrwPrompts');
+        if (pbox && ctx && ctx.quick_prompts) {
+            var qh = '';
+            ctx.quick_prompts.forEach(function(q) {
+                var qEsc = String(q).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                qh += '<button type="button" class="ecp-q-chip" onclick="erpAskCopilotQuestion(\'' + qEsc + '\')">💬 ' + escH(q) + '</button>';
+            });
+            pbox.innerHTML = qh;
+        }
+        var lbox = document.getElementById('ecpDrwLinks');
+        if (lbox && ctx) {
+            lbox.innerHTML = buildFlowPillsHtml(ctx.connected_reports || [], true);
+        }
+    }
+
+    window.erpLoadPageCopilot = function(route) {
+        curCopilotRoute = String(route || '').trim();
+        var url = '<?php echo base_url('index.php/Ownerai/page_context'); ?>?route=' + encodeURIComponent(curCopilotRoute);
+        fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(res) { if (res && res.ok) applyCopilotCtx(res); })
+            .catch(function() {});
+    };
+
+    window.erpOpenCopilotDrawer = function(autoAskFirst) {
+        var drw = document.getElementById('erpAiCopilotDrawer');
+        var bkp = document.getElementById('erpAiDrawerBackdrop');
+        if (bkp) bkp.style.display = 'block';
+        if (drw) drw.classList.add('open');
+        if (!curCopilotCtx) {
+            var qs = (window.location.search || '').replace(/^\?/, '');
+            window.erpLoadPageCopilot(curCopilotRoute || qs || 'Welcome/factory_dashboard');
+        }
+        if (autoAskFirst && curCopilotCtx && curCopilotCtx.quick_prompts && curCopilotCtx.quick_prompts[0]) {
+            window.erpAskCopilotQuestion(curCopilotCtx.quick_prompts[0]);
+        }
+    };
+
+    window.erpCloseCopilotDrawer = function() {
+        var drw = document.getElementById('erpAiCopilotDrawer');
+        var bkp = document.getElementById('erpAiDrawerBackdrop');
+        if (drw) drw.classList.remove('open');
+        if (bkp) bkp.style.display = 'none';
+    };
+
+    window.erpAskCopilotQuestion = function(qText) {
+        var ans = document.getElementById('ecpDrwAnswer');
+        var btn = document.getElementById('ecpSendBtn');
+        if (ans) ans.innerHTML = '<div style="padding:12px; font-weight:700; color:#fb923c;">⏳ AI आपके लाइव फ़ैक्ट्री डेटा का विश्लेषण कर रहा है...</div>';
+        if (btn) btn.disabled = true;
+
+        var fd = new URLSearchParams();
+        fd.append('route', curCopilotRoute || (window.location.search || '').replace(/^\?/, ''));
+        fd.append('question', qText || '');
+
+        fetch('<?php echo base_url('index.php/Ownerai/ask_page_ai'); ?>', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: fd.toString()
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            if (btn) btn.disabled = false;
+            if (!res || !res.ok) {
+                if (ans) ans.innerHTML = '<div style="color:#ef4444;">' + escH((res && res.error) || 'AI उत्तर प्राप्त नहीं हो सका।') + '</div>';
+                return;
+            }
+            var badgeHtml = '<div style="margin-bottom:6px;"><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:rgba(16,185,129,0.16);color:#10b981;border:1px solid rgba(16,185,129,0.4);">' + escH(res.mode_badge || 'AI Advisor') + '</span></div>';
+            if (ans) ans.innerHTML = badgeHtml + renderMdLite(res.markdown || '');
+        })
+        .catch(function() {
+            if (btn) btn.disabled = false;
+            if (ans) ans.innerHTML = '<div style="color:#ef4444;">नेटवर्क त्रुटि — कृपया पुनः प्रयास करें।</div>';
+        });
+    };
+
+    window.erpSubmitPageAi = function(e) {
+        if (e) e.preventDefault();
+        var inp = document.getElementById('ecpCustomQ');
+        var q = inp ? inp.value.trim() : '';
+        if (!q && curCopilotCtx && curCopilotCtx.quick_prompts && curCopilotCtx.quick_prompts[0]) {
+            q = curCopilotCtx.quick_prompts[0];
+        }
+        if (q) window.erpAskCopilotQuestion(q);
+        return false;
+    };
+})();
+</script>

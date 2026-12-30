@@ -30,9 +30,14 @@ class Page extends CI_Controller {
 		if(!empty($_REQUEST['name']) && !empty($_REQUEST['url']))
 		{
 			$url =  $_REQUEST['url'];
-			$name =  $_REQUEST['name'];
-			$this->Company->checkPermission1($name);
-			redirect($_REQUEST['name']);
+			$name = trim((string)$_REQUEST['name']);
+			if (strpos($name, '?') === false && strpos($name, '&') !== false) {
+				$ampPos = strpos($name, '&');
+				$name = substr($name, 0, $ampPos) . '?' . substr($name, $ampPos + 1);
+			}
+			$permRoute = explode('?', $name)[0];
+			$this->Company->checkPermission1($permRoute);
+			redirect($name);
 		}
 		
 	}//function close
