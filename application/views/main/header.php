@@ -1024,7 +1024,13 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                                 if (it.is_done && it.completed_at) h += '<span style="font-size:9.5px;color:#16a34a;font-weight:700;">&#10004; ' + dwmEsc(it.completed_at) + '</span>';
                                 if (!it.is_done && it.carry_note) h += '<span style="font-size:9.5px;color:#d97706;font-weight:700;">&#9888; ' + dwmEsc(it.carry_note) + '</span>';
                                 if (it.route) {
-                                    h += '<a href="javascript:void(0)" onclick="dwmGo(\'' + dwmEsc(it.route) + '\')" style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid var(--erp-border-strong);color:#e37209;text-decoration:none;white-space:nowrap;">Open &rarr;</a>';
+                                    var rtClean = String(it.route).replace(/^\/+/, '');
+                                    var openHref = /^https?:\/\//i.test(rtClean)
+                                        ? rtClean
+                                        : (/^(Iso\/qms_|Whywhy\/print_|Whywhy\/fishbone_print|Redbin\/print_)/i.test(rtClean)
+                                            ? ("<?php echo base_url('index.php/'); ?>" + rtClean)
+                                            : ("<?php echo base_url('index.php/Welcome/home?'); ?>" + rtClean));
+                                    h += '<a href="' + dwmEsc(openHref) + '" target="_blank" rel="noopener" style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid var(--erp-border-strong);color:#e37209;text-decoration:none;white-space:nowrap;">Open &#8599;</a>';
                                 }
                                 h += '  </div>';
                                 h += '</div>';
@@ -1057,9 +1063,13 @@ html[data-theme="light"] .layout-horizontal-bar .main-header .dropdown-menu .men
                         }, 'json');
                     };
                     window.dwmGo = function(route) {
-                        jQuery('#dwmChecklistModal').modal('hide');
-                        if (typeof showPage === 'function') showPage(route);
-                        else window.location.href = "<?php echo base_url('index.php/Welcome/home?'); ?>" + route;
+                        var rtClean = String(route || '').replace(/^\/+/, '');
+                        var url = /^https?:\/\//i.test(rtClean)
+                            ? rtClean
+                            : (/^(Iso\/qms_|Whywhy\/print_|Whywhy\/fishbone_print|Redbin\/print_)/i.test(rtClean)
+                                ? ("<?php echo base_url('index.php/'); ?>" + rtClean)
+                                : ("<?php echo base_url('index.php/Welcome/home?'); ?>" + rtClean));
+                        window.open(url, '_blank', 'noopener');
                     };
                     window.dwmSwitchTab = function(tab) {
                         if (tab === 'manage') {
