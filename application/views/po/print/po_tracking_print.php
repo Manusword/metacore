@@ -60,7 +60,7 @@ $c_logo = !empty($comp['logo']) ? base_url($comp['logo']) : '';
     .hdr-comp div { font-size: 10px; color: #475569; }
     .hdr-title { text-align: right; }
     .hdr-title .doc-badge {
-        display: inline-block; background: #0f172a; color: #fff; padding: 3px 9px;
+        display: inline-block; background: #fff7ed; color: #c2410c; border: 1.5px solid #e37209; padding: 3px 9px;
         border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: 0.4px;
     }
     .hdr-title h3 { margin: 4px 0 1px; font-size: 14px; font-weight: 900; color: #e37209; }
@@ -90,7 +90,7 @@ $c_logo = !empty($comp['logo']) ? base_url($comp['logo']) : '';
     }
     table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 10px; }
     th, td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: middle; }
-    th { background: #1e293b; color: #fff; font-weight: 700; text-align: left; font-size: 9.5px; }
+    th { background: #f1f5f9; color: #0f172a; font-weight: 800; text-align: left; font-size: 9.5px; border-bottom: 1.5px solid #94a3b8; }
     .num { text-align: right; white-space: nowrap; }
     .ctr { text-align: center; }
     tr.row-pend td { background: #fffbeb; }
