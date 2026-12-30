@@ -307,20 +307,7 @@ html[data-theme="dark"] .rmqc-pill-red {
                 </div>
             </div>
 
-            <!-- Editable Physical Spec Limits Bar -->
             <?php $init_oval_max = (isset($spec_ovality_max) && floatval($spec_ovality_max) > 0) ? number_format(floatval($spec_ovality_max), 3, '.', '') : '0.005'; ?>
-            <div class="rmqc-spec-bar">
-                <div><label>Dia Min (mm)</label><input type="number" step="0.001" name="dia_min" id="dia_min" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['dia_min'] !== null) ? $hdr['dia_min'] : ''; ?>"></div>
-                <div><label>Dia Max (mm)</label><input type="number" step="0.001" name="dia_max" id="dia_max" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['dia_max'] !== null) ? $hdr['dia_max'] : ''; ?>"></div>
-                <div><label>Ovality Max (mm)</label><input type="number" step="0.001" id="ovality_max" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo $init_oval_max; ?>" title="Loaded from RM Spec (default 0.005 mm)"></div>
-                <div><label>UTS Min (kgf/mm²)</label><input type="number" step="0.1" name="uts_min_kgf" id="uts_min_kgf" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['uts_min_kgf'] !== null) ? $hdr['uts_min_kgf'] : ''; ?>"></div>
-                <div><label>UTS Max (kgf/mm²)</label><input type="number" step="0.1" name="uts_max_kgf" id="uts_max_kgf" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['uts_max_kgf'] !== null) ? $hdr['uts_max_kgf'] : ''; ?>"></div>
-                <div><label>Torsion Min (Turns)</label><input type="number" step="1" name="torsion_min" id="torsion_min" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['torsion_min'] !== null) ? $hdr['torsion_min'] : ''; ?>"></div>
-                <div><label>% RA Min</label><input type="number" step="0.5" name="ra_min" id="ra_min" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['ra_min'] !== null) ? $hdr['ra_min'] : ''; ?>"></div>
-                <div><label>Zinc Min (g/m²)</label><input type="number" step="1" name="zinc_min" id="zinc_min" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['zinc_min'] !== null) ? $hdr['zinc_min'] : ''; ?>"></div>
-                <div><label>Bend Min</label><input type="number" step="1" name="bend_min" id="bend_min" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['bend_min'] !== null) ? $hdr['bend_min'] : ''; ?>"></div>
-                <div><label>Elong Min (%)</label><input type="number" step="0.1" name="elong_min" id="elong_min" class="rmqc-inp rmqc-inp-sm" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['elong_min'] !== null) ? $hdr['elong_min'] : ''; ?>"></div>
-            </div>
 
             <style>
                 #rmCoilTable tbody td.rm-cp-td { position: relative; }
@@ -366,6 +353,65 @@ html[data-theme="dark"] .rmqc-pill-red {
                 }
                 .rmqc-row-undo:hover { background: #d97706; color: #fff; }
                 html[data-theme="dark"] .rmqc-row-undo { color: #fbbf24; }
+
+                /* Inline Spec Row inside #rmCoilTable thead */
+                #rmCoilTable thead tr.rmqc-spec-row th {
+                    background: rgba(227, 114, 9, 0.09);
+                    padding: 4px 3px;
+                    border-bottom: 2px solid rgba(227, 114, 9, 0.35);
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    text-transform: none;
+                    letter-spacing: 0;
+                    vertical-align: middle;
+                }
+                html[data-theme="dark"] #rmCoilTable thead tr.rmqc-spec-row th {
+                    background: rgba(227, 114, 9, 0.16);
+                    border-bottom-color: rgba(251, 146, 60, 0.4);
+                }
+                .rmqc-spec-pair {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 2px;
+                    white-space: nowrap;
+                }
+                .rmqc-spec-sym {
+                    font-size: 10px;
+                    font-weight: 800;
+                    color: #c25e00;
+                    user-select: none;
+                }
+                html[data-theme="dark"] .rmqc-spec-sym { color: #fb923c; }
+                .rmqc-spec-mini {
+                    width: 48px;
+                    height: 22px;
+                    padding: 1px 3px;
+                    font-size: 11px;
+                    font-weight: 800;
+                    text-align: center;
+                    border-radius: 4px;
+                    border: 1px solid rgba(227, 114, 9, 0.38);
+                    background: var(--erp-input-bg, #fff);
+                    color: var(--erp-text-strong, #0f172a);
+                    -moz-appearance: textfield;
+                }
+                .rmqc-spec-mini::-webkit-outer-spin-button,
+                .rmqc-spec-mini::-webkit-inner-spin-button {
+                    -webkit-appearance: none;
+                    margin: 0;
+                }
+                .rmqc-spec-mini:focus {
+                    border-color: #e37209;
+                    outline: none;
+                    box-shadow: 0 0 0 1.5px rgba(227, 114, 9, 0.25);
+                }
+                .rmqc-spec-mini-sm { width: 42px; }
+                .rmqc-spec-ro {
+                    font-size: 10.5px;
+                    font-weight: 700;
+                    color: var(--erp-text-muted, #64748b);
+                }
             </style>
 
             <div class="rmqc-tbl-wrap">
@@ -376,11 +422,11 @@ html[data-theme="dark"] .rmqc-pill-red {
                             <th style="min-width:86px;">Coil No. *</th>
                             <th style="min-width:86px;">Heat No.</th>
                             <th style="min-width:74px;">Wt (Kg) *</th>
-                            <th style="min-width:72px;">Dia (mm)</th>
-                            <th style="min-width:66px;">Ovality</th>
-                            <th style="min-width:70px;">BL (kgf)</th>
-                            <th style="min-width:76px;">UTS<br>(kgf/mm²)</th>
-                            <th style="min-width:74px;">UTS<br>(MPa)</th>
+                            <th style="min-width:106px;">Dia (mm)</th>
+                            <th style="min-width:68px;">Ovality</th>
+                            <th style="min-width:68px;">BL (kgf)</th>
+                            <th style="min-width:102px;">UTS<br>(kgf/mm²)</th>
+                            <th style="min-width:78px;">UTS<br>(MPa)</th>
                             <th style="min-width:64px;">Torsion<br>(Turns)</th>
                             <th style="min-width:60px;">% RA</th>
                             <th style="min-width:68px;">Zinc<br>(g/m²)</th>
@@ -391,6 +437,66 @@ html[data-theme="dark"] .rmqc-pill-red {
                             <th style="min-width:110px;">QC Decision *</th>
                             <th style="min-width:120px;">Remarks / Reason</th>
                             <th style="width:72px;" title="Copy row from above / Undo / Delete row">Act</th>
+                        </tr>
+                        <tr class="rmqc-spec-row" title="Spec limits loaded from RM Physical Spec (editable)">
+                            <th colspan="4" style="text-align:left;padding-left:10px;color:#c25e00;">
+                                <span class="rmqc-spec-sym">📏 Spec (Min–Max)</span>
+                            </th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <input type="number" step="0.001" name="dia_min" id="dia_min" class="rmqc-spec-mini" placeholder="Min" title="Dia Min (mm)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['dia_min'] !== null) ? $hdr['dia_min'] : ''; ?>">
+                                    <span class="rmqc-spec-sym">-</span>
+                                    <input type="number" step="0.001" name="dia_max" id="dia_max" class="rmqc-spec-mini" placeholder="Max" title="Dia Max (mm)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['dia_max'] !== null) ? $hdr['dia_max'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <span class="rmqc-spec-sym">&le;</span>
+                                    <input type="number" step="0.001" id="ovality_max" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="0.005" title="Ovality Max (mm)" oninput="recheckAllCoils()" value="<?php echo $init_oval_max; ?>">
+                                </div>
+                            </th>
+                            <th><span class="rmqc-spec-ro">Auto</span></th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <input type="number" step="0.1" name="uts_min_kgf" id="uts_min_kgf" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Min" title="UTS Min (kgf/mm²)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['uts_min_kgf'] !== null) ? $hdr['uts_min_kgf'] : ''; ?>">
+                                    <span class="rmqc-spec-sym">-</span>
+                                    <input type="number" step="0.1" name="uts_max_kgf" id="uts_max_kgf" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Max" title="UTS Max (kgf/mm²)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['uts_max_kgf'] !== null) ? $hdr['uts_max_kgf'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th><span id="rmqc_uts_mpa_spec" class="rmqc-spec-ro">—</span></th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <span class="rmqc-spec-sym">&ge;</span>
+                                    <input type="number" step="1" name="torsion_min" id="torsion_min" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Min" title="Torsion Min (Turns)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['torsion_min'] !== null) ? $hdr['torsion_min'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <span class="rmqc-spec-sym">&ge;</span>
+                                    <input type="number" step="0.5" name="ra_min" id="ra_min" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Min" title="% RA Min" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['ra_min'] !== null) ? $hdr['ra_min'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <span class="rmqc-spec-sym">&ge;</span>
+                                    <input type="number" step="1" name="zinc_min" id="zinc_min" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Min" title="Zinc Min (g/m²)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['zinc_min'] !== null) ? $hdr['zinc_min'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <span class="rmqc-spec-sym">&ge;</span>
+                                    <input type="number" step="1" name="bend_min" id="bend_min" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Min" title="Bend Min" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['bend_min'] !== null) ? $hdr['bend_min'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th>
+                                <div class="rmqc-spec-pair">
+                                    <span class="rmqc-spec-sym">&ge;</span>
+                                    <input type="number" step="0.1" name="elong_min" id="elong_min" class="rmqc-spec-mini rmqc-spec-mini-sm" placeholder="Min" title="Elong Min (%)" oninput="recheckAllCoils()" value="<?php echo ($is_edit && $hdr['elong_min'] !== null) ? $hdr['elong_min'] : ''; ?>">
+                                </div>
+                            </th>
+                            <th><span class="rmqc-spec-ro">OK</span></th>
+                            <th><span class="rmqc-spec-ro">OK</span></th>
+                            <th colspan="3"><span class="rmqc-spec-ro">Auto-check: Green = OK, Red = Out of Spec</span></th>
                         </tr>
                     </thead>
                     <tbody id="rmCoilBody">
@@ -524,6 +630,7 @@ html[data-theme="dark"] .rmqc-pill-red {
         chemIds.forEach(function(id){ setVal(id, ''); });
         var specIds = ['dia_min','dia_max','uts_min_kgf','uts_max_kgf','torsion_min','ra_min','zinc_min','bend_min','elong_min'];
         specIds.forEach(function(id){ setVal(id, ''); });
+        if (typeof updateUtsMpaSpecBadge === 'function') updateUtsMpaSpecBadge();
         document.getElementById('rmCoilBody').innerHTML = '';
         addRmCoilRow();
         recalcRmSummary();
@@ -590,6 +697,7 @@ html[data-theme="dark"] .rmqc-pill-red {
             setVal('zinc_min',    mat === 'SS' ? 0 : p.zinc);
             setVal('bend_min',    p.bend);
             setVal('elong_min',   p.elong);
+            if (typeof updateUtsMpaSpecBadge === 'function') updateUtsMpaSpecBadge();
 
             // Reset coil table cleanly with starter rows matching exact invoiced weight (never exceeds inv.net)
             var tbody = document.getElementById('rmCoilBody');
@@ -1018,7 +1126,21 @@ html[data-theme="dark"] .rmqc-pill-red {
         return hasFail;
     };
 
+    window.updateUtsMpaSpecBadge = function() {
+        var el = document.getElementById('rmqc_uts_mpa_spec');
+        if (!el) return;
+        var mn = numVal('uts_min_kgf');
+        var mx = numVal('uts_max_kgf');
+        var mnM = (mn !== null && mn > 0) ? Math.round(mn * 9.80665) : null;
+        var mxM = (mx !== null && mx > 0) ? Math.round(mx * 9.80665) : null;
+        if (mnM !== null && mxM !== null) el.textContent = mnM + '-' + mxM;
+        else if (mnM !== null) el.textContent = '≥ ' + mnM;
+        else if (mxM !== null) el.textContent = '≤ ' + mxM;
+        else el.textContent = '—';
+    };
+
     window.recheckAllCoils = function(autoDecision) {
+        updateUtsMpaSpecBadge();
         var doAuto = (autoDecision === undefined) ? true : autoDecision;
         document.querySelectorAll('#rmCoilBody tr.rm-coil-row').forEach(function(tr){ checkCoilRow(tr, doAuto); });
     };
