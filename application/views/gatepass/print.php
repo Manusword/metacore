@@ -127,7 +127,7 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d-m-
                     <?php if ($is_rgp): ?>
                         <tr><td class="k">Expected Return Date:</td><td><strong><?php echo $fmt_dt($gp['expected_return_date']); ?></strong></td></tr>
                     <?php endif; ?>
-                    <tr><td class="k">Department / Req. By:</td><td><?php echo htmlspecialchars($gp['department'] . ($gp['requested_by'] ? (' / ' . $gp['requested_by']) : '')); ?></td></tr>
+                    <tr><td class="k">Department / Req. By:</td><td><?php echo htmlspecialchars($gp['department'] . ($gp['requested_by'] ? (' / ' . trim(preg_replace('/\s*\([^)]*\)\s*$/', '', (string)$gp['requested_by']))) : '')); ?></td></tr>
                     <?php if (!empty($gp['machine_name'])): ?>
                         <tr><td class="k">Machine Ref:</td><td><strong><?php echo htmlspecialchars($gp['machine_name']); ?></strong></td></tr>
                     <?php endif; ?>
@@ -251,8 +251,8 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d-m-
 
     <table class="sig">
         <tr>
-            <td>Prepared By / Store<br><span style="font-weight:400;font-size:8.5px;"><?php echo htmlspecialchars($gp['requested_by']); ?></span></td>
-            <td>Authorized By (HOD)<br><span style="font-weight:400;font-size:8.5px;"><?php echo htmlspecialchars($gp['authorized_by']); ?></span></td>
+            <td>Prepared By / Store<br><span style="font-weight:400;font-size:8.5px;"><?php echo htmlspecialchars(trim(preg_replace('/\s*\([^)]*\)\s*$/', '', (string)$gp['requested_by']))); ?></span></td>
+            <td>Authorized By (HOD)<br><span style="font-weight:400;font-size:8.5px;"><?php echo htmlspecialchars(trim(preg_replace('/\s*\([^)]*\)\s*$/', '', (string)$gp['authorized_by']))); ?></span></td>
             <td>Security Gate Out<br><span style="font-weight:400;font-size:8.5px;"><?php echo htmlspecialchars($gp['security_officer']); ?></span></td>
             <td>Receiver / Carrier Sign<br><span style="font-weight:400;font-size:8.5px;"><?php echo htmlspecialchars($gp['driver_name']); ?></span></td>
         </tr>
