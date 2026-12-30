@@ -544,18 +544,21 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
             setVal('bend_min',    p.bend);
             setVal('elong_min',   p.elong);
 
-            // Reset coil table cleanly with starter rows matching invoiced weight
+            // Reset coil table cleanly with starter rows matching exact invoiced weight (never exceeds inv.net)
             var tbody = document.getElementById('rmCoilBody');
             tbody.innerHTML = '';
             var pkgCnt = parseInt(inv.package || 0, 10);
             var numRows = (pkgCnt >= 1 && pkgCnt <= 10) ? pkgCnt : 3;
-            var perWt = parseFloat(inv.net || 0) > 0 ? (parseFloat(inv.net) / numRows).toFixed(2) : '';
+            var invNetVal = parseFloat(inv.net || 0);
+            var eachWt = invNetVal > 0 ? (Math.floor((invNetVal / numRows) * 100) / 100) : 0;
+            var lastWt = invNetVal > 0 ? +(invNetVal - eachWt * (numRows - 1)).toFixed(2) : 0;
             var specOval = (p.ovality_max && parseFloat(p.ovality_max) > 0) ? parseFloat(p.ovality_max).toFixed(3) : '0.005';
             for (var r = 0; r < numRows; r++) {
+                var rowWtStr = invNetVal > 0 ? ((r === numRows - 1) ? lastWt.toFixed(2) : eachWt.toFixed(2)) : '';
                 addRmCoilRow({
                     coil_no: 'RM-C' + String(r + 1).padStart(2, '0'),
                     heat_no: inv.lotno || '',
-                    coil_weight: perWt,
+                    coil_weight: rowWtStr,
                     obs_dia: dia > 0 ? dia.toFixed(3) : '',
                     ovality: specOval,
                     surface: mat === 'SS' ? 'Bright OK' : 'Smooth GI OK'
@@ -959,16 +962,37 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
         document.getElementById('sum_rej_cnt').textContent  = rc + ' Coil(s) Held for Return';
         document.getElementById('sum_store_wt').textContent = st.toFixed(2) + ' Kg';
 
+        var diffEl = document.getElementById('sum_vs_inv');
         var diffTxt = 'Inspected: ' + tot.toFixed(2) + ' Kg';
+        var isOverInv = false;
         if (inv > 0) {
             var diff = +(tot - inv).toFixed(2);
-            diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg' + (Math.abs(diff) > 0.05 ? ' (Diff: ' + (diff > 0 ? '+' : '') + diff + ' Kg)' : ' ✓');
+            if (diff > 0) {
+                isOverInv = true;
+                diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg (Exceeds by +' + diff.toFixed(2) + ' Kg! Cannot exceed Invoiced Wt)';
+            } else if (diff < 0) {
+                diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg (Short: ' + diff.toFixed(2) + ' Kg)';
+            } else {
+                diffTxt += ' / Invoiced: ' + inv.toFixed(2) + ' Kg ✓';
+            }
         }
-        document.getElementById('sum_vs_inv').textContent = diffTxt;
+        diffEl.textContent = diffTxt;
+        diffEl.style.color = isOverInv ? '#dc2626' : '';
+        diffEl.style.fontWeight = isOverInv ? '800' : '';
     };
 
     window.saveRmQcForm = function(e) {
         e.preventDefault();
+        var invWt = parseFloat(document.getElementById('rmqc_invoiced_qty_val').value || 0);
+        var totWt = 0;
+        document.querySelectorAll('#rmCoilBody tr.rm-coil-row .rm-wt').forEach(function(el){
+            totWt += (parseFloat(el.value || 0) || 0);
+        });
+        if (invWt > 0 && +(totWt - invWt).toFixed(2) > 0) {
+            var ex = +(totWt - invWt).toFixed(2);
+            alert('Total Inspected Coil Weight (' + totWt.toFixed(2) + ' Kg) cannot exceed Invoiced Net Wt (' + invWt.toFixed(2) + ' Kg) by +' + ex.toFixed(2) + ' Kg.\n\nPlease adjust coil weights or click "Split Invoiced Wt".');
+            return false;
+        }
         var btn = document.getElementById('rmqcSaveBtn');
         var origHtml = btn.innerHTML;
         btn.disabled = true;

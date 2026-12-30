@@ -1088,6 +1088,21 @@ class Qc extends CI_Controller
 			return;
 		}
 
+		$inv_net_wt = round(floatval($inv['net'] ?? 0), 2);
+		$tot_coil_wt = 0.0;
+		foreach ($coils_save as $cs) {
+			$tot_coil_wt += floatval($cs['coil_weight']);
+		}
+		$tot_coil_wt = round($tot_coil_wt, 2);
+		if ($inv_net_wt > 0 && $tot_coil_wt > $inv_net_wt) {
+			$ex_wt = round($tot_coil_wt - $inv_net_wt, 2);
+			echo json_encode(array(
+				'status'  => 'error',
+				'message' => "Total Inspected Weight ({$tot_coil_wt} Kg) cannot exceed Invoiced Net Wt ({$inv_net_wt} Kg) by +{$ex_wt} Kg. Please adjust coil weights.",
+			));
+			return;
+		}
+
 		$tc_date_raw = trim((string)$this->input->post('tc_date'));
 		$hdr = array(
 			'rm_qc_no'           => $rm_qc_no,
