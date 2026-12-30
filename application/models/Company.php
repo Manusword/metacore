@@ -670,6 +670,23 @@ class Company extends CI_Model
             exit;
         }
 
+        // One-time idempotent sync: keep Dashboard at #1 and Energy Dashboard active under Dashboard
+        static $menu_layout_synced = false;
+        if (!$menu_layout_synced) {
+            $menu_layout_synced = true;
+            $d_chk = $this->db->query("SELECT id, menu_order FROM erp_menu WHERE id IN (1, 7)")->result_array();
+            $ord_map = array();
+            foreach ($d_chk as $dr) $ord_map[(int)$dr['id']] = (string)$dr['menu_order'];
+            if (($ord_map[1] ?? '') !== '01' || ($ord_map[7] ?? '') === '00' || ($ord_map[7] ?? '') === '01') {
+                $this->db->query("UPDATE erp_menu SET menu_order = '01' WHERE id = 1");
+                $this->db->query("UPDATE erp_menu SET menu_order = '02' WHERE id = 7");
+            }
+            $e_chk = $this->db->query("SELECT id, status, show_in_list FROM erp_sub_menu WHERE id_name = 'Welcome/energy_dashboard' LIMIT 1")->row_array();
+            if (!empty($e_chk) && ($e_chk['status'] !== 'Active' || $e_chk['show_in_list'] !== 'Yes')) {
+                $this->db->query("UPDATE erp_sub_menu SET main_menu_id = 1, status = 'Active', show_in_list = 'Yes' WHERE id = ?", array((int)$e_chk['id']));
+            }
+        }
+
         $sql = "
             SELECT DISTINCT M.*
             FROM erp_menu M
@@ -677,7 +694,7 @@ class Company extends CI_Model
                 ON RP.menu_id = M.id
             WHERE RP.role_id = '$role_id'
             AND M.status = 'Active' AND M.show_in_list='Yes'
-            ORDER BY M.menu_order ASC
+            ORDER BY CAST(M.menu_order AS UNSIGNED) ASC, M.id ASC
         ";
 
         return $this->db->query($sql)->result_array();
