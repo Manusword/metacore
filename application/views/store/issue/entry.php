@@ -13,8 +13,22 @@ $cur_purpose = ($is_edit && isset($res2[0]['purpose'])) ? $res2[0]['purpose'] : 
 $cur_shift = ($is_edit && isset($res2[0]['shift'])) ? $res2[0]['shift'] : 'General';
 $cur_wo = ($is_edit && isset($res2[0]['work_order_no'])) ? $res2[0]['work_order_no'] : '';
 $cur_comment = ($is_edit && isset($res2[0]['comment'])) ? $res2[0]['comment'] : '';
-$cur_indentor = ($is_edit && isset($res2[0]['indentor'])) ? $res2[0]['indentor'] : '';
-$cur_request_by = ($is_edit && isset($res2[0]['request_by'])) ? $res2[0]['request_by'] : '';
+$default_actor_name = trim((string)$this->session->userdata('login_emp_name'));
+if ($default_actor_name === '') $default_actor_name = trim((string)$this->session->userdata('user_name'));
+if ($default_actor_name === '') {
+    $sess_emp = trim((string)$this->session->userdata('login_emp_id'));
+    if ($sess_emp !== '' && $this->db->table_exists('employee')) {
+        $erow = $this->db->query("SELECT TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,''))) AS fn, emp_code FROM employee WHERE emp_code = ? OR CAST(id AS CHAR) = ? LIMIT 1", array($sess_emp, $sess_emp))->row_array();
+        if (!empty($erow['fn'])) {
+            $default_actor_name = $erow['fn'] . (!empty($erow['emp_code']) ? ' (' . $erow['emp_code'] . ')' : '');
+        } else {
+            $default_actor_name = $sess_emp;
+        }
+    }
+    if ($default_actor_name === '') $default_actor_name = 'Owner';
+}
+$cur_indentor = ($is_edit && isset($res2[0]['indentor']) && trim($res2[0]['indentor']) !== '') ? $res2[0]['indentor'] : $default_actor_name;
+$cur_request_by = ($is_edit && isset($res2[0]['request_by']) && trim($res2[0]['request_by']) !== '') ? $res2[0]['request_by'] : $default_actor_name;
 $cur_stage = ($is_edit && isset($res2[0]['stage'])) ? (int)$res2[0]['stage'] : 2;
 
 $default_grade = '';
@@ -111,7 +125,7 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
     .iss-item-card.stock-exceed { border-color: #ef4444 !important; background: rgba(239,68,68,0.06); }
     .iss-item-grid {
         display: grid;
-        grid-template-columns: minmax(190px, 2.2fr) 68px 128px 86px 92px 84px minmax(115px, 1.1fr) minmax(135px, 1.3fr) 36px;
+        grid-template-columns: minmax(185px, 2.1fr) minmax(125px, 1.15fr) 64px 122px 82px 88px 80px minmax(110px, 1fr) minmax(125px, 1.2fr) 36px;
         gap: 8px; align-items: end;
     }
     @media (max-width: 1200px) {
@@ -318,13 +332,17 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
                         <input type="hidden" class="detailsid" id="detailsid_<?php echo $k; ?>" value="<?php echo htmlspecialchars($w['details_id']); ?>" />
                         <input type="hidden" class="goods" id="goods_<?php echo $k; ?>" value="<?php echo htmlspecialchars($product_id2); ?>" />
                         <input type="hidden" class="grade" name="grade[]" id="grade_<?php echo $k; ?>" value="<?php echo isset($w['grade']) ? htmlspecialchars($w['grade']) : ''; ?>" />
-                        <input type="hidden" class="lotno" name="lotno[]" id="lotno_<?php echo $k; ?>" value="<?php echo isset($w['lotno']) ? htmlspecialchars($w['lotno']) : ''; ?>" />
                         <input type="hidden" class="totalreceive" id="totalreceive_<?php echo $k; ?>" />
 
                         <div class="iss-item-grid">
                             <div>
                                 <label class="iss-field-lbl">Product / Item *</label>
                                 <input type="text" class="form-control goods2" id="goods2_<?php echo $k; ?>" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.40 38B..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" value="<?php echo htmlspecialchars($pname); ?>" />
+                            </div>
+                            <div>
+                                <label class="iss-field-lbl">Heat / Lot No.</label>
+                                <input type="text" class="form-control lotno" name="lotno[]" id="lotno_<?php echo $k; ?>" list="lotlist_<?php echo $k; ?>" autocomplete="off" placeholder="Auto / Heat No." value="<?php echo isset($w['lotno']) ? htmlspecialchars($w['lotno']) : ''; ?>" />
+                                <datalist id="lotlist_<?php echo $k; ?>"></datalist>
                             </div>
                             <div>
                                 <label class="iss-field-lbl">UOM</label>
@@ -375,13 +393,17 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
                     <input type="hidden" class="detailsid" id="detailsid_101" value="" />
                     <input type="hidden" class="goods" id="goods_101" value="" />
                     <input type="hidden" class="grade" name="grade[]" id="grade_101" value="" />
-                    <input type="hidden" class="lotno" name="lotno[]" id="lotno_101" value="" />
                     <input type="hidden" class="totalreceive" id="totalreceive_101" value="" />
 
                     <div class="iss-item-grid">
                         <div>
                             <label class="iss-field-lbl">Product / Item *</label>
                             <input type="text" class="form-control goods2" id="goods2_101" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.40 38B..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" />
+                        </div>
+                        <div>
+                            <label class="iss-field-lbl">Heat / Lot No.</label>
+                            <input type="text" class="form-control lotno" name="lotno[]" id="lotno_101" list="lotlist_101" autocomplete="off" placeholder="Auto / Heat No." value="" />
+                            <datalist id="lotlist_101"></datalist>
                         </div>
                         <div>
                             <label class="iss-field-lbl">UOM</label>
@@ -433,13 +455,17 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
             <input type="hidden" class="detailsid" id="detailsid_" value="" />
             <input type="hidden" class="goods" id="goods_" value="" />
             <input type="hidden" class="grade" name="grade[]" id="grade_" value="" />
-            <input type="hidden" class="lotno" name="lotno[]" id="lotno_" value="" />
             <input type="hidden" class="totalreceive" id="totalreceive_" value="" />
 
             <div class="iss-item-grid">
                 <div>
                     <label class="iss-field-lbl">Product / Item *</label>
                     <input type="text" class="form-control goods2" id="goods2_" autocomplete="off" placeholder="e.g. SS 0.30, GI 0.40 38B..." onKeyUp="fun_get_product(this.id,'goods2_','goods_','get_grade_lotno_list')" />
+                </div>
+                <div>
+                    <label class="iss-field-lbl">Heat / Lot No.</label>
+                    <input type="text" class="form-control lotno" name="lotno[]" id="lotno_" autocomplete="off" placeholder="Auto / Heat No." value="" />
+                    <datalist id="lotlist_"></datalist>
                 </div>
                 <div>
                     <label class="iss-field-lbl">UOM</label>
@@ -637,7 +663,7 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
         });
     }
 
-    // Override global fun_issue_product_get_qty to fetch stock
+    // Override global fun_issue_product_get_qty to fetch stock & Heat/Lot No. datalist options
     function fun_issue_product_get_qty(id) {
         var id_no = id.substring(id.indexOf('_') + 1);
         var product_id = $('#goods_' + id_no).val();
@@ -653,6 +679,27 @@ $shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
             $('#totalqty_' + id_no).val(data);
             checkRowStockState(id_no);
         });
+
+        var lotInp = $('#lotno_' + id_no);
+        var dlId = 'lotlist_' + id_no;
+        if (lotInp.length) {
+            lotInp.attr('list', dlId);
+            if (!$('#' + dlId).length) {
+                lotInp.after('<datalist id="' + dlId + '"></datalist>');
+            }
+            $.getJSON("<?php echo base_url() . 'index.php/Store/get_product_lotno_options_json'; ?>", { product_id: product_id }, function(res) {
+                var dl = $('#' + dlId);
+                dl.empty();
+                if (res && res.lots && res.lots.length > 0) {
+                    res.lots.forEach(function(it) {
+                        dl.append($('<option></option>').attr('value', it.lotno).text(it.label || it.lotno));
+                    });
+                    if (!$.trim(lotInp.val()) && res.default_lot) {
+                        lotInp.val(res.default_lot);
+                    }
+                }
+            });
+        }
     }
 
     $(document).ready(function() {

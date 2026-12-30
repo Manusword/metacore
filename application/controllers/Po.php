@@ -216,6 +216,84 @@ class Po extends CI_Controller {
 		}
 	}//function close
 
+	private function is_owner_or_admin()
+	{
+		$adm = strtolower(trim((string)$this->session->userdata('admin')));
+		if (in_array($adm, array('1', 'yes', 'true', 'admin', 'owner'), true)) {
+			return true;
+		}
+		if (intval($this->session->userdata('login_emp_id')) === 1) {
+			return true;
+		}
+		if ($this->db->table_exists('employee')) {
+			$has_marked_owner = $this->db->query("SELECT COUNT(*) AS c FROM employee WHERE LOWER(TRIM(COALESCE(owner,''))) IN ('1','yes','true','admin','owner')")->row_array();
+			if (intval($has_marked_owner['c'] ?? 0) === 0) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// AJAX for invoice/entry_via_po.php: list Approved (stage 4) & Sent (stage 5) POs with pending qty
+	public function get_active_pos_for_supplier()
+	{
+		$supplier_id = intval($this->input->post_get('supplier_id'));
+		echo '<option value="">Select PO</option>';
+		if ($supplier_id <= 0) {
+			return;
+		}
+		$validity_permisson = $this->Company->po_invoice_entry_details_validation();
+		$today = date('Y-m-d');
+		$sql = "
+			SELECT PE.po_id, PE.po_no
+			FROM po_entry PE
+			WHERE PE.supplier_id = ?
+			  AND PE.status = 'Active'
+			  AND PE.stage IN ('4', '5')
+			  AND COALESCE(PE.invoice_entry_disable, 0) != 1
+		";
+		$params = array($supplier_id);
+		if ($validity_permisson !== 'Yes') {
+			$sql .= " AND PE.po_validity >= ? ";
+			$params[] = $today;
+		}
+		$sql .= "
+			  AND EXISTS (
+			      SELECT 1 FROM po_entry_details PED
+			      WHERE PED.po_entry_id = PE.po_id
+			        AND PED.stage = '0'
+			        AND CAST(PED.qunt AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(PED.rev_qunt,''),'0') AS DECIMAL(12,2))
+			  )
+			ORDER BY PE.po_no DESC
+		";
+		$rows = $this->db->query($sql, $params)->result_array();
+		foreach ($rows as $r) {
+			echo '<option value="' . intval($r['po_id']) . '">' . htmlspecialchars($r['po_no'], ENT_QUOTES, 'UTF-8') . '</option>';
+		}
+	}
+
+	// AJAX for invoice/entry_via_po.php: list pending products on selected PO
+	public function get_pending_products_for_po()
+	{
+		$po_id = intval($this->input->post_get('po_id'));
+		echo '<option value="">Select Product</option>';
+		if ($po_id <= 0) {
+			return;
+		}
+		$rows = $this->db->query("
+			SELECT A.po_entry_details_id, A.product_id, COALESCE(B.name, CONCAT('Product #', A.product_id)) AS name
+			FROM po_entry_details A
+			LEFT JOIN product B ON B.product_id = A.product_id
+			WHERE A.po_entry_id = ?
+			  AND A.stage = '0'
+			  AND CAST(A.qunt AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(A.rev_qunt,''),'0') AS DECIMAL(12,2))
+			ORDER BY B.name ASC
+		", array($po_id))->result_array();
+		foreach ($rows as $r) {
+			echo '<option value="' . intval($r['product_id']) . '" data-po-details-id="' . intval($r['po_entry_details_id']) . '">' . htmlspecialchars($r['name'], ENT_QUOTES, 'UTF-8') . '</option>';
+		}
+	}
+
 
 
 
@@ -275,6 +353,41 @@ class Po extends CI_Controller {
 		$result['default_terms'] = (!empty($comp) && isset($comp['po_print_term_condition_status']) && $comp['po_print_term_condition_status'] === 'Yes' && !empty($comp['po_print_term_condition']))
 			? $comp['po_print_term_condition']
 			: '';
+		$result['po_expire_days'] = (!empty($comp) && !empty($comp['po_expire_after_days']) && intval($comp['po_expire_after_days']) > 0)
+			? intval($comp['po_expire_after_days'])
+			: 28;
+		$result['is_owner_admin'] = $this->is_owner_or_admin();
+
+		// Preload latest active RM purchase rates for Supplier Rate Spike Guard
+		$rm_last_rate_map = array();
+		if ($this->db->table_exists('product')) {
+			$pr_rows = $this->db->query("SELECT product_id, COALESCE(purchase_rate, 0) AS pr FROM product WHERE COALESCE(purchase_rate, 0) > 0")->result_array();
+			foreach ($pr_rows as $prr) {
+				$rm_last_rate_map[intval($prr['product_id'])] = round(floatval($prr['pr']), 2);
+			}
+		}
+		if ($this->db->table_exists('product_invoice_entry_details') && $this->db->table_exists('product_invoice_entry')) {
+			$ir_rows = $this->db->query("
+				SELECT D.product_id, D.price AS rate
+				FROM product_invoice_entry_details D
+				INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+				INNER JOIN (
+					SELECT D2.product_id, MAX(D2.details_id) AS max_id
+					FROM product_invoice_entry_details D2
+					INNER JOIN product_invoice_entry I2 ON I2.product_invoice_entry_id = D2.product_invoice_entry_id
+					WHERE I2.status = 'Active' AND CAST(D2.price AS DECIMAL(12,2)) > 0
+					GROUP BY D2.product_id
+				) X ON X.max_id = D.details_id
+				WHERE I.status = 'Active'
+			")->result_array();
+			foreach ($ir_rows as $irr) {
+				$rv = floatval($irr['rate']);
+				if ($rv > 0) {
+					$rm_last_rate_map[intval($irr['product_id'])] = round($rv, 2);
+				}
+			}
+		}
+		$result['rm_last_rate_map'] = $rm_last_rate_map;
 
 		// Load supplier RFQ / Quotation / Indent lists for picker popup
 		$result['rfq_list'] = array();
@@ -498,6 +611,7 @@ class Po extends CI_Controller {
 		$com_indent_ref = isset($_REQUEST['com_indent_ref']) ? trim($_REQUEST['com_indent_ref']) : '';
 		$expected_delivery_date = (!empty($_REQUEST['expected_delivery_date'])) ? $this->Base->change_date_ymd($_REQUEST['expected_delivery_date']) : NULL;
 		if(!empty($_REQUEST['current_stage'])){$current_stage=$_REQUEST['current_stage'];}else{$current_stage='1';}
+		$direct_approve = (isset($_REQUEST['direct_approve']) && intval($_REQUEST['direct_approve']) === 1 && $this->is_owner_or_admin());
 
 		// Snapshot supplier details & contact person
 		$sup_row = $this->Suppliermodel->get_supplier_with_id($supplier_id);
@@ -562,6 +676,7 @@ class Po extends CI_Controller {
 		//----------------------------------------------------------------------insert
 		if(empty($_REQUEST['id']) and !empty($_REQUEST['supplier_id']))
 		{
+				$insert_stage = $direct_approve ? '4' : (string)$current_stage;
 				$data=array(
 							 	'po_no'=>"$po_save_no",
 								'po_type'=>"$po_type",
@@ -602,7 +717,7 @@ class Po extends CI_Controller {
 								'mtc_required'=>"$mtc_required",
 								'remarks'=>"$remarks",
 								'terms_conditions'=>"$terms_conditions",
-								'stage'=>"$current_stage",
+								'stage'=>"$insert_stage",
 								'created_by'=>"$user_email",
 								'created_date'=>"$today",
 								'status'=>"Active",
@@ -612,6 +727,12 @@ class Po extends CI_Controller {
 							 	'save_by'=>"$user_email",
 							  	'save_date'=>"$today",
 							);
+				if ($direct_approve) {
+					$data['dept_aproved_by']   = "$user_email";
+					$data['dept_aproved_date'] = "$today";
+					$data['aproved_by']        = "$user_email";
+					$data['aproved_date']      = "$today";
+				}
 				$po_entry_id=$this->Mymodel->insertdata_withid('po_entry',$data);
 				
 				if($po_entry_id>0)
@@ -679,8 +800,11 @@ class Po extends CI_Controller {
 		{
 				$id=$_REQUEST['id'];
 				if(isset($_REQUEST['po_no2'])){$po_no=$_REQUEST['po_no2'];}else{$po_no='';}
-				
-				if($current_stage>=5)
+
+				$db_po_row = $this->db->select('stage')->get_where('po_entry', array('po_id' => intval($id)))->row_array();
+				$real_stage = (!empty($db_po_row) && isset($db_po_row['stage']) && $db_po_row['stage'] !== '') ? (string)$db_po_row['stage'] : (string)$current_stage;
+
+				if(intval($real_stage)>=5)
 				{
 					$text_edited=2;
 				}
@@ -688,15 +812,16 @@ class Po extends CI_Controller {
 				{
 					$text_edited=1;
 				}
-				
-				//---------------if edited than send to GM
-				if($current_stage>=2)
-				{
-					$current_stage2=2;
-				}
-				else
-				{
-					$current_stage2=$current_stage;
+
+				// Never demote an already-approved (stage 4) or sent (stage 5) PO back to stage 2 on edit!
+				if ($direct_approve) {
+					$current_stage2 = ($real_stage === '5') ? '5' : '4';
+				} elseif (in_array($real_stage, array('4', '5'), true)) {
+					$current_stage2 = $real_stage;
+				} elseif (intval($real_stage) >= 2) {
+					$current_stage2 = '2';
+				} else {
+					$current_stage2 = $real_stage;
 				}
 				
 				
@@ -757,6 +882,12 @@ class Po extends CI_Controller {
 								'save_date'=>"$today",
 								'stage'=>"$current_stage2",
 							);
+						if ($direct_approve && !in_array($real_stage, array('4', '5'), true)) {
+							$data['dept_aproved_by']   = "$user_email";
+							$data['dept_aproved_date'] = "$today";
+							$data['aproved_by']        = "$user_email";
+							$data['aproved_date']      = "$today";
+						}
 						$where=array('po_id'=>"$id");   
 						$this->Mymodel->update('po_entry',$data,$where);
 						
@@ -1688,6 +1819,9 @@ class Po extends CI_Controller {
 		if(isset($_REQUEST['unitname'])){$unitname=explode('~',$_REQUEST['unitname']);}else{$unitname='';}
 		if(isset($_REQUEST['hsn'])){$hsn=explode('~',$_REQUEST['hsn']);}else{$hsn='';}
 		if(isset($_REQUEST['package'])){$package=explode('~',$_REQUEST['package']);}else{$package='';}
+		if(isset($_REQUEST['lotno'])){
+			$lotno = is_array($_REQUEST['lotno']) ? $_REQUEST['lotno'] : explode('~', (string)$_REQUEST['lotno']);
+		}else{$lotno=array();}
 		
 		if(isset($_REQUEST['prePrice'])){$prePrice=explode('~',$_REQUEST['prePrice']);}else{$prePrice='';}
 		if(isset($_REQUEST['discount'])){$discount=explode('~',$_REQUEST['discount']);}else{$discount='';}
@@ -1769,6 +1903,7 @@ class Po extends CI_Controller {
 					{
 						$row_notrepeat = isset($notrepeat[$i]) ? $notrepeat[$i] : 0;
 						$row_package = isset($package[$i]) ? $package[$i] : '';
+						$row_lotno = isset($lotno[$i]) ? trim((string)$lotno[$i]) : '';
 						$row_poid = isset($poid[$i]) ? $poid[$i] : '';
 						$row_totalqty = isset($totalqty[$i]) ? $totalqty[$i] : '';
 						$row_recqty = isset($recqty[$i]) ? $recqty[$i] : '';
@@ -1799,7 +1934,7 @@ class Po extends CI_Controller {
 						// Non-RM items (Consumable/Other/Spares) enter Store Stock immediately; RM waits for Incoming RM QC Pass/Deviation!
 						if($is_it_row_mat != 1)
 						{
-							$data7 = array($row_goods,'','',$row_net,$row_amount,$row_package,0);
+							$data7 = array($row_goods,$row_lotno,'',$row_net,$row_amount,$row_package,0);
 							$this->Storemodel->update_stock("ADD","Invoice Entry $product_invoice_entry_id",$data7);
 						}
 						if(!empty($row_poid)){$poid_save = $row_poid; }else{$poid_save = '';}
@@ -1814,6 +1949,7 @@ class Po extends CI_Controller {
 										'invoice_date'=>"$invoice_date1",
 										'supplier_id'=>"$supplier_id",
 										'product_id'=>"$row_goods",
+										'lotno'=>"$row_lotno",
 										'hsn'=>"$row_hsn",
 										'package'=>"$row_package",
 										'net'=>"$row_net",
@@ -1870,7 +2006,8 @@ class Po extends CI_Controller {
 						$rmqs = $this->db->get_where('qc_rm_inspection', array('invoice_details_id' => intval($det['details_id']), 'status' => 'Active'))->result_array();
 						foreach ($rmqs as $rmq) {
 							if (floatval($rmq['posted_store_qty']) > 0) {
-								$data7 = array($det['product_id'], '', (string)intval($rmq['grade_id']), floatval($rmq['posted_store_qty']), floatval($rmq['posted_store_amt']), 0, 0);
+								$rm_heat = trim((string)($rmq['heat_no'] ?? ($det['lotno'] ?? '')));
+								$data7 = array($det['product_id'], $rm_heat, (string)intval($rmq['grade_id']), floatval($rmq['posted_store_qty']), floatval($rmq['posted_store_amt']), 0, 0);
 								$this->Storemodel->update_stock("SUB", "RM Invoice Cancelled $id", $data7);
 							}
 							$coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => intval($rmq['id'])))->result_array();
@@ -1964,6 +2101,7 @@ class Po extends CI_Controller {
 					$row_goods = isset($goods[$i]) ? $goods[$i] : '';
 					$row_net = isset($net[$i]) ? floatval($net[$i]) : 0;
 					$row_package = isset($package[$i]) ? $package[$i] : '';
+					$row_lotno = isset($lotno[$i]) ? trim((string)$lotno[$i]) : (isset($oldlot[$i]) && $oldlot[$i] !== '0' ? trim((string)$oldlot[$i]) : '');
 					$row_poid = isset($poid[$i]) ? $poid[$i] : '';
 					$row_totalqty = isset($totalqty[$i]) ? $totalqty[$i] : '';
 					$row_recqty = isset($recqty[$i]) ? $recqty[$i] : '';
@@ -1996,6 +2134,7 @@ class Po extends CI_Controller {
 										'supplier_id'=>"$supplier_id",
 										
 										'product_id'=>"$row_goods",
+										'lotno'=>"$row_lotno",
 										'hsn'=>"$row_hsn",
 										'package'=>"$row_package",
 										'net'=>"$row_net",
@@ -2020,30 +2159,25 @@ class Po extends CI_Controller {
 									);
 								$where2=array('details_id'=>"$id2");   
 								$this->Mymodel->update('product_invoice_entry_details',$data2,$where2);
-								
-								if($oldqc[$i]!=1)// qc check == 0
+
+								// Always update PO received qty & amount (both RM & Non-RM GRNs!)
+								$prev_poid = !empty($oldpoid[$i]) ? $oldpoid[$i] : '';
+								if (!empty($prev_poid)) {
+									$this->Pomodel->min_recieve_qty_amount($prev_poid, floatval($oldqty[$i] ?? 0), floatval($oldamt[$i] ?? 0));
+								}
+								if (!empty($row_poid)) {
+									$this->Pomodel->recieve_qty_amount($row_poid, $row_net, floatval($row_amount));
+								}
+
+								// Non-RM items update Store stock directly; RM stock is managed by Incoming RM QC
+								if($oldqc[$i]!=1)
 								{
-									//---sub update stock and balance
 									$data7 = array($oldproduct[$i],$oldlot[$i],$oldgrade[$i],$oldqty[$i],$oldamt[$i],$oldpkg[$i],0);
 									$this->Storemodel->update_stock("SUB","SUB Invoice update $product_invoice_entry_id",$data7);
-									
-									//---sub update PO
-									if(!empty($row_poid))
-									{
-										$this->Pomodel->min_recieve_qty_amount($oldpoid[$i],$oldqty[$i],$oldamt[$i]);
-									}
-									
-									//---add update stock and balance
-									$data7 = array($row_goods,$oldlot[$i],$oldgrade[$i],$row_net,$row_amount,$row_package,0);
+
+									$data7 = array($row_goods,$row_lotno,$oldgrade[$i],$row_net,$row_amount,$row_package,0);
 									$this->Storemodel->update_stock("ADD","add Invoice update $product_invoice_entry_id",$data7);
-									//---add update PO
-									if(!empty($row_poid))
-									{
-										$this->Pomodel->recieve_qty_amount($row_poid,$row_net,$row_amount);
-									}
-									
-									
-								}//Qc not =1
+								}
 								
 						}//update
 						else
@@ -2063,7 +2197,7 @@ class Po extends CI_Controller {
 								}
 								if($is_it_row_mat != 1)
 								{
-									$data7 = array($row_goods,'','',$row_net,$row_amount,$row_package,0);
+									$data7 = array($row_goods,$row_lotno,'',$row_net,$row_amount,$row_package,0);
 									$this->Storemodel->update_stock("ADD","Invoice Entry $product_invoice_entry_id",$data7);
 								}
 								
@@ -2075,6 +2209,7 @@ class Po extends CI_Controller {
 												'invoice_date'=>"$invoice_date1",
 												'supplier_id'=>"$supplier_id",
 												'product_id'=>"$row_goods",
+												'lotno'=>"$row_lotno",
 												'hsn'=>"$row_hsn",
 												'package'=>"$row_package",
 												'net'=>"$row_net",

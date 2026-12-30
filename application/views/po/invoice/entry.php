@@ -359,6 +359,11 @@
                                     </div>
 
                                     <div class="inv-input-group">
+                                        <span class="inv-input-label">Lot / Heat No.</span>
+                                        <input type="text" style="width:95px;" id="lotno_<?php echo $c;?>" name="lotno[]" class="lotno" placeholder="Heat / Lot" value="<?php echo (isset($w['lotno']) && $w['lotno'] !== '0') ? htmlspecialchars($w['lotno'], ENT_QUOTES, 'UTF-8') : '';?>" />
+                                    </div>
+
+                                    <div class="inv-input-group">
                                         <span class="inv-input-label">PO Rate</span>
                                         <input type="text" style="width:85px;" id="price_<?php echo $c;?>" name="price[]" class="price" readonly onKeyUp="fun_invoice_price(this.id)" value="<?php if(isset($w['price'])) echo $w['price'];?>" />
                                     </div>
@@ -481,6 +486,11 @@
                                 <div class="inv-input-group">
                                     <span class="inv-input-label">Pkgs</span>
                                     <input type="text" style="width:60px;" id="package_" name="package[]" class="package" />
+                                </div>
+
+                                <div class="inv-input-group">
+                                    <span class="inv-input-label">Lot / Heat No.</span>
+                                    <input type="text" style="width:95px;" id="lotno_" name="lotno[]" class="lotno" placeholder="Heat / Lot" />
                                 </div>
 
                                 <div class="inv-input-group">
@@ -611,6 +621,11 @@
                             <div class="inv-input-group">
                                 <span class="inv-input-label">Pkgs</span>
                                 <input type="text" style="width:60px;" id="package_" name="package[]" class="package" />
+                            </div>
+
+                            <div class="inv-input-group">
+                                <span class="inv-input-label">Lot / Heat No.</span>
+                                <input type="text" style="width:95px;" id="lotno_" name="lotno[]" class="lotno" placeholder="Heat / Lot" />
                             </div>
 
                             <div class="inv-input-group">
@@ -774,7 +789,7 @@
                         <div class="box-footer text-center">
                             <span id="wait" style="color:orange; display:none;"><div class="spinner spinner-info mr-3"></div></span>
                             <label class="d-inline-flex align-items-center mr-4" style="cursor: pointer; color: var(--erp-text-strong); font-weight: 600; gap: 8px;">
-                                <input type="checkbox" id="chk" name="checkbox[]" style="width: 18px; height: 18px; accent-color: #e37209; cursor: pointer;">
+                                <input type="checkbox" id="chk" name="checkbox[]" checked style="width: 18px; height: 18px; accent-color: #e37209; cursor: pointer;">
                                 <span>Ready To Save</span>
                             </label>
                             <button type="button" class="btn btn-success px-4 font-weight-bold" id="po_invoice_save">
@@ -790,3 +805,21 @@
 </div><!-- end of main-content -->
 
 <?php $this->load->view('js/po_js');?>
+<script>
+(function() {
+    if (!window._grnLotnoPrefilterBound) {
+        window._grnLotnoPrefilterBound = true;
+        $.ajaxPrefilter(function(options) {
+            if (options && options.url && options.url.indexOf('Po/add_invoice_save') !== -1 && $('.lotno').length > 0) {
+                if (typeof options.data === 'string' && options.data.indexOf('lotno=') === -1) {
+                    var lotStr = '';
+                    $('.lotno').each(function() {
+                        lotStr = lotStr.concat('~').concat(String($(this).val() || '').replace(/~/g, ' '));
+                    });
+                    options.data += (options.data ? '&' : '') + 'lotno=' + encodeURIComponent(lotStr);
+                }
+            }
+        });
+    }
+})();
+</script>

@@ -69,8 +69,8 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
     }
     .ord-row-grid {
         display: grid;
-        grid-template-columns: minmax(175px, 2fr) 100px 110px 84px 92px 80px 92px 104px 90px minmax(95px, 1fr) 34px;
-        gap: 7px; align-items: end;
+        grid-template-columns: minmax(175px, 2fr) 100px 110px 84px 92px 94px 92px 104px 90px minmax(95px, 1fr) 34px;
+        gap: 7px; align-items: start;
     }
     @media (max-width: 1280px) { .ord-row-grid { grid-template-columns: repeat(4, minmax(120px, 1fr)); } }
     .ord-flbl { display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--erp-text-muted); margin-bottom: 3px; }
@@ -140,8 +140,11 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 </select>
             </div>
             <div class="col-md-2 col-sm-6 mb-2">
-                <label class="ord-lbl">Customer PO / Order No. <span class="req">*</span></label>
-                <input type="text" class="form-control" id="ord_po_no" placeholder="e.g. PO-2026-001" value="<?php echo htmlspecialchars($cur_po_no); ?>">
+                <label class="ord-lbl" style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>Customer PO / Order No.</span>
+                    <a href="javascript:void(0)" onclick="fillAutoOrdPoNo();" style="font-size:10px; font-weight:700; color:var(--erp-accent-text) !important; text-decoration:none;" title="Generate SO-YYYYMMDD-XX">⚡ Auto</a>
+                </label>
+                <input type="text" class="form-control" id="ord_po_no" placeholder="Auto SO-<?php echo date('Ymd'); ?>-01" value="<?php echo htmlspecialchars($cur_po_no); ?>">
             </div>
             <div class="col-md-2 col-sm-6 mb-2">
                 <label class="ord-lbl">PO / Order Date (FIFO) <span class="req">*</span></label>
@@ -241,6 +244,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                     <div>
                         <label class="ord-flbl">Rate (₹/Kg)</label>
                         <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" value="<?php echo htmlspecialchars($r_rate); ?>" oninput="recalcOrdRow(this, 'rate');">
+                        <div class="ord-mg-badge" style="font-size:10px; font-weight:700; margin-top:3px; line-height:1.2;"></div>
                     </div>
                     <div>
                         <label class="ord-flbl">Amount (₹)</label>
@@ -264,6 +268,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                         <input type="text" class="form-control ord-rem" placeholder="e.g. 500m/reel" value="<?php echo htmlspecialchars($r_rem); ?>">
                     </div>
                     <div>
+                        <label class="ord-flbl">&nbsp;</label>
                         <button type="button" class="ord-rm-btn" onclick="removeOrdRow(this);" title="Remove item">&times;</button>
                     </div>
                 </div>
@@ -289,6 +294,10 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 <div>
                     <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Total Order Value</div>
                     <div style="font-size:16px; font-weight:800; color:var(--erp-green);" id="ord_sum_amt">₹0.00</div>
+                </div>
+                <div>
+                    <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Est. Floor Profit</div>
+                    <div style="font-size:16px; font-weight:800; color:var(--erp-green);" id="ord_sum_profit">₹0.00</div>
                 </div>
             </div>
         </div>
@@ -358,6 +367,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
             <div>
                 <label class="ord-flbl">Rate (₹/Kg)</label>
                 <input type="number" step="any" min="0" class="form-control ord-rate" placeholder="0" oninput="recalcOrdRow(this, 'rate');">
+                <div class="ord-mg-badge" style="font-size:10px; font-weight:700; margin-top:3px; line-height:1.2;"></div>
             </div>
             <div>
                 <label class="ord-flbl">Amount (₹)</label>
@@ -381,6 +391,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 <input type="text" class="form-control ord-rem" placeholder="e.g. 500m/reel">
             </div>
             <div>
+                <label class="ord-flbl">&nbsp;</label>
                 <button type="button" class="ord-rm-btn" onclick="removeOrdRow(this);" title="Remove item">&times;</button>
             </div>
         </div>
@@ -390,7 +401,19 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
 <script>
     var ordGradeIdByName = <?php echo json_encode($g_id_by_name); ?>;
     var ordFgWtGmMap = <?php echo json_encode(isset($fg_wt_gm_map) && is_array($fg_wt_gm_map) ? $fg_wt_gm_map : new stdClass()); ?>;
+    var ordFgCostMap = <?php echo json_encode(isset($fg_cost_map) && is_array($fg_cost_map) ? $fg_cost_map : new stdClass()); ?>;
     var ordCustomerOptionsHtml = '';
+
+    function fillAutoOrdPoNo() {
+        var now = new Date();
+        var yyyy = now.getFullYear();
+        var mm = ('0' + (now.getMonth() + 1)).slice(-2);
+        var dd = ('0' + now.getDate()).slice(-2);
+        var seq = ('0' + (Math.floor(Math.random() * 90) + 10)).slice(-2);
+        var autoNo = 'SO-' + yyyy + mm + dd + '-' + seq;
+        $('#ord_po_no').val(autoNo);
+        return autoNo;
+    }
 
     function initOrdDatepickers() {
         if (typeof $.fn.datepicker !== 'undefined') {
@@ -493,25 +516,59 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
         var rate = parseFloat($row.find('.ord-rate').val()) || 0;
         var amt = (qty > 0 && rate > 0) ? (qty * rate).toFixed(2) : '0.00';
         $row.find('.ord-amt').val(amt);
+
+        var $mg = $row.find('.ord-mg-badge');
+        var cg = (pid && ordFgCostMap[pid]) ? ordFgCostMap[pid] : null;
+        var mfg = cg ? (parseFloat(cg.mfg_cost_kg) || 0) : 0;
+        if (mfg > 0 && rate > 0) {
+            var diff = rate - mfg;
+            var mpct = (diff / rate) * 100;
+            if (rate < mfg) {
+                $mg.html('<span style="color:var(--erp-red);" title="Floor Mfg Cost: ₹' + mfg.toFixed(2) + '/Kg (' + (cg.source || '') + ')">🔴 LOSS -₹' + Math.abs(diff).toFixed(1) + '/Kg</span>');
+            } else if (mpct < 10) {
+                $mg.html('<span style="color:var(--erp-amber);" title="Floor Mfg Cost: ₹' + mfg.toFixed(2) + '/Kg (' + (cg.source || '') + ')">🟠 Low +' + mpct.toFixed(1) + '%</span>');
+            } else {
+                $mg.html('<span style="color:var(--erp-green);" title="Floor Mfg Cost: ₹' + mfg.toFixed(2) + '/Kg (' + (cg.source || '') + ')">🟢 +' + mpct.toFixed(1) + '%</span>');
+            }
+        } else if (mfg > 0) {
+            $mg.html('<span style="color:var(--erp-text-muted);">Cost: ₹' + mfg.toFixed(0) + '/Kg</span>');
+        } else {
+            $mg.empty();
+        }
+
         recalcOrdTotals();
     }
 
     function recalcOrdTotals() {
-        var cnt = 0, totQty = 0, totMtr = 0, totAmt = 0;
+        var cnt = 0, totQty = 0, totMtr = 0, totAmt = 0, totProfit = 0, hasCost = false;
         $('#ord_rows_wrap .ord-row-card').each(function() {
             var pid = $(this).find('.ord-prod').val();
             var q = parseFloat($(this).find('.ord-qty').val()) || 0;
             var m = parseFloat($(this).find('.ord-mtr').val()) || 0;
+            var r = parseFloat($(this).find('.ord-rate').val()) || 0;
             var a = parseFloat($(this).find('.ord-amt').val()) || 0;
             if (pid || q > 0) cnt++;
             totQty += q;
             totMtr += m;
             totAmt += a;
+            var cg = (pid && ordFgCostMap[pid]) ? ordFgCostMap[pid] : null;
+            var mfg = cg ? (parseFloat(cg.mfg_cost_kg) || 0) : 0;
+            if (mfg > 0 && q > 0 && r > 0) {
+                hasCost = true;
+                totProfit += q * (r - mfg);
+            }
         });
         $('#ord_sum_cnt').text(cnt);
-        $('#ord_sum_qty').text(totQty.toFixed(2) + ' Kg');
+        $('#ord_sum_qty').text(totQty.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kg');
         $('#ord_sum_mtr').text(Math.round(totMtr).toLocaleString('en-IN') + ' mtr');
-        $('#ord_sum_amt').text('₹' + totAmt.toFixed(2));
+        $('#ord_sum_amt').text('₹' + totAmt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        if (hasCost) {
+            var ps = totProfit >= 0 ? '+' : '-';
+            $('#ord_sum_profit').text(ps + '₹' + Math.abs(totProfit).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+                .css('color', totProfit >= 0 ? 'var(--erp-green)' : 'var(--erp-red)');
+        } else {
+            $('#ord_sum_profit').text('₹0.00').css('color', 'var(--erp-text-muted)');
+        }
     }
 
     function saveCustomerOrder() {
@@ -519,15 +576,17 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
         var poNo = $.trim($('#ord_po_no').val() || '');
         var poDate = $.trim($('#ord_po_date').val() || '');
         if (!customer) { alert('Please select a Customer.'); $('#ord_customer').focus(); return; }
-        if (!poNo) { alert('Please enter Customer PO / Order No.'); $('#ord_po_no').focus(); return; }
 
         var detIds = [], goods = [], grades = [], packs = [], rates = [], orders = [], orderMtrs = [], units = [], costs = [], froms = [], tos = [], rprios = [], rems = [];
         var valid = 0;
+        var lossLines = [];
+        var totalLossRs = 0;
         $('#ord_rows_wrap .ord-row-card').each(function() {
             var pid = $(this).find('.ord-prod').val();
             var qty = parseFloat($(this).find('.ord-qty').val()) || 0;
             if (pid && qty > 0) {
                 valid++;
+                var pname = $.trim($(this).find('.ord-prod option:selected').text() || ('Product #' + pid));
                 detIds.push($(this).find('.ord-det-id').val() || '');
                 goods.push(pid);
                 grades.push($(this).find('.ord-grade').val() || '');
@@ -542,12 +601,30 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
                 tos.push($(this).find('.ord-due').val() || "<?php echo $default_due_dmy; ?>");
                 rprios.push($(this).find('.ord-rprio').val() || $('#ord_priority').val() || 'Normal');
                 rems.push(($(this).find('.ord-rem').val() || '').replace(/~/g, ' '));
+
+                var cg = ordFgCostMap[pid] || null;
+                var mfg = cg ? (parseFloat(cg.mfg_cost_kg) || 0) : 0;
+                if (mfg > 0 && rt < mfg) {
+                    var lkg = mfg - rt;
+                    totalLossRs += (qty * lkg);
+                    lossLines.push('• ' + pname + ': Order Rate ₹' + rt.toFixed(2) + '/Kg vs Mfg Cost ₹' + mfg.toFixed(2) + '/Kg (-₹' + lkg.toFixed(2) + '/Kg)');
+                }
             }
         });
 
         if (valid === 0) {
             alert('Please select at least one FG Rope / Strand product and enter Order Qty (Kg).');
             return;
+        }
+
+        if (lossLines.length > 0) {
+            var ok = confirm(
+                '🛡️ MARGIN GUARD ALERT — BOOKING CUSTOMER ORDER BELOW MFG COST!\n\n' +
+                lossLines.join('\n') +
+                '\n\nEstimated Order Loss: -₹' + Math.round(totalLossRs).toLocaleString('en-IN') +
+                '\n\nDo you still want to book this order below floor cost?'
+            );
+            if (!ok) return;
         }
 
         $('#ord_save_btn').prop('disabled', true).text('Saving...');
@@ -591,6 +668,9 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
 
     $(document).ready(function() {
         initOrdDatepickers();
+        $('#ord_rows_wrap .ord-row-card').each(function() {
+            recalcOrdRow($(this).find('.ord-rate')[0] || this, 'init');
+        });
         recalcOrdTotals();
     });
 </script>

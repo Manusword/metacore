@@ -750,6 +750,34 @@ class Qcmodel extends CI_Model
     public function delete_qc_batch($log_id)
     {
         $log_id = intval($log_id);
+        if ($log_id <= 0) return false;
+        $disp_cnt = (int)$this->db->where('qc_log_test_id', $log_id)->where('dispatch_id >', 0)->count_all_results('qc_test1');
+        if ($disp_cnt > 0) {
+            return false; // Guard: never delete QC batch containing dispatched spools
+        }
+        // Reverse any FG Fail stock deduction recorded on this batch
+        $hdr = $this->db->get_where('qc_log_test', array('id' => $log_id))->row_array();
+        if (!empty($hdr) && intval($hdr['product_id'] ?? 0) > 0) {
+            $f_row = $this->db->query("
+                SELECT COUNT(*) AS f_cnt, COALESCE(SUM(coil_weight), 0) AS f_wt
+                FROM qc_test1 WHERE qc_log_test_id = ? AND qc_decision = 'Fail'
+            ", array($log_id))->row_array();
+            $f_wt = round(floatval($f_row['f_wt'] ?? 0), 2);
+            if ($f_wt > 0) {
+                $this->load->model('Storemodel');
+                $this->Storemodel->update_wip_stock(
+                    'ADD',
+                    intval($hdr['product_id']),
+                    intval($hdr['product_grade'] ?? 0),
+                    $f_wt,
+                    'FG',
+                    intval($f_row['f_cnt'] ?? 0),
+                    'Reel',
+                    trim((string)($hdr['qc_batch_no'] ?? '')),
+                    'Reversed FG Spool QC Fail on Batch Delete (' . ($hdr['qc_batch_no'] ?? ('#' . $log_id)) . ')'
+                );
+            }
+        }
         $this->db->where('qc_log_test_id', $log_id)->delete('qc_test1');
         return $this->db->where('id', $log_id)->delete('qc_log_test');
     }
@@ -759,7 +787,27 @@ class Qcmodel extends CI_Model
         $coil_id = intval($coil_id);
         $row = $this->db->get_where('qc_test1', array('id' => $coil_id))->row_array();
         if (empty($row)) return false;
+        if (intval($row['dispatch_id'] ?? 0) > 0) {
+            return false; // Guard: never delete a dispatched spool
+        }
         $lid = intval($row['qc_log_test_id']);
+        if (($row['qc_decision'] ?? '') === 'Fail' && floatval($row['coil_weight'] ?? 0) > 0) {
+            $hdr = $this->db->get_where('qc_log_test', array('id' => $lid))->row_array();
+            if (!empty($hdr) && intval($hdr['product_id'] ?? 0) > 0) {
+                $this->load->model('Storemodel');
+                $this->Storemodel->update_wip_stock(
+                    'ADD',
+                    intval($hdr['product_id']),
+                    intval($hdr['product_grade'] ?? 0),
+                    round(floatval($row['coil_weight']), 2),
+                    'FG',
+                    1,
+                    'Reel',
+                    trim((string)($hdr['qc_batch_no'] ?? '')),
+                    'Reversed FG Spool QC Fail on Spool Delete (' . ($row['coil_no'] ?? ('#' . $coil_id)) . ')'
+                );
+            }
+        }
         $this->db->where('id', $coil_id)->delete('qc_test1');
         $cnts = $this->db->query("
             SELECT COUNT(*) AS tot,
@@ -982,19 +1030,28 @@ class Qcmodel extends CI_Model
         $this->load->model('Storemodel');
         $pid = intval($hdr['product_id']);
         $gid = intval($hdr['grade_id']) > 0 ? (string)intval($hdr['grade_id']) : '';
+        $lot_heat = trim((string)($hdr['heat_no'] ?? ''));
+        if ($lot_heat === '' && !empty($coils)) {
+            $ch_arr = array();
+            foreach ($coils as $c_h) {
+                $ht_v = trim((string)($c_h['heat_no'] ?? ''));
+                if ($ht_v !== '' && !in_array($ht_v, $ch_arr, true)) $ch_arr[] = $ht_v;
+            }
+            if (!empty($ch_arr)) $lot_heat = substr(implode(', ', $ch_arr), 0, 100);
+        }
 
         if ($pid > 0 && abs($delta_qty) >= 0.01) {
             if ($delta_qty > 0) {
                 $this->Storemodel->update_stock(
                     "ADD",
                     "Incoming RM QC " . $hdr['rm_qc_no'] . " (Inv " . $hdr['invoice_no'] . ")",
-                    array($pid, '', $gid, $delta_qty, max(0, $delta_amt), ($p_cnt + $d_cnt), 0)
+                    array($pid, $lot_heat, $gid, $delta_qty, max(0, $delta_amt), ($p_cnt + $d_cnt), 0)
                 );
             } else {
                 $this->Storemodel->update_stock(
                     "SUB",
                     "RM QC Reject/Reversal " . $hdr['rm_qc_no'],
-                    array($pid, '', $gid, abs($delta_qty), abs($delta_amt), 0, 0)
+                    array($pid, $lot_heat, $gid, abs($delta_qty), abs($delta_amt), 0, 0)
                 );
             }
         }

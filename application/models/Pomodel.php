@@ -335,14 +335,14 @@ class Pomodel extends CI_Model
                 WHERE A.supplier_id='$supplier_id'
                   AND A.stage='0'
                   AND P.status='Active'
-                  AND P.stage='5'
+                  AND P.stage IN ('4','5')
                   AND P.invoice_entry_disable!=1
                   AND B.name IS NOT NULL AND B.name != ''
                   AND CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2))
             ";
         //validity
         if($validity != 'Yes'){$sql = $sql." and P.po_validity >= '$today' ";}
-        $sql = $sql." GROUP BY A.product_id ORDER BY B.name ASC ";
+        $sql = $sql." GROUP BY A.product_id, B.name ORDER BY B.name ASC ";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
@@ -362,13 +362,13 @@ class Pomodel extends CI_Model
                   AND A.product_id='$product_id'
                   AND A.stage='0'
                   AND P.status='Active'
-                  AND P.stage='5'
+                  AND P.stage IN ('4','5')
                   AND P.invoice_entry_disable!=1
                   AND CAST(A.qunt AS DECIMAL(10,2)) > CAST(COALESCE(NULLIF(A.rev_qunt, ''), '0') AS DECIMAL(10,2))
             ";
         //validity
         if($validity != 'Yes'){$sql = $sql." and P.po_validity >= '$today' ";}
-        $sql = $sql." GROUP BY P.po_no ORDER BY P.po_no ASC ";
+        $sql = $sql." GROUP BY A.po_entry_details_id, P.po_no ORDER BY P.po_no ASC ";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
@@ -808,9 +808,9 @@ class Pomodel extends CI_Model
         $qry = $this->db->select('*')->where($where7)->get('po_entry_details');$out7= $qry->result_array();
         if(!empty($out7) and count($out7)>0)
         {
-            $rev_qunt = (int)$out7[0]['rev_qunt']+$qty;
-            $rev_amount = (int)$out7[0]['rev_amount']+$cost;
-            $total=$out7[0]['qunt'];
+            $rev_qunt = round(floatval($out7[0]['rev_qunt']) + floatval($qty), 2);
+            $rev_amount = round(floatval($out7[0]['rev_amount']) + floatval($cost), 2);
+            $total = floatval($out7[0]['qunt']);
             if($rev_qunt>=$total){$stage=1;}else{$stage=0;}
             
             //--------------------------update PO
@@ -837,9 +837,9 @@ class Pomodel extends CI_Model
         $out7= $qry->result_array();
         if(!empty($out7) and count($out7)>0)
         {
-            $rev_qunt = (int)$out7[0]['rev_qunt']-$qty;
-            $rev_amount = (int)$out7[0]['rev_amount']-$cost;
-            $total = (int)$out7[0]['qunt'];
+            $rev_qunt = max(0, round(floatval($out7[0]['rev_qunt']) - floatval($qty), 2));
+            $rev_amount = max(0, round(floatval($out7[0]['rev_amount']) - floatval($cost), 2));
+            $total = floatval($out7[0]['qunt']);
             if($rev_qunt>=$total){$stage=1;}else{$stage=0;}
             
             //--------------------------update PO

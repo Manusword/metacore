@@ -3,199 +3,167 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Ai extends CI_Controller {
 
-	function __construct() 
-	{
-        parent::__construct();
-		$this->load->model('Base');		
-	}//function close
-
-
-	public function index()
-	{
-		redirect("welcome/");
-	}//function close
-
-  
-    
-    // Function to handle /ask endpoint
-    public function ask($aidata,$dataname,$question,$previousResponse, $feedback = null) 
+    public function __construct()
     {
-        //$intro = "My compnay name is RKS Steel Industries Pvt Ltd. leading manufacturer in North India for High and low Carbon(Black and galvanized and Fine & Thick), RQ/FQ (Black & Galvanized), Mild Steel and other type of steel wires in various sizes and grades. We also manufacture Wire Ropes, Inner Wire / Strand for Control Cables. I am providing JSON data. If there are any numbers within this data, please treat them as numerical values. And here is my question: ";
-        $intro = " ";
-        $question = $intro.$question. " .I need data and a brief explanation. Please provide the response using HTML tags and CSS, which I can then paste directly into an HTML page to display. If in the response, the date should be in DD-MM-YYYY format. Don't show any script. ";
-        
-       
-        //variable
-        $paraArray = array();
-        $productionData = ""; // In-memory storage for production data
-        $GEMINI_API_KEY = "AIzaSyAIwWDHN4xNUcHDyiPWgUCbU2NaZhDF010";
-        
-      
-        //convert to json
-        if (!empty($aidata)) {
-            $data = [];
-            foreach ($aidata as $row) {
-                $data[] = $row;
+        parent::__construct();
+        if (!is_cli() && !$this->session->userdata('login_emp_id') && !$this->session->userdata('login_username')) {
+            if ($this->input->is_ajax_request() || $_SERVER['REQUEST_METHOD'] === 'POST') {
+                http_response_code(401);
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(array('ok' => false, 'status' => 'error', 'message' => 'Session expired. Please login again.'));
+                exit;
             }
-            $productionData = implode('. ', array_map('json_encode', $data));
-        } else {
-            echo json_encode(['message' => 'No data found']);
+            redirect('Welcome/index');
+            exit;
         }
+        $this->load->model('Base');
+        $this->load->model('Aimodel');
+    }
 
+    public function index()
+    {
+        redirect('welcome/');
+    }
 
-       
+    // Function to handle /ask endpoint using configured ERP AI Settings (no hardcoded keys)
+    public function ask($aidata, $dataname, $question, $previousResponse = null, $feedback = null)
+    {
+        $cid = intval($this->session->userdata('company_id')) ?: 1;
+        $cfg = $this->Aimodel->get_settings($cid);
+        $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
+        $provider = strtolower(trim((string)($cfg['llm_provider'] ?? 'gemini')));
+        $model    = trim((string)($cfg['llm_model'] ?? 'gemini-3.1-flash-lite'));
+        $base_url = trim((string)($cfg['llm_base_url'] ?? ''));
 
-        if (empty($productionData)) {
-            echo 'Data not available. Please fetch the Data first.';
+        if ($api_key === '') {
+            echo '<div class="alert alert-warning">AI API Key is not configured. Open <b>AI Copilot &amp; API Hub &rarr; AI Settings</b> to save your API Key.</div>';
             return;
         }
 
-        if ($previousResponse) {
-            $requestBodyContent["previousResponse"] = $previousResponse;
+        if (empty($aidata)) {
+            echo json_encode(array('message' => 'No data found'));
+            return;
         }
 
-        if ($feedback) {
-            $requestBodyContent["feedback"] = "The previous response was incorrect. Here is the method to calculate: " . $feedback;
-        }
-
-        // Prepare the request body
-        $requestBody = json_encode([
-            "contents" => [[
-                "parts" => [["text" => $question . ". Here is the " . $dataname . " : " . $productionData . "."]]
-            ]]
-        ]);
-
-        // API endpoint
-        $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=" . $GEMINI_API_KEY;
-        
-        
-        
-        try {
-            // Initialize cURL
-            $ch = curl_init($url);
-
-            // Set cURL options
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Content-Type: application/json',
-            ]);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, $requestBody);
-
-            // Execute the API call
-            $response = curl_exec($ch);
-
-            // Check for cURL errors
-            if (curl_errno($ch)) {
-                throw new Exception('cURL error: ' . curl_error($ch));
+        $data = array();
+        if (is_array($aidata)) {
+            foreach ($aidata as $k => $row) {
+                $data[$k] = $row;
             }
-
-            // Decode the response
-            $responseBody = json_decode($response, true);
-
-            // Close cURL
-            curl_close($ch);
-
-            // Process the response
-            if (isset($responseBody['candidates'][0]['content']['parts'][0]['text'])) {
-                $responseContent = $responseBody['candidates'][0]['content']['parts'][0]['text'];
-                //echo "Gemini API response content: " . $responseContent . "\n";
-                //echo "<div class='card-title'>Gemini API response content: ". $responseContent ."</div>";
-                echo $responseContent;
-              //  echo json_encode(['rawResponse' => $responseBody]);
-            } else {
-                throw new Exception('Unexpected API response format');
-            }
-
-            
-
-
-
-        } catch (Exception $e) {
-            echo "Error: " . $e->getMessage() . "\n";
-            http_response_code(500);
-            echo json_encode(['message' => 'An error occurred while calling Gemini API']);
+        } else {
+            $data[] = $aidata;
         }
-    }//function close
-    
+        $payloadText = json_encode($data, JSON_UNESCAPED_UNICODE);
+        if ($payloadText === false || $payloadText === '' || $payloadText === '[]') {
+            echo 'Data not available. Please fetch the Data first.';
+            return;
+        }
+        if (strlen($payloadText) > 120000) {
+            $payloadText = substr($payloadText, 0, 120000) . '...[truncated]';
+        }
 
+        $sys_prompt = "You are Metalcore Industries ERP AI Analyst (Wire Rope & Strand manufacturing factory). "
+            . "Treat numeric strings as numbers. Format dates as DD-MM-YYYY. "
+            . "Return ONLY valid JSON with exact key {\"html\": \"...\"} where \"html\" contains clean, well-formatted HTML & inline CSS (tables/cards/summary, NO <script> tags) answering the user's question with data and a brief explanation.";
 
-    
+        $user_parts = array(
+            "Question: " . trim((string)$question),
+            "Dataset (" . trim((string)$dataname) . "): " . $payloadText,
+        );
+        if (!empty($previousResponse)) {
+            $user_parts[] = "Previous Response: " . trim((string)$previousResponse);
+        }
+        if (!empty($feedback)) {
+            $user_parts[] = "Correction / Calculation Method: " . trim((string)$feedback);
+        }
+
+        $res = $this->Aimodel->call_llm_provider($provider, $model, $api_key, $sys_prompt, implode("\n\n", $user_parts), '', '', $base_url);
+        if (empty($res['ok'])) {
+            http_response_code(502);
+            echo '<div class="alert alert-danger">AI Provider Error: ' . htmlspecialchars((string)($res['error'] ?? 'Unable to reach AI provider'), ENT_QUOTES, 'UTF-8') . '</div>';
+            return;
+        }
+
+        $raw = trim((string)($res['text'] ?? ''));
+        $raw_clean = preg_replace('/^```(?:json|html)?\s*/i', '', $raw);
+        $raw_clean = preg_replace('/\s*```$/', '', $raw_clean);
+        $parsed = json_decode($raw_clean, true);
+        $html = (is_array($parsed) && isset($parsed['html'])) ? (string)$parsed['html'] : $raw_clean;
+        // Strip any script tags for XSS safety
+        $html = preg_replace('/<script\b[^>]*>[\s\S]*?<\/script>/i', '', $html);
+        echo $html;
+    }
+
     public function ask_qus_from_ai()
-	{
-		
-        if(isset($_REQUEST['search1']))
-		{
-			$from_date = $this->Base->change_date_ymd($_REQUEST['search_date1']);
-			$to_date = $this->Base->change_date_ymd($_REQUEST['search_date2']);
-			$departments = isset($_REQUEST['department']) ? $_REQUEST['department'] : [];
-            $question=$_REQUEST['question'];
-            $last_response=$_REQUEST['last_response']; 
-            $feedback = $_REQUEST['feedback'];
+    {
+        if (isset($_REQUEST['search1'])) {
+            $from_date     = $this->Base->change_date_ymd($_REQUEST['search_date1'] ?? '');
+            $to_date       = $this->Base->change_date_ymd($_REQUEST['search_date2'] ?? '');
+            $departments   = isset($_REQUEST['department']) ? (array)$_REQUEST['department'] : array();
+            $question      = (string)($_REQUEST['question'] ?? '');
+            $last_response = (string)($_REQUEST['last_response'] ?? '');
+            $feedback      = (string)($_REQUEST['feedback'] ?? '');
 
-            //set parament to be send
-            $parameter = array('from_date'=>"$from_date", 'to_date'=>"$to_date" );
-           
-            $result = [];
+            $parameter = array('from_date' => $from_date, 'to_date' => $to_date);
+            $result    = array();
+            $dataname  = 'ERP Department Data';
+
             if (!empty($departments)) {
                 foreach ($departments as $department) {
-                    if ($department == "Payment") {
-                        $dataname = "Customer payment data";
-                        $result['customer_payment_data'][] = $this->Aimodel->payment_cr_dr($parameter);
-                    } elseif ($department == "Production") {
-                        $dataname = "Production data";
-                        $result['production_data'][] = $this->Aimodel->production($parameter);
-                    } elseif ($department == "Maintenance") {
-                        $dataname = "Maintenance data, electrical and mechanical machine breakdown data";
-                        $result['maintenance_data'][] = $this->Aimodel->maintenance($parameter);
+                    if ($department === 'Payment') {
+                        $dataname = 'Customer payment & accounts summary data';
+                        $result['customer_payment_data'][] = method_exists($this->Aimodel, 'payment_cr_dr')
+                            ? $this->Aimodel->payment_cr_dr($parameter)
+                            : $this->Aimodel->run_query('accounts_summary', $parameter);
+                    } elseif ($department === 'Production') {
+                        $dataname = 'Wire Rope & Strand Production data';
+                        $result['production_data'][] = method_exists($this->Aimodel, 'production')
+                            ? $this->Aimodel->production($parameter)
+                            : $this->Aimodel->run_query('production_report', $parameter);
+                    } elseif ($department === 'Maintenance') {
+                        $dataname = 'Maintenance & machine breakdown data';
+                        $result['maintenance_data'][] = method_exists($this->Aimodel, 'maintenance')
+                            ? $this->Aimodel->maintenance($parameter)
+                            : $this->Aimodel->run_query('breakdowns', $parameter);
                     } else {
-                        $dataname = "No Data Found for $department.";
-                        $result['no_data_found'][] = "No data found for $department.";
+                        $qres = $this->Aimodel->run_query(strtolower((string)$department), $parameter);
+                        if (empty($qres['error'])) {
+                            $dataname = $department . ' data';
+                            $result[strtolower((string)$department) . '_data'][] = $qres;
+                        } else {
+                            $dataname = "No Data Found for {$department}.";
+                            $result['no_data_found'][] = "No data found for {$department}.";
+                        }
                     }
                 }
             } else {
-                $dataname = "No Departments Selected.";
-                $result['no_data_selected'][] = "Please select at least one department.";
+                $dataname = 'No Departments Selected.';
+                $result['no_data_selected'][] = 'Please select at least one department.';
             }
 
-            //print_r($result);
-            $this->ask($result,$dataname,$question,$last_response,$feedback);
-        }//search1
-		else
-		{
-			echo "No data found";
+            $this->ask($result, $dataname, $question, $last_response, $feedback);
+        } else {
+            echo 'No data found';
             exit;
-		}
-	}//function close
+        }
+    }
 
+    public function ask_qus_from_ai_popup_model()
+    {
+        if (isset($_REQUEST['search1'])) {
+            $htmlData      = (string)($_REQUEST['htmlData'] ?? '');
+            $question      = (string)($_REQUEST['question'] ?? '');
+            $last_response = (string)($_REQUEST['last_response'] ?? '');
+            $feedback      = '';
 
-     public function ask_qus_from_ai_popup_model()
-	{
-		
-        if(isset($_REQUEST['search1']))
-		{
-			$htmlData=$_REQUEST['htmlData'];
-            $question=$_REQUEST['question'];
-            $last_response=$_REQUEST['last_response']; 
-            $feedback = "";
-            
-            $dataname = "This is the raw HTML data";
-            $result['erp_page_data'][] = $htmlData;
+            $dataname = 'This is the raw HTML data';
+            $result   = array('erp_page_data' => array($htmlData));
 
-            //print_r($result);
-            $this->ask($result,$dataname,$question,$last_response,$feedback);
-        }//search1
-		else
-		{
-			echo "No data found";
+            $this->ask($result, $dataname, $question, $last_response, $feedback);
+        } else {
+            echo 'No data found';
             exit;
-		}
-	}//function close
+        }
+    }
 
-
-
-
-
-
-
-}//class close
+}

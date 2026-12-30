@@ -447,12 +447,24 @@ class Meetingmodel extends CI_Model
         return !empty($row) ? $row : array();
     }
 
-    public function save_hub_entry($id, $hdr_data, $points = array())
+    public function save_hub_entry($id, $hdr_data, $points = array(), $company_id = 0)
     {
         $this->ensure_schema();
-        $cid = $this->_cid();
+        $cid = intval($company_id) > 0
+            ? intval($company_id)
+            : (!empty($hdr_data['company_id']) && intval($hdr_data['company_id']) > 0 ? intval($hdr_data['company_id']) : $this->_cid());
         $id = intval($id);
         $hdr_data['company_id'] = $cid;
+
+        if (!array_key_exists('comp_date', $hdr_data) || $hdr_data['comp_date'] === '' || $hdr_data['comp_date'] === '0000-00-00') {
+            $hdr_data['comp_date'] = null;
+        }
+        if (!array_key_exists('update_by', $hdr_data) || $hdr_data['update_by'] === null) {
+            $hdr_data['update_by'] = (string)($hdr_data['save_by'] ?? ($this->session->userdata('login_username') ?: ''));
+        }
+        if (!array_key_exists('update_date', $hdr_data) || $hdr_data['update_date'] === '' || $hdr_data['update_date'] === '0000-00-00') {
+            $hdr_data['update_date'] = date('Y-m-d');
+        }
 
         if ($id > 0) {
             $this->db->where('mom_id', $id)->update('mom', $hdr_data);

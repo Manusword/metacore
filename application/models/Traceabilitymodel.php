@@ -553,17 +553,18 @@ class Traceabilitymodel extends CI_Model
         // 9. Production Entries
         if ($this->has_table('production_entry')) {
             $rows = $this->db->query("
-                SELECT PE.entry_id, PE.entry_date, PE.shift, PE.spec_label, PE.total_qty, PE.remarks,
+                SELECT PE.entry_id, PE.entry_date, PE.shift, PE.spec_label, PE.total_qty, PE.rm_heat_nos, PE.remarks,
                        COALESCE(M.name, '') AS mc_name
                 FROM production_entry PE
                 LEFT JOIN machine_list M ON M.mc_id = PE.mc_id
                 WHERE CAST(PE.entry_id AS CHAR) = ?
                    OR PE.spec_label LIKE ? ESCAPE '!'
+                   OR PE.rm_heat_nos LIKE ? ESCAPE '!'
                    OR PE.remarks LIKE ? ESCAPE '!'
                    OR PE.operator_id LIKE ? ESCAPE '!'
                 ORDER BY PE.entry_id DESC
                 LIMIT 6
-            ", array($q, $like, $like, $like))->result_array();
+            ", array($q, $like, $like, $like, $like))->result_array();
             foreach ($rows as $r) {
                 $candidates[] = array(
                     'seed_type' => 'prod',
@@ -711,18 +712,30 @@ class Traceabilitymodel extends CI_Model
             }
         }
 
-        // 1D. From Production Entry -> Plan, Design, BOM RM Products, FG QC
+        $traced_heats = array();
+        $add_heat_str = function ($str) use (&$traced_heats) {
+            if (empty($str)) return;
+            foreach (explode(',', (string)$str) as $hp) {
+                $hp = trim($hp);
+                if ($hp !== '' && strtolower($hp) !== 'none') {
+                    $traced_heats[$hp] = $hp;
+                }
+            }
+        };
+
+        // 1D. From Production Entry -> Plan, Design, BOM RM Products, RM Heats, FG QC
         if (!empty($ids['prod']) && $this->has_table('production_entry')) {
             $in = $in_sql($ids['prod']);
-            $prows = $this->db->query("SELECT entry_id, plan_id, design_id, bom_consumption_json FROM production_entry WHERE entry_id IN ($in)")->result_array();
+            $prows = $this->db->query("SELECT entry_id, plan_id, design_id, rm_heat_nos, bom_consumption_json FROM production_entry WHERE entry_id IN ($in)")->result_array();
             foreach ($prows as $pr) {
                 $add_id('plan', $pr['plan_id'] ?? 0);
                 $add_id('design', $pr['design_id'] ?? 0);
-                $this->extract_bom_json_products($pr['bom_consumption_json'] ?? '', $ids);
+                $add_heat_str($pr['rm_heat_nos'] ?? '');
+                $this->extract_bom_json_products($pr['bom_consumption_json'] ?? '', $ids, $traced_heats);
             }
         }
 
-        // 1E. From Schedule / Schedule Details -> Production Plan & Dispatch
+        // 1E. From Schedule / Schedule Details -> Production Plan (schedule_detail_ids + plan_order_map) & Dispatch
         if (!empty($ids['schedule']) && $this->has_table('customer_schedule_details')) {
             $in = $in_sql($ids['schedule']);
             $sdrows = $this->db->query("SELECT details_id, schedule_id, product_id FROM customer_schedule_details WHERE schedule_id IN ($in)")->result_array();
@@ -739,37 +752,52 @@ class Traceabilitymodel extends CI_Model
                 $add_id('fg_product', $sd['product_id']);
             }
         }
-        if (!empty($ids['schedule_detail']) && $this->has_table('production_plan')) {
-            $conds = array();
-            foreach ($ids['schedule_detail'] as $sdid) {
-                $conds[] = "FIND_IN_SET(" . intval($sdid) . ", REPLACE(COALESCE(schedule_detail_ids,''), ' ', '')) > 0";
+        if (!empty($ids['schedule_detail'])) {
+            $sd_in = $in_sql($ids['schedule_detail']);
+            if ($this->has_table('plan_order_map')) {
+                $mrows = $this->db->query("SELECT DISTINCT plan_id FROM plan_order_map WHERE schedule_details_id IN ($sd_in)")->result_array();
+                foreach ($mrows as $mr) {
+                    $add_id('plan', $mr['plan_id']);
+                }
             }
-            if (!empty($conds)) {
-                $plrows = $this->db->query("SELECT plan_id FROM production_plan WHERE " . implode(' OR ', $conds))->result_array();
-                foreach ($plrows as $pl) {
-                    $add_id('plan', $pl['plan_id']);
+            if ($this->has_table('production_plan')) {
+                $conds = array();
+                foreach ($ids['schedule_detail'] as $sdid) {
+                    $conds[] = "FIND_IN_SET(" . intval($sdid) . ", REPLACE(COALESCE(schedule_detail_ids,''), ' ', '')) > 0";
+                }
+                if (!empty($conds)) {
+                    $plrows = $this->db->query("SELECT plan_id FROM production_plan WHERE " . implode(' OR ', $conds))->result_array();
+                    foreach ($plrows as $pl) {
+                        $add_id('plan', $pl['plan_id']);
+                    }
                 }
             }
         }
 
-        // 1F. From RM Seeds (PO / GRN / RM QC / Issue) -> Collect RM Product IDs & Upstream Chain
+        // 1F. From RM Seeds (PO / GRN / RM QC / Issue) -> Collect RM Product IDs, Heat Nos & Upstream Chain
         if (!empty($ids['rm_qc']) && $this->has_table('qc_rm_inspection')) {
             $in = $in_sql($ids['rm_qc']);
-            $qrows = $this->db->query("SELECT id, invoice_id, invoice_details_id, po_id, product_id FROM qc_rm_inspection WHERE id IN ($in)")->result_array();
+            $qrows = $this->db->query("SELECT id, invoice_id, invoice_details_id, po_id, product_id, heat_no FROM qc_rm_inspection WHERE id IN ($in)")->result_array();
             foreach ($qrows as $qr) {
                 $add_id('inv', $qr['invoice_id'] ?? 0);
                 $add_id('inv_detail', $qr['invoice_details_id'] ?? 0);
                 $add_id('po_detail', $qr['po_id'] ?? 0);
                 $add_id('rm_product', $qr['product_id'] ?? 0);
+                $add_heat_str($qr['heat_no'] ?? '');
+            }
+            if ($this->has_table('qc_rm_inspection_coils')) {
+                $crows_h = $this->db->query("SELECT DISTINCT heat_no FROM qc_rm_inspection_coils WHERE rm_qc_id IN ($in) AND COALESCE(TRIM(heat_no),'') != ''")->result_array();
+                foreach ($crows_h as $ch) $add_heat_str($ch['heat_no']);
             }
         }
         if (!empty($ids['inv']) && $this->has_table('product_invoice_entry_details')) {
             $in = $in_sql($ids['inv']);
-            $irows = $this->db->query("SELECT details_id, product_invoice_entry_id, product_id, poid FROM product_invoice_entry_details WHERE product_invoice_entry_id IN ($in)")->result_array();
+            $irows = $this->db->query("SELECT details_id, product_invoice_entry_id, product_id, poid, lotno FROM product_invoice_entry_details WHERE product_invoice_entry_id IN ($in)")->result_array();
             foreach ($irows as $ir) {
                 $add_id('inv_detail', $ir['details_id']);
                 $add_id('rm_product', $ir['product_id']);
                 $add_id('po_detail', $ir['poid']);
+                $add_heat_str($ir['lotno'] ?? '');
             }
         }
         if (!empty($ids['po']) && $this->has_table('po_entry_details')) {
@@ -782,32 +810,54 @@ class Traceabilitymodel extends CI_Model
         }
         if (!empty($ids['issue']) && $this->has_table('indent_store_req_details')) {
             $in = $in_sql($ids['issue']);
-            $isrows = $this->db->query("SELECT product_id FROM indent_store_req_details WHERE indent_store_req_id IN ($in)")->result_array();
+            $isrows = $this->db->query("SELECT product_id, lotno FROM indent_store_req_details WHERE indent_store_req_id IN ($in)")->result_array();
             foreach ($isrows as $isr) {
                 $add_id('rm_product', $isr['product_id']);
+                $add_heat_str($isr['lotno'] ?? '');
             }
         }
 
         // If we started from an RM seed (PO / GRN / RM QC / Issue) and have no FG/Plan yet,
-        // trace forward from RM product -> production_entry (bom_consumption_json) / production_plan / product_design!
-        if (empty($ids['plan']) && empty($ids['prod']) && !empty($ids['rm_product'])) {
+        // trace forward from RM Heat No. FIRST (exact match on production_entry.rm_heat_nos / bom_consumption_json), then fallback to RM product_id!
+        if (empty($ids['plan']) && empty($ids['prod']) && (!empty($ids['rm_product']) || !empty($traced_heats))) {
             if ($this->has_table('production_entry')) {
-                $all_pe = $this->db->query("SELECT entry_id, plan_id, design_id, bom_consumption_json FROM production_entry WHERE bom_consumption_json IS NOT NULL AND bom_consumption_json != '' ORDER BY entry_id DESC LIMIT 200")->result_array();
+                $all_pe = $this->db->query("SELECT entry_id, plan_id, design_id, rm_heat_nos, bom_consumption_json FROM production_entry ORDER BY entry_id DESC LIMIT 250")->result_array();
+                $heat_pe_matches = array();
+                $pid_pe_matches = array();
                 foreach ($all_pe as $pe) {
-                    $decoded = json_decode((string)$pe['bom_consumption_json'], true);
-                    if (is_array($decoded)) {
-                        foreach ($decoded as $line) {
-                            if (strtoupper((string)($line['action'] ?? '')) === 'SUB' && isset($ids['rm_product'][intval($line['product_id'] ?? 0)])) {
-                                $add_id('prod', $pe['entry_id']);
-                                $add_id('plan', $pe['plan_id'] ?? 0);
-                                $add_id('design', $pe['design_id'] ?? 0);
+                    $matched_h = false;
+                    if (!empty($traced_heats)) {
+                        $pe_h = strtolower((string)($pe['rm_heat_nos'] ?? ''));
+                        $pe_b = strtolower((string)($pe['bom_consumption_json'] ?? ''));
+                        foreach ($traced_heats as $th) {
+                            $th_l = strtolower($th);
+                            if (($pe_h !== '' && strpos($pe_h, $th_l) !== false) || ($pe_b !== '' && strpos($pe_b, $th_l) !== false)) {
+                                $heat_pe_matches[] = $pe;
+                                $matched_h = true;
                                 break;
                             }
                         }
                     }
+                    if (!$matched_h && !empty($ids['rm_product']) && !empty($pe['bom_consumption_json'])) {
+                        $decoded = json_decode((string)$pe['bom_consumption_json'], true);
+                        if (is_array($decoded)) {
+                            foreach ($decoded as $line) {
+                                if (strtoupper((string)($line['action'] ?? '')) === 'SUB' && isset($ids['rm_product'][intval($line['product_id'] ?? 0)])) {
+                                    $pid_pe_matches[] = $pe;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                $chosen_pe = !empty($heat_pe_matches) ? $heat_pe_matches : $pid_pe_matches;
+                foreach ($chosen_pe as $pe) {
+                    $add_id('prod', $pe['entry_id']);
+                    $add_id('plan', $pe['plan_id'] ?? 0);
+                    $add_id('design', $pe['design_id'] ?? 0);
                 }
             }
-            if (empty($ids['plan']) && $this->has_table('production_plan')) {
+            if (empty($ids['plan']) && !empty($ids['rm_product']) && $this->has_table('production_plan')) {
                 $rm_in = $in_sql($ids['rm_product']);
                 $plrows = $this->db->query("SELECT plan_id, design_id FROM production_plan WHERE in_product_id IN ($rm_in)")->result_array();
                 foreach ($plrows as $pl) {
@@ -823,24 +873,29 @@ class Traceabilitymodel extends CI_Model
         if (!empty($ids['plan']) && $this->has_table('production_plan')) {
             $in = $in_sql($ids['plan']);
             $plrows = $this->db->query("SELECT * FROM production_plan WHERE plan_id IN ($in)")->result_array();
+            $allow_order_expand = !in_array($seed_type, array('order', 'dispatch'), true) || empty($ids['schedule_detail']);
             foreach ($plrows as $pl) {
                 $add_id('design', $pl['design_id'] ?? 0);
                 $add_id('fg_product', $pl['out_product_id'] ?? 0);
                 $add_id('rm_product', $pl['in_product_id'] ?? 0);
-                // Only add linked schedules if we didn't specifically seed a single customer order/dispatch
-                if (!in_array($seed_type, array('order', 'dispatch'), true)) {
-                    $add_csv('schedule_detail', $pl['schedule_detail_ids'] ?? '');
-                } elseif (empty($ids['schedule_detail'])) {
+                if ($allow_order_expand) {
                     $add_csv('schedule_detail', $pl['schedule_detail_ids'] ?? '');
                 }
             }
-            // Pull all production entries on these plans (unless seeded on a single spool/prod)
-            if ($this->has_table('production_entry')) {
-                $pe_rows = $this->db->query("SELECT entry_id, design_id, bom_consumption_json FROM production_entry WHERE plan_id IN ($in) ORDER BY entry_date DESC, entry_id DESC")->result_array();
+            if ($allow_order_expand && $this->has_table('plan_order_map')) {
+                $mrows = $this->db->query("SELECT DISTINCT schedule_details_id FROM plan_order_map WHERE plan_id IN ($in)")->result_array();
+                foreach ($mrows as $mr) {
+                    $add_id('schedule_detail', $mr['schedule_details_id']);
+                }
+            }
+            // Pull all production entries on these plans (unless seeded on a single spool/prod where exact run is already pinned)
+            if (!in_array($seed_type, array('spool', 'prod'), true) && $this->has_table('production_entry')) {
+                $pe_rows = $this->db->query("SELECT entry_id, design_id, rm_heat_nos, bom_consumption_json FROM production_entry WHERE plan_id IN ($in) ORDER BY entry_date DESC, entry_id DESC")->result_array();
                 foreach ($pe_rows as $pe) {
                     $add_id('prod', $pe['entry_id']);
                     $add_id('design', $pe['design_id'] ?? 0);
-                    $this->extract_bom_json_products($pe['bom_consumption_json'] ?? '', $ids);
+                    $add_heat_str($pe['rm_heat_nos'] ?? '');
+                    $this->extract_bom_json_products($pe['bom_consumption_json'] ?? '', $ids, $traced_heats);
                 }
             }
         }
@@ -938,41 +993,80 @@ class Traceabilitymodel extends CI_Model
 
         // ============================================================
         // PASS 3: Expand Upstream RM Side (WIP Issue, RM QC, GRN, PO)
+        // Prefer exact production_entry.rm_heat_nos / Heat No. match first!
         // ============================================================
+        $in_heats_sql = '';
+        if (!empty($traced_heats)) {
+            $esc_ht = array();
+            foreach ($traced_heats as $th_v) {
+                $esc_ht[] = $this->db->escape($th_v);
+            }
+            $in_heats_sql = implode(',', $esc_ht);
+        }
+
         if (!empty($ids['rm_product'])) {
             $rm_in = $in_sql($ids['rm_product']);
 
-            // Store Issue Slips
-            if ($this->has_table('indent_store_req_details')) {
-                $isrows = $this->db->query("SELECT DISTINCT indent_store_req_id FROM indent_store_req_details WHERE product_id IN ($rm_in)")->result_array();
+            // Store Issue Slips (prefer exact lotno match when $traced_heats is available)
+            if (empty($ids['issue']) && $this->has_table('indent_store_req_details')) {
+                $isrows = array();
+                if ($in_heats_sql !== '') {
+                    $isrows = $this->db->query("SELECT DISTINCT indent_store_req_id FROM indent_store_req_details WHERE product_id IN ($rm_in) AND TRIM(lotno) IN ($in_heats_sql)")->result_array();
+                }
+                if (empty($isrows)) {
+                    $isrows = $this->db->query("SELECT DISTINCT indent_store_req_id FROM indent_store_req_details WHERE product_id IN ($rm_in)")->result_array();
+                }
                 foreach ($isrows as $isr) {
                     $add_id('issue', $isr['indent_store_req_id']);
                 }
             }
 
-            // Incoming RM QC
-            if ($this->has_table('qc_rm_inspection')) {
-                $qrows = $this->db->query("SELECT id, invoice_id, invoice_details_id, po_id FROM qc_rm_inspection WHERE product_id IN ($rm_in) AND status = 'Active'")->result_array();
+            // Incoming RM QC (prefer exact heat_no / coil heat_no match when $traced_heats is available)
+            if (empty($ids['rm_qc']) && $this->has_table('qc_rm_inspection')) {
+                $qrows = array();
+                if ($in_heats_sql !== '') {
+                    $c_h_sub = $this->has_table('qc_rm_inspection_coils')
+                        ? " OR EXISTS (SELECT 1 FROM qc_rm_inspection_coils RC WHERE RC.rm_qc_id = qc_rm_inspection.id AND TRIM(RC.heat_no) IN ($in_heats_sql))"
+                        : "";
+                    $qrows = $this->db->query("SELECT id, invoice_id, invoice_details_id, po_id, heat_no FROM qc_rm_inspection WHERE status = 'Active' AND (TRIM(heat_no) IN ($in_heats_sql) {$c_h_sub})")->result_array();
+                }
+                if (empty($qrows)) {
+                    $qrows = $this->db->query("SELECT id, invoice_id, invoice_details_id, po_id, heat_no FROM qc_rm_inspection WHERE product_id IN ($rm_in) AND status = 'Active'")->result_array();
+                }
                 foreach ($qrows as $qr) {
                     $add_id('rm_qc', $qr['id']);
                     $add_id('inv', $qr['invoice_id'] ?? 0);
                     $add_id('inv_detail', $qr['invoice_details_id'] ?? 0);
                     $add_id('po_detail', $qr['po_id'] ?? 0);
+                    $add_heat_str($qr['heat_no'] ?? '');
                 }
             }
 
-            // Purchase Invoices / GRN
-            if ($this->has_table('product_invoice_entry_details')) {
-                $irows = $this->db->query("SELECT details_id, product_invoice_entry_id, poid FROM product_invoice_entry_details WHERE product_id IN ($rm_in)")->result_array();
+            // Purchase Invoices / GRN (prefer exact lotno or RM-QC-linked invoice first)
+            if (empty($ids['inv']) && $this->has_table('product_invoice_entry_details')) {
+                $irows = array();
+                if ($in_heats_sql !== '') {
+                    $irows = $this->db->query("SELECT details_id, product_invoice_entry_id, poid FROM product_invoice_entry_details WHERE product_id IN ($rm_in) AND TRIM(lotno) IN ($in_heats_sql)")->result_array();
+                }
+                if (empty($irows)) {
+                    $irows = $this->db->query("SELECT details_id, product_invoice_entry_id, poid FROM product_invoice_entry_details WHERE product_id IN ($rm_in)")->result_array();
+                }
                 foreach ($irows as $ir) {
                     $add_id('inv_detail', $ir['details_id']);
                     $add_id('inv', $ir['product_invoice_entry_id']);
                     $add_id('po_detail', $ir['poid']);
                 }
+            } elseif (!empty($ids['inv']) && empty($ids['po_detail']) && $this->has_table('product_invoice_entry_details')) {
+                $inv_in = $in_sql($ids['inv']);
+                $irows = $this->db->query("SELECT details_id, poid FROM product_invoice_entry_details WHERE product_invoice_entry_id IN ($inv_in) AND product_id IN ($rm_in)")->result_array();
+                foreach ($irows as $ir) {
+                    $add_id('inv_detail', $ir['details_id']);
+                    $add_id('po_detail', $ir['poid']);
+                }
             }
 
-            // Purchase Orders
-            if ($this->has_table('po_entry_details')) {
+            // Purchase Orders (only sweep all POs by product_id if no specific PO / PO detail was already linked via RM QC or GRN!)
+            if (empty($ids['po']) && empty($ids['po_detail']) && $this->has_table('po_entry_details')) {
                 $prows = $this->db->query("SELECT po_entry_details_id, po_entry_id FROM po_entry_details WHERE product_id IN ($rm_in)")->result_array();
                 foreach ($prows as $pr) {
                     $add_id('po_detail', $pr['po_entry_details_id']);
@@ -981,12 +1075,28 @@ class Traceabilitymodel extends CI_Model
             }
         }
 
-        // Resolve any po_detail -> po_entry_id (note: poid may hold po_entry_details_id OR po_entry_id)
+        // Resolve po_detail -> po_entry_id WITHOUT colliding po_entry_details_id against unrelated po_entry.po_id!
         if (!empty($ids['po_detail']) && $this->has_table('po_entry_details')) {
             $pd_in = $in_sql($ids['po_detail']);
-            $prows = $this->db->query("SELECT po_entry_id FROM po_entry_details WHERE po_entry_details_id IN ($pd_in) OR po_entry_id IN ($pd_in)")->result_array();
+            $prows = $this->db->query("SELECT po_entry_details_id, po_entry_id FROM po_entry_details WHERE po_entry_details_id IN ($pd_in)")->result_array();
+            $matched_pds = array();
             foreach ($prows as $pr) {
+                $matched_pds[intval($pr['po_entry_details_id'])] = true;
                 $add_id('po', $pr['po_entry_id']);
+            }
+            // Fallback ONLY for IDs that did not match any po_entry_details_id (legacy rows storing header po_id)
+            $unmatched_pds = array();
+            foreach ($ids['po_detail'] as $cand_pd) {
+                if (!isset($matched_pds[intval($cand_pd)])) {
+                    $unmatched_pds[] = intval($cand_pd);
+                }
+            }
+            if (!empty($unmatched_pds) && $this->has_table('po_entry')) {
+                $um_in = implode(',', $unmatched_pds);
+                $hrows = $this->db->query("SELECT po_id FROM po_entry WHERE po_id IN ($um_in)")->result_array();
+                foreach ($hrows as $hr) {
+                    $add_id('po', $hr['po_id']);
+                }
             }
         }
 
@@ -1062,7 +1172,7 @@ class Traceabilitymodel extends CI_Model
         );
     }
 
-    private function extract_bom_json_products($json_str, &$ids)
+    private function extract_bom_json_products($json_str, &$ids, &$traced_heats = array())
     {
         if (empty($json_str)) {
             return;
@@ -1072,11 +1182,19 @@ class Traceabilitymodel extends CI_Model
             return;
         }
         foreach ($decoded as $line) {
+            $act = strtoupper((string)($line['action'] ?? ''));
+            if ($act === 'SUB' && !empty($line['heat_no'])) {
+                foreach (explode(',', (string)$line['heat_no']) as $hp) {
+                    $hp = trim($hp);
+                    if ($hp !== '' && strtolower($hp) !== 'none') {
+                        $traced_heats[$hp] = $hp;
+                    }
+                }
+            }
             $pid = intval($line['product_id'] ?? 0);
             if ($pid <= 0) {
                 continue;
             }
-            $act = strtoupper((string)($line['action'] ?? ''));
             if ($act === 'SUB') {
                 $ids['rm_product'][$pid] = $pid;
             } elseif ($act === 'ADD') {
@@ -1218,6 +1336,13 @@ class Traceabilitymodel extends CI_Model
 
         if (!empty($ids['plan']) && $this->has_table('production_plan')) {
             $in = $in_sql($ids['plan']);
+            $pom_counts = array();
+            if ($this->has_table('plan_order_map')) {
+                $pom_rows = $this->db->query("SELECT plan_id, COUNT(*) AS cnt FROM plan_order_map WHERE plan_id IN ($in) GROUP BY plan_id")->result_array();
+                foreach ($pom_rows as $pmr) {
+                    $pom_counts[intval($pmr['plan_id'])] = intval($pmr['cnt']);
+                }
+            }
             $plans = $this->db->query("
                 SELECT PL.*,
                        COALESCE(POUT.name, '') AS out_product_name,
@@ -1244,7 +1369,8 @@ class Traceabilitymodel extends CI_Model
                         'route'        => 'Production/plan',
                     );
                 }
-                if (trim((string)($pl['schedule_detail_ids'] ?? '')) === '' && strtolower((string)($pl['plan_source'] ?? '')) === 'customer order') {
+                $has_pom_link = !empty($pom_counts[intval($pl['plan_id'])]);
+                if (!$has_pom_link && trim((string)($pl['schedule_detail_ids'] ?? '')) === '' && strtolower((string)($pl['plan_source'] ?? '')) === 'customer order') {
                     $gaps[] = array(
                         'severity'     => 'amber',
                         'title'        => 'Plan ' . ($pl['plan_code'] ?: '#' . $pl['plan_id']) . ' में ऑर्डर लाइन ID गायब है',
@@ -1445,6 +1571,9 @@ class Traceabilitymodel extends CI_Model
             if (!empty($ids['rm_product'])) {
                 $rm_filter = ' AND D.product_id IN (' . $in_sql($ids['rm_product']) . ')';
             }
+            $has_rmqc_tbl = $this->has_table('qc_rm_inspection');
+            $rmqc_join_sql = $has_rmqc_tbl ? "LEFT JOIN qc_rm_inspection QRM ON QRM.invoice_details_id = D.details_id AND QRM.status = 'Active'" : "";
+            $rmqc_sel_sql  = $has_rmqc_tbl ? "MAX(QRM.id) AS active_rm_qc_id," : "0 AS active_rm_qc_id,";
             $rows = $this->db->query("
                 SELECT I.product_invoice_entry_id, I.invoice_no, I.invoice_date, I.product_invoice_save_no,
                        I.vehicle_no, I.lr_no, I.eway_bill_no, I.po_ref_no, I.grandtotal, I.status,
@@ -1452,13 +1581,17 @@ class Traceabilitymodel extends CI_Model
                        COALESCE(S.name, '') AS supplier_name,
                        D.details_id, D.product_id, D.lotno, D.net, D.price, D.amount, D.poid,
                        D.total_po_qty, D.qc_check, D.package,
+                       {$rmqc_sel_sql}
+                       COALESCE(P.product_type, '') AS product_type,
                        COALESCE(P.name, CONCAT('RM #', D.product_id)) AS product_name,
                        COALESCE(P.size, '') AS product_size
                 FROM product_invoice_entry I
                 INNER JOIN product_invoice_entry_details D ON D.product_invoice_entry_id = I.product_invoice_entry_id $rm_filter
                 LEFT JOIN supplier S ON S.id = I.supplier_id
                 LEFT JOIN product P ON P.product_id = D.product_id
+                {$rmqc_join_sql}
                 WHERE I.product_invoice_entry_id IN ($in)
+                GROUP BY D.details_id
                 ORDER BY I.product_invoice_entry_id DESC, D.details_id ASC
             ")->result_array();
 
@@ -1469,7 +1602,9 @@ class Traceabilitymodel extends CI_Model
                 $det_id = intval($r['details_id']);
                 $edit_route = (intval($r['poid'] ?? 0) > 0) ? ('Po/add_invoice2/' . $inv_id) : ('Po/add_invoice/' . $inv_id);
 
-                if (intval($r['qc_check'] ?? 0) !== 1) {
+                // Note: D.qc_check = 1 indicates RM item requiring QC; actual QC completion is verified via qc_rm_inspection!
+                $requires_rm_qc = (intval($r['qc_check'] ?? 0) === 1 || in_array(trim((string)($r['product_type'] ?? '')), array('RM', 'Raw Material'), true));
+                if ($requires_rm_qc && intval($r['active_rm_qc_id'] ?? 0) <= 0) {
                     $pending_qc_lines[] = $r;
                     $gaps[] = array(
                         'severity'     => 'red',

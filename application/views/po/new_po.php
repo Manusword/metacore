@@ -234,7 +234,7 @@
                                             <div class="panel panel-info">
                                                 <?php
                                                     $po_row = isset($res2[0]) ? $res2[0] : array();
-                                                    $po_type_val = isset($po_row['po_type']) ? $po_row['po_type'] : '';
+                                                    $po_type_val = (isset($po_row['po_type']) && $po_row['po_type'] !== '') ? $po_row['po_type'] : 'RM';
                                                     $qut_date_val = (!empty($po_row['quotation_date']) && $po_row['quotation_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po_row['quotation_date']) : '';
                                                     $exp_del_val = (!empty($po_row['expected_delivery_date']) && $po_row['expected_delivery_date'] !== '0000-00-00') ? $this->Base->change_date_dmy($po_row['expected_delivery_date']) : '';
                                                     $sel_sup = isset($selected_supplier) && !empty($selected_supplier) ? $selected_supplier : array();
@@ -242,9 +242,10 @@
                                                     $s_person_mob_val = isset($po_row['s_person_mob']) && $po_row['s_person_mob'] !== '' ? $po_row['s_person_mob'] : (isset($sel_sup['con_mob1']) ? $sel_sup['con_mob1'] : '');
                                                     $s_email_val = isset($po_row['s_email']) && $po_row['s_email'] !== '' ? $po_row['s_email'] : (!empty($sel_sup['email']) ? $sel_sup['email'] : (isset($sel_sup['con_email1']) ? $sel_sup['con_email1'] : ''));
 
+                                                    $exp_days_def = (isset($po_expire_days) && intval($po_expire_days) > 0) ? intval($po_expire_days) : 28;
                                                     if(isset($res2[0]['po_date'])){$po_date1 = $this->Base->change_date_dmy($res2[0]['po_date']);}else{$po_date1=date('d-m-Y');}
                                                     if(isset($res2[0]['po_validity'])){$po_validity1 = $this->Base->change_date_dmy($res2[0]['po_validity']);}
-                                                    else{$po_validity1 = $this->Base->change_date_dmy($this->Base->add_no_of_days_in_date_ymd(date('d-m-Y'),'+28'));}
+                                                    else{$po_validity1 = $this->Base->change_date_dmy($this->Base->add_no_of_days_in_date_ymd(date('d-m-Y'), '+' . $exp_days_def));}
                                                 ?>
                                                 <div class="panel-body">
                                                     <div class="form-row">
@@ -768,7 +769,7 @@
                                                         <div class="col-md-12" style=" margin-top:10px;" ><hr></div>
                                                         <div class="po-section-label">4. Terms, Delivery &amp; Internal Details</div>
                                                         <?php
-                                                            $mtc_val = isset($res2[0]['mtc_required']) ? $res2[0]['mtc_required'] : 'No';
+                                                            $mtc_val = (isset($res2[0]['mtc_required']) && $res2[0]['mtc_required'] !== '') ? $res2[0]['mtc_required'] : 'Yes';
                                                             $terms_val = isset($res2[0]['terms_conditions']) ? $res2[0]['terms_conditions'] : (isset($default_terms) ? $default_terms : '');
                                                         ?>
                                                         <div class="form-row">
@@ -839,14 +840,24 @@
    
                                         <div class="col-md-12" style="margin-top:18px;">
                                             <div class="po-save-bar">
+                                                <input type="hidden" id="po_direct_approve_flag" value="0">
                                                 <span id="wait" style="color:#e37209; display:none;"><div class="spinner spinner-info mr-2"></div></span>
                                                 <label class="po-ready-label" for="chk">
-                                                    <input type="checkbox" id="chk" name="checkbox[]" style="width:18px; height:18px; accent-color:#e37209;">
+                                                    <input type="checkbox" id="chk" name="checkbox[]" checked style="width:18px; height:18px; accent-color:#e37209;">
                                                     Ready To Save
                                                 </label>
                                                 <button type="button" class="btn btn-success px-4 font-weight-bold" id="po_save">
                                                     💾 <?php echo !empty($res2[0]['po_id']) ? 'Update Purchase Order' : 'Save Purchase Order'; ?>
                                                 </button>
+                                                <?php
+                                                    $can_direct_approve = (!isset($is_owner_admin) || $is_owner_admin)
+                                                        && (empty($res2[0]['stage']) || !in_array((string)$res2[0]['stage'], array('4', '5'), true));
+                                                    if ($can_direct_approve):
+                                                ?>
+                                                <button type="button" class="btn px-4 font-weight-bold" id="po_save_direct_approve" onclick="submitPoDirectApprove()" style="background:linear-gradient(135deg,#e37209,#c85f04); color:#ffffff; border:none; box-shadow:0 4px 10px rgba(227,114,9,0.28);">
+                                                    ⚡ Save &amp; Direct Approve (Owner)
+                                                </button>
+                                                <?php endif; ?>
                                             </div>
                                         </div>
                           
@@ -1130,6 +1141,121 @@ setTimeout(function() {
 </script>
 
 <?php $this->load->view('js/po_js');?>
+<script>
+(function() {
+    var PO_LAST_RATES = <?php echo json_encode(isset($rm_last_rate_map) && is_array($rm_last_rate_map) ? $rm_last_rate_map : new stdClass()); ?>;
+
+    function getRowBenchmarkRate($row) {
+        var pid = parseInt($row.find('.goods').val() || 0, 10);
+        var infoTxt = String($row.find('.rowdiv').val() || '');
+        var m = infoTxt.match(/This Sup:\s*Rs\s*([0-9]+(?:\.[0-9]+)?)/i) || infoTxt.match(/Other:\s*Rs\s*([0-9]+(?:\.[0-9]+)?)/i);
+        if (m && parseFloat(m[1]) > 0) return parseFloat(m[1]);
+        if (pid > 0 && PO_LAST_RATES[pid] && parseFloat(PO_LAST_RATES[pid]) > 0) {
+            return parseFloat(PO_LAST_RATES[pid]);
+        }
+        return 0;
+    }
+
+    function refreshPoRateSpikeBadges() {
+        $('.po-item-row').each(function() {
+            var $row = $(this);
+            if ($row.attr('id') === 'readrootjr' || $row.css('display') === 'none') return;
+            var $badge = $row.find('.po-spike-badge');
+            if (!$badge.length) {
+                $badge = $('<div class="po-spike-badge" style="font-size:10.5px; font-weight:700; margin-top:3px;"></div>');
+                $row.find('.net').parent().append($badge);
+            }
+            var netRate = parseFloat($row.find('.net').val() || $row.find('.rate').val() || 0);
+            var bench = getRowBenchmarkRate($row);
+            if (netRate > 0 && bench > 0) {
+                var spikePct = ((netRate - bench) / bench) * 100.0;
+                if (spikePct >= 10.0) {
+                    $badge.html('<span style="color:var(--erp-red);">🔴 Spike +' + spikePct.toFixed(1) + '% vs Last ₹' + bench.toFixed(2) + '</span>');
+                } else if (spikePct >= 5.0) {
+                    $badge.html('<span style="color:var(--erp-amber);">🟠 +' + spikePct.toFixed(1) + '% vs Last ₹' + bench.toFixed(2) + '</span>');
+                } else if (spikePct <= -2.0) {
+                    $badge.html('<span style="color:var(--erp-green);">🟢 ' + spikePct.toFixed(1) + '% vs Last ₹' + bench.toFixed(2) + '</span>');
+                } else {
+                    $badge.html('<span style="color:var(--erp-text-muted);">Last: ₹' + bench.toFixed(2) + '</span>');
+                }
+            } else {
+                $badge.empty();
+            }
+        });
+    }
+
+    window.checkPoSupplierRateSpikes = function() {
+        var spikes = [];
+        $('.po-item-row').each(function() {
+            var $row = $(this);
+            if ($row.attr('id') === 'readrootjr' || $row.css('display') === 'none') return;
+            var pid = parseInt($row.find('.goods').val() || 0, 10);
+            var qty = parseFloat($row.find('.qunt').val() || 0);
+            var netRate = parseFloat($row.find('.net').val() || $row.find('.rate').val() || 0);
+            var bench = getRowBenchmarkRate($row);
+            if (pid > 0 && qty > 0 && netRate > 0 && bench > 0) {
+                var pct = ((netRate - bench) / bench) * 100.0;
+                if (pct >= 10.0) {
+                    var pname = $.trim($row.find('.goods2').val() || ('Product #' + pid));
+                    var extraRs = Math.round(qty * (netRate - bench));
+                    spikes.push('• ' + pname + ': PO Rate ₹' + netRate.toFixed(2) + ' vs Last Rate ₹' + bench.toFixed(2) + ' (+' + pct.toFixed(1) + '%, Extra ₹' + extraRs.toLocaleString('en-IN') + ')');
+                }
+            }
+        });
+        if (spikes.length > 0) {
+            return confirm(
+                '🛡️ SUPPLIER RATE SPIKE GUARD (+10% ABOVE LAST RATE)!\n\n' +
+                spikes.join('\n') +
+                '\n\nDo you still want to save this Purchase Order at the higher rate?'
+            );
+        }
+        return true;
+    };
+
+    $(document).off('keyup.poSpike change.poSpike focusout.poSpike', '.po-item-row .rate, .po-item-row .disc, .po-item-row .qunt, .po-item-row .goods2')
+        .on('keyup.poSpike change.poSpike focusout.poSpike', '.po-item-row .rate, .po-item-row .disc, .po-item-row .qunt, .po-item-row .goods2', function() {
+            setTimeout(refreshPoRateSpikeBadges, 120);
+        });
+    setTimeout(refreshPoRateSpikeBadges, 250);
+
+    // Guard normal #po_save click for rate spikes & reset direct_approve=0
+    var poSaveBtn = document.getElementById('po_save');
+    if (poSaveBtn) {
+        poSaveBtn.addEventListener('click', function(ev) {
+            if (!window._poBypassResetFlag) {
+                $('#po_direct_approve_flag').val('0');
+            }
+            window._poBypassResetFlag = false;
+            if (!window.checkPoSupplierRateSpikes()) {
+                ev.stopImmediatePropagation();
+                ev.preventDefault();
+                $('#po_direct_approve_flag').val('0');
+                return false;
+            }
+        }, true);
+    }
+
+    window.submitPoDirectApprove = function() {
+        $('#chk').prop('checked', true);
+        $('#po_direct_approve_flag').val('1');
+        window._poBypassResetFlag = true;
+        $('#po_save').trigger('click');
+    };
+
+    if (!window._poDirectApprovePrefilterBound) {
+        window._poDirectApprovePrefilterBound = true;
+        $.ajaxPrefilter(function(options) {
+            if (options && options.url && options.url.indexOf('Po/save') !== -1) {
+                var da = $('#po_direct_approve_flag').val() === '1' ? '1' : '0';
+                if (typeof options.data === 'string' && options.data.indexOf('direct_approve=') === -1) {
+                    options.data += (options.data ? '&' : '') + 'direct_approve=' + da;
+                }
+                setTimeout(function() { $('#po_direct_approve_flag').val('0'); }, 50);
+            }
+        });
+    }
+})();
+</script>
 
 
 

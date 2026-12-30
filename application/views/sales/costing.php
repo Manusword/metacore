@@ -33,18 +33,19 @@
         </div>
         <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Sales/quotation_add')">+ New Quotation</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="showPage('Productdesign/list_designs')">🌳 Product Designs</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="showPage('Productdesign/list_all')">🌳 Product Designs</button>
         </div>
     </div>
 
+    <?php $init_profit_tab = ((isset($_GET['tab']) && $_GET['tab'] === 'profit') || (isset($open_tab) && $open_tab === 'profit')); ?>
     <div class="mc-tabs">
-        <button type="button" class="mc-tab active" onclick="cstTab('calc', this)">🧮 Costing Sheet Calculator</button>
-        <button type="button" class="mc-tab" onclick="cstTab('saved', this)">📋 Saved Costing Sheets (<?php echo count($costings); ?>)</button>
-        <button type="button" class="mc-tab" onclick="cstTab('profit', this)">📈 Order-Wise Profit / Loss (<?php echo count($profitability); ?>)</button>
+        <button type="button" id="cst_btn_calc" class="mc-tab <?php echo !$init_profit_tab ? 'active' : ''; ?>" onclick="cstTab('calc', this)">🧮 Costing Sheet Calculator</button>
+        <button type="button" id="cst_btn_saved" class="mc-tab" onclick="cstTab('saved', this)">📋 Saved Costing Sheets (<?php echo count($costings); ?>)</button>
+        <button type="button" id="cst_btn_profit" class="mc-tab <?php echo $init_profit_tab ? 'active' : ''; ?>" onclick="cstTab('profit', this)">📈 Order-Wise Profit / Loss (<?php echo count($profitability); ?>)</button>
     </div>
 
     <!-- TAB 1: CALCULATOR -->
-    <div id="cst_tab_calc">
+    <div id="cst_tab_calc" style="<?php echo $init_profit_tab ? 'display:none;' : ''; ?>">
         <form id="cst_form" onsubmit="return saveCosting(event)">
             <input type="hidden" name="id" id="cst_id" value="0">
             <div class="row">
@@ -218,7 +219,7 @@
     </div>
 
     <!-- TAB 3: ORDER-WISE PROFITABILITY & MARGIN GUARD -->
-    <div id="cst_tab_profit" style="display:none;">
+    <div id="cst_tab_profit" style="<?php echo $init_profit_tab ? '' : 'display:none;'; ?>">
         <?php
             $tot_rev = 0; $tot_cst = 0; $tot_prf = 0; $loss_cnt = 0; $low_cnt = 0;
             foreach ($profitability as $pr) {
@@ -314,8 +315,11 @@ function loadLiveBomCost() {
         if (!res || res.status !== 'success') return;
         var d = res.data;
         if (d.rm_cost_per_kg > 0) $('#cst_rm').val(d.rm_cost_per_kg.toFixed(2));
-        if (d.avg_kwh_per_kg > 0) $('#cst_kwh').val(d.avg_kwh_per_kg.toFixed(3));
-        if (d.avg_power_rate > 0) $('#cst_kwh_rate').val(d.avg_power_rate.toFixed(2));
+        if (d.scrap_loss_pct > 0) $('#cst_scrap_pct').val(parseFloat(d.scrap_loss_pct).toFixed(1));
+        var kwhKg = parseFloat(d.power_kwh_per_kg || d.avg_kwh_per_kg || 0);
+        var pwrRt = parseFloat(d.power_rate_kwh || d.avg_power_rate || 0);
+        if (kwhKg > 0) $('#cst_kwh').val(kwhKg.toFixed(3));
+        if (pwrRt > 0) $('#cst_kwh_rate').val(pwrRt.toFixed(2));
         if (d.sale_rate > 0) $('#cst_actual_rate').val(d.sale_rate.toFixed(2));
         if (d.design) {
             if (d.design.grade_name) $('#cst_grade').val(d.design.grade_name);
@@ -377,4 +381,7 @@ function delCosting(id) {
     $.post('<?php echo base_url("index.php/Sales/costing_delete"); ?>', { id: id }, function() { showPage('Sales/costing'); }, 'json');
 }
 recalcCost();
+if (window.location.href.indexOf('tab=profit') !== -1) {
+    cstTab('profit', document.getElementById('cst_btn_profit'));
+}
 </script>

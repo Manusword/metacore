@@ -8,7 +8,8 @@ $v = function($k, $def = '') use ($r) {
 
 $entry_id = $v('entry_id', '');
 $entry_date = !empty($r['entry_date']) ? $this->Base->change_date_dmy($r['entry_date']) : date('d-m-Y');
-$cur_shift = $v('shift', 'A');
+$auto_shift_by_time = ((int)date('H') >= 7 && (int)date('H') < 19) ? 'A' : 'B';
+$cur_shift = $is_edit ? $v('shift', 'A') : $auto_shift_by_time;
 $cur_mc = $v('mc_id', '');
 $cur_plan = $v('plan_id', '0');
 $cur_design_id = $v('design_id', '0');
@@ -40,6 +41,7 @@ $cur_eff = $v('eff_per', '');
 $cur_oper = $v('operator_id', '');
 $cur_help = $v('helper_id', '');
 $cur_stgt = $v('stock_target', 'FG');
+$cur_rm_heat = $v('rm_heat_nos', '');
 $cur_rem = $v('remarks', '');
 
 $plans_json_map = array();
@@ -494,7 +496,11 @@ if (!empty($active_plans)) {
                 <label class="rpe-lbl">Eff %</label>
                 <input type="number" step="0.1" class="form-control" id="rpe_eff" readonly value="<?php echo htmlspecialchars($cur_eff); ?>">
             </div>
-            <div class="col-md-3 col-sm-12 mb-2">
+            <div class="col-md-2 col-sm-6 mb-2">
+                <label class="rpe-lbl" title="Auto-filled from WIP / Store Issue / RM QC if left blank">RM Heat / Lot No.</label>
+                <input type="text" class="form-control" id="rpe_rm_heat_nos" name="rm_heat_nos" placeholder="Auto from WIP / Heat..." value="<?php echo htmlspecialchars($cur_rm_heat); ?>">
+            </div>
+            <div class="col-md-2 col-sm-12 mb-2">
                 <label class="rpe-lbl">Shift Remarks</label>
                 <input type="text" class="form-control" id="rpe_remarks" placeholder="Quality / spool note..." value="<?php echo htmlspecialchars($cur_rem); ?>">
             </div>
@@ -737,6 +743,9 @@ if (!empty($active_plans)) {
                 $('#rpe_input_wire_dia').val(desObj.rm_breakdown.map(function(x){ return x.rm_name; }).join(' + '));
             }
         }
+        if (desObj.active_rm_heat && (!$.trim($('#rpe_rm_heat_nos').val()) || overwriteFields)) {
+            $('#rpe_rm_heat_nos').val(desObj.active_rm_heat);
+        }
         recalcRpeAll('wt');
     }
 
@@ -946,6 +955,7 @@ if (!empty($active_plans)) {
             operator1: operator1,
             helper1: $('#rpe_helper').val() || '',
             stock_target: $('#rpe_stock_target').val() || 'FG',
+            rm_heat_nos: $('#rpe_rm_heat_nos').val() || '',
             remarks: $('#rpe_remarks').val() || ''
         },
         function(data) {
@@ -960,7 +970,7 @@ if (!empty($active_plans)) {
                     $('#rpe_mc_no, #rpe_operator, #rpe_helper, #rpe_down_type').val('');
                     $('#rpe_plan_id').val('0');
                     $('#rpe_plan_banner').removeClass('show');
-                    $('#rpe_qty_meter, #rpe_qty_kg, #rpe_spools, #rpe_down_reason, #rpe_remarks, #rpe_eff').val('');
+                    $('#rpe_qty_meter, #rpe_qty_kg, #rpe_spools, #rpe_down_reason, #rpe_remarks, #rpe_rm_heat_nos, #rpe_eff').val('');
                     $('#rpe_down_time, #rpe_scrap').val('0');
                     recalcRpeAll('reset');
                     $('#rpe_mc_no').focus();

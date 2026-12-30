@@ -100,9 +100,13 @@ class Dispatch extends CI_Controller {
 					$grade = $this->Base->get_grade_name_from_id($o['product_grade']);
 					$pro = $this->Productmodel->get_product_data_with_id($o['product_id']);
 
-					//---------getting product name by custome 
-					$rate = $this->Customermodel->get_customer_product_rate($customer_id,$product_id);
-					if(!empty($rate) and !empty($rate[0]['custname'])){ $custname= ' "'.$rate[0]['custname'].'"';}else{ $custname='';}
+					//---------getting customer custom product alias safely (PHP 8 safe)
+					$rate_det = $this->Customermodel->get_customer_product_rate_detials($customer_id, $product_id);
+					if (!empty($rate_det) && is_array($rate_det) && !empty($rate_det[0]['custname'])) {
+						$custname = ' "' . $rate_det[0]['custname'] . '"';
+					} else {
+						$custname = '';
+					}
 					?>
 						<option value="<?php echo $o['details_id'];?>">
 							<?php echo $pro[0]['name'].' : '.$grade.' : '.$custname.', (Rate: '.$o['rate'].', Qty: '.$o['order_qty'].')';?>
@@ -212,16 +216,24 @@ class Dispatch extends CI_Controller {
 					if($this->Company->dispatch_entry_get_deafult_rate_come() == 1){$custname_rate = $rate;}else{ $custname_rate = $schedule_rate; }
 				}else{ $custname_rate = $schedule_rate;}
 
-				//---------getting product rate by customer 
+				//---------compare customer state / GST state code against active session company
+				$company_id = intval($this->session->userdata('company_id'));
+				$comp = ($company_id > 0) ? $this->db->get_where('company', array('company_id' => $company_id))->row_array() : array();
+				if (empty($comp)) {
+					$comp = $this->db->get_where('company', array('prime_company' => 1))->row_array();
+				}
+				$comp_state = !empty($comp['state']) ? strtolower(trim((string)$comp['state'])) : 'rajasthan';
+				$comp_gst_code = !empty($comp['gstno']) ? substr(trim((string)$comp['gstno']), 0, 2) : (!empty($comp['state_code']) ? trim((string)$comp['state_code']) : '08');
+
 				$cus_query = $this->db->query("SELECT state, gst_no FROM customer WHERE id = ?", array($customer_id));
 				$cus_data = $cus_query->result_array();
-				$is_rajasthan = "No";
+				$is_intra_state = "No";
 				if (!empty($cus_data)) {
-					$state = strtolower(trim($cus_data[0]['state']));
-					$gst_no = trim($cus_data[0]['gst_no']);
+					$state = strtolower(trim((string)$cus_data[0]['state']));
+					$gst_no = trim((string)$cus_data[0]['gst_no']);
 					$state_code = substr($gst_no, 0, 2);
-					if ($state === 'rajasthan' || $state_code === '08') {
-						$is_rajasthan = "Yes";
+					if (($state !== '' && $state === $comp_state) || ($state_code !== '' && $state_code === $comp_gst_code)) {
+						$is_intra_state = "Yes";
 					}
 				}
 	
@@ -232,7 +244,11 @@ class Dispatch extends CI_Controller {
 				if ($hsn_code === '') $hsn_code = '7312';
 				if ($unit === '') $unit = 'Kgs';
 
-				echo $order_qty.'~'.$send_qty.'~'.$custname_rate.'~'.$hsn_code.'~'.$unit.'~'.$sgst.'~'.$cgst.'~'.$igst.'~'.$is_rajasthan.'~'.$pack_type.'~'.$fg_avail;
+				$this->load->model('Salesmodel');
+				$fg_cost_map = $this->Salesmodel->get_fg_margin_guard_map($company_id > 0 ? $company_id : 1);
+				$mfg_cost_kg = isset($fg_cost_map[intval($product_id)]) ? floatval($fg_cost_map[intval($product_id)]['mfg_cost_kg']) : 0.0;
+
+				echo $order_qty.'~'.$send_qty.'~'.$custname_rate.'~'.$hsn_code.'~'.$unit.'~'.$sgst.'~'.$cgst.'~'.$igst.'~'.$is_intra_state.'~'.$pack_type.'~'.$fg_avail.'~'.$mfg_cost_kg.'~'.intval($product_id);
 	
 			}else{ echo "No Customer Schedule Found";exit;}
 	
@@ -321,20 +337,24 @@ class Dispatch extends CI_Controller {
 			WHERE status = 'Active' AND product_type IN ('FG', 'Finished Goods')
 			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
 		")->result_array();
+		$company_id = intval($this->session->userdata('company_id')) ?: 1;
 		$fg_wt_gm_map = array();
 		if ($this->db->table_exists('product_design')) {
 			$drows = $this->db->query("
 				SELECT fg_product_id, calc_wt_per_mtr_gm
 				FROM product_design
-				WHERE status = 'Active' AND fg_product_id > 0 AND calc_wt_per_mtr_gm > 0
+				WHERE (company_id = ? OR COALESCE(company_id, 0) = 0)
+				  AND status = 'Active' AND fg_product_id > 0 AND calc_wt_per_mtr_gm > 0
 				ORDER BY stage_no DESC, id DESC
-			")->result_array();
+			", array($company_id))->result_array();
 			foreach ($drows as $dr) {
 				$fpid = intval($dr['fg_product_id']);
 				if (!isset($fg_wt_gm_map[$fpid])) $fg_wt_gm_map[$fpid] = floatval($dr['calc_wt_per_mtr_gm']);
 			}
 		}
 		$result['fg_wt_gm_map'] = $fg_wt_gm_map;
+		$this->load->model('Salesmodel');
+		$result['fg_cost_map'] = $this->Salesmodel->get_fg_margin_guard_map($company_id);
 
 		if(strlen($this->uri->segment(3))>0)
 		{
@@ -458,13 +478,23 @@ class Dispatch extends CI_Controller {
 			$this->db->query("ALTER TABLE customer_schedule_details ADD COLUMN order_mtr DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER order_qty");
 		}
 
+		if ($po_no === '') {
+			$so_prefix = 'SO-' . date('Ymd') . '-';
+			$cnt_row = $this->db->query("SELECT COUNT(*) AS cnt FROM customer_schedule WHERE customer_po LIKE ?", array($so_prefix . '%'))->row_array();
+			$seq = intval($cnt_row['cnt'] ?? 0) + 1;
+			while ($this->db->query("SELECT schedule_id FROM customer_schedule WHERE customer_po = ? LIMIT 1", array($so_prefix . str_pad($seq, 2, '0', STR_PAD_LEFT)))->num_rows() > 0) {
+				$seq++;
+			}
+			$po_no = $so_prefix . str_pad($seq, 2, '0', STR_PAD_LEFT);
+		}
+
 		//----------------------------------------------------------------------insert
 		if ($id <= 0)
 		{
 			$data = array(
 				'schedule_save_date' => $entry_date,
 				'customer_id' => $customer,
-				'customer_po' => $po_no !== '' ? $po_no : ('SO-' . date('ymd') . '-' . rand(10, 99)),
+				'customer_po' => $po_no,
 				'actual_month' => $actual_month,
 				'customer_po_date' => $po_date,
 				'type_of_bill' => $type_of_bill,
@@ -552,6 +582,7 @@ class Dispatch extends CI_Controller {
 			);
 			$this->Mymodel->update('customer_schedule', $data, array('schedule_id' => $id));
 
+			$kept_det_ids = array();
 			for ($i = 0; $i < $no_of_row; $i++) {
 				$pid = isset($goods[$i]) ? intval($goods[$i]) : 0;
 				$oqty = isset($order[$i]) ? floatval($order[$i]) : 0;
@@ -569,6 +600,7 @@ class Dispatch extends CI_Controller {
 					$det_id = isset($details_id[$i]) ? intval($details_id[$i]) : 0;
 
 					if ($det_id > 0) {
+						$kept_det_ids[] = $det_id;
 						$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($det_id);
 						$sent = (!empty($out[0]['send_qty'])) ? floatval($out[0]['send_qty']) : 0.0;
 						$stage = ($sent >= $oqty) ? '1' : '0';
@@ -594,7 +626,7 @@ class Dispatch extends CI_Controller {
 							'update_date' => $today,
 						), array('details_id' => $det_id));
 					} else {
-						$this->Mymodel->insertdata('customer_schedule_details', array(
+						$ins_det_id = $this->Mymodel->insertdata_withid('customer_schedule_details', array(
 							'schedule_id' => $id,
 							'customer_id' => $customer,
 							'product_id' => $pid,
@@ -620,8 +652,31 @@ class Dispatch extends CI_Controller {
 							'update_by' => '',
 							'update_date' => '0000-00-00 00:00:00',
 						));
+						if (intval($ins_det_id) > 0) {
+							$kept_det_ids[] = intval($ins_det_id);
+						}
 					}
 				}
+			}
+
+			// Delete any undispatched line items removed by user during edit
+			if (!empty($kept_det_ids)) {
+				$in_list = implode(',', array_unique(array_map('intval', $kept_det_ids)));
+				if ($this->db->table_exists('plan_order_map')) {
+					$this->db->query("
+						DELETE FROM plan_order_map
+						WHERE schedule_details_id IN (
+							SELECT details_id FROM customer_schedule_details
+							WHERE schedule_id = ? AND details_id NOT IN ($in_list)
+							  AND CAST(COALESCE(NULLIF(send_qty,''),'0') AS DECIMAL(12,2)) <= 0
+						)
+					", array($id));
+				}
+				$this->db->query("
+					DELETE FROM customer_schedule_details
+					WHERE schedule_id = ? AND details_id NOT IN ($in_list)
+					  AND CAST(COALESCE(NULLIF(send_qty,''),'0') AS DECIMAL(12,2)) <= 0
+				", array($id));
 			}
 			echo "Update";
 		}
@@ -769,15 +824,18 @@ class Dispatch extends CI_Controller {
 			$drows = $this->db->query("
 				SELECT fg_product_id, calc_wt_per_mtr_gm
 				FROM product_design
-				WHERE status = 'Active' AND fg_product_id > 0 AND calc_wt_per_mtr_gm > 0
+				WHERE (company_id = ? OR COALESCE(company_id, 0) = 0)
+				  AND status = 'Active' AND fg_product_id > 0 AND calc_wt_per_mtr_gm > 0
 				ORDER BY stage_no DESC, id DESC
-			")->result_array();
+			", array($company_id))->result_array();
 			foreach ($drows as $dr) {
 				$fpid = intval($dr['fg_product_id']);
 				if (!isset($fg_wt_gm_map[$fpid])) $fg_wt_gm_map[$fpid] = floatval($dr['calc_wt_per_mtr_gm']);
 			}
 		}
 		$result['fg_wt_gm_map'] = $fg_wt_gm_map;
+		$this->load->model('Salesmodel');
+		$result['fg_cost_map'] = $this->Salesmodel->get_fg_margin_guard_map($company_id);
 
 		if(strlen($this->uri->segment(3))>0)
 		{

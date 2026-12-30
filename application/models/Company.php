@@ -4,8 +4,14 @@ class Company extends CI_Model
 	//company name
 	public function prime_company()
 	{
-        //$sql = "SELECT * FROM company_profile where id =1 ";
-        $sql = "SELECT full_name,logo FROM company where prime_company =1 LIMIT 1 ";
+        $cid = intval($this->session->userdata('company_id'));
+        if ($cid > 0) {
+            $rows = $this->db->query("SELECT full_name,logo FROM company WHERE company_id = ? LIMIT 1", array($cid))->result_array();
+            if (!empty($rows)) {
+                return $rows;
+            }
+        }
+        $sql = "SELECT full_name,logo FROM company WHERE prime_company = 1 LIMIT 1";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close

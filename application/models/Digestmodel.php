@@ -431,24 +431,58 @@ class Digestmodel extends CI_Model
 
     private function _push_telegram_to_all($text, $cid = 1)
     {
+        $cid = intval($cid) ?: 1;
         $this->load->model('Telegrammodel');
         $token = $this->Telegrammodel->get_token($cid);
+        if ($token === '' && $this->db->table_exists('ai_telegram_bots')) {
+            $cb = $this->db->get_where('ai_telegram_bots', array('company_id' => $cid, 'bot_role' => 'chat', 'is_active' => 1))->row_array();
+            $token = trim((string)($cb['bot_token'] ?? ''));
+        }
         if ($token === '') return 0;
 
         $chat_ids = array();
-        if ($this->db->table_exists('ai_telegram_chats')) {
-            $rows = $this->db->query("SELECT DISTINCT chat_id FROM ai_telegram_chats WHERE company_id = ? AND is_active = 1 AND chat_id != ''", array($cid))->result_array();
-            foreach ($rows as $r) $chat_ids[$r['chat_id']] = $r['chat_id'];
+        if ($this->db->table_exists('ai_telegram_groups')) {
+            $rows = $this->db->query(
+                "SELECT DISTINCT chat_id FROM ai_telegram_groups WHERE company_id = ? AND is_active = 1 AND TRIM(chat_id) != ''",
+                array($cid)
+            )->result_array();
+            foreach ($rows as $r) {
+                $cg = trim((string)($r['chat_id'] ?? ''));
+                if ($cg !== '') $chat_ids[$cg] = $cg;
+            }
+        }
+        if ($this->db->table_exists('ai_settings')) {
+            $st = $this->db->select('telegram_allowed_user_ids')->get_where('ai_settings', array('company_id' => $cid))->row_array();
+            if (!empty($st['telegram_allowed_user_ids'])) {
+                foreach (preg_split('/[\s,;]+/', (string)$st['telegram_allowed_user_ids']) as $uid) {
+                    $u = trim($uid);
+                    if ($u !== '' && preg_match('/^-?\d+$/', $u)) {
+                        $chat_ids[$u] = $u;
+                    }
+                }
+            }
         }
         if (empty($chat_ids)) return 0;
+
+        $send_txt = (mb_strlen((string)$text, 'UTF-8') > 4000)
+            ? (mb_substr((string)$text, 0, 3980, 'UTF-8') . "\n...")
+            : (string)$text;
 
         $sent = 0;
         foreach ($chat_ids as $chat_id) {
             $r = $this->Telegrammodel->tg_request($token, 'sendMessage', array(
                 'chat_id'    => $chat_id,
-                'text'       => $text,
+                'text'       => $send_txt,
                 'parse_mode' => 'Markdown',
             ));
+            // Fallback without parse_mode if unescaped '_' or '*' in product/supplier names breaks Telegram Markdown parser
+            if (empty($r['ok'])) {
+                $plain = str_replace('*', '', $send_txt);
+                $r = $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                    'chat_id' => $chat_id,
+                    'text'    => $plain,
+                ));
+            }
             if (!empty($r['ok'])) $sent++;
         }
         return $sent;

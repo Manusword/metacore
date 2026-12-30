@@ -569,12 +569,12 @@ class Insightsmodel extends CI_Model
                 return array('ok' => true, 'summary' => "PO #{$id} Approved (Stage 4 — Direct Approved) by {$actor}");
             } else {
                 $this->db->where('po_id', $id)->update('po_entry', array(
-                    'stage'       => '5',
+                    'stage'       => '3',
                     'reject_by'   => $actor,
                     'reject_date' => $today,
                     'update_date' => $now,
                 ));
-                return array('ok' => true, 'summary' => "PO #{$id} Rejected by {$actor}");
+                return array('ok' => true, 'summary' => "PO #{$id} Rejected (Stage 3) by {$actor}");
             }
         }
 

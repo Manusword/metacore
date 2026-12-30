@@ -227,12 +227,12 @@ class Datahealthmodel extends CI_Model
         foreach ($dates as $d => $lbl) {
             $c = $this->q("SELECT COUNT(*) AS c FROM production_entry WHERE entry_date = ?", array($d));
             if (intval($c[0]['c'] ?? 0) === 0) {
-                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'कोई Production Entry नहीं भरी गई', 'Production/add', $this->daily_sev($d));
+                $rows[] = $this->row(date('d-M', strtotime($d)) . " — {$lbl}", 'कोई Production Entry नहीं भरी गई', 'Production/rope_pro_add', $this->daily_sev($d));
             }
         }
         return array($this->group('daily_prod', 'Production', 'Daily Production Entry missing (Stranding / Closing / Rewinding shifts)',
             'Production > Add Entry खोलें, तारीख़ चुनें और हर मशीन / शिफ्ट का आउटपुट Kg + स्क्रैप भरें। मशीन बंद थी तो Down-time कारण डालें।',
-            'red', 'Production/add', 'Add Production Entry', max(1, count($dates)), $rows));
+            'red', 'Production/rope_pro_add', 'Add Production Entry', max(1, count($dates)), $rows));
     }
 
     private function _chk_daily_energy($cid)
@@ -345,14 +345,14 @@ class Datahealthmodel extends CI_Model
     {
         if (!$this->has('product')) return array(array('skipped' => 'product'));
         $out = array();
-        $tot = $this->q("SELECT COUNT(*) AS c FROM product WHERE product_type = 'FG' AND status != 'Delete'");
+        $tot = $this->q("SELECT COUNT(*) AS c FROM product WHERE product_type IN ('FG','Finished Goods') AND COALESCE(status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive')");
         $total = intval($tot[0]['c'] ?? 0);
 
         if ($this->has('qc_spec1')) {
             $list = $this->q("
                 SELECT P.product_id, P.name FROM product P
-                WHERE P.product_type = 'FG' AND P.status != 'Delete'
-                  AND NOT EXISTS (SELECT 1 FROM qc_spec1 S WHERE S.product_id = P.product_id AND COALESCE(S.status,'Active') != 'Delete')
+                WHERE P.product_type IN ('FG','Finished Goods') AND COALESCE(P.status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive')
+                  AND NOT EXISTS (SELECT 1 FROM qc_spec1 S WHERE S.product_id = P.product_id AND COALESCE(S.status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive'))
                 ORDER BY P.name LIMIT " . self::SAMPLE_LIMIT);
             $rows = array();
             foreach ($list as $r) {
@@ -365,8 +365,8 @@ class Datahealthmodel extends CI_Model
         if ($this->has('product_design')) {
             $list = $this->q("
                 SELECT P.product_id, P.name FROM product P
-                WHERE P.product_type = 'FG' AND P.status != 'Delete'
-                  AND NOT EXISTS (SELECT 1 FROM product_design D WHERE D.company_id = ? AND D.fg_product_id = P.product_id AND D.status = 'Active')
+                WHERE P.product_type IN ('FG','Finished Goods') AND COALESCE(P.status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive')
+                  AND NOT EXISTS (SELECT 1 FROM product_design D WHERE (D.company_id = ? OR COALESCE(D.company_id,0) = 0) AND D.fg_product_id = P.product_id AND D.status = 'Active')
                 ORDER BY P.name LIMIT " . self::SAMPLE_LIMIT, array($cid));
             $rows = array();
             foreach ($list as $r) {
@@ -381,19 +381,27 @@ class Datahealthmodel extends CI_Model
 
     private function _chk_unplanned_orders($cid)
     {
-        if (!$this->has('customer_schedule_details')) return array(array('skipped' => 'customer_schedule_details'));
+        if (!$this->has('customer_schedule_details') || !$this->has('customer_schedule')) return array(array('skipped' => 'customer_schedule_details'));
         $has_map = $this->has('plan_order_map');
         $sql = "
             SELECT CSD.details_id, CSD.order_qty, CSD.send_qty, CSD.to_date,
                    COALESCE(C.name, CONCAT('Cust #', CSD.customer_id)) AS cust, COALESCE(P.name, CONCAT('Product #', CSD.product_id)) AS pname
             FROM customer_schedule_details CSD
+            INNER JOIN customer_schedule CS ON CS.schedule_id = CSD.schedule_id
             LEFT JOIN customer C ON C.id = CSD.customer_id
             LEFT JOIN product P ON P.product_id = CSD.product_id
-            WHERE CAST(CSD.order_qty AS DECIMAL(14,2)) > CAST(COALESCE(NULLIF(CSD.send_qty,''),0) AS DECIMAL(14,2))
+            WHERE COALESCE(CS.status, 'Active') NOT IN ('Delete', 'Deleted', 'Cancelled', 'Inactive')
+              AND CAST(CSD.order_qty AS DECIMAL(14,2)) > CAST(COALESCE(NULLIF(CSD.send_qty,''),0) AS DECIMAL(14,2))
               " . ($has_map ? "AND NOT EXISTS (SELECT 1 FROM plan_order_map M WHERE M.schedule_details_id = CSD.details_id)" : "") . "
             ORDER BY CSD.to_date ASC LIMIT " . self::SAMPLE_LIMIT;
         $list = $this->q($sql);
-        $tot = $this->q("SELECT COUNT(*) AS c FROM customer_schedule_details WHERE CAST(order_qty AS DECIMAL(14,2)) > CAST(COALESCE(NULLIF(send_qty,''),0) AS DECIMAL(14,2))");
+        $tot = $this->q("
+            SELECT COUNT(*) AS c
+            FROM customer_schedule_details CSD
+            INNER JOIN customer_schedule CS ON CS.schedule_id = CSD.schedule_id
+            WHERE COALESCE(CS.status, 'Active') NOT IN ('Delete', 'Deleted', 'Cancelled', 'Inactive')
+              AND CAST(CSD.order_qty AS DECIMAL(14,2)) > CAST(COALESCE(NULLIF(CSD.send_qty,''),0) AS DECIMAL(14,2))
+        ");
         $rows = array();
         foreach ($list as $r) {
             $rem = $this->n($r['order_qty']) - $this->n($r['send_qty']);
@@ -475,9 +483,9 @@ class Datahealthmodel extends CI_Model
         $fills = array();
         foreach ($this->rm_rate_candidates() as $c) $fills[$c['product_id']] = $c;
         $list = $this->q("SELECT product_id, name FROM product
-                          WHERE product_type IN ('RM','Raw Material') AND status != 'Delete' AND COALESCE(purchase_rate,0) <= 0
+                          WHERE product_type IN ('RM','Raw Material') AND COALESCE(status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive') AND COALESCE(purchase_rate,0) <= 0
                           ORDER BY name LIMIT " . self::SAMPLE_LIMIT);
-        $tot = $this->q("SELECT COUNT(*) AS c FROM product WHERE product_type IN ('RM','Raw Material') AND status != 'Delete'");
+        $tot = $this->q("SELECT COUNT(*) AS c FROM product WHERE product_type IN ('RM','Raw Material') AND COALESCE(status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive')");
         $rows = array();
         foreach ($list as $r) {
             $fix = $fills[$r['product_id']] ?? null;
@@ -495,8 +503,8 @@ class Datahealthmodel extends CI_Model
     {
         if (!$this->has('po_entry')) return array(array('skipped' => 'po_entry'));
         $list = $this->q("SELECT po_id, po_no, s_name, stage, po_date, grandtotal FROM po_entry
-                          WHERE stage IN ('1','2') AND COALESCE(status,'') != 'Delete' ORDER BY po_date ASC LIMIT " . self::SAMPLE_LIMIT);
-        $tot = $this->q("SELECT COUNT(*) AS c FROM po_entry WHERE COALESCE(status,'') != 'Delete'");
+                          WHERE stage IN ('1','2') AND COALESCE(status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive') ORDER BY po_date ASC LIMIT " . self::SAMPLE_LIMIT);
+        $tot = $this->q("SELECT COUNT(*) AS c FROM po_entry WHERE COALESCE(status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive')");
         $rows = array();
         foreach ($list as $r) {
             $age = (!empty($r['po_date']) && $r['po_date'] !== '0000-00-00') ? (int)floor((time() - strtotime($r['po_date'])) / 86400) : 0;
@@ -628,7 +636,7 @@ class Datahealthmodel extends CI_Model
                      ORDER BY I.invoice_date DESC, D.details_id DESC LIMIT 1) AS invoice_no,
                   P.purchase_rate AS old_rate
                 FROM product P
-                WHERE P.product_type IN ('RM','Raw Material') AND P.status != 'Delete' AND COALESCE(P.purchase_rate,0) <= 0
+                WHERE P.product_type IN ('RM','Raw Material') AND COALESCE(P.status,'Active') NOT IN ('Delete','Deleted','Cancelled','Inactive') AND COALESCE(P.purchase_rate,0) <= 0
             ) T WHERE T.new_rate > 0 ORDER BY T.name");
     }
 

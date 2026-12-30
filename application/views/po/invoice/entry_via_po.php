@@ -111,6 +111,7 @@
                                                         <input class="form-control-new" readonly value="Unit" type="text" style=" height:30px; width:70px; border:none; background-color:#f7f7f5;" />
                                                         <input class="form-control-new" readonly value="HSN Code" type="text" style=" height:30px; width:70px; border:none; background-color:#f7f7f5;" />
                                                         <input class="form-control-new" readonly  value="Pckgs No."  type="text" style=" height:30px; width:70px;border:none; background-color:#f7f7f5;" />
+                                                        <input class="form-control-new" readonly value="Lot / Heat No." type="text" style=" height:30px; width:95px; border:none; background-color:#f7f7f5;" />
                                                         <input class="form-control-new" readonly value="Rate" type="text" style=" height:30px; width:80px; border:none; background-color:#f7f7f5;" />
                                                         <input class="form-control-new" readonly value="Total Amount" type="text" style=" height:30px; width:100px;margin-left:0px; border:none; background-color:#f7f7f5;" />
                                                         <input class="form-control-new" readonly value="SGST %" type="text" style=" height:30px; width:50px;margin-left:0px; border:none; background-color:#f7f7f5;" />
@@ -125,7 +126,7 @@
                                                       if (!empty($supplier_id)) {
                                                           $validity_permisson = $this->Company->po_invoice_entry_details_validation();
                                                           $today = date("Y-m-d");
-                                                          $sql = "SELECT PE.po_id, PE.po_no FROM po_entry PE WHERE PE.supplier_id = '$supplier_id' AND PE.stage = '5' AND PE.invoice_entry_disable != 1";
+                                                          $sql = "SELECT PE.po_id, PE.po_no FROM po_entry PE WHERE PE.supplier_id = '$supplier_id' AND PE.status = 'Active' AND PE.stage IN ('4', '5') AND PE.invoice_entry_disable != 1";
                                                           if($validity_permisson != 'Yes') {
                                                               $sql .= " AND PE.po_validity >= '$today'";
                                                           }
@@ -220,6 +221,7 @@
                                                                 
                                                                 <input type="text" style="height:33px;   width:70px;  " id="hsn_<?php echo $c;?>" name="hsn[]" class="hsn" value="<?php echo $w['hsn'];?>" />
                                                                 <input type="text" style="height:33px; width:70px; "  id="package_<?php echo $c;?>" name="package[]" class="package" value="<?php echo $w['package'];?>" />
+                                                                <input type="text" style="height:33px; width:95px; " id="lotno_<?php echo $c;?>" name="lotno[]" class="lotno" placeholder="Heat / Lot" value="<?php echo (isset($w['lotno']) && $w['lotno'] !== '0') ? htmlspecialchars($w['lotno'], ENT_QUOTES, 'UTF-8') : '';?>" />
                                                                 <input type="text" style="height:33px;   width:80px;  " id="price_<?php echo $c;?>" name="price[]" class="price" readonly onKeyUp="fun_invoice_price(this.id)" value="<?php echo $w['price'];?>" />
                                                                 <input type="text" style="height:33px; width:100px; " class="total_amount" id="amount_<?php echo $c;?>" name="amount[]" onKeyUp="fun_invoice_net_total()" value="<?php echo $w['amount'];?>" />
                                                                 <input type="text" style="height:33px; width:50px; " class="itemsgst" id="itemsgst_<?php echo $c;?>" name="itemsgst[]" onKeyUp="fun_invoice_gst(this.id)" value="<?php echo $w['itemsgst'];?>" />
@@ -282,6 +284,7 @@
                                                             </select>
                                                             <input type="text"   style="height:33px;   width:70px;  " id="hsn_" name="hsn[]" class="hsn" />
                                                             <input type="text"   style="height:33px; width:70px; "  id="package_" name="package[]" class="package" />
+                                                            <input type="text"   style="height:33px; width:95px; "  id="lotno_" name="lotno[]" class="lotno" placeholder="Heat / Lot" />
                                                             <input type="text"   style="height:33px;   width:80px;  " id="price_" name="price[]" class="price" readonly onKeyUp="fun_invoice_price(this.id)" />
                                                             <input type="text"   style="height:33px; width:100px; " class="total_amount" id="amount_" name="amount[]" onKeyUp="fun_invoice_net_total()" />
                                                             <input type="text"   style="height:33px; width:50px; " class="itemsgst" id="itemsgst_" name="itemsgst[]" onKeyUp="fun_invoice_gst(this.id)"  />
@@ -350,6 +353,7 @@
                                                         </select>
                                                         <input type="text"   style="height:33px;   width:70px;  " id="hsn_" name="hsn[]" class="hsn" />
                                                         <input type="text"   style="height:33px; width:70px; "  id="package_" name="package[]" class="package" />
+                                                        <input type="text"   style="height:33px; width:95px; "  id="lotno_" name="lotno[]" class="lotno" placeholder="Heat / Lot" />
                                                         <input type="text"   style="height:33px;   width:80px;  " id="price_" name="price[]" class="price" readonly onKeyUp="fun_invoice_price(this.id)" />
                                                         <input type="text"   style="height:33px; width:100px; " class="total_amount" id="amount_" name="amount[]" onKeyUp="fun_invoice_net_total()" />
                                                         <input type="text"   style="height:33px; width:50px; " class="itemsgst" id="itemsgst_" name="itemsgst[]" onKeyUp="fun_invoice_gst(this.id)"  />
@@ -497,7 +501,7 @@
                                             <div class="col-md-12" style="margin-top:50px;">                            
                                               <div class="box-footer">
                                                     <div class="col-md" align="center" ><span id="wait" style="color:orange; display:none;"><div class="spinner spinner-info mr-3"></div></span>
-                                                      Ready To Save <input type="checkbox"  id="chk" name="checkbox[]"    style="float:center">
+                                                      Ready To Save <input type="checkbox" id="chk" name="checkbox[]" checked style="float:center">
                                                       <button type="button" class="btn btn-success" id="po_invoice_save" style="margin-left:50px;float:center" >Save</button>
                                                     </div>
                                               </div>
@@ -516,6 +520,23 @@
 <?php $this->load->view('js/po_js');?>
 <script>
 // Overrides and custom methods for invoice via PO entry
+(function() {
+    if (!window._grnLotnoPrefilterBound) {
+        window._grnLotnoPrefilterBound = true;
+        $.ajaxPrefilter(function(options) {
+            if (options && options.url && options.url.indexOf('Po/add_invoice_save') !== -1 && $('.lotno').length > 0) {
+                if (typeof options.data === 'string' && options.data.indexOf('lotno=') === -1) {
+                    var lotStr = '';
+                    $('.lotno').each(function() {
+                        lotStr = lotStr.concat('~').concat(String($(this).val() || '').replace(/~/g, ' '));
+                    });
+                    options.data += (options.data ? '&' : '') + 'lotno=' + encodeURIComponent(lotStr);
+                }
+            }
+        });
+    }
+})();
+
 function fun_supplier_changed_via_po(supplier_id) {
     if (!supplier_id) {
         $('.po_selector').html('<option value="">Select PO</option>');

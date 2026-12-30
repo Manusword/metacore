@@ -97,14 +97,42 @@ class Ai_telegram extends CI_Controller
     /* ---------- 1. PUBLIC TELEGRAM WEBHOOK RECEIVER (MAIN + DEDICATED BOTS) ---------- */
     public function webhook($role = 'chat')
     {
+        @session_write_close();
         if (!$this->_is_master_enabled(1)) {
             $this->json_out(array('ok' => true, 'skipped' => 'master_off'));
         }
         $role = strtolower(trim((string)($role ?: 'chat')));
-        $raw = file_get_contents('php://input');
-        $upd = json_decode((string)$raw, true);
+        $raw  = file_get_contents('php://input');
+        $upd  = json_decode((string)$raw, true);
+
+        // Flush HTTP 200 {"ok":true} early so Telegram never times out or retries during Vision OCR / LLM calls
+        @ignore_user_abort(true);
+        if (function_exists('set_time_limit')) @set_time_limit(120);
+        $ack = json_encode(array('ok' => true, 'role' => $role), JSON_UNESCAPED_UNICODE);
+        if (!is_cli() && !headers_sent()) {
+            while (ob_get_level() > 0) {
+                @ob_end_clean();
+            }
+            http_response_code(200);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Connection: close');
+            header('Content-Length: ' . strlen($ack));
+            echo $ack;
+            @flush();
+            if (function_exists('fastcgi_finish_request')) {
+                @fastcgi_finish_request();
+            }
+        }
+
         if (is_array($upd)) {
-            $this->Multibotmodel->process_bot_update($role, $upd, 1);
+            try {
+                $this->Multibotmodel->process_bot_update($role, $upd, 1);
+            } catch (Throwable $e) {
+                log_message('error', 'Ai_telegram webhook error [' . $role . ']: ' . $e->getMessage());
+            }
+        }
+        if (!is_cli()) {
+            exit;
         }
         $this->json_out(array('ok' => true, 'role' => $role));
     }
@@ -180,6 +208,7 @@ class Ai_telegram extends CI_Controller
 
     public function poll_tick($key = '')
     {
+        @session_write_close();
         $cid = 1;
         $token = $this->Telegrammodel->get_token($cid);
         $expected = ($token !== '') ? substr(sha1('mc_tg_cron_' . $token), 0, 20) : '';
@@ -269,9 +298,10 @@ class Ai_telegram extends CI_Controller
     public function save_bot()
     {
         $this->require_login();
+        $cid   = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
         $body  = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $token = trim((string)($body['telegram_bot_token'] ?? ''));
-        $cid   = intval($this->session->userdata('company_id')) ?: 1;
         $res   = $this->Telegrammodel->save_bot_token($token, $cid);
         $this->json_out($res, !empty($res['ok']) ? 200 : 400);
     }
@@ -322,10 +352,11 @@ class Ai_telegram extends CI_Controller
     public function inbox_action()
     {
         $this->require_login();
+        $user = (string)($this->session->userdata('login_username') ?: 'Admin');
+        @session_write_close();
         $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $id   = intval($body['id'] ?? 0);
         $op   = strtolower(trim((string)($body['op'] ?? 'commit')));
-        $user = (string)($this->session->userdata('login_username') ?: 'Admin');
 
         if ($op === 'cancel') {
             $this->db->where('id', $id)->update('ai_telegram_inbox', array('status' => 'Cancelled', 'processed_at' => date('Y-m-d H:i:s')));
@@ -341,8 +372,9 @@ class Ai_telegram extends CI_Controller
     public function set_webhook()
     {
         $this->require_login();
-        $body  = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $cid   = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
+        $body  = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $token = $this->Telegrammodel->get_token($cid);
         $url   = trim((string)($body['webhook_url'] ?? ''));
         if ($url === '') {
@@ -362,6 +394,7 @@ class Ai_telegram extends CI_Controller
     {
         $this->require_login();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
         $res = $this->Digestmodel->dispatch_scheduled_digest($cid, true);
         $this->json_out($res, 200);
     }
@@ -369,6 +402,7 @@ class Ai_telegram extends CI_Controller
     /* ---------- 8B. DEDICATED 9:00 AM / 8:00 PM CRON ENDPOINT (CLI OR HTTPS CRON) ---------- */
     public function morning_digest_cron($key = '')
     {
+        @session_write_close();
         @date_default_timezone_set('Asia/Kolkata');
         $cid = 1;
         if (!is_cli()) {
@@ -397,6 +431,7 @@ class Ai_telegram extends CI_Controller
     {
         $this->require_login();
         $cid = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
         $this->json_out(array(
             'ok'             => true,
             'master_enabled' => $this->_is_master_enabled($cid),
@@ -407,8 +442,9 @@ class Ai_telegram extends CI_Controller
     public function bot_save()
     {
         $this->require_login();
-        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $cid  = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $res  = $this->Multibotmodel->save_bot(
             $body['bot_role'] ?? '',
             $body['bot_token'] ?? '',
@@ -422,8 +458,9 @@ class Ai_telegram extends CI_Controller
     public function bot_set_webhook()
     {
         $this->require_login();
-        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $cid  = intval($this->session->userdata('company_id')) ?: 1;
+        @session_write_close();
+        $body = json_decode((string)file_get_contents('php://input'), true) ?: $this->input->post(null, false);
         $res  = $this->Multibotmodel->set_bot_webhook($body['bot_role'] ?? '', $body['webhook_url'] ?? '', $cid);
         $this->json_out($res, !empty($res['ok']) ? 200 : 400);
     }

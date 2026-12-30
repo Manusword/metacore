@@ -322,27 +322,40 @@ class Productdesignmodel extends CI_Model
         }
 
         $rm_product_id = (int)$rm_product_id;
+        $cached_by_id = null;
         if ($rm_product_id > 0) {
             foreach ($rm_cache as $rm) {
                 if ((int)$rm['product_id'] === $rm_product_id) {
-                    return $rm;
+                    $cached_by_id = $rm;
+                    break;
                 }
             }
-            $row = $this->db->select('product_id, name, size')->get_where('product', array('product_id' => $rm_product_id))->row_array();
-            if (!empty($row)) return $row;
+            if ($cached_by_id === null) {
+                $row = $this->db->select('product_id, name, size')->get_where('product', array('product_id' => $rm_product_id))->row_array();
+                if (!empty($row)) $cached_by_id = $row;
+            }
         }
 
         $mat = strtoupper(trim((string)$material_type));
         $lbl = trim((string)$component_label);
         if ($mat === '' || ($mat !== 'SS' && $mat !== 'GI')) {
-            $mat = (stripos($lbl, 'SS') !== false || stripos($lbl, 'Stainless') !== false) ? 'SS' : 'GI';
+            if (!empty($cached_by_id['material_type'])) {
+                $mat = strtoupper(trim((string)$cached_by_id['material_type']));
+            } else {
+                $mat = (stripos($lbl, 'SS') !== false || stripos($lbl, 'Stainless') !== false || (!empty($cached_by_id['name']) && stripos($cached_by_id['name'], 'SS') !== false)) ? 'SS' : 'GI';
+            }
         }
 
         $dia = (float)$wire_dia_mm;
+        if ($dia <= 0 && !empty($cached_by_id['dia_mm'])) {
+            $dia = (float)$cached_by_id['dia_mm'];
+        }
+        if ($dia <= 0 && !empty($cached_by_id['size'])) {
+            $dia = (float)$cached_by_id['size'];
+        }
         if ($dia <= 0 && preg_match('/(\d+\.\d+)/', $lbl, $dm)) {
             $dia = (float)$dm[1];
         }
-        if ($dia <= 0) return null;
 
         $gname = strtoupper(trim((string)$grade_name));
         if ($gname === '' && (int)$grade_id > 0) {
@@ -355,6 +368,31 @@ class Productdesignmodel extends CI_Model
         } elseif ($lbl !== '' && preg_match('/(G304|38B|51A|52A|52B|62A|62B)/i', $lbl, $gm)) {
             $gname = strtoupper($gm[1]);
         }
+
+        // If rm_product_id > 0: return directly ONLY when no conflicting $gname was requested or cached product matches $gname!
+        if ($rm_product_id > 0 && $cached_by_id !== null) {
+            if ($gname === '') {
+                return $cached_by_id;
+            }
+            $cached_gname = strtoupper(trim((string)($cached_by_id['grade_name'] ?? '')));
+            if ($cached_gname === $gname || ($cached_gname === '' && !empty($cached_by_id['name']) && stripos($cached_by_id['name'], $gname) !== false)) {
+                return $cached_by_id;
+            }
+            // Cached product is a different grade (e.g. GI BOM pointing to 62A while entry/plan is 38B or 52B):
+            // Search (material + dia + $gname) FIRST below, and fall back to $cached_by_id only if no grade-specific RM wire exists!
+            if ($dia > 0) {
+                foreach ($rm_cache as $rm) {
+                    if (strtoupper($rm['material_type']) === $mat
+                        && abs((float)$rm['dia_mm'] - $dia) <= 0.006
+                        && strtoupper(trim((string)$rm['grade_name'])) === $gname) {
+                        return $rm;
+                    }
+                }
+            }
+            return $cached_by_id;
+        }
+
+        if ($dia <= 0) return null;
 
         // 1. Exact match: material + dia (<= 0.006mm tol) + grade
         if ($gname !== '') {

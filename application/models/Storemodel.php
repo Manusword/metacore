@@ -62,14 +62,14 @@ class Storemodel extends CI_Model
     public function update_stock($task,$comment,$value)
 	{
         $today=date("Y-m-d H:i:s");
-        $user_email=$this->session->userdata('login_emp_id');
+        $user_email=(string)($this->session->userdata('login_emp_id') ?: ($this->session->userdata('login_username') ?: '0'));
         
         if(!empty($value[0])){$product_id = (int)$value[0];}else{$product_id = '';}
         if(!empty($value[1])){$lotno = trim((string)$value[1]);}else{$lotno = '';}
         if(!empty($value[2])){$grade = trim((string)$value[2]);}else{$grade = '';}
-        if(!empty($value[3])){$qty = round(floatval($value[3]));}else{$qty = 0;}
-        if(!empty($value[4])){$cost = round(floatval($value[4]));}else{$cost = 0;}
-        if(!empty($value[5])){$pkg = round(floatval($value[5]));}else{$pkg = 0;}
+        if(!empty($value[3])){$qty = round(floatval($value[3]), 2);}else{$qty = 0.0;}
+        if(!empty($value[4])){$cost = round(floatval($value[4]), 2);}else{$cost = 0.0;}
+        if(!empty($value[5])){$pkg = (int)round(floatval($value[5]));}else{$pkg = 0;}
         if(!empty($value[6])){$status = (int)$value[6];}else{$status = 0;}
         
         if(!empty($product_id) and $product_id>0)
@@ -89,7 +89,9 @@ class Storemodel extends CI_Model
                     $grade = $existing_stock['product_grade_id'];
                 }
             } elseif (empty($lotno)) {
-                $existing_stock = $this->db->get_where('product_stock', array('product_id' => $product_id, 'product_grade_id' => $grade))->row_array();
+                $existing_stock = $this->db->order_by('recive_stock_level', 'DESC')
+                                           ->get_where('product_stock', array('product_id' => $product_id, 'product_grade_id' => $grade))
+                                           ->row_array();
                 if (empty($existing_stock) && $task === "SUB") {
                     // Fallback to legacy empty-grade row when deducting stock
                     $existing_stock = $this->db->order_by('recive_stock_level', 'DESC')
@@ -105,44 +107,60 @@ class Storemodel extends CI_Model
             }
             //check product is exits or not
             $res = $this->get_stock_product_lot_grade($product_id,$lotno,$grade);
+            if (empty($res) && $task === "SUB" && $lotno !== '') {
+                // If deducting with an explicit Heat/Lot tag against legacy blank-lot stock, match largest positive row for this product/grade
+                $fb_stock = $this->db->order_by('recive_stock_level', 'DESC')
+                                     ->get_where('product_stock', array('product_id' => $product_id, 'product_grade_id' => $grade))
+                                     ->row_array();
+                if (empty($fb_stock)) {
+                    $fb_stock = $this->db->order_by('recive_stock_level', 'DESC')
+                                         ->get_where('product_stock', array('product_id' => $product_id))
+                                         ->row_array();
+                }
+                if (!empty($fb_stock) && floatval($fb_stock['recive_stock_level']) > 0) {
+                    $lotno = $fb_stock['lotno'];
+                    $grade = $fb_stock['product_grade_id'];
+                    $res = array($fb_stock);
+                }
+            }
             if(!empty($res) and $res[0]['product_stock_id']>0)
             {
                     //update stock
                         //old stock details
                         $product_stock_id = $res[0]['product_stock_id'];
-                        $old_qty = (int)$res[0]['recive_stock_level'];
-                        $old_cost = (int)$res[0]['recive_stock_level_cost'];
-                        $old_pkg = (int)$res[0]['pkg'];
+                        $old_qty = round(floatval($res[0]['recive_stock_level']), 2);
+                        $old_cost = round(floatval($res[0]['recive_stock_level_cost']), 2);
+                        $old_pkg = (int)round(floatval($res[0]['pkg']));
                         
                         //task action
                         if($task == "ADD")
                         {
-                            $now_qty = round($old_qty + (int)$qty); 
-                            $now_cost = round($old_cost + (int)$cost); 
-                            $now_pkg = round($old_pkg + (int)$pkg);
+                            $now_qty = round($old_qty + $qty, 2); 
+                            $now_cost = round($old_cost + $cost, 2); 
+                            $now_pkg = (int)round($old_pkg + $pkg);
                         }
                         elseif($task == "SUB")
                         {
-                            $now_qty = round($old_qty-(int)$qty); 
-                            $now_cost = round($old_cost-(int)$cost); 
-                            $now_pkg = round($old_pkg-(int)$pkg); 
+                            $now_qty = round($old_qty - $qty, 2); 
+                            $now_cost = round($old_cost - $cost, 2); 
+                            $now_pkg = (int)round($old_pkg - $pkg); 
                             
                         }
                         else
                         {
-                            $now_qty = $qty;
-                            $now_cost = $cost;
-                            $now_pkg = $pkg;
+                            $now_qty = round($qty, 2);
+                            $now_cost = round($cost, 2);
+                            $now_pkg = (int)$pkg;
                         }
                         
-                        if($now_qty < 0){$now_qty = 0;}
-                        if($now_cost < 0){$now_cost = 0;}
+                        if($now_qty < 0){$now_qty = 0.0;}
+                        if($now_cost < 0){$now_cost = 0.0;}
                         if($now_pkg < 0){$now_pkg = 0;}
 
                         //updating stock table
                         $data=array(
-                            'recive_stock_level'=>"$now_qty",
-                            'recive_stock_level_cost'=>"$now_cost",
+                            'recive_stock_level'=>number_format($now_qty, 2, '.', ''),
+                            'recive_stock_level_cost'=>number_format($now_cost, 2, '.', ''),
                             'pkg'=>"$now_pkg",
                             'status'=>"$status",
                             'update_by'=>"$user_email",
@@ -156,12 +174,12 @@ class Storemodel extends CI_Model
             {
                     //new entry in stock (never allow negative values; SUB without existing stock stays at 0)
                     if ($task == "SUB") {
-                        $now_qty = 0;
-                        $now_cost = 0;
+                        $now_qty = 0.0;
+                        $now_cost = 0.0;
                         $now_pkg = 0;
                     } else {
-                        $now_qty = max(0, (float)$qty);
-                        $now_cost = max(0, (float)$cost);
+                        $now_qty = max(0, round((float)$qty, 2));
+                        $now_cost = max(0, round((float)$cost, 2));
                         $now_pkg = max(0, (int)$pkg);
                     }
 
@@ -169,14 +187,17 @@ class Storemodel extends CI_Model
                         'product_id'=>"$product_id",
                         'lotno'=>"$lotno",
                         'product_grade_id'=>"$grade",
-                        'recive_stock_level'=>"$now_qty",
-                        'recive_stock_level_cost'=>"$now_cost",
+                        'recive_stock_level'=>number_format($now_qty, 2, '.', ''),
+                        'recive_stock_level_cost'=>number_format($now_cost, 2, '.', ''),
                         'pkg'=>"$now_pkg",
                         'status'=>"$status",
                         'save_by'=>"$user_email",
                         'save_date'=>"$today",
+                        'update_by'=>"$user_email",
+                        'update_date'=>"$today",
                     );
-                    $product_stock_id = $this->Mymodel->insertdata_withid('product_stock',$data);
+                    $this->db->insert('product_stock', $data);
+                    $product_stock_id = intval($this->db->insert_id());
             }// if(!empty($res) and $res[0]['product_stock_id ']>0){
 
 
@@ -188,14 +209,14 @@ class Storemodel extends CI_Model
                 'product_id'=>"$product_id",
                 'lotno'=>"$lotno",
                 'product_grade_id'=>"$grade",
-                'recive_stock_level'=>"$now_qty",
-                'recive_stock_level_cost'=>"$now_cost",
+                'recive_stock_level'=>number_format($now_qty, 2, '.', ''),
+                'recive_stock_level_cost'=>number_format($now_cost, 2, '.', ''),
                 'pkg'=>"$now_pkg",
                 'status'=>"$status",
                 'save_by'=>"$user_email",
                 'save_date'=>"$today",
             );
-            $this->Mymodel->insertdata('product_stock_his',$data);
+            $this->db->insert('product_stock_his', $data);
 
         }
         else
@@ -392,15 +413,29 @@ class Storemodel extends CI_Model
     }//function close
 
 
-    //-------get lotno list form product id
+    //-------get lotno list form product id (no join fan-out!)
     public function get_all_lotno_list_with_product_id($product_id)
 	{
-        $sql = "SELECT  A.lotno,A.product_grade_id,sum(recive_stock_level) as qty,S.name as sname,B.invoice_date
-                FROM product_stock as A
-                LEFT JOIN product_invoice_entry_details as B ON B.lotno = A.lotno
-                LEFT JOIN supplier as S ON S.id = B.supplier_id
-                WHERE A.product_id='$product_id' and A.recive_stock_level>'0' GROUP BY A.lotno ORDER BY B.invoice_date ASC
-                ";
+        $pid = (int)$product_id;
+        $sql = "SELECT A.lotno, A.product_grade_id, A.qty, S.name AS sname, B.invoice_date
+                FROM (
+                    SELECT product_id, lotno, MAX(product_grade_id) AS product_grade_id,
+                           ROUND(SUM(recive_stock_level), 2) AS qty
+                    FROM product_stock
+                    WHERE product_id = '$pid' AND recive_stock_level > 0
+                    GROUP BY product_id, lotno
+                ) AS A
+                LEFT JOIN (
+                    SELECT D.product_id, D.lotno,
+                           MIN(COALESCE(I.invoice_date, D.invoice_date)) AS invoice_date,
+                           MAX(COALESCE(I.supplier_id, D.supplier_id)) AS supplier_id
+                    FROM product_invoice_entry_details D
+                    LEFT JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+                    WHERE D.product_id = '$pid' AND COALESCE(D.lotno, '') != ''
+                    GROUP BY D.product_id, D.lotno
+                ) AS B ON B.lotno = A.lotno AND B.product_id = A.product_id
+                LEFT JOIN supplier AS S ON S.id = B.supplier_id
+                ORDER BY (CASE WHEN COALESCE(A.lotno, '') = '' THEN 1 ELSE 0 END) ASC, B.invoice_date ASC, A.lotno ASC";
         $query = $this->db->query($sql);
         return $query->result_array();
     }//function close
@@ -1162,10 +1197,12 @@ class Storemodel extends CI_Model
         return $query->result_array();
     }//function close
 
-    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil = 'Coil') {
+    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil = 'Coil', $lot_no = '', $custom_remarks = '') {
         $today = date("Y-m-d H:i:s");
-        $user_email = $this->session->userdata('login_emp_id');
+        $emp_id = intval($this->session->userdata('login_emp_id') ?: 0);
+        $user_str = (string)($emp_id > 0 ? $emp_id : ($this->session->userdata('login_username') ?: 'API'));
         $product_id = (int)$product_id;
+        $lot_no = substr(trim((string)$lot_no), 0, 100);
         if ($product_id <= 0 || floatval($qty) <= 0) return;
 
         // Normalize dept — RM issue from Store always lands in WIP
@@ -1221,17 +1258,18 @@ class Storemodel extends CI_Model
             $upd = array(
                 'weight' => $new_weight,
                 'no_of_coils' => $new_coils,
-                'update_by' => $user_email,
+                'update_by' => $emp_id,
                 'update_date' => $today
             );
             if ($spec_label !== '') $upd['spec_label'] = $spec_label;
             if ($grade_id > 0) $upd['grade_id'] = $grade_id;
+            if ($task === "ADD" && $lot_no !== '') $upd['lot_no'] = $lot_no;
 
             $this->db->where('stock_id', $existing['stock_id']);
             $this->db->update('stock', $upd);
         } else {
             if ($task === "ADD") {
-                $this->db->insert('stock', array(
+                $ins_stk = array(
                     'stock_dept' => $dept,
                     'product_id' => $product_id,
                     'spec_label' => $spec_label,
@@ -1244,16 +1282,25 @@ class Storemodel extends CI_Model
                     'weight' => round(floatval($qty), 2),
                     'no_of_coils' => intval($pkg),
                     'unit' => $unit,
-                    'save_by' => $user_email,
+                    'lot_no' => $lot_no,
+                    'save_by' => $emp_id,
                     'save_date' => $today,
                     'update_by' => 0,
                     'update_date' => '0000-00-00 00:00:00'
-                ));
+                );
+                $this->db->insert('stock', $ins_stk);
             }
         }
         
-        // 2. Insert stock_inout
+        // 2. Insert stock_inout (preserving lot_no & exact remarks)
         $this->ensure_stock_inout_table();
+        $eff_lot = $lot_no !== '' ? $lot_no : (!empty($existing['lot_no']) ? trim((string)$existing['lot_no']) : '');
+        $rem_str = trim((string)$custom_remarks);
+        if ($rem_str === '') {
+            $rem_str = ($task === "ADD")
+                ? ('Issued from Store to ' . $dept . ($eff_lot !== '' ? ' [Heat/Lot: ' . $eff_lot . ']' : ''))
+                : ('Reversed Store Issue from ' . $dept . ($eff_lot !== '' ? ' [Heat/Lot: ' . $eff_lot . ']' : ''));
+        }
         $inout_data = array(
             'inout' => ($task === "ADD") ? 'IN' : 'OUT',
             'in_from' => ($task === "ADD") ? 'Store' : $dept,
@@ -1271,8 +1318,9 @@ class Storemodel extends CI_Model
             'weight' => round(floatval($qty), 2),
             'no_of_coils' => intval($pkg),
             'unit' => $unit,
-            'remarks' => ($task === "ADD") ? 'Issued from Store to WIP' : 'Reversed Store Issue from WIP',
-            'save_by' => $user_email,
+            'lot_no' => $eff_lot,
+            'remarks' => $rem_str,
+            'save_by' => $user_str,
             'save_date' => $today,
             'update_by' => 0,
             'update_date' => '0000-00-00 00:00:00'

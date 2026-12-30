@@ -641,12 +641,38 @@ class Welcome extends CI_Controller {
 	}//function close
 	
 
+	private function getActiveCompanyConfig()
+	{
+		$cid = intval($this->session->userdata('company_id'));
+		if ($cid > 0) {
+			$row = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+			if (!empty($row)) {
+				return $row;
+			}
+		}
+		$row = $this->db->where('prime_company', 1)->limit(1)->get('company')->row_array();
+		return !empty($row) ? $row : array();
+	}
+
+	private function getCompanyMailRecipients($comp = null)
+	{
+		if (!is_array($comp)) {
+			$comp = $this->getActiveCompanyConfig();
+		}
+		$raw = !empty($comp['po_email_list']) ? $comp['po_email_list'] : ($comp['email'] ?? '');
+		$out = array();
+		foreach (explode(',', (string)$raw) as $m) {
+			$m = trim($m);
+			if ($m !== '') {
+				$out[] = $m;
+			}
+		}
+		return $out;
+	}
+
 	public function production_daily_mail()
 	{
-		$sql = "SELECT details4 FROM company_profile where id=20 ";
-		$query = $this->db->query($sql);
-		$res8 = $query->result_array();
-		$mail_list = explode(',',$res8[0]['details4']);
+		$mail_list = $this->getCompanyMailRecipients();
 		
 		$current_date = date('d-m-Y');
 		$yesterday_date = date( "d-m-Y",strtotime("-1 day",strtotime($current_date)));
@@ -664,10 +690,7 @@ class Welcome extends CI_Controller {
 	
 	public function sch_supp_daily_mail()
 	{
-		$sql = "SELECT details6 FROM company_profile where id=20 ";
-		$query = $this->db->query($sql);
-		$res8 = $query->result_array();
-		$mail_list = explode(',',$res8[0]['details6']);
+		$mail_list = $this->getCompanyMailRecipients();
 
 		$year = date('Y');
 		$month = date('m');
@@ -685,10 +708,7 @@ class Welcome extends CI_Controller {
 
 	public function hr_daily_mail()
 	{
-		$sql = "SELECT details8 FROM company_profile where id=20 ";
-		$query = $this->db->query($sql);
-		$res8 = $query->result_array();
-		$mail_list = explode(',',$res8[0]['details8']);
+		$mail_list = $this->getCompanyMailRecipients();
 		
 		
 		$current_date= date('Y-m-d');
@@ -710,10 +730,7 @@ class Welcome extends CI_Controller {
 
 	public function hr_daily_summary_mail()
 	{
-		$sql = "SELECT details8 FROM company_profile where id=20 ";
-		$query = $this->db->query($sql);
-		$res8 = $query->result_array();
-		$mail_list = explode(',',$res8[0]['details8']);
+		$mail_list = $this->getCompanyMailRecipients();
 		$current_date= date('Y-m-d');
 		$yesterday_date = date( "d-m-Y",strtotime("-1 day",strtotime($current_date)));
 		$result['search_date'] = $this->Base->add_no_of_days_in_date_ymd(date("Y-m-d"),'-1');
@@ -726,10 +743,7 @@ class Welcome extends CI_Controller {
 
 	public function hr_daily_summary_mail2()
 	{
-		$sql = "SELECT details8 FROM company_profile where id=20 ";
-		$query = $this->db->query($sql);
-		$res8 = $query->result_array();
-		$mail_list = explode(',',$res8[0]['details8']);
+		$mail_list = $this->getCompanyMailRecipients();
 		$current_date= date('Y-m-d');
 		
 		$yesterday_date = date( "d-m-Y",strtotime("-1 day",strtotime($current_date)));
@@ -771,15 +785,15 @@ class Welcome extends CI_Controller {
 	//function 2
 	public function daily_mail()
 	{
-		$sql = "SELECT details1,details2,details4 FROM company_profile where id=20 ";
-		$query = $this->db->query($sql);
-		$res8 = $query->result_array();
-		if($res8[0]['details1'] == "Yes" and $res8[0]['details2'] <=  date('Y-m-d H:i:s'))
+		$comp = $this->getActiveCompanyConfig();
+		$cid = intval($comp['company_id'] ?? 0);
+		$enabled = strtoupper(trim((string)($comp['morning_mail_enabled'] ?? '')));
+		$next_run = trim((string)($comp['morning_mail_next_run'] ?? ''));
+		if ($cid > 0 && $enabled === 'YES' && ($next_run === '' || $next_run <= date('Y-m-d H:i:s')))
 		{
 			$current_saved_date = date('Y-m-d 11:00:00');
-			$next_date = date( "Y-m-d H:i:s",strtotime("+1 day",strtotime($current_saved_date)));;
-			$sql = "update company_profile set details2 = '$next_date' WHERE id=20 ";
-			$query = $this->db->query($sql);
+			$next_date = date("Y-m-d H:i:s", strtotime("+1 day", strtotime($current_saved_date)));
+			$this->db->where('company_id', $cid)->update('company', array('morning_mail_next_run' => $next_date));
 			
 			//$this->hr_daily_mail();
 			//$this->hr_daily_summary_mail2();
@@ -1389,23 +1403,20 @@ class Welcome extends CI_Controller {
 
 	public function put_missing_absent()
 	{
-		// 1️⃣ Company config
-		$company = $this->db->select('details2, details3')
-			->where('id', 19)
-			->get('company_profile')
-			->row_array();
+		// 1️⃣ Company config (from company table, never company_profile)
+		$company = $this->getActiveCompanyConfig();
 
 		// Safety checks
 		if (
 			empty($company) ||
-			$company['details2'] !== 'Yes' ||
-			empty($company['details3'])
+			strtoupper(trim((string)($company['att_auto_absent_enabled'] ?? ''))) !== 'YES' ||
+			empty($company['att_auto_absent_next_run'])
 		) {
 			return;
 		}
 
 		// 2️⃣ Dates setup
-		$startDate = new DateTime(date('Y-m-d', strtotime($company['details3'])));
+		$startDate = new DateTime(date('Y-m-d', strtotime($company['att_auto_absent_next_run'])));
 		$endDate   = new DateTime(date('Y-m-d')); // TODAY included
 
 
@@ -1434,17 +1445,19 @@ class Welcome extends CI_Controller {
 
 	public function yesterday_emp_attend_api()
 	{
-		$company_id = $this->session->userdata('company_id'); 
-		$company = $this->db->select('details2, details3')
-							->where('id', 19)
-							->get('company_profile')
-							->row_array();
+		$company = $this->getActiveCompanyConfig();
+		$company_id = intval($company['company_id'] ?? 0);
 
-		if (empty($company) || ($company['details2'] ?? '') !== "Yes" || ($company['details3'] ?? '') > date('Y-m-d H:i:s')) {
+		if (
+			$company_id <= 0 ||
+			strtoupper(trim((string)($company['att_auto_absent_enabled'] ?? ''))) !== 'YES' ||
+			empty($company['att_auto_absent_next_run']) ||
+			$company['att_auto_absent_next_run'] > date('Y-m-d H:i:s')
+		) {
 			return; // Exit if not scheduled
 		}
 		
-		$current_saved_date = $company['details3']; //2026-01-04 08:00:00
+		$current_saved_date = $company['att_auto_absent_next_run']; //2026-01-04 08:00:00
 		$yesterday_time     = strtotime("-1 day", strtotime($current_saved_date));//1767407400
 		$yesterday_Days = date('D', $yesterday_time);
 		
@@ -1490,9 +1503,9 @@ class Welcome extends CI_Controller {
 
 		// Update next run date
 		$next_date = date("Y-m-d H:i:s", strtotime("+1 day", strtotime($current_saved_date)));
-		$this->db->set('details3', $next_date)
-				->where('id', 19)
-				->update('company_profile');
+		$this->db->set('att_auto_absent_next_run', $next_date)
+				->where('company_id', $company_id)
+				->update('company');
 	
 	}
 
@@ -1501,13 +1514,15 @@ class Welcome extends CI_Controller {
 	
 	public function last_shift_auto_out_emp_attend_api()
 	{
-		$company_id = $this->session->userdata('company_id'); 
-		$company = $this->db->query("SELECT details5, details6, details8, details9, details10 
-									FROM company_profile 
-									WHERE id = 19")
-							->row_array();
+		$company = $this->getActiveCompanyConfig();
+		$company_id = intval($company['company_id'] ?? 0);
 
-		if (empty($company) || ($company['details5'] ?? '') !== "Yes" || ($company['details6'] ?? '') > date('Y-m-d H:i:s')) {
+		if (
+			$company_id <= 0 ||
+			strtoupper(trim((string)($company['att_auto_out_enabled'] ?? ''))) !== 'YES' ||
+			empty($company['att_auto_out_next_run']) ||
+			$company['att_auto_out_next_run'] > date('Y-m-d H:i:s')
+		) {
 			return;
 		}
 
@@ -1551,7 +1566,7 @@ class Welcome extends CI_Controller {
 		}
 
 		// Send email if required
-		if (!empty($emp_list_for_mail) && $company['details9'] === "Yes") {
+		if (!empty($emp_list_for_mail) && strtoupper(trim((string)($company['mail_enabled'] ?? 'Yes'))) === 'YES') {
 			$body = "These Employees didn't OUT punch into the machine:<br><br>" .
 					implode(",", $emp_list_for_mail) .
 					"<br><br>System auto-outed these employees at their shift time.<br><br>
@@ -1559,16 +1574,14 @@ class Welcome extends CI_Controller {
 					Thank You.<br><br>
 					<span style='color:red;'>This is a system-generated email. No need to reply.</span>";
 
-			foreach (explode(",", $company['details10']) as $to) {
-				if (trim($to)) {
-					$this->Base->send_mail($to, "Attendance Punch Missing", $body);
-				}
+			foreach ($this->getCompanyMailRecipients($company) as $to) {
+				$this->Base->send_mail($to, "Attendance Punch Missing", $body);
 			}
 		}
 
 		// Update next execution time
-		$next_date = date("Y-m-d H:i:s", strtotime("+12 hours", strtotime($company['details6'])));
-		$this->db->query("UPDATE company_profile SET details6 = '$next_date' WHERE id = 19");
+		$next_date = date("Y-m-d H:i:s", strtotime("+12 hours", strtotime($company['att_auto_out_next_run'])));
+		$this->db->where('company_id', $company_id)->update('company', array('att_auto_out_next_run' => $next_date));
 	}
 
 	public function isValidDateTime($datetime, $format = 'Y-m-d H:i:s') {
@@ -2271,18 +2284,15 @@ class Welcome extends CI_Controller {
 
 	private function notifyHRForMissingEmployee($emp_code, $date_time)
 	{
-		$company_id = $this->session->userdata('company_id'); 
+		$comp = $this->getActiveCompanyConfig();
 		$body = "New attendance punch by $emp_code at $date_time. 
 				But this employee is not created in ERP.<br>
 				Please create this employee in ERP.<br><br>
 				Thank You.<br>
 				<span style='color:red;'>This is a system generated email. No need to reply.</span>";
 
-		$sql = "SELECT details9, details10 FROM company_profile WHERE id=19";
-		$res = $this->db->query($sql)->row_array();
-
-		if ($res['details9'] === "Yes" && !empty($res['details10'])) {
-			foreach (explode(",", $res['details10']) as $to) {
+		if (strtoupper(trim((string)($comp['mail_enabled'] ?? 'Yes'))) === 'YES') {
+			foreach ($this->getCompanyMailRecipients($comp) as $to) {
 				$this->Base->send_po_mail($to, "Emp_code: $emp_code : $date_time", $body);
 			}
 		}

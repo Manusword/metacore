@@ -190,12 +190,21 @@ class Multibotmodel extends CI_Model
         $notes = array();
         foreach ($bots as $bot) {
             $offset = intval($bot['last_update_id']) + 1;
-            $res = $this->Telegrammodel->tg_request($bot['bot_token'], 'getUpdates', array(
+            $poll_params = array(
                 'offset'          => $offset,
                 'limit'           => 10,
                 'timeout'         => 0,
                 'allowed_updates' => array('message', 'callback_query'),
-            ));
+            );
+            $res = $this->Telegrammodel->tg_request($bot['bot_token'], 'getUpdates', $poll_params);
+            if (empty($res['ok'])) {
+                $err_desc = (string)($res['description'] ?? ($res['error'] ?? ''));
+                // Auto-clear blocking webhook if webhook_url is empty in ERP DB
+                if (stripos($err_desc, 'webhook') !== false && trim((string)($bot['webhook_url'] ?? '')) === '') {
+                    $this->Telegrammodel->tg_request($bot['bot_token'], 'deleteWebhook', array('drop_pending_updates' => false));
+                    $res = $this->Telegrammodel->tg_request($bot['bot_token'], 'getUpdates', $poll_params);
+                }
+            }
             if (empty($res['ok']) || empty($res['result'])) continue;
             $max_id = intval($bot['last_update_id']);
             foreach ($res['result'] as $u) {
@@ -224,6 +233,12 @@ class Multibotmodel extends CI_Model
         $bot = $this->get_bot_by_role($role, $cid);
         if (empty($bot) || empty($bot['bot_token'])) return array('handled' => false);
         $token = $bot['bot_token'];
+
+        // Atomic update_id deduplication BEFORE file download or LLM call
+        $upd_id = intval($u['update_id'] ?? 0);
+        if ($upd_id > 0 && !$this->Telegrammodel->claim_update_id($role, $upd_id, $cid)) {
+            return array('handled' => false, 'duplicate_update' => true);
+        }
 
         // Inline button callback
         if (!empty($u['callback_query'])) {
@@ -259,10 +274,10 @@ class Multibotmodel extends CI_Model
         if ($text === '/start' || $text === '/help') {
             $guides = array(
                 'purchase'   => "📥 <b>Purchase Entry Bot Connected!</b>\nSend a <b>Photo or PDF</b> of any Purchase Invoice.\n• Missing products are <b>auto-created</b> first (SS=7223 / GI=7217)!\n• Then invoice entry is previewed for 1-tap Save.",
-                'production' => "⚙️ <b>Production Register Bot Connected!</b>\nSend a <b>Photo</b> of your Production Register page.\n• AI extracts Machine, Product, Qty, Scrap & Operator.\n• Tap Confirm to save straight into Production.",
-                'qc'         => "🔬 <b>QC Testing Bot Connected!</b>\nSend a <b>Photo</b> of your QC Spool Testing Register.\n• AI extracts Spool No, Dia, Lay, Breaking Load (kN), UTS & Decision.\n• Tap Confirm to save straight into QC.",
-                'dispatch'   => "🚚 <b>Dispatch Invoice Bot Connected!</b>\nJust type any <b>Customer Name</b> (e.g. <code>ABC</code> or <code>Sharma</code>).\n• I will show their <b>Pending Order Schedule items</b>.\n• Reply with Item# &amp; Qty (e.g. <code>1 500</code> or <code>1:500, 2:300</code>) to create the Sale Invoice!",
-                'todo'       => "📝 <b>AI To-Do List Bot Connected!</b>\nWrite anything in rough Hindi, Hinglish or English!\nExample: <i>\"kal subah 10 baje balaji wire ko payment call karna hai urgent\"</i>\n• AI will fix spelling/grammar, detect date, time &amp; priority, and add it straight to your <b>ERP To-Do List</b>!",
+                'production' => "⚙️ <b>Production Register Bot Connected!</b>\nSend a <b>Photo</b> of your Production Register page.\n• AI extracts Machine, Product, Qty, Scrap &amp; Operator.\n• Tap Confirm to save straight into Production &amp; FG/WIP Stock.",
+                'qc'         => "🔬 <b>QC Testing Bot Connected!</b>\n• <b>Spool QC:</b> Send a photo of Daily Spool QC Sheet (MCI-QC-SPT-04).\n• <b>Incoming RM QC:</b> Send Mill TC / Supplier Invoice photo with caption <code>/rmqc</code> or <code>RM TC</code>.",
+                'dispatch'   => "🚚 <b>Dispatch Invoice Bot Connected!</b>\n• Type any <b>Customer Name</b> (e.g. <code>ABC</code>) to view Pending Schedule Items &amp; create a Sale Invoice.\n• Or ask <code>/orders</code>, <code>pending</code>, <code>today</code>, or <code>aaj kitna dispatch hua</code>!",
+                'todo'       => "📝 <b>AI To-Do List Bot Connected!</b>\n• Write anything in rough Hindi, Hinglish or English to add a cleaned task!\n• Type <code>/today</code> or <code>/list</code> anytime to view your open tasks.",
             );
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
                 'chat_id' => $chat_id, 'text' => $guides[$role] ?? 'Connected!', 'parse_mode' => 'HTML'
@@ -280,16 +295,37 @@ class Multibotmodel extends CI_Model
             return $this->_handle_dispatch_bot_message($chat_id, $text, $sender, $token, $cid);
         }
 
-        // Route Production & QC Bots -> Handwritten Multi-Row Sheet Vision + Clarification + Table Approval
-        if ($role === 'production' || $role === 'qc') {
+        // Extract optimal photo / document metadata once
+        $file_id        = '';
+        $file_unique_id = '';
+        $msg_type       = 'photo';
+        if (!empty($msg['photo']) && is_array($msg['photo'])) {
+            $best           = $this->Telegrammodel->pick_optimal_photo($msg['photo']);
+            $file_id        = $best['file_id'] ?? '';
+            $file_unique_id = $best['file_unique_id'] ?? '';
+            $msg_type       = 'photo';
+        } elseif (!empty($msg['document']['file_id'])) {
+            $dmime          = strtolower((string)($msg['document']['mime_type'] ?? ''));
+            $file_id        = $msg['document']['file_id'];
+            $file_unique_id = $msg['document']['file_unique_id'] ?? '';
+            $msg_type       = ($dmime === 'application/pdf') ? 'pdf' : 'photo';
+        }
+
+        // Detect Incoming RM QC / Mill TC intent on QC bot (caption or /rmqc mentions rm, tc, mill, incoming, invoice)
+        $is_rm_qc = ($role === 'qc' && $text !== '' && preg_match('/(^\/rmqc\b|\b(?:rm|tc|mtc|mill|incoming|invoice)\b)/i', $text));
+        if ($is_rm_qc && $file_id === '') {
+            $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                'chat_id'             => $chat_id,
+                'text'                => "🧪 <b>Incoming RM Wire QC Mode</b>\nPlease send a clear <b>Photo or PDF</b> of the Supplier Mill TC / RM Invoice with caption <code>/rmqc</code> or <code>RM TC</code>.",
+                'parse_mode'          => 'HTML',
+                'reply_to_message_id' => $msg_id,
+            ));
+            return array('handled' => true, 'note' => 'Prompted for RM QC photo');
+        }
+
+        // Route Production & FG Spool QC Bots -> Handwritten Multi-Row Sheet Vision + Clarification + Table Approval
+        if (($role === 'production' || $role === 'qc') && !$is_rm_qc) {
             $this->load->model('Sheetbotmodel');
-            $file_id = '';
-            if (!empty($msg['photo']) && is_array($msg['photo'])) {
-                $last = end($msg['photo']);
-                $file_id = $last['file_id'] ?? '';
-            } elseif (!empty($msg['document']['file_id'])) {
-                $file_id = $msg['document']['file_id'];
-            }
             if ($file_id === '') {
                 return $this->Sheetbotmodel->handle_text($role, $chat_id, $text, $sender, $msg_id, $token, $cid);
             }
@@ -301,21 +337,13 @@ class Multibotmodel extends CI_Model
             return $this->Sheetbotmodel->handle_photo($role, $chat_id, $dl, $text, $sender, $msg_id, $token, $cid);
         }
 
-        // Route Purchase Bot -> Photo/PDF AI Scan
+        // Route Purchase Bot (or Incoming RM QC on QC Bot) -> Photo/PDF AI Scan
         $action_map = array(
             'purchase'   => 'create_purchase_invoice',
             'production' => 'create_production_entry',
-            'qc'         => 'create_qc_fg_test',
+            'qc'         => $is_rm_qc ? 'create_qc_rm_test' : 'create_qc_fg_test',
         );
         $forced_action = $action_map[$role] ?? 'create_purchase_invoice';
-
-        $file_id = '';
-        if (!empty($msg['photo']) && is_array($msg['photo'])) {
-            $last = end($msg['photo']);
-            $file_id = $last['file_id'] ?? '';
-        } elseif (!empty($msg['document']['file_id'])) {
-            $file_id = $msg['document']['file_id'];
-        }
 
         if ($file_id === '') {
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
@@ -348,7 +376,8 @@ class Multibotmodel extends CI_Model
             }
         }
 
-        $scan_hint = $text !== '' ? $text : "Extract this document strictly as {$forced_action}.";
+        $clean_caption = trim(preg_replace('/^\/rmqc\b\s*/i', '', $text));
+        $scan_hint = $clean_caption !== '' ? $clean_caption : "Extract this document strictly as {$forced_action}.";
         $ai = $this->Aimodel->vision_analyze($scan_hint, $dl['base64'], $dl['mime_type'], $forced_action, $cid, "TG-{$role}", 'TG:' . $sender, $fhash);
         if (empty($ai['ok'])) {
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
@@ -377,16 +406,27 @@ class Multibotmodel extends CI_Model
             return array('handled' => true, 'note' => 'Validation rejected');
         }
 
+        $prev_sum = (string)($prev['summary'] ?? 'Ready to save');
+        $expl_txt = trim((string)($ai['explanation'] ?? '')) !== '' ? (string)$ai['explanation'] : $prev_sum;
         $this->db->insert('ai_telegram_inbox', array(
             'company_id'      => $cid,
+            'update_id'       => $upd_id,
             'chat_id'         => $chat_id,
             'chat_title'      => $bot['bot_label'],
+            'message_id'      => $msg_id,
             'sender_name'     => $sender,
-            'detected_action' => $forced_action,
-            'payload_json'    => json_encode($payload, JSON_UNESCAPED_UNICODE),
-            'ai_explanation'  => (string)($prev['summary'] ?? ''),
-            'local_file'      => $dl['local_file'] ?? '',
+            'msg_type'        => $msg_type,
+            'caption_text'    => $text,
+            'file_id'         => $file_id,
+            'file_unique_id'  => $file_unique_id,
             'file_hash'       => $fhash,
+            'local_file'      => $dl['local_file'] ?? '',
+            'detected_action' => $forced_action,
+            'explanation'     => $expl_txt,
+            'payload_json'    => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            'preview_summary' => $prev_sum,
+            'record_id'       => '',
+            'record_ref'      => '',
             'status'          => 'Pending',
             'created_at'      => date('Y-m-d H:i:s'),
         ));
@@ -437,6 +477,170 @@ class Multibotmodel extends CI_Model
             VALUES (?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE step = VALUES(step), state_json = VALUES(state_json), updated_at = NOW()
         ", array($cid, $role, $chat_id, $step, $js));
+    }
+
+    private function _get_company_state($cid = 1)
+    {
+        $cid = intval($cid) ?: 1;
+        if ($this->db->table_exists('company')) {
+            $comp = $this->db->select('state')->get_where('company', array('company_id' => $cid))->row_array();
+            $st = trim((string)($comp['state'] ?? ''));
+            if ($st !== '') return $st;
+        }
+        return '';
+    }
+
+    private function _is_interstate_supply($customer_state, $cid = 1)
+    {
+        $cust_st = trim((string)$customer_state);
+        if ($cust_st === '') return false;
+        $comp_st = $this->_get_company_state($cid);
+        if ($comp_st === '') return false;
+        return (strcasecmp($cust_st, $comp_st) !== 0
+            && stripos($cust_st, $comp_st) === false
+            && stripos($comp_st, $cust_st) === false);
+    }
+
+    private function _extract_balanced_json($raw)
+    {
+        $s = trim((string)$raw);
+        if ($s === '') return null;
+        if (preg_match('/```(?:json)?\s*([\s\S]*?)```/i', $s, $m)) {
+            $cand = trim($m[1]);
+            $dec = json_decode($cand, true);
+            if (is_array($dec)) return $dec;
+            $s = $cand;
+        }
+        $dec = json_decode($s, true);
+        if (is_array($dec)) return $dec;
+
+        $len = strlen($s);
+        $start = strpos($s, '{');
+        while ($start !== false && $start < $len) {
+            $depth = 0;
+            $in_str = false;
+            $esc = false;
+            for ($i = $start; $i < $len; $i++) {
+                $ch = $s[$i];
+                if ($in_str) {
+                    if ($esc) {
+                        $esc = false;
+                    } elseif ($ch === '\\') {
+                        $esc = true;
+                    } elseif ($ch === '"') {
+                        $in_str = false;
+                    }
+                    continue;
+                }
+                if ($ch === '"') {
+                    $in_str = true;
+                } elseif ($ch === '{') {
+                    $depth++;
+                } elseif ($ch === '}') {
+                    $depth--;
+                    if ($depth === 0) {
+                        $slice = substr($s, $start, $i - $start + 1);
+                        $dec = json_decode($slice, true);
+                        if (is_array($dec)) return $dec;
+                        break;
+                    }
+                }
+            }
+            $start = strpos($s, '{', $start + 1);
+        }
+        return null;
+    }
+
+    private function _reply_dispatch_natural_query($chat_id, $q, $token, $cid)
+    {
+        $today = date('Y-m-d');
+        $dp_cnt = 0; $dp_amt = 0.0; $dp_kg = 0.0;
+        $recent_bills = array();
+
+        if ($this->db->table_exists('dispatch')) {
+            $dp = $this->db->query("
+                SELECT COUNT(DISTINCT D.dispatch_id) AS cnt, COALESCE(SUM(D.grandtotal2),0) AS amt
+                FROM dispatch D
+                WHERE DATE(D.entry_date) = ? AND COALESCE(D.is_it_cancel, 0) = 0
+            ", array($today))->row_array();
+            $dp_cnt = intval($dp['cnt'] ?? 0);
+            $dp_amt = round(floatval($dp['amt'] ?? 0), 2);
+
+            if ($this->db->table_exists('dispatch_details')) {
+                $dk = $this->db->query("
+                    SELECT COALESCE(SUM(DD.qty),0) AS kg
+                    FROM dispatch_details DD
+                    INNER JOIN dispatch D ON D.dispatch_id = DD.dispatch_id
+                    WHERE DATE(D.entry_date) = ? AND COALESCE(D.is_it_cancel, 0) = 0
+                ", array($today))->row_array();
+                $dp_kg = round(floatval($dk['kg'] ?? 0), 1);
+            }
+
+            $recent_bills = $this->db->query("
+                SELECT D.dispatch_no, D.grandtotal2, COALESCE(C.name, 'Customer') AS customer_name,
+                       COALESCE((SELECT SUM(DD.qty) FROM dispatch_details DD WHERE DD.dispatch_id = D.dispatch_id), 0) AS kg
+                FROM dispatch D
+                LEFT JOIN customer C ON C.id = D.customer_id
+                WHERE DATE(D.entry_date) = ? AND COALESCE(D.is_it_cancel, 0) = 0
+                ORDER BY D.dispatch_id DESC
+                LIMIT 5
+            ", array($today))->result_array();
+        }
+
+        $pend_lines = 0; $pend_kg = 0.0; $pend_custs = array();
+        if ($this->db->table_exists('customer_schedule_details') && $this->db->table_exists('customer_schedule')) {
+            $poq = $this->db->query("
+                SELECT COUNT(*) AS cnt,
+                       COALESCE(SUM(GREATEST(0, CAST(D.order_qty AS DECIMAL(12,2)) - CAST(COALESCE(D.send_qty,0) AS DECIMAL(12,2)))), 0) AS rem
+                FROM customer_schedule_details D
+                INNER JOIN customer_schedule S ON S.schedule_id = D.schedule_id
+                WHERE COALESCE(S.status,'Active') NOT IN ('Delete','Canceled','Closed')
+                  AND CAST(D.order_qty AS DECIMAL(12,2)) > CAST(COALESCE(D.send_qty,0) AS DECIMAL(12,2))
+            ")->row_array();
+            $pend_lines = intval($poq['cnt'] ?? 0);
+            $pend_kg    = round(floatval($poq['rem'] ?? 0), 1);
+
+            $pend_custs = $this->db->query("
+                SELECT COALESCE(C.name, CONCAT('Customer #', S.customer_id)) AS customer_name,
+                       COUNT(D.details_id) AS item_cnt,
+                       SUM(GREATEST(0, CAST(D.order_qty AS DECIMAL(12,2)) - CAST(COALESCE(D.send_qty,0) AS DECIMAL(12,2)))) AS rem_kg
+                FROM customer_schedule_details D
+                INNER JOIN customer_schedule S ON S.schedule_id = D.schedule_id
+                LEFT JOIN customer C ON C.id = S.customer_id
+                WHERE COALESCE(S.status,'Active') NOT IN ('Delete','Canceled','Closed')
+                  AND CAST(D.order_qty AS DECIMAL(12,2)) > CAST(COALESCE(D.send_qty,0) AS DECIMAL(12,2))
+                GROUP BY S.customer_id, C.name
+                ORDER BY rem_kg DESC
+                LIMIT 8
+            ")->result_array();
+        }
+
+        $lines = array(
+            "🚚 <b>Dispatch &amp; Pending Orders (" . date('d M Y') . ")</b>",
+            "",
+            "📅 <b>Today's Dispatch:</b> <b>{$dp_cnt}</b> Invoice(s) | <b>" . number_format($dp_kg, 1) . " Kg</b> | <b>₹" . number_format($dp_amt, 0) . "</b>",
+        );
+        if (!empty($recent_bills)) {
+            foreach ($recent_bills as $rb) {
+                $lines[] = "  • Inv #<b>{$rb['dispatch_no']}</b> — " . htmlspecialchars($rb['customer_name']) . " (" . number_format(floatval($rb['kg']), 1) . " Kg, ₹" . number_format(floatval($rb['grandtotal2']), 0) . ")";
+            }
+        }
+        $lines[] = "";
+        $lines[] = "📦 <b>Pending Order Queue:</b> <b>{$pend_lines}</b> line(s) | <b>" . number_format($pend_kg, 1) . " Kg</b>";
+        if (!empty($pend_custs)) {
+            foreach ($pend_custs as $pc) {
+                $lines[] = "  • <b>" . htmlspecialchars($pc['customer_name']) . "</b> — " . number_format(floatval($pc['rem_kg']), 1) . " Kg ({$pc['item_cnt']} items)";
+            }
+        }
+        $lines[] = "";
+        $lines[] = "👉 <i>Type any <b>Customer Name</b> above to pick items &amp; create a Sale Invoice!</i>";
+
+        $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+            'chat_id'    => $chat_id,
+            'text'       => implode("\n", $lines),
+            'parse_mode' => 'HTML',
+        ));
+        return array('handled' => true, 'note' => 'Replied dispatch natural query');
     }
 
     private function _handle_dispatch_bot_message($chat_id, $text, $sender, $token, $cid)
@@ -490,16 +694,18 @@ class Multibotmodel extends CI_Model
 
             $gst_amt = round($subtotal * 0.18, 2);
             $grand = round($subtotal + $gst_amt, 0);
+            $is_igst = $this->_is_interstate_supply($cust['state'] ?? '', $cid);
+            $gst_lbl = $is_igst ? 'IGST @ 18%' : 'CGST 9% + SGST 9%';
             $state = array('customer' => $cust, 'selected' => $selected, 'subtotal' => $subtotal, 'gst_amt' => $gst_amt, 'grand' => $grand, 'tot_kg' => $tot_kg);
             $this->_set_session($chat_id, 'confirm_invoice', $state, 'dispatch', $cid);
 
-            $lines = array("🧾 <b>Invoice Preview — {$cust['name']}</b>", "");
+            $lines = array("🧾 <b>Invoice Preview — " . htmlspecialchars($cust['name']) . "</b>", "");
             foreach ($selected as $k => $s) {
                 $lines[] = ($k + 1) . ". <b>" . htmlspecialchars($s['product_name']) . "</b>" . ($s['grade_name'] ? " ({$s['grade_name']})" : "") . "\n   Qty: <b>{$s['qty']} Kg</b> × ₹{$s['rate']} = ₹" . number_format($s['amount'], 2);
             }
             $lines[] = "";
             $lines[] = "Taxable: ₹" . number_format($subtotal, 2);
-            $lines[] = "GST @ 18%: ₹" . number_format($gst_amt, 2);
+            $lines[] = "{$gst_lbl}: ₹" . number_format($gst_amt, 2);
             $lines[] = "<b>GRAND TOTAL: ₹" . number_format($grand, 2) . "</b>";
 
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
@@ -518,8 +724,17 @@ class Multibotmodel extends CI_Model
             return array('handled' => true, 'note' => 'Dispatch preview ready');
         }
 
-        // STEP 1: Search Customer & Show Pending Schedule Items
+        // Natural dispatch / pending order queries (/orders, today, aaj, kitna, pending)
         $q = trim($text);
+        if (preg_match('/^(?:\/orders|\/pending|\/today|\/dispatch)\b/i', $q)
+            || preg_match('/\b(today|aaj|kitna|kitne|pending|orders?)\b/i', $q)) {
+            $exact_cust = $this->db->query("SELECT id FROM customer WHERE status='Active' AND LOWER(name) = LOWER(?) LIMIT 1", array($q))->row_array();
+            if (empty($exact_cust)) {
+                return $this->_reply_dispatch_natural_query($chat_id, $q, $token, $cid);
+            }
+        }
+
+        // STEP 1: Search Customer & Show Pending Schedule Items
         if (strlen($q) < 2) {
             $this->Telegrammodel->tg_request($token, 'sendMessage', array('chat_id' => $chat_id, 'text' => 'Please type at least 2 letters of the Customer Name.'));
             return array('handled' => true);
@@ -626,7 +841,7 @@ class Multibotmodel extends CI_Model
             $gst = floatval($st['gst_amt']);
             $grand = floatval($st['grand']);
             $roundoff = round($grand - ($sub + $gst), 2);
-            $is_igst = (!empty($cust['state']) && stripos($cust['state'], 'Rajasthan') === false);
+            $is_igst = $this->_is_interstate_supply($cust['state'] ?? '', $cid);
 
             $this->db->insert('dispatch', array(
                 'customer_id' => intval($cust['id']), 'customer_schedule_id' => intval($st['selected'][0]['schedule_id']),
@@ -720,7 +935,7 @@ class Multibotmodel extends CI_Model
         if ($raw === '') {
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(
                 'chat_id' => $chat_id,
-                'text'    => "✍️ Please type any task, reminder or note (e.g. <i>\"kal 11 baje steel wire rate puchhna hai urgent\"</i>).",
+                'text'    => "✍️ Please type any task, reminder or note (e.g. <i>\"kal 11 baje steel wire rate puchhna hai urgent\"</i>), or type <code>/today</code> / <code>/list</code>.",
                 'parse_mode' => 'HTML',
                 'reply_to_message_id' => $msg_id,
             ));
@@ -728,6 +943,75 @@ class Multibotmodel extends CI_Model
         }
 
         $today = date('Y-m-d');
+        $low_cmd = strtolower($raw);
+        if (in_array($low_cmd, array('/list', 'list', '/today', 'today', 'aaj'), true)) {
+            $this->load->model('Meetingmodel');
+            $this->Meetingmodel->ensure_schema();
+            $only_today = in_array($low_cmd, array('/today', 'today', 'aaj'), true);
+            $date_cond = $only_today
+                ? " AND ((target_date IS NOT NULL AND target_date != '0000-00-00' AND target_date <= " . $this->db->escape($today) . ") OR entry_date = " . $this->db->escape($today) . ") "
+                : "";
+            $tasks = $this->db->query("
+                SELECT mom_id, entry_type, title, review, resp, department, target_date, reminder_time, priority_label
+                FROM mom
+                WHERE (company_id = ? OR company_id = 0 OR company_id IS NULL)
+                  AND COALESCE(status, 'Pending') != 'Completed'
+                  {$date_cond}
+                ORDER BY
+                    CASE WHEN target_date IS NOT NULL AND target_date != '0000-00-00' AND target_date < ? THEN 0 ELSE 1 END ASC,
+                    FIELD(COALESCE(NULLIF(priority_label,''), 'Normal'), 'Urgent', 'High', 'Normal', 'Low') ASC,
+                    CASE WHEN target_date IS NULL OR target_date = '0000-00-00' THEN '9999-12-31' ELSE target_date END ASC,
+                    mom_id DESC
+                LIMIT 15
+            ", array(intval($cid) ?: 1, $today))->result_array();
+
+            if (empty($tasks)) {
+                $empty_msg = $only_today
+                    ? "✅ <b>No pending tasks due today!</b>\nType <code>/list</code> to see all open tasks, or send any note to add a new task."
+                    : "✅ <b>Your To-Do List is all clear!</b>\nSend any message to add a new task.";
+                $this->Telegrammodel->tg_request($token, 'sendMessage', array(
+                    'chat_id' => $chat_id, 'text' => $empty_msg, 'parse_mode' => 'HTML', 'reply_to_message_id' => $msg_id,
+                ));
+                return array('handled' => true, 'note' => 'Sent empty todo list');
+            }
+
+            $hdr_lbl = $only_today ? ("📋 <b>Today's &amp; Overdue Tasks (" . date('d M Y') . ")</b>") : "📋 <b>Open To-Do List (" . count($tasks) . ")</b>";
+            $lines = array($hdr_lbl, "");
+            $kb = array();
+            $btn_row = array();
+            foreach ($tasks as $idx => $tk) {
+                $tid   = intval($tk['mom_id']);
+                $ttl   = trim((string)($tk['title'] ?: $tk['review']));
+                $prio  = trim((string)($tk['priority_label'] ?: 'Normal'));
+                $td    = (!empty($tk['target_date']) && $tk['target_date'] !== '0000-00-00') ? date('d M', strtotime($tk['target_date'])) : '-';
+                $over  = (!empty($tk['target_date']) && $tk['target_date'] !== '0000-00-00' && $tk['target_date'] < $today) ? ' ⚠️OVERDUE' : '';
+                $tm    = !empty($tk['reminder_time']) ? (' ' . substr($tk['reminder_time'], 0, 5)) : '';
+                $lines[] = ($idx + 1) . ". <b>" . htmlspecialchars(mb_strimwidth($ttl, 0, 90, '...')) . "</b>"
+                         . "\n   📅 {$td}{$tm}{$over} | ⚡ {$prio}"
+                         . (!empty($tk['resp']) ? (' | 👤 ' . htmlspecialchars($tk['resp'])) : '') . " <i>(#{$tid})</i>";
+                if ($idx < 6) {
+                    $btn_row[] = array('text' => "✅ Done #" . ($idx + 1), 'callback_data' => "td_done:{$tid}");
+                    if (count($btn_row) === 3) {
+                        $kb[] = $btn_row;
+                        $btn_row = array();
+                    }
+                }
+            }
+            if (!empty($btn_row)) $kb[] = $btn_row;
+
+            $send_args = array(
+                'chat_id'             => $chat_id,
+                'text'                => implode("\n", $lines),
+                'parse_mode'          => 'HTML',
+                'reply_to_message_id' => $msg_id,
+            );
+            if (!empty($kb)) {
+                $send_args['reply_markup'] = array('inline_keyboard' => $kb);
+            }
+            $this->Telegrammodel->tg_request($token, 'sendMessage', $send_args);
+            return array('handled' => true, 'note' => 'Sent todo ' . $low_cmd);
+        }
+
         $tomorrow = date('Y-m-d', strtotime('+1 day'));
         $cfg = $this->Aimodel->get_settings($cid);
         $api_key  = trim((string)($cfg['llm_api_key'] ?? ''));
@@ -764,13 +1048,7 @@ class Multibotmodel extends CI_Model
                 . "}";
             $ai_res = $this->Aimodel->call_llm_provider($provider, $model, $api_key, $sys_prompt, $raw, '', '', $cfg['llm_base_url'] ?? '');
             if (!empty($ai_res['ok'])) {
-                $txt = trim((string)($ai_res['text'] ?? ''));
-                $txt = preg_replace('/^```(?:json)?\s*/i', '', $txt);
-                $txt = preg_replace('/\s*```$/', '', $txt);
-                $parsed = json_decode($txt, true);
-                if (!is_array($parsed) && preg_match('/\{[\s\S]*\}/', $txt, $m)) {
-                    $parsed = json_decode($m[0], true);
-                }
+                $parsed = $this->_extract_balanced_json($ai_res['text'] ?? '');
                 if (is_array($parsed) && !empty(trim((string)($parsed['title'] ?? '')))) {
                     $clean['title'] = mb_strimwidth(trim((string)$parsed['title']), 0, 120, '...');
                     $clean['details'] = trim((string)($parsed['details'] ?? $raw));
@@ -792,7 +1070,9 @@ class Multibotmodel extends CI_Model
         $prio_num = ($clean['priority'] === 'Urgent') ? 1 : (($clean['priority'] === 'High') ? 2 : (($clean['priority'] === 'Normal') ? 3 : 4));
         $this->load->model('Meetingmodel');
         $this->Meetingmodel->ensure_schema();
+        $actor_todo = 'TG-Todo:' . $sender;
         $hdr = array(
+            'company_id'     => intval($cid) ?: 1,
             'entry_type'     => $clean['entry_type'],
             'title'          => $clean['title'],
             'department'     => $clean['department'],
@@ -805,15 +1085,17 @@ class Multibotmodel extends CI_Model
             'resp'           => $clean['resp'],
             'target_date'    => $clean['target_date'],
             'reminder_time'  => $clean['reminder_time'],
-            'comp_date'      => '0000-00-00',
+            'comp_date'      => null,
             'status'         => 'Pending',
             'md_review'      => '',
             'priority'       => $prio_num,
             'priority_label' => $clean['priority'],
-            'save_by'        => 'TG-Todo:' . $sender,
+            'save_by'        => $actor_todo,
             'save_date'      => $today,
+            'update_by'      => $actor_todo,
+            'update_date'    => $today,
         );
-        $new_id = intval($this->Meetingmodel->save_hub_entry(0, $hdr, array()));
+        $new_id = intval($this->Meetingmodel->save_hub_entry(0, $hdr, array(), $cid));
 
         if ($new_id <= 0) {
             $this->Telegrammodel->tg_request($token, 'sendMessage', array(

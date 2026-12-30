@@ -270,16 +270,34 @@ class Production extends CI_Controller {
 		if (!empty($design_row['id'])) {
 			$exploded = $this->Productdesignmodel->explode_design((int)$design_row['id']);
 			if (!empty($exploded)) {
-				// Pick heaviest RM wire as primary in_product_id hint
+				// Pick heaviest RM wire as primary in_product_id hint & resolve active RM Heat/Lot No.
 				$primary_rm_id = 0;
 				$max_wt = -1;
-				foreach (($exploded['rm_breakdown'] ?? []) as $rm) {
+				$rm_heats_found = array();
+				$entry_gname_hint = $material_grade;
+				if ($grade_id > 0) {
+					$grow_h = $this->db->select('name')->get_where('product_grade', array('id' => $grade_id))->row_array();
+					if (!empty($grow_h['name'])) $entry_gname_hint = trim((string)$grow_h['name']);
+				}
+				$d_mat_h = !empty($exploded['design']['material_type']) ? $exploded['design']['material_type'] : '';
+				foreach (($exploded['rm_breakdown'] ?? []) as &$rm) {
+					$res_rm_h = $this->Productdesignmodel->resolve_rm_product((int)$rm['rm_product_id'], $d_mat_h, $rm['wire_dia_mm'], $entry_gname_hint, $rm['rm_name'], $grade_id);
+					if (!empty($res_rm_h['product_id'])) {
+						$rm['rm_product_id'] = (int)$res_rm_h['product_id'];
+						$rm['rm_name'] = $res_rm_h['name'];
+					}
 					if ((float)$rm['wt_per_mtr_gm'] > $max_wt) {
 						$max_wt = (float)$rm['wt_per_mtr_gm'];
 						$primary_rm_id = (int)$rm['rm_product_id'];
 					}
+					$hn_c = $this->resolve_latest_rm_heat_for_product((int)$rm['rm_product_id'], $grade_id);
+					if ($hn_c !== '' && !in_array($hn_c, $rm_heats_found, true)) {
+						$rm_heats_found[] = $hn_c;
+					}
 				}
+				unset($rm);
 				$exploded['primary_rm_id'] = $primary_rm_id;
+				$exploded['active_rm_heat'] = implode(', ', $rm_heats_found);
 				$design_data = $exploded;
 			}
 		}
@@ -901,6 +919,63 @@ class Production extends CI_Controller {
 		return false;
 	}
 
+	// Helper: Auto-resolve latest active RM Heat / Lot No. for an RM wire product_id (WIP stock -> Store Issue -> Incoming RM QC)
+	private function resolve_latest_rm_heat_for_product($rm_pid, $grade_id = 0)
+	{
+		$rm_pid = intval($rm_pid);
+		if ($rm_pid <= 0) return '';
+
+		// 1. Active WIP stock.lot_no
+		if ($this->db->table_exists('stock') && $this->db->field_exists('lot_no', 'stock')) {
+			$wrow = $this->db->query("
+				SELECT TRIM(lot_no) AS lot_no
+				FROM stock
+				WHERE stock_dept = 'WIP' AND product_id = ? AND TRIM(COALESCE(lot_no,'')) != ''
+				ORDER BY (CAST(weight AS DECIMAL(12,2)) > 0) DESC, update_date DESC, stock_id DESC
+				LIMIT 1
+			", array($rm_pid))->row_array();
+			if (!empty($wrow['lot_no'])) return $wrow['lot_no'];
+		}
+
+		// 2. Latest Store Issue Slip lotno
+		if ($this->db->table_exists('indent_store_req_details') && $this->db->table_exists('indent_store_req')) {
+			$irow = $this->db->query("
+				SELECT TRIM(D.lotno) AS lotno
+				FROM indent_store_req_details D
+				INNER JOIN indent_store_req R ON R.indent_store_req_id = D.indent_store_req_id
+				WHERE D.product_id = ? AND TRIM(COALESCE(D.lotno,'')) != '' AND LOWER(TRIM(D.lotno)) != 'none'
+				ORDER BY R.entry_date DESC, D.details_id DESC
+				LIMIT 1
+			", array($rm_pid))->row_array();
+			if (!empty($irow['lotno'])) return $irow['lotno'];
+		}
+
+		// 3. Latest Active Incoming RM QC heat_no (or coil heat_no)
+		if ($this->db->table_exists('qc_rm_inspection')) {
+			$qrow = $this->db->query("
+				SELECT id, TRIM(heat_no) AS heat_no
+				FROM qc_rm_inspection
+				WHERE product_id = ? AND status = 'Active' AND overall_status != 'Reject'
+				ORDER BY inspection_date DESC, id DESC
+				LIMIT 1
+			", array($rm_pid))->row_array();
+			if (!empty($qrow)) {
+				if (!empty($qrow['heat_no'])) return $qrow['heat_no'];
+				if ($this->db->table_exists('qc_rm_inspection_coils')) {
+					$crow = $this->db->query("
+						SELECT TRIM(heat_no) AS heat_no
+						FROM qc_rm_inspection_coils
+						WHERE rm_qc_id = ? AND TRIM(COALESCE(heat_no,'')) != ''
+						ORDER BY id ASC LIMIT 1
+					", array(intval($qrow['id'])))->row_array();
+					if (!empty($crow['heat_no'])) return $crow['heat_no'];
+				}
+			}
+		}
+
+		return '';
+	}
+
 	public function rope_save()
 	{
 		$today = date("Y-m-d H:i:s");
@@ -952,6 +1027,7 @@ class Production extends CI_Controller {
 		$down_type1 = trim((string)$this->input->post('down_type1'));
 		$down_reason1 = trim((string)$this->input->post('down_reason1'));
 		$remarks = trim((string)$this->input->post('remarks'));
+		$rm_heat_nos_in = trim((string)$this->input->post('rm_heat_nos'));
 		$stock_target = trim((string)$this->input->post('stock_target'));
 		$design_id = intval($this->input->post('design_id'));
 		$design_stage = intval($this->input->post('design_stage'));
@@ -1082,6 +1158,7 @@ class Production extends CI_Controller {
 			'stock_target' => $stock_target,
 			'no_of_spools' => $no_of_spools,
 			'eff_per' => $eff1,
+			'rm_heat_nos' => substr($rm_heat_nos_in, 0, 255),
 			'remarks' => $remarks,
 		);
 
@@ -1102,6 +1179,13 @@ class Production extends CI_Controller {
 		// Apply Stock Adjustments driven by Product Design BOM (or fallback single wire)
 		$consumed_wire_kg = round($qty_in_kg + $scrap, 2);
 		$posted_moves = array();
+		$collected_heats = array();
+		if ($rm_heat_nos_in !== '') {
+			foreach (explode(',', $rm_heat_nos_in) as $hp) {
+				$hp = trim($hp);
+				if ($hp !== '' && !in_array($hp, $collected_heats, true)) $collected_heats[] = $hp;
+			}
+		}
 
 		if (!empty($design_exploded['design'])) {
 			$this->load->model('Productdesignmodel');
@@ -1130,12 +1214,23 @@ class Production extends CI_Controller {
 							$rm_lbl = $resolved_rm['name'];
 						}
 						$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
-						$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$ly['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
-						$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
+						$rm_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : $this->resolve_latest_rm_heat_for_product($rm_pid, $rm_gid);
+						if ($rm_heat !== '' && !in_array($rm_heat, $collected_heats, true)) $collected_heats[] = $rm_heat;
+						$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$ly['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed on M/C #$mc_no Entry #$entry_id ($plan_code)" . ($rm_heat !== '' ? " [Heat: $rm_heat]" : ''));
+						$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $rm_heat);
 					} else {
 						$sub_lbl = $ly['component_label'];
 						$this->adjust_rope_stock('SUB', 0, $sub_lbl, (string)$ly['wire_dia_mm'], $grade_id, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] Sub-Strand consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
-						$posted_moves[] = array('action' => 'SUB', 'product_id' => 0, 'spec_label' => $sub_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $grade_id, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
+						$posted_moves[] = array('action' => 'SUB', 'product_id' => 0, 'spec_label' => $sub_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $grade_id, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => '');
+					}
+				}
+				// Even in STAGE_BY_STAGE mode, if rm_heat_nos was blank and only sub-strands were directly deducted, pull base RM wire heats from rm_breakdown!
+				if (empty($collected_heats) && !empty($design_exploded['rm_breakdown'])) {
+					foreach ($design_exploded['rm_breakdown'] as $rm_b) {
+						$res_b = $this->Productdesignmodel->resolve_rm_product(intval($rm_b['rm_product_id']), $d_mat, $rm_b['wire_dia_mm'], $entry_grade_name, $rm_b['rm_name'], $grade_id);
+						$b_pid = !empty($res_b['product_id']) ? (int)$res_b['product_id'] : intval($rm_b['rm_product_id']);
+						$b_heat = $this->resolve_latest_rm_heat_for_product($b_pid, $grade_id);
+						if ($b_heat !== '' && !in_array($b_heat, $collected_heats, true)) $collected_heats[] = $b_heat;
 					}
 				}
 			} elseif (!empty($design_exploded['rm_breakdown'])) {
@@ -1151,8 +1246,10 @@ class Production extends CI_Controller {
 						$rm_lbl = $resolved_rm['name'];
 					}
 					$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
-					$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$rm['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed (" . $rm['pct_share'] . "%) M/C #$mc_no Entry #$entry_id ($plan_code)");
-					$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$rm['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin');
+					$rm_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : $this->resolve_latest_rm_heat_for_product($rm_pid, $rm_gid);
+					if ($rm_heat !== '' && !in_array($rm_heat, $collected_heats, true)) $collected_heats[] = $rm_heat;
+					$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$rm['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed (" . $rm['pct_share'] . "%) M/C #$mc_no Entry #$entry_id ($plan_code)" . ($rm_heat !== '' ? " [Heat: $rm_heat]" : ''));
+					$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$rm['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $rm_heat);
 				}
 			}
 
@@ -1161,10 +1258,14 @@ class Production extends CI_Controller {
 			$add_pid = $out_is_semi ? 0 : $out_prod_id;
 			$add_lbl = $out_is_semi ? ($d_code . ' — ' . $d_hdr['design_name']) : $spec_label;
 			$add_dept = $out_is_semi ? 'WIP' : $stock_target;
+			$final_heat_str = substr(($rm_heat_nos_in !== '' ? $rm_heat_nos_in : implode(', ', $collected_heats)), 0, 255);
 			$this->adjust_rope_stock('ADD', $add_pid, $add_lbl, $size, $grade_id, $qty_in_kg, $no_of_spools, $add_dept, $spool_coil, $entry_date, "Produced [$d_code Stage {$d_hdr['stage_no']}] ($operation) Entry #$entry_id ($plan_code)");
-			$posted_moves[] = array('action' => 'ADD', 'product_id' => $add_pid, 'spec_label' => $add_lbl, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'spools' => $no_of_spools, 'dept' => $add_dept, 'spool_coil' => $spool_coil);
+			$posted_moves[] = array('action' => 'ADD', 'product_id' => $add_pid, 'spec_label' => $add_lbl, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'spools' => $no_of_spools, 'dept' => $add_dept, 'spool_coil' => $spool_coil, 'heat_no' => $final_heat_str);
 
-			$this->db->update('production_entry', array('bom_consumption_json' => json_encode($posted_moves)), array('entry_id' => $entry_id));
+			$this->db->update('production_entry', array(
+				'bom_consumption_json' => json_encode($posted_moves),
+				'rm_heat_nos'          => $final_heat_str,
+			), array('entry_id' => $entry_id));
 		} else {
 			$wire_lbl = '';
 			if ($in_prod_id > 0) {
@@ -1174,8 +1275,18 @@ class Production extends CI_Controller {
 			if ($wire_lbl === '') {
 				$wire_lbl = ($input_wire_dia !== '' ? (is_numeric($input_wire_dia) ? $input_wire_dia . ' mm Wire (' . $material_grade . ')' : $input_wire_dia) : 'Raw Wire (' . $material_grade . ')');
 			}
-			$this->adjust_rope_stock('SUB', $in_prod_id, $wire_lbl, $input_wire_dia, $grade_id, $consumed_wire_kg, 0, 'WIP', 'Bobbin', $entry_date, "Consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
+			$fb_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : $this->resolve_latest_rm_heat_for_product($in_prod_id, $grade_id);
+			if ($fb_heat !== '' && !in_array($fb_heat, $collected_heats, true)) $collected_heats[] = $fb_heat;
+			$final_heat_str = substr(($rm_heat_nos_in !== '' ? $rm_heat_nos_in : implode(', ', $collected_heats)), 0, 255);
+
+			$this->adjust_rope_stock('SUB', $in_prod_id, $wire_lbl, $input_wire_dia, $grade_id, $consumed_wire_kg, 0, 'WIP', 'Bobbin', $entry_date, "Consumed on M/C #$mc_no Entry #$entry_id ($plan_code)" . ($fb_heat !== '' ? " [Heat: $fb_heat]" : ''));
 			$this->adjust_rope_stock('ADD', $out_prod_id, $spec_label, $size, $grade_id, $qty_in_kg, $no_of_spools, $stock_target, $spool_coil, $entry_date, "Produced ($operation) Entry #$entry_id ($plan_code)");
+			$posted_moves[] = array('action' => 'SUB', 'product_id' => $in_prod_id, 'spec_label' => $wire_lbl, 'size' => $input_wire_dia, 'grade_id' => $grade_id, 'qty_kg' => $consumed_wire_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $fb_heat);
+			$posted_moves[] = array('action' => 'ADD', 'product_id' => $out_prod_id, 'spec_label' => $spec_label, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'spools' => $no_of_spools, 'dept' => $stock_target, 'spool_coil' => $spool_coil, 'heat_no' => $final_heat_str);
+			$this->db->update('production_entry', array(
+				'bom_consumption_json' => json_encode($posted_moves),
+				'rm_heat_nos'          => $final_heat_str,
+			), array('entry_id' => $entry_id));
 		}
 
 		if ($plan_id > 0) {
@@ -1897,7 +2008,8 @@ class Production extends CI_Controller {
 		$rm_by_id = array();
 		foreach ($rm_all as $rm) {
 			$rm_by_id[(int)$rm['product_id']] = $rm;
-			$k = strtoupper($rm['material_type']) . '_' . number_format((float)$rm['dia_mm'], 2) . '_' . strtoupper($rm['grade_name']);
+			$dia_key = rtrim(rtrim(number_format((float)$rm['dia_mm'], 3, '.', ''), '0'), '.');
+			$k = strtoupper($rm['material_type']) . '_' . $dia_key . '_' . strtoupper($rm['grade_name']);
 			$rm_by_mat_dia_grade[$k] = $rm;
 		}
 
@@ -2018,13 +2130,14 @@ class Production extends CI_Controller {
 
 					// If Plan has a specific Grade (e.g. 52A/52B) different from Design default grade, match exact RM wire for Plan's Grade!
 					if ($plan_grade_name !== '' && $rm_mat !== '' && $rm_dia > 0) {
-						$lookup_k = $rm_mat . '_' . number_format($rm_dia, 2) . '_' . $plan_grade_name;
+						$dia_lookup_k = rtrim(rtrim(number_format($rm_dia, 3, '.', ''), '0'), '.');
+						$lookup_k = $rm_mat . '_' . $dia_lookup_k . '_' . $plan_grade_name;
 						if (isset($rm_by_mat_dia_grade[$lookup_k])) {
 							$rm_pid  = (int)$rm_by_mat_dia_grade[$lookup_k]['product_id'];
 							$rm_name = $rm_by_mat_dia_grade[$lookup_k]['name'];
 						} elseif (stripos($rm_name, $plan_grade_name) === false) {
 							$rm_pid  = 0; // No exact RM master entry for this grade yet
-							$rm_name = $rm_mat . ' ' . number_format($rm_dia, 3) . ' ' . $plan_grade_name . ' (Not in RM Master)';
+							$rm_name = $rm_mat . ' ' . $dia_lookup_k . ' ' . $plan_grade_name . ' (Not in RM Master)';
 						}
 					}
 
@@ -4109,8 +4222,6 @@ class Production extends CI_Controller {
 	public function plan_bulk_reorder()
 	{
 		$orders_json = $this->input->post('orders');
-		file_put_contents(FCPATH . 'toggle_log.txt', "BULK_REORDER CALL: $orders_json | DATE: " . date('Y-m-d H:i:s') . "\n", FILE_APPEND);
-		
 		$orders = json_decode($orders_json, true);
 		
 		if (empty($orders)) {
@@ -4208,11 +4319,8 @@ class Production extends CI_Controller {
 		$mc_id = $this->input->post('mc_id');
 		$checked = $this->input->post('checked'); // '1' or '0'
 		
-		file_put_contents(FCPATH . 'toggle_log.txt', "PLAN_ID: $plan_id | MC_ID: $mc_id | CHECKED: $checked | DATE: " . date('Y-m-d H:i:s') . "\n", FILE_APPEND);
-		
 		$plan = $this->db->get_where('production_plan', array('plan_id' => $plan_id))->row_array();
 		if (empty($plan)) {
-			file_put_contents(FCPATH . 'toggle_log.txt', "ERROR: Plan not found\n", FILE_APPEND);
 			echo "Error: Plan not found";
 			return;
 		}
@@ -4248,8 +4356,6 @@ class Production extends CI_Controller {
 			'mc_id' => $new_mc_id,
 			'mc_orders' => $new_mc_orders_json
 		), array('plan_id' => $plan_id));
-		
-		file_put_contents(FCPATH . 'toggle_log.txt', "DB UPDATE RESULT: " . ($res ? 'SUCCESS' : 'FAILED') . " | NEW_MC: $new_mc_id | NEW_ORDERS: $new_mc_orders_json\n", FILE_APPEND);
 		
 		// Recalculate plan finish times for the affected machine
 		$this->recalculate_plan_times($mc_id);

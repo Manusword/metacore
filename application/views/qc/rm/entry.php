@@ -288,6 +288,7 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">
                     <button type="button" class="rmqc-btn" onclick="addRmCoilRow()">+ Add Coil</button>
                     <button type="button" class="rmqc-btn" onclick="for(var i=0;i<3;i++)addRmCoilRow();">+ 3 Coils</button>
+                    <button type="button" class="rmqc-btn" onclick="copyFirstRmCoilReadingsToAll()" title="Copy Row #1 Dia, Ovality, BL, UTS, Torsion, %RA, Zinc, Bend, Elong, Wrap &amp; Surface to all coils">Copy Row #1 Readings to All</button>
                     <button type="button" class="rmqc-btn" onclick="splitInvoicedWeight()">Split Invoiced Wt</button>
                     <button type="button" class="rmqc-btn" onclick="autoEvalAllCoils()">Auto-Check Spec</button>
                 </div>
@@ -596,6 +597,44 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
         document.querySelectorAll('#rmCoilBody .rm-heat').forEach(function(el){ el.value = h; });
     };
 
+    window.copyFirstRmCoilReadingsToAll = function() {
+        var rows = document.querySelectorAll('#rmCoilBody tr.rm-coil-row');
+        if (rows.length < 2) return;
+        var r1 = rows[0];
+        var getV = function(sel) { var el = r1.querySelector(sel); return el ? el.value : ''; };
+        var fields = [
+            { sel: '.rm-dia',  val: getV('.rm-dia') },
+            { sel: 'input[name="coil_ovality[]"]', val: getV('input[name="coil_ovality[]"]') },
+            { sel: '.rm-bl',   val: getV('.rm-bl') },
+            { sel: '.rm-utsk', val: getV('.rm-utsk') },
+            { sel: '.rm-utsm', val: getV('.rm-utsm') },
+            { sel: '.rm-tor',  val: getV('.rm-tor') },
+            { sel: '.rm-ra',   val: getV('.rm-ra') },
+            { sel: '.rm-zn',   val: getV('.rm-zn') },
+            { sel: '.rm-bend', val: getV('.rm-bend') },
+            { sel: '.rm-el',   val: getV('.rm-el') },
+            { sel: '.rm-wrap', val: getV('.rm-wrap') },
+            { sel: '.rm-surf', val: getV('.rm-surf') }
+        ];
+        var heat1 = getV('.rm-heat');
+        var wt1   = getV('.rm-wt');
+        for (var i = 1; i < rows.length; i++) {
+            var tr = rows[i];
+            var hEl = tr.querySelector('.rm-heat');
+            if (hEl && !hEl.value && heat1) hEl.value = heat1;
+            var wEl = tr.querySelector('.rm-wt');
+            if (wEl && !wEl.value && wt1) wEl.value = wt1;
+            fields.forEach(function(f) {
+                if (f.val !== '') {
+                    var el = tr.querySelector(f.sel);
+                    if (el) el.value = f.val;
+                }
+            });
+            checkCoilRow(tr, true);
+        }
+        recalcRmSummary();
+    };
+
     window.splitInvoicedWeight = function() {
         var invWt = parseFloat(document.getElementById('rmqc_invoiced_qty_val').value || 0);
         var rows = document.querySelectorAll('#rmCoilBody tr.rm-coil-row');
@@ -839,10 +878,15 @@ html[data-theme="dark"] .rmqc-dec-rej  { color: #f87171 !important; }
         return false;
     };
 
-    // Init
+    // Init (auto-select if only 1 pending RM invoice line exists!)
     if (!IS_EDIT_MODE) {
+        var invSel = document.getElementById('rmqc_inv_det_id');
+        var validInvOpts = invSel ? Array.prototype.filter.call(invSel.options, function(o){ return o.value !== ''; }) : [];
         if (PREFILL_DET > 0) {
             onRmInvoiceSelect(PREFILL_DET);
+        } else if (validInvOpts.length === 1) {
+            invSel.value = validInvOpts[0].value;
+            onRmInvoiceSelect(validInvOpts[0].value);
         } else if (document.querySelectorAll('#rmCoilBody tr.rm-coil-row').length === 0) {
             addRmCoilRow();
         }

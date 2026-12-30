@@ -79,27 +79,43 @@ class Owneraimodel extends CI_Model
          * 1. ORDERS & DISPATCH METRICS
          * =============================================================== */
         $ord = array(
-            'pending_lines'    => 0,
-            'pending_kg'       => 0.0,
-            'pending_val'      => 0.0,
-            'overdue_lines'    => 0,
-            'overdue_kg'       => 0.0,
-            'overdue_val'      => 0.0,
-            'urgent_lines'     => 0,
-            'unplanned_lines'  => 0,
-            'unplanned_kg'     => 0.0,
-            'unplanned_val'    => 0.0,
-            'fg_stock_kg'      => 0.0,
-            'fg_spools'        => 0,
-            'month_disp_cnt'   => 0,
-            'month_disp_kg'    => 0.0,
-            'month_disp_amt'   => 0.0,
-            'today_disp_cnt'   => 0,
-            'today_disp_amt'   => 0.0,
-            'top_pending'      => array(),
-            'overdue_list'     => array(),
-            'unplanned_list'   => array(),
+            'pending_lines'       => 0,
+            'pending_kg'          => 0.0,
+            'pending_val'         => 0.0,
+            'overdue_lines'       => 0,
+            'overdue_kg'          => 0.0,
+            'overdue_val'         => 0.0,
+            'urgent_lines'        => 0,
+            'unplanned_lines'     => 0,
+            'unplanned_kg'        => 0.0,
+            'unplanned_val'       => 0.0,
+            'ready_to_bill_lines' => 0,
+            'ready_to_bill_kg'    => 0.0,
+            'ready_to_bill_val'   => 0.0,
+            'ready_to_bill_list'  => array(),
+            'below_cost_lines'    => 0,
+            'below_cost_loss_rs'  => 0.0,
+            'thin_margin_lines'   => 0,
+            'margin_risk_list'    => array(),
+            'fg_stock_kg'         => 0.0,
+            'fg_spools'           => 0,
+            'month_disp_cnt'      => 0,
+            'month_disp_kg'       => 0.0,
+            'month_disp_amt'      => 0.0,
+            'today_disp_cnt'      => 0,
+            'today_disp_amt'      => 0.0,
+            'top_pending'         => array(),
+            'overdue_list'        => array(),
+            'unplanned_list'      => array(),
         );
+
+        $fg_guard_map = array();
+        try {
+            $this->load->model('Salesmodel');
+            $fg_guard_map = $this->Salesmodel->get_fg_margin_guard_map($cid);
+        } catch (Throwable $e) {
+            $fg_guard_map = array();
+        }
 
         // Active plans by out_product_id for checking unplanned orders
         $planned_by_prod = array();
@@ -164,8 +180,9 @@ class Owneraimodel extends CI_Model
             ");
             $orows = $oq ? $oq->result_array() : array();
 
-            // Aggregate demand by product to detect net unplanned shortage
-            $rem_by_prod = array();
+            // Aggregate demand by product to detect net unplanned shortage, ready-to-bill FG & below-cost/thin-margin orders
+            $rem_by_prod    = array();
+            $avail_fg_track = $fg_by_prod;
             foreach ($orows as $r) {
                 $rem  = max(0.0, floatval($r['ord_qty']) - floatval($r['sent_qty']));
                 $rate = floatval($r['rate']);
@@ -196,6 +213,64 @@ class Owneraimodel extends CI_Model
 
                 $pid = intval($r['product_id']);
                 $rem_by_prod[$pid] = ($rem_by_prod[$pid] ?? 0.0) + $rem;
+
+                // 1) Unbilled Ready FG Stock = Instant Cash check
+                $ready_fg_here = min($rem, floatval($avail_fg_track[$pid] ?? 0.0));
+                if ($ready_fg_here >= 1.0) {
+                    $avail_fg_track[$pid] = max(0.0, floatval($avail_fg_track[$pid]) - $ready_fg_here);
+                    $ready_val = $ready_fg_here * ($rate > 0 ? $rate : floatval($fg_guard_map[$pid]['min_rate_10pct'] ?? 150.0));
+                    $ord['ready_to_bill_lines']++;
+                    $ord['ready_to_bill_kg']  += $ready_fg_here;
+                    $ord['ready_to_bill_val'] += $ready_val;
+                    if (count($ord['ready_to_bill_list']) < 6) {
+                        $ord['ready_to_bill_list'][] = array(
+                            'customer' => $r['customer_name'],
+                            'product'  => $r['product_name'],
+                            'po'       => $r['customer_po'],
+                            'ready_kg' => round($ready_fg_here, 1),
+                            'val'      => round($ready_val, 0),
+                        );
+                    }
+                }
+
+                // 2) Live Floor-Cost Margin Guard check against Salesmodel::get_fg_margin_guard_map()
+                if ($pid > 0 && isset($fg_guard_map[$pid])) {
+                    $mfg_kg = floatval($fg_guard_map[$pid]['mfg_cost_kg'] ?? 0);
+                    if ($mfg_kg > 0 && $rate > 0) {
+                        $mpct = (($rate - $mfg_kg) / $rate) * 100.0;
+                        if ($rate < $mfg_kg) {
+                            $loss_rs = $rem * ($mfg_kg - $rate);
+                            $ord['below_cost_lines']++;
+                            $ord['below_cost_loss_rs'] += $loss_rs;
+                            if (count($ord['margin_risk_list']) < 6) {
+                                $ord['margin_risk_list'][] = array(
+                                    'type'     => 'LOSS',
+                                    'customer' => $r['customer_name'],
+                                    'product'  => $r['product_name'],
+                                    'rem_kg'   => round($rem, 1),
+                                    'rate'     => round($rate, 2),
+                                    'cost_kg'  => round($mfg_kg, 2),
+                                    'margin_pct' => round($mpct, 1),
+                                    'loss_rs'  => round($loss_rs, 0),
+                                );
+                            }
+                        } elseif ($mpct < 10.0) {
+                            $ord['thin_margin_lines']++;
+                            if (count($ord['margin_risk_list']) < 6) {
+                                $ord['margin_risk_list'][] = array(
+                                    'type'     => 'THIN',
+                                    'customer' => $r['customer_name'],
+                                    'product'  => $r['product_name'],
+                                    'rem_kg'   => round($rem, 1),
+                                    'rate'     => round($rate, 2),
+                                    'cost_kg'  => round($mfg_kg, 2),
+                                    'margin_pct' => round($mpct, 1),
+                                    'loss_rs'  => 0,
+                                );
+                            }
+                        }
+                    }
+                }
 
                 // Unplanned check: product has neither enough FG stock nor active plan covering this demand
                 $cov = ($fg_by_prod[$pid] ?? 0.0) + ($planned_by_prod[$pid] ?? 0.0);
@@ -632,6 +707,38 @@ class Owneraimodel extends CI_Model
             $qc['scrap_pct'] = round(($effective_scrap_kg / ($prod['month_kg'] + $effective_scrap_kg)) * 100, 2);
         }
 
+        // Top high-scrap culprit machine over last 30 days (with scrap % + estimated ₹ loss)
+        $qc['culprit_machine'] = null;
+        if ($this->db->table_exists('production_entry')) {
+            $cmq = $this->db->query("
+                SELECT PE.mc_id,
+                       COALESCE(NULLIF(M.name,''), CONCAT('Machine #', PE.mc_id)) AS mc_name,
+                       COALESCE(SUM(CAST(PE.total_qty AS DECIMAL(12,2))), 0) AS good_kg,
+                       COALESCE(SUM(CAST(PE.scrap_qty AS DECIMAL(12,2))), 0) AS scrap_kg
+                FROM production_entry PE
+                LEFT JOIN machine_list M ON M.mc_id = PE.mc_id
+                WHERE PE.entry_date BETWEEN ? AND ?
+                  AND COALESCE(PE.scrap_qty, 0) > 0
+                GROUP BY PE.mc_id, M.name
+                ORDER BY scrap_kg DESC
+                LIMIT 1
+            ", array($days30_start, $today));
+            $cmr = $cmq ? $cmq->row_array() : null;
+            if (!empty($cmr) && floatval($cmr['scrap_kg']) > 0) {
+                $c_scr = floatval($cmr['scrap_kg']);
+                $c_gd  = floatval($cmr['good_kg']);
+                $c_pct = ($c_gd + $c_scr) > 0 ? round(($c_scr / ($c_gd + $c_scr)) * 100.0, 2) : 100.0;
+                $qc['culprit_machine'] = array(
+                    'mc_id'     => intval($cmr['mc_id']),
+                    'mc_name'   => (string)$cmr['mc_name'],
+                    'good_kg'   => round($c_gd, 1),
+                    'scrap_kg'  => round($c_scr, 1),
+                    'scrap_pct' => $c_pct,
+                    'loss_rs'   => round($c_scr * 77.0, 0),
+                );
+            }
+        }
+
         if ($this->db->table_exists('erp_capa_complaints')) {
             $cq = $this->db->query("SELECT COUNT(*) AS cnt FROM erp_capa_complaints WHERE company_id = ? AND COALESCE(status,'Open') NOT IN ('Closed','Resolved','Cancelled')", array($cid))->row_array();
             $qc['open_capa'] = intval($cq['cnt'] ?? 0);
@@ -669,10 +776,11 @@ class Owneraimodel extends CI_Model
         }
 
         if ($this->db->table_exists('maint_problem')) {
+            $mp_co_sql = $this->db->field_exists('company_id', 'maint_problem') ? "company_id = " . intval($cid) . " AND " : "";
             $obq = $this->db->query("
                 SELECT maint_problem_id, mc_no, type2, priority, problem, break_down_date, break_down_time, production_loss_kg
                 FROM maint_problem
-                WHERE COALESCE(active,'') NOT IN ('Close','Closed','Completed','Resolved','Delete')
+                WHERE {$mp_co_sql} COALESCE(active,'') NOT IN ('Close','Closed','Completed','Resolved','Delete')
                   AND (comp_date IS NULL OR comp_date = '0000-00-00')
                 ORDER BY break_down_date DESC, maint_problem_id DESC
                 LIMIT 10
@@ -686,7 +794,7 @@ class Owneraimodel extends CI_Model
                        COALESCE(SUM(total_cost),0) AS cost,
                        COALESCE(SUM(production_loss_kg),0) AS loss_kg
                 FROM maint_problem
-                WHERE entry_date BETWEEN ? AND ?
+                WHERE {$mp_co_sql} entry_date BETWEEN ? AND ?
                   AND COALESCE(active,'') != 'Delete'
             ", array($month_start, $today))->row_array();
             $mc['month_bd_cnt']     = intval($mbq['cnt'] ?? 0);
@@ -696,6 +804,7 @@ class Owneraimodel extends CI_Model
         }
 
         if ($this->db->table_exists('energy_gate_reading')) {
+            $eg_co_sql = $this->db->field_exists('company_id', 'energy_gate_reading') ? "company_id = " . intval($cid) . " AND " : "";
             $eq = $this->db->query("
                 SELECT COUNT(*) AS cnt,
                        COALESCE(SUM(units_kwh),0) AS kwh,
@@ -703,7 +812,7 @@ class Owneraimodel extends CI_Model
                        COALESCE(AVG(NULLIF(power_factor,0)),0) AS pf,
                        MAX(CASE WHEN reading_date = ? THEN 1 ELSE 0 END) AS has_today
                 FROM energy_gate_reading
-                WHERE reading_date BETWEEN ? AND ?
+                WHERE {$eg_co_sql} reading_date BETWEEN ? AND ?
             ", array($today, $month_start, $today))->row_array();
             $mc['month_kwh']           = floatval($eq['kwh'] ?? 0);
             $mc['month_energy_cost']   = floatval($eq['cost'] ?? 0);
@@ -715,10 +824,11 @@ class Owneraimodel extends CI_Model
         }
 
         if ($this->db->table_exists('gate_pass')) {
+            $gp_co_sql = $this->db->field_exists('company_id', 'gate_pass') ? "company_id = " . intval($cid) . " AND " : "";
             $rgq = $this->db->query("
                 SELECT COUNT(*) AS cnt, COALESCE(SUM(total_approx_value),0) AS val
                 FROM gate_pass
-                WHERE pass_type = 'RGP' AND status = 'Active'
+                WHERE {$gp_co_sql} pass_type = 'RGP' AND status = 'Active'
                   AND return_status NOT IN ('Returned','Cancelled')
                   AND expected_return_date IS NOT NULL
                   AND expected_return_date < ?
@@ -1037,6 +1147,62 @@ class Owneraimodel extends CI_Model
             );
         }
 
+        // Profit Trigger A: Unbilled Ready FG Stock = Instant Cash (-> Dispatch/add_dispatch)
+        if ($ord['ready_to_bill_kg'] > 0) {
+            $rb0 = $ord['ready_to_bill_list'][0] ?? array();
+            $actions[] = array(
+                'rank'         => 89,
+                'priority'     => ($ord['ready_to_bill_val'] >= 50000 ? 'critical' : 'high'),
+                'badge'        => 'तुरंत कैश / बिलिंग',
+                'icon'         => '💵',
+                'title'        => 'तैयार FG स्टॉक बिलिंग के लिए रेडी — तुरंत कैश बनाएँ (' . ind_num($ord['ready_to_bill_kg'], 0) . ' Kg)',
+                'detail'       => ($rb0['customer'] ?? 'कस्टमर') . ' (' . ($rb0['product'] ?? 'Wire Rope/Strand') . ') सहित ' . ind_num($ord['ready_to_bill_lines']) . ' ओपन कस्टमर ऑर्डर का तैयार FG माल फ्लोर पर रखा है। आज ही टैक्स इनवॉइस काटकर डिस्पैच करें और तुरंत कैश रोटेट करें।',
+                'impact_label' => ind_num($ord['ready_to_bill_kg'], 0) . ' Kg रेडी | ₹' . ind_num($ord['ready_to_bill_val'], 0) . ' तुरंत बिलिंग',
+                'route'        => 'Dispatch/add_dispatch',
+                'btn_text'     => 'Bill & Dispatch →',
+            );
+        }
+
+        // Profit Trigger B: Below-Cost / Thin-Margin Open Orders (-> Sales/costing?tab=profit)
+        if ($ord['below_cost_lines'] > 0 || $ord['thin_margin_lines'] > 0) {
+            $mr0 = $ord['margin_risk_list'][0] ?? array();
+            $is_loss_ord = ($ord['below_cost_lines'] > 0);
+            $mr_sample_txt = !empty($mr0)
+                ? (($mr0['customer'] ?? 'कस्टमर') . ' का ' . ($mr0['product'] ?? 'FG') . ' रेट ₹' . ind_num($mr0['rate'] ?? 0, 2) . '/Kg बनाम फ्लोर लागत ₹' . ind_num($mr0['cost_kg'] ?? 0, 2) . '/Kg (' . ($mr0['margin_pct'] ?? 0) . '%)। ')
+                : '';
+            $actions[] = array(
+                'rank'         => ($is_loss_ord ? 88 : 77),
+                'priority'     => ($is_loss_ord ? 'critical' : 'high'),
+                'badge'        => ($is_loss_ord ? 'घाटे का अलर्ट' : 'पतला मार्जिन'),
+                'icon'         => '🛡️',
+                'title'        => ($is_loss_ord
+                    ? (ind_num($ord['below_cost_lines']) . ' ओपन ऑर्डर फ्लोर लागत (Mfg Cost) से कम रेट पर हैं!')
+                    : (ind_num($ord['thin_margin_lines']) . ' ओपन ऑर्डर में 10% से कम पतला मार्जिन है')),
+                'detail'       => $mr_sample_txt . 'अगली बुकिंग/डिस्पैच से पहले Costing & Margin Guard में लाइव RM वायर + स्क्रैप लागत चेक करें और रेट रिवाइज़ करें।',
+                'impact_label' => ($is_loss_ord
+                    ? ('~₹' . ind_num($ord['below_cost_loss_rs'], 0) . ' घाटा जोखिम | ' . ind_num($ord['below_cost_lines'] + $ord['thin_margin_lines']) . ' ऑर्डर')
+                    : (ind_num($ord['thin_margin_lines']) . ' लो-मार्जिन ऑर्डर (<10%)')),
+                'route'        => 'Sales/costing?tab=profit',
+                'btn_text'     => 'Margin Guard →',
+            );
+        }
+
+        // Profit Trigger C: High-Scrap Culprit Machine ₹ Loss (-> Insights/scrap_pareto)
+        if (!empty($qc['culprit_machine']) && ($qc['culprit_machine']['scrap_pct'] >= 2.5 || $qc['culprit_machine']['loss_rs'] >= 1000)) {
+            $cm = $qc['culprit_machine'];
+            $actions[] = array(
+                'rank'         => ($cm['scrap_pct'] >= 5.0 ? 86 : 79),
+                'priority'     => ($cm['scrap_pct'] >= 5.0 ? 'critical' : 'high'),
+                'badge'        => 'स्क्रैप मशीन लॉस',
+                'icon'         => '⚠️',
+                'title'        => 'हाई-स्क्रैप मशीन: ' . $cm['mc_name'] . ' (' . ind_num($cm['scrap_pct'], 1) . '% स्क्रैप • ~₹' . ind_num($cm['loss_rs'], 0) . ' लॉस)',
+                'detail'       => 'पिछले 30 दिनों में सबसे ज़्यादा वायर नुकसान ' . $cm['mc_name'] . ' पर हुआ है (' . ind_num($cm['scrap_kg'], 1) . ' Kg स्क्रैप बनाम ' . ind_num($cm['good_kg'], 0) . ' Kg आउटपुट)। इस मशीन की बॉबिन टेंशन, गाइड डाई और वायर ब्रेकेज तुरंत चेक करवाएँ।',
+                'impact_label' => ind_num($cm['scrap_kg'], 1) . ' Kg स्क्रैप | ~₹' . ind_num($cm['loss_rs'], 0) . ' नुकसान',
+                'route'        => 'Insights/scrap_pareto',
+                'btn_text'     => 'Check Machine Scrap →',
+            );
+        }
+
         // Trigger 4: Pending PO Approvals (Stage 1 / 2 -> Direct Stage 4)
         if ($rm['pending_po_cnt'] > 0) {
             $pp = $rm['pending_po_list'][0] ?? array();
@@ -1293,10 +1459,11 @@ class Owneraimodel extends CI_Model
 
     /**
      * Compact, rich live factory JSON snapshot sent ONLY on button click to `Ownerai/ask_ai`.
+     * Accepts precomputed `$cmd_data` so `get_owner_command_data()` runs only ONCE.
      */
-    public function build_live_ai_snapshot($company_id = 0)
+    public function build_live_ai_snapshot($company_id = 0, $cmd_data = null)
     {
-        $d = $this->get_owner_command_data($company_id);
+        $d = (is_array($cmd_data) && isset($cmd_data['raw'])) ? $cmd_data : $this->get_owner_command_data($company_id);
         $r = $d['raw'];
 
         // Add machine roster summary for "Kaunsi Machine par Kya Chalau?"
@@ -1324,15 +1491,21 @@ class Owneraimodel extends CI_Model
                 return array('badge' => $a['badge'], 'title' => $a['title'], 'impact' => $a['impact_label']);
             }, array_slice($d['priority_actions'], 0, 8)),
             'orders_dispatch' => array(
-                'pending_lines'    => $r['orders']['pending_lines'],
-                'pending_kg'       => round($r['orders']['pending_kg'], 1),
-                'pending_value_rs' => round($r['orders']['pending_val'], 0),
-                'overdue_lines'    => $r['orders']['overdue_lines'],
-                'unplanned_kg'     => round($r['orders']['unplanned_kg'], 1),
-                'fg_ready_kg'      => round($r['orders']['fg_stock_kg'], 1),
-                'month_sales_rs'   => round($r['orders']['month_disp_amt'], 0),
-                'month_disp_kg'    => round($r['orders']['month_disp_kg'], 1),
-                'top_pending_orders' => $r['orders']['top_pending'],
+                'pending_lines'       => $r['orders']['pending_lines'],
+                'pending_kg'          => round($r['orders']['pending_kg'], 1),
+                'pending_value_rs'    => round($r['orders']['pending_val'], 0),
+                'overdue_lines'       => $r['orders']['overdue_lines'],
+                'unplanned_kg'        => round($r['orders']['unplanned_kg'], 1),
+                'fg_ready_kg'         => round($r['orders']['fg_stock_kg'], 1),
+                'ready_to_bill_kg'    => round($r['orders']['ready_to_bill_kg'] ?? 0, 1),
+                'ready_to_bill_rs'    => round($r['orders']['ready_to_bill_val'] ?? 0, 0),
+                'ready_to_bill_orders'=> $r['orders']['ready_to_bill_list'] ?? array(),
+                'below_cost_orders'   => $r['orders']['below_cost_lines'] ?? 0,
+                'thin_margin_orders'  => $r['orders']['thin_margin_lines'] ?? 0,
+                'margin_risk_sample'  => $r['orders']['margin_risk_list'] ?? array(),
+                'month_sales_rs'      => round($r['orders']['month_disp_amt'], 0),
+                'month_disp_kg'       => round($r['orders']['month_disp_kg'], 1),
+                'top_pending_orders'  => $r['orders']['top_pending'],
             ),
             'production_plans' => array(
                 'today_kg'        => round($r['production']['today_kg'], 1),
@@ -1366,6 +1539,7 @@ class Owneraimodel extends CI_Model
                 'month_scrap_kg'     => round($r['quality']['effective_scrap_kg'], 1),
                 'month_scrap_pct'    => $r['quality']['scrap_pct'],
                 'month_scrap_val_rs' => round($r['quality']['effective_scrap_val'], 0),
+                'top_culprit_machine'=> $r['quality']['culprit_machine'] ?? null,
                 'scrap_by_category'  => $r['quality']['scrap_by_cat'],
                 'open_capa'          => $r['quality']['open_capa'],
                 'open_sales_returns' => $r['quality']['open_returns_cnt'],
@@ -1446,7 +1620,7 @@ class Owneraimodel extends CI_Model
         }
 
         $cmd_data = $this->get_owner_command_data($cid);
-        $snapshot = $this->build_live_ai_snapshot($cid);
+        $snapshot = $this->build_live_ai_snapshot($cid, $cmd_data);
 
         $this->load->model('Aimodel');
         $cfg      = $this->Aimodel->get_settings($cid);
@@ -1635,9 +1809,22 @@ class Owneraimodel extends CI_Model
 
             case 'profit_boost':
                 $lines[] = "### 📈 इस महीने प्रॉफिट बढ़ाने के 5 व्यावहारिक तरीके";
-                $lines[] = "1. **पेंडिंग ऑर्डर कन्वर्ट करें:** अभी **₹" . ind_num($ord['pending_val'], 0) . "** (**" . ind_num($ord['pending_kg'], 0) . " Kg**) के कन्फर्म ऑर्डर पेंडिंग हैं — इन्हें सबसे तेज़ डिस्पैच करके कैश और मार्जिन बुक करें।";
-                $lines[] = "2. **स्क्रैप 2% से नीचे लाएँ:** अभी स्क्रैप **" . ind_num($qc['scrap_pct'], 1) . "%** (लगभग **₹" . ind_num($qc['effective_scrap_val'], 0) . "** लॉस) है। हर 1% स्क्रैप कम होने पर सीधा नेट प्रॉफिट बढ़ता है।";
-                $lines[] = "3. **मशीन OEE 75%+ ले जाएँ:** मौजूदा औसत एफिशिएंसी **" . ind_num($prod['avg_eff'], 1) . "%** है। फिक्स्ड बिजली और सैलरी वही रहती है, अतिरिक्त आउटपुट सीधा प्रॉफिट देता है।";
+                if (($ord['ready_to_bill_kg'] ?? 0) > 0) {
+                    $lines[] = "1. **तैयार FG स्टॉक से तुरंत कैश बनाएँ:** अभी फ्लोर पर **" . ind_num($ord['ready_to_bill_kg'], 0) . " Kg** तैयार माल ओपन ऑर्डर के लिए रेडी रखा है — आज ही बिल काटकर **₹" . ind_num($ord['ready_to_bill_val'], 0) . "** तुरंत बिलिंग करें।";
+                } else {
+                    $lines[] = "1. **पेंडिंग ऑर्डर कन्वर्ट करें:** अभी **₹" . ind_num($ord['pending_val'], 0) . "** (**" . ind_num($ord['pending_kg'], 0) . " Kg**) के कन्फर्म ऑर्डर पेंडिंग हैं — इन्हें सबसे तेज़ डिस्पैच करके कैश और मार्जिन बुक करें।";
+                }
+                if (!empty($qc['culprit_machine'])) {
+                    $cm = $qc['culprit_machine'];
+                    $lines[] = "2. **हाई-स्क्रैप मशीन (" . $cm['mc_name'] . ") का नुकसान रोकें:** इस मशीन पर **" . ind_num($cm['scrap_pct'], 1) . "% स्क्रैप** (**" . ind_num($cm['scrap_kg'], 1) . " Kg**, ~**₹" . ind_num($cm['loss_rs'], 0) . "** लॉस) हो रहा है। टेंशन और गाइड डाई सुधारकर स्क्रैप 2% से नीचे लाएँ।";
+                } else {
+                    $lines[] = "2. **स्क्रैप 2% से नीचे लाएँ:** अभी स्क्रैप **" . ind_num($qc['scrap_pct'], 1) . "%** (लगभग **₹" . ind_num($qc['effective_scrap_val'], 0) . "** लॉस) है। हर 1% स्क्रैप कम होने पर सीधा नेट प्रॉफिट बढ़ता है।";
+                }
+                if (($ord['below_cost_lines'] ?? 0) > 0 || ($ord['thin_margin_lines'] ?? 0) > 0) {
+                    $lines[] = "3. **कम मार्जिन / घाटे वाले ऑर्डर सुधारें:** **" . ind_num(($ord['below_cost_lines'] ?? 0) + ($ord['thin_margin_lines'] ?? 0)) . " ओपन ऑर्डर** में रेट कम या मार्जिन <10% है। नई कोटेशन और ऑर्डर में Live Margin Guard के बिना रेट फाइनल न करें।";
+                } else {
+                    $lines[] = "3. **मशीन OEE 75%+ ले जाएँ:** मौजूदा औसत एफिशिएंसी **" . ind_num($prod['avg_eff'], 1) . "%** है। फिक्स्ड बिजली और सैलरी वही रहती है, अतिरिक्त आउटपुट सीधा प्रॉफिट देता है।";
+                }
                 $lines[] = "4. **RM वायर लैंडेड कॉस्ट ट्रैक करें:** SS G304 और GI वायर की परचेज़ रेट की तुलना करें और फ्रेट/अनलोडिंग जोड़कर सेलिंग मार्जिन सुरक्षित रखें।";
                 $lines[] = "5. **दैनिक खर्च और रिसीवेबल्स नियंत्रण:** डेली कैशबुक में छोटे खर्च ट्रैक करें और **₹" . ind_num($fin['receivables'], 0) . "** रिसीवेबल्स पर साप्ताहिक पेमेंट फॉलो-अप करें।";
                 break;

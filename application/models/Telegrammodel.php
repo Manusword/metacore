@@ -9,10 +9,80 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  */
 class Telegrammodel extends CI_Model
 {
+    private static $dedup_ready = false;
+
     public function __construct()
     {
         parent::__construct();
         $this->load->model('Aimodel');
+    }
+
+    /**
+     * Atomically claims (bot_role, update_id) BEFORE downloading files or invoking LLMs.
+     * Prevents duplicate processing across webhook retries and concurrent pollers.
+     */
+    public function claim_update_id($bot_role, $update_id, $company_id = 1)
+    {
+        $uid = intval($update_id);
+        if ($uid <= 0) return true;
+        $role = strtolower(trim((string)$bot_role)) ?: 'chat';
+        $cid  = intval($company_id) > 0 ? intval($company_id) : 1;
+
+        if (!self::$dedup_ready) {
+            self::$dedup_ready = true;
+            $this->db->query("
+                CREATE TABLE IF NOT EXISTS ai_telegram_processed_updates (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    company_id INT NOT NULL DEFAULT 1,
+                    bot_role VARCHAR(30) NOT NULL,
+                    update_id BIGINT NOT NULL,
+                    claimed_at DATETIME NOT NULL,
+                    UNIQUE KEY uq_role_upd (bot_role, update_id),
+                    KEY idx_claimed_at (claimed_at)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+
+        $this->db->query(
+            "INSERT IGNORE INTO ai_telegram_processed_updates (company_id, bot_role, update_id, claimed_at) VALUES (?, ?, ?, ?)",
+            array($cid, $role, $uid, date('Y-m-d H:i:s'))
+        );
+        if ($this->db->affected_rows() !== 1) {
+            return false;
+        }
+
+        if (mt_rand(1, 100) === 1) {
+            @$this->db->query("DELETE FROM ai_telegram_processed_updates WHERE claimed_at < DATE_SUB(NOW(), INTERVAL 14 DAY)");
+        }
+        return true;
+    }
+
+    /**
+     * Picks optimal Telegram PhotoSize (width <= 1600 when >= 1000px available) to cut download & OCR latency.
+     */
+    public function pick_optimal_photo($photos)
+    {
+        if (empty($photos) || !is_array($photos)) return array();
+        $best_mid = null;
+        $best_le1600 = null;
+        foreach ($photos as $p) {
+            if (!is_array($p) || empty($p['file_id'])) continue;
+            $w = intval($p['width'] ?? 0);
+            $h = intval($p['height'] ?? 0);
+            $max_dim = max($w, $h);
+            if ($w > 0 && $w <= 1600) {
+                $best_le1600 = $p;
+                if ($max_dim >= 1000) {
+                    $best_mid = $p;
+                }
+            }
+        }
+        if ($best_mid !== null) return $best_mid;
+        if ($best_le1600 !== null && max(intval($best_le1600['width'] ?? 0), intval($best_le1600['height'] ?? 0)) >= 800) {
+            return $best_le1600;
+        }
+        $last = end($photos);
+        return is_array($last) ? $last : array();
     }
 
     private function cid()
@@ -57,14 +127,19 @@ class Telegrammodel extends CI_Model
 
         $url = 'https://api.telegram.org/bot' . $token . '/' . $method;
         $ch  = curl_init($url);
-        curl_setopt_array($ch, array(
+        $opts = array(
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER     => array('Content-Type: application/json'),
             CURLOPT_POSTFIELDS     => json_encode($params),
+            CURLOPT_CONNECTTIMEOUT => 8,
             CURLOPT_TIMEOUT        => 25,
             CURLOPT_SSL_VERIFYPEER => false,
-        ));
+        );
+        if (defined('CURL_IPRESOLVE_V4')) {
+            $opts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        curl_setopt_array($ch, $opts);
         $resp = curl_exec($ch);
         $err  = curl_error($ch);
         curl_close($ch);
@@ -82,15 +157,23 @@ class Telegrammodel extends CI_Model
         $fpath = $info['result']['file_path'];
         $url   = 'https://api.telegram.org/file/bot' . $token . '/' . $fpath;
         $ch    = curl_init($url);
-        curl_setopt_array($ch, array(
+        $opts  = array(
             CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 8,
             CURLOPT_TIMEOUT        => 40,
             CURLOPT_SSL_VERIFYPEER => false,
-        ));
+        );
+        if (defined('CURL_IPRESOLVE_V4')) {
+            $opts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        curl_setopt_array($ch, $opts);
         $bin = curl_exec($ch);
         $err = curl_error($ch);
         curl_close($ch);
         if ($err || $bin === false) return array('ok' => false, 'error' => 'Failed downloading Telegram file: ' . $err);
+
+        // Compute SHA-256 hash on raw downloaded bytes BEFORE any GD resize/compression
+        $raw_hash = hash('sha256', $bin);
 
         $ext = strtolower(pathinfo($fpath, PATHINFO_EXTENSION) ?: 'jpg');
         $mime_map = array('jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf');
@@ -102,11 +185,43 @@ class Telegrammodel extends CI_Model
         $fname = 'tg_' . date('Ymd_His') . '_' . substr(md5($file_id), 0, 6) . '.' . $ext;
         @file_put_contents($dir . $fname, $bin);
 
+        // Speed boost: if image > 550 KB and GD is available, downscale max side to 1600px JPEG q=84 for fast LLM upload
+        $llm_bin  = $bin;
+        $llm_mime = $mime;
+        if ($mime !== 'application/pdf' && strlen($bin) > (550 * 1024) && function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
+            $src = @imagecreatefromstring($bin);
+            if ($src !== false) {
+                $sw = imagesx($src);
+                $sh = imagesy($src);
+                if ($sw > 0 && $sh > 0) {
+                    $max_side = max($sw, $sh);
+                    $scale = ($max_side > 1600) ? (1600.0 / $max_side) : 1.0;
+                    $dw = max(1, (int)round($sw * $scale));
+                    $dh = max(1, (int)round($sh * $scale));
+                    $dst = @imagecreatetruecolor($dw, $dh);
+                    if ($dst !== false) {
+                        $white = imagecolorallocate($dst, 255, 255, 255);
+                        imagefilledrectangle($dst, 0, 0, $dw, $dh, $white);
+                        imagecopyresampled($dst, $src, 0, 0, 0, 0, $dw, $dh, $sw, $sh);
+                        ob_start();
+                        imagejpeg($dst, null, 84);
+                        $compressed = ob_get_clean();
+                        imagedestroy($dst);
+                        if (is_string($compressed) && strlen($compressed) > 0 && strlen($compressed) < strlen($bin)) {
+                            $llm_bin  = $compressed;
+                            $llm_mime = 'image/jpeg';
+                        }
+                    }
+                }
+                imagedestroy($src);
+            }
+        }
+
         return array(
             'ok'         => true,
-            'base64'     => base64_encode($bin),
-            'file_hash'  => hash('sha256', $bin),
-            'mime_type'  => $mime,
+            'base64'     => base64_encode($llm_bin),
+            'file_hash'  => $raw_hash,
+            'mime_type'  => $llm_mime,
             'local_file' => 'uploads/telegram_ai/' . $fname
         );
     }
@@ -267,6 +382,12 @@ class Telegrammodel extends CI_Model
         $token = $this->get_token($cid);
         if ($token === '') return array('handled' => false);
 
+        // Atomic update_id deduplication BEFORE any callback, file download, or LLM call
+        $upd_id = intval($u['update_id'] ?? 0);
+        if ($upd_id > 0 && !$this->claim_update_id('chat', $upd_id, $cid)) {
+            return array('handled' => false, 'duplicate_update' => true);
+        }
+
         // 1. Handle Inline Button Callback (✅ Confirm & Save OR ❌ Cancel)
         if (!empty($u['callback_query'])) {
             $cb_from = (string)($u['callback_query']['from']['id'] ?? '');
@@ -338,7 +459,7 @@ class Telegrammodel extends CI_Model
         $file_unique_id = '';
         $msg_type       = '';
         if (!empty($msg['photo']) && is_array($msg['photo'])) {
-            $best           = end($msg['photo']);
+            $best           = $this->pick_optimal_photo($msg['photo']);
             $file_id        = $best['file_id'] ?? '';
             $file_unique_id = $best['file_unique_id'] ?? '';
             $msg_type       = 'photo';

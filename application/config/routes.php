@@ -59,4 +59,27 @@ $route['Account/(:any)'] = 'account/$1';
 $route['account'] = 'account/Dashboard';
 $route['account/(:any)'] = 'account/$1';
 
+// Unified Mobile App & Factory IoT Device REST API v1
+$route['api/v1/health']                  = 'Api/health';
+$route['api/v1/docs']                    = 'Api/docs';
+$route['api/v1/mobile/dashboard']        = 'Api/mobile_dashboard';
+$route['api/v1/mobile/dwm']              = 'Api/mobile_dwm';
+$route['api/v1/mobile/dwm/toggle']       = 'Api/mobile_dwm_toggle';
+$route['api/v1/mobile/approvals']        = 'Api/mobile_approvals';
+$route['api/v1/mobile/approvals/action'] = 'Api/mobile_approvals_action';
+$route['api/v1/mobile/stock']            = 'Api/mobile_stock';
+$route['api/v1/mobile/production']       = 'Api/mobile_production';
+$route['api/v1/mobile/qc/spool']         = 'Api/mobile_qc_spool';
+$route['api/v1/mobile/dispatch/scan']    = 'Api/mobile_dispatch_scan';
+$route['api/v1/mobile/attendance']       = 'Api/mobile_attendance';
+$route['api/v1/iot/scale/weight']        = 'Api/iot_scale_weight';
+$route['api/v1/iot/scale/latest']        = 'Api/iot_scale_latest';
+$route['api/v1/iot/plc/pulse']           = 'Api/iot_plc_pulse';
+$route['api/v1/iot/energy/meter']        = 'Api/iot_energy_meter';
+$route['api/v1/iot/scanner/scan']        = 'Api/iot_scanner_scan';
+$route['api/v1/iot/events']              = 'Api/iot_events';
+$route['api/v1/trace']                   = 'Api/trace';
+$route['api/v1/trace/(:any)']            = 'Api/trace/$1';
+
+
 

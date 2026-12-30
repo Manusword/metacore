@@ -103,7 +103,7 @@ class Store extends CI_Controller {
 			$res = $this->db->get('product_stock')->row_array();
 			
 			if(!empty($res) && $res['qty'] !== null){
-				$qty = $res['qty'];
+				$qty = number_format(round(floatval($res['qty']), 2), 2, '.', '');
 				$pkg = intval($res['pkg']);
 			}else{
 				$qty = '0.00'; $pkg = 0;
@@ -111,6 +111,63 @@ class Store extends CI_Controller {
 			echo $qty." (P: $pkg)";
 		}//product id
 	}//function close
+
+	// AJAX: Fetch active Heat / Lot No. options for a Store Product (product_stock + qc_rm_inspection fallback)
+	public function get_product_lotno_options_json()
+	{
+		header('Content-Type: application/json');
+		$pid = intval($this->input->get_post('product_id'));
+		if ($pid <= 0) {
+			echo json_encode(array('lots' => array(), 'default_lot' => ''));
+			return;
+		}
+		$rows = $this->Storemodel->get_all_lotno_list_with_product_id($pid);
+		$lots = array();
+		$seen = array();
+		foreach ($rows as $r) {
+			$ln = trim((string)($r['lotno'] ?? ''));
+			if ($ln !== '' && !isset($seen[strtolower($ln)])) {
+				$seen[strtolower($ln)] = true;
+				$lots[] = array(
+					'lotno' => $ln,
+					'qty'   => round(floatval($r['qty'] ?? 0), 2),
+					'label' => $ln . ' (' . number_format(floatval($r['qty'] ?? 0), 2) . ' Kg' . (!empty($r['sname']) ? ' • ' . $r['sname'] : '') . ')',
+				);
+			}
+		}
+		// Fallback to recent active Incoming RM QC Heat Nos for this product if legacy product_stock rows had blank lotno
+		if (empty($lots) && $this->db->table_exists('qc_rm_inspection')) {
+			$qrows = $this->db->query("
+				SELECT Q.id, Q.heat_no, Q.rm_qc_no, Q.posted_store_qty, Q.pass_qty,
+				       COALESCE(S.name, '') AS sname
+				FROM qc_rm_inspection Q
+				LEFT JOIN supplier S ON S.id = Q.supplier_id
+				WHERE Q.product_id = ? AND Q.status = 'Active' AND Q.overall_status != 'Reject'
+				ORDER BY Q.inspection_date DESC, Q.id DESC
+				LIMIT 10
+			", array($pid))->result_array();
+			foreach ($qrows as $qr) {
+				$hn = trim((string)($qr['heat_no'] ?? ''));
+				if ($hn === '' && $this->db->table_exists('qc_rm_inspection_coils')) {
+					$ch = $this->db->query("SELECT TRIM(heat_no) AS heat_no FROM qc_rm_inspection_coils WHERE rm_qc_id = ? AND TRIM(COALESCE(heat_no,'')) != '' LIMIT 1", array(intval($qr['id'])))->row_array();
+					if (!empty($ch['heat_no'])) $hn = $ch['heat_no'];
+				}
+				if ($hn !== '' && !isset($seen[strtolower($hn)])) {
+					$seen[strtolower($hn)] = true;
+					$q_wt = floatval($qr['posted_store_qty'] ?? 0) ?: floatval($qr['pass_qty'] ?? 0);
+					$lots[] = array(
+						'lotno' => $hn,
+						'qty'   => round($q_wt, 2),
+						'label' => $hn . ' (' . $qr['rm_qc_no'] . ($q_wt > 0 ? ' • ' . number_format($q_wt, 2) . ' Kg' : '') . ')',
+					);
+				}
+			}
+		}
+		echo json_encode(array(
+			'lots'        => $lots,
+			'default_lot' => !empty($lots[0]['lotno']) ? $lots[0]['lotno'] : '',
+		));
+	}
 
 
 
@@ -420,12 +477,15 @@ class Store extends CI_Controller {
 		if(isset($_REQUEST['entry_date']) && !empty($_REQUEST['entry_date'])){$entry_date = $this->Base->change_date_ymd($_REQUEST['entry_date']);}else{$entry_date=date('Y-m-d');}
 		$vr_no = $this->Storemodel->get_next_issue_slip_no();
 		$id = isset($_REQUEST['id']) ? trim($_REQUEST['id']) : '';
-		$stage = 2;
+		$stage = isset($_REQUEST['current_stage']) && $_REQUEST['current_stage'] !== '' ? intval($_REQUEST['current_stage']) : 2;
 		$dept = isset($_REQUEST['dept']) ? trim($_REQUEST['dept']) : '';
 		$mc_no = isset($_REQUEST['mc_no']) && $_REQUEST['mc_no'] !== '' ? intval($_REQUEST['mc_no']) : 0;
 		$comment = isset($_REQUEST['comment']) ? trim($_REQUEST['comment']) : '';
-		$indentor = isset($_REQUEST['indentor']) ? trim($_REQUEST['indentor']) : '';
-		$request_by = isset($_REQUEST['request_by']) ? trim($_REQUEST['request_by']) : '';
+		$default_actor = trim((string)$this->session->userdata('login_emp_name'));
+		if ($default_actor === '') $default_actor = trim((string)$this->session->userdata('user_name'));
+		if ($default_actor === '') $default_actor = trim((string)$user_email) ?: 'Owner';
+		$indentor = isset($_REQUEST['indentor']) && trim($_REQUEST['indentor']) !== '' ? trim($_REQUEST['indentor']) : $default_actor;
+		$request_by = isset($_REQUEST['request_by']) && trim($_REQUEST['request_by']) !== '' ? trim($_REQUEST['request_by']) : $indentor;
 		$issue_type = isset($_REQUEST['issue_type']) && !empty($_REQUEST['issue_type']) ? trim($_REQUEST['issue_type']) : 'RM';
 		$purpose = isset($_REQUEST['purpose']) ? trim($_REQUEST['purpose']) : '';
 		$shift = isset($_REQUEST['shift']) ? trim($_REQUEST['shift']) : '';
@@ -495,7 +555,7 @@ class Store extends CI_Controller {
 
 							//geting last rate for this item
 							$last_rate = $this->Pomodel->get_product_last_rate_form_invoice($product_id,$lotno2,$grade2,'');
-							if($last_rate>0){$amt = round(($cur_qty*$last_rate));}else{$amt=0;}
+							if($last_rate>0){$amt = round(($cur_qty*$last_rate), 2);}else{$amt=0;}
 							
 							$data2=array(
 											'indent_store_req_id'=>"$store_req_id",
@@ -520,7 +580,7 @@ class Store extends CI_Controller {
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil');
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil', $lotno2);
 								}
 							}
 						}//amount
@@ -531,6 +591,10 @@ class Store extends CI_Controller {
 		//------------------------------------------------------------------update
 		elseif(!empty($id) && !empty($dept))
 		{
+			$prev_hdr = $this->db->get_where('indent_store_req', array('indent_store_req_id' => $id))->row_array();
+			$prev_issue_type = !empty($prev_hdr['issue_type']) ? trim((string)$prev_hdr['issue_type']) : 'RM';
+			$prev_stage = isset($prev_hdr['stage']) ? intval($prev_hdr['stage']) : 2;
+
 			$data=array(
 						'entry_date'=>"$entry_date",
 						'dept'=>"$dept",
@@ -573,7 +637,7 @@ class Store extends CI_Controller {
 
 						//geting last rate for this item
 						$last_rate = $this->Pomodel->get_product_last_rate_form_invoice($product_id,$lotno2,$grade2,'');
-						if($last_rate>0){$amt = round(($cur_qty*$last_rate));}else{$amt=0;}
+						if($last_rate>0){$amt = round(($cur_qty*$last_rate), 2);}else{$amt=0;}
 						
 						$cur_det_id = isset($detailsid[$i]) ? intval($detailsid[$i]) : 0;
 						//update
@@ -589,12 +653,12 @@ class Store extends CI_Controller {
 							$oldamt2 = isset($oldamt[$i]) ? floatval($oldamt[$i]) : 0;
 							$oldpkg2 = isset($oldpkg[$i]) ? floatval($oldpkg[$i]) : 0;
 							
-							//add into stock table
-							if($stage==2){
+							//reverse previous stock using previous stage & previous issue_type!
+							if($prev_stage==2){
 								$data7 = array($oldproductid2,$oldlotno2,$oldgrade2,$oldqty2,$oldamt2,$oldpkg2,0);
 								$this->Storemodel->update_stock("ADD","Add form issue update time details no $detailsid2",$data7);
-								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, 'Coil');
+								if ($prev_issue_type === 'RM') {
+									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, 'Coil', $oldlotno2);
 								}
 							}
 
@@ -620,7 +684,7 @@ class Store extends CI_Controller {
 								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil');
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil', $lotno2);
 								}
 							}
 						}
@@ -647,7 +711,7 @@ class Store extends CI_Controller {
 								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil');
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil', $lotno2);
 								}
 							}
 						}//if($cur_det_id>0)

@@ -132,6 +132,7 @@ $its = !empty($quote['items']) ? $quote['items'] : array();
                 <div class="col-md-5">
                     <div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:12px;">
                         <div style="display:flex; justify-content:space-between; margin-bottom:6px;"><span>Subtotal:</span><b id="qtn_sub">₹0.00</b></div>
+                        <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:12.5px;"><span>Est. Floor Profit (Margin Guard):</span><b id="qtn_est_profit" style="color:var(--erp-green);">₹0.00</b></div>
                         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                             <span>GST %: <input type="number" step="0.5" name="gst_pct" id="qtn_gst_pct" value="<?php echo htmlspecialchars($h['gst_pct'] ?? '18'); ?>" style="width:65px;" class="mc-inp d-inline-block" oninput="recalcQtn()"></span>
                             <b id="qtn_gst_amt">₹0.00</b>
@@ -151,6 +152,7 @@ $its = !empty($quote['items']) ? $quote['items'] : array();
 var QTN_FG = <?php echo json_encode($fg_products); ?>;
 var QTN_GRADES = <?php echo json_encode($grades); ?>;
 var QTN_INIT = <?php echo json_encode($its); ?>;
+var QTN_COST_MAP = <?php echo json_encode(isset($fg_cost_map) && is_array($fg_cost_map) ? $fg_cost_map : new stdClass()); ?>;
 var QTN_CUST_RATES = {};
 
 function pickQtnCustomer() {
@@ -190,22 +192,30 @@ function loadAllCustomerAssignedItems() {
     $('#qtn_tbody').empty();
     keys.forEach(function(k) {
         var r = QTN_CUST_RATES[k];
+        var pid = parseInt(r.product_id || 0);
+        var cg = (pid > 0 && QTN_COST_MAP[pid]) ? QTN_COST_MAP[pid] : null;
         var m = (r.product_name || '').match(/\(([^)]+)\)/);
         addQtnRow({
-            product_id: r.product_id,
+            product_id: pid,
             product_name: r.product_name,
             construction: m ? m[1] : '',
             qty_kg: 500,
-            rate_per_kg: parseFloat(r.rate || 0),
+            cost_per_kg: cg ? parseFloat(cg.mfg_cost_kg || 0) : 0,
+            rate_per_kg: parseFloat(r.rate || (cg ? cg.min_rate_10pct : 0) || 0),
             item_notes: r.custname || r.product_name
         });
     });
 }
 function addQtnRow(d) {
     d = d || {};
+    var initPid = parseInt(d.product_id || 0);
+    var initCost = parseFloat(d.cost_per_kg || 0);
+    if (initCost <= 0 && initPid > 0 && QTN_COST_MAP[initPid]) {
+        initCost = parseFloat(QTN_COST_MAP[initPid].mfg_cost_kg || 0);
+    }
     var pOpts = '<option value="0">-- Select Product --</option>';
     QTN_FG.forEach(function(p) {
-        var sel = (parseInt(d.product_id || 0) === parseInt(p.product_id)) ? 'selected' : '';
+        var sel = (initPid === parseInt(p.product_id)) ? 'selected' : '';
         pOpts += '<option value="' + p.product_id + '" data-name="' + $('<div>').text(p.name).html() + '" data-rate="' + (p.sales_rate || 0) + '" ' + sel + '>' + $('<div>').text(p.name).html() + '</option>';
     });
     var gOpts = '<option value="">--</option>';
@@ -218,8 +228,8 @@ function addQtnRow(d) {
         '<td><select name="item_grade[]" class="mc-inp">' + gOpts + '</select></td>' +
         '<td><input type="text" name="item_construction[]" class="mc-inp q-const" value="' + $('<div>').text(d.construction || '').html() + '" placeholder="1x19 / 7x7"></td>' +
         '<td><input type="number" step="0.01" name="item_qty[]" class="mc-inp q-qty" value="' + (d.qty_kg || 500) + '" oninput="recalcQtn()"></td>' +
-        '<td><input type="number" step="0.01" name="item_cost[]" class="mc-inp q-cost" value="' + (d.cost_per_kg || 0) + '" oninput="recalcQtn()"></td>' +
-        '<td><input type="number" step="0.01" name="item_rate[]" class="mc-inp q-rate" value="' + (d.rate_per_kg || 0) + '" oninput="recalcQtn()"></td>' +
+        '<td><input type="number" step="0.01" name="item_cost[]" class="mc-inp q-cost" value="' + (initCost > 0 ? initCost.toFixed(2) : 0) + '" oninput="recalcQtn()"></td>' +
+        '<td><input type="number" step="0.01" name="item_rate[]" class="mc-inp q-rate" value="' + (d.rate_per_kg || 0) + '" oninput="recalcQtn()"><div class="q-mg-pill" style="margin-top:3px; font-size:10.5px; font-weight:700; white-space:nowrap;"></div></td>' +
         '<td><b class="q-tot">₹0.00</b></td>' +
         '<td><input type="text" name="item_notes[]" class="mc-inp q-notes" value="' + $('<div>').text(d.item_notes || '').html() + '" placeholder="Invoice print name"></td>' +
         '<td><button type="button" class="btn btn-xs btn-outline-danger" onclick="$(this).closest(\'tr\').remove(); recalcQtn();">×</button></td>' +
@@ -243,14 +253,24 @@ function qtnProdChanged(el) {
             tr.find('.q-notes').val(QTN_CUST_RATES[pid].custname);
         }
     }
+    if (pid > 0 && QTN_COST_MAP[pid] && parseFloat(QTN_COST_MAP[pid].mfg_cost_kg) > 0) {
+        var mfg = parseFloat(QTN_COST_MAP[pid].mfg_cost_kg);
+        tr.find('.q-cost').val(mfg.toFixed(2)).attr('title', 'Source: ' + (QTN_COST_MAP[pid].source || 'Floor Cost'));
+        if (rate <= 0) rate = parseFloat(QTN_COST_MAP[pid].min_rate_10pct) || +(mfg * 1.12).toFixed(2);
+        if (rate > 0) tr.find('.q-rate').val(rate.toFixed(2));
+        recalcQtn();
+        return;
+    }
     if (rate > 0) tr.find('.q-rate').val(rate.toFixed(2));
     if (pid > 0) {
         $.getJSON('<?php echo base_url("index.php/Sales/get_bom_cost_ajax"); ?>', { product_id: pid }, function(res) {
-            if (res && res.data && res.data.rm_cost_per_kg > 0) {
-                var est = res.data.rm_cost_per_kg * 1.15;
-                tr.find('.q-cost').val(est.toFixed(2));
-                if (rate <= 0) tr.find('.q-rate').val((est * 1.12).toFixed(2));
-                recalcQtn();
+            if (res && res.data) {
+                var est = parseFloat(res.data.mfg_cost_per_kg) || (parseFloat(res.data.rm_cost_per_kg || 0) * 1.15);
+                if (est > 0) {
+                    tr.find('.q-cost').val(est.toFixed(2));
+                    if (rate <= 0) tr.find('.q-rate').val((est * 1.12).toFixed(2));
+                    recalcQtn();
+                }
             }
         });
     }
@@ -258,12 +278,37 @@ function qtnProdChanged(el) {
 }
 function recalcQtn() {
     var sub = 0;
+    var totProfit = 0;
+    var hasCostRows = false;
     $('#qtn_tbody tr').each(function() {
-        var q = parseFloat($(this).find('.q-qty').val()) || 0;
-        var r = parseFloat($(this).find('.q-rate').val()) || 0;
+        var $tr = $(this);
+        var q = parseFloat($tr.find('.q-qty').val()) || 0;
+        var c = parseFloat($tr.find('.q-cost').val()) || 0;
+        var r = parseFloat($tr.find('.q-rate').val()) || 0;
         var t = q * r;
         sub += t;
-        $(this).find('.q-tot').text('₹' + t.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        $tr.find('.q-tot').text('₹' + t.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+        var $pill = $tr.find('.q-mg-pill');
+        if (c > 0 && r > 0) {
+            hasCostRows = true;
+            var diff = r - c;
+            var mpct = (diff / r) * 100;
+            totProfit += (q * diff);
+            if (r < c) {
+                $pill.html('<span style="display:inline-block; padding:1px 6px; border-radius:999px; background:var(--erp-red-soft); color:var(--erp-red);">🔴 LOSS -₹' + Math.abs(diff).toFixed(2) + '/Kg (' + mpct.toFixed(1) + '%)</span>');
+                $tr.css('background', 'rgba(239,68,68,0.06)');
+            } else if (mpct < 10) {
+                $pill.html('<span style="display:inline-block; padding:1px 6px; border-radius:999px; background:var(--erp-amber-soft); color:var(--erp-amber);">🟠 Low +' + mpct.toFixed(1) + '% (+₹' + diff.toFixed(2) + '/Kg)</span>');
+                $tr.css('background', '');
+            } else {
+                $pill.html('<span style="display:inline-block; padding:1px 6px; border-radius:999px; background:var(--erp-green-soft); color:var(--erp-green);">🟢 +' + mpct.toFixed(1) + '% (+₹' + diff.toFixed(2) + '/Kg)</span>');
+                $tr.css('background', '');
+            }
+        } else {
+            $pill.empty();
+            $tr.css('background', '');
+        }
     });
     var gp = parseFloat($('#qtn_gst_pct').val()) || 0;
     var ga = sub * (gp / 100);
@@ -271,9 +316,39 @@ function recalcQtn() {
     $('#qtn_sub').text('₹' + sub.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     $('#qtn_gst_amt').text('₹' + ga.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     $('#qtn_grand').text('₹' + gt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    if (hasCostRows) {
+        var pSign = totProfit >= 0 ? '+' : '-';
+        $('#qtn_est_profit').text(pSign + '₹' + Math.abs(totProfit).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+            .css('color', totProfit >= 0 ? 'var(--erp-green)' : 'var(--erp-red)');
+    } else {
+        $('#qtn_est_profit').text('₹0.00').css('color', 'var(--erp-text-muted)');
+    }
 }
 function saveQuotation(e) {
     e.preventDefault();
+    var lossLines = [];
+    var totalLossRs = 0;
+    $('#qtn_tbody tr').each(function() {
+        var pname = $.trim($(this).find('.q-pname').val() || $(this).find('.q-pid option:selected').text() || '');
+        var q = parseFloat($(this).find('.q-qty').val()) || 0;
+        var c = parseFloat($(this).find('.q-cost').val()) || 0;
+        var r = parseFloat($(this).find('.q-rate').val()) || 0;
+        if (pname && q > 0 && c > 0 && r > 0 && r < c) {
+            var lkg = c - r;
+            var ltot = q * lkg;
+            totalLossRs += ltot;
+            lossLines.push('• ' + pname + ': Quote ₹' + r.toFixed(2) + '/Kg vs Mfg Cost ₹' + c.toFixed(2) + '/Kg (Loss -₹' + lkg.toFixed(2) + '/Kg)');
+        }
+    });
+    if (lossLines.length > 0) {
+        var ok = confirm(
+            '🛡️ MARGIN GUARD ALERT — QUOTING BELOW FLOOR MFG COST!\n\n' +
+            lossLines.join('\n') +
+            '\n\nEstimated Loss on Quote: -₹' + Math.round(totalLossRs).toLocaleString('en-IN') +
+            '\n\nDo you still want to save this below-cost quotation?'
+        );
+        if (!ok) return false;
+    }
     $.post('<?php echo base_url("index.php/Sales/quotation_save"); ?>', $('#qtn_form').serialize(), function(res) {
         if (res && res.status === 'success') {
             if (typeof fun_message === 'function') fun_message('success', 'Quotation Saved', res.quote_no + ' saved!', 'toast-bottom-right');

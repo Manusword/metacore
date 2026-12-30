@@ -968,7 +968,7 @@ if ($show_packing_block) {
                 <div class="inv-comp-name" style="font-size:18px;"><?php echo htmlspecialchars($pk_comp_name); ?></div>
                 <?php if ($pk_comp_addr !== '') { ?><div class="inv-comp-addr"><?php echo nl2br(htmlspecialchars($pk_comp_addr)); ?></div><?php } ?>
                 <div class="inv-comp-meta">
-                    GSTIN: <?php echo htmlspecialchars(!empty($comp['gst_no']) ? $comp['gst_no'] : '-'); ?>
+                    GSTIN: <?php echo htmlspecialchars(!empty($comp['gstno']) ? $comp['gstno'] : (!empty($comp['gst_no']) ? $comp['gst_no'] : '-')); ?>
                     <?php if (!empty($comp['mob1'])) { ?> &nbsp;|&nbsp; Ph: <?php echo htmlspecialchars($comp['mob1']); ?><?php } ?>
                     <?php if (!empty($comp['email'])) { ?> &nbsp;|&nbsp; <?php echo htmlspecialchars($comp['email']); ?><?php } ?>
                 </div>
@@ -1604,18 +1604,21 @@ window.generateDispatchPdfsBase64 = function(safeInvNo, flags) {
 $show_pdir_block = $is_email_mode ? true : ($active_copy_mode === 'all' || $pdir_only_mode);
 if ($show_pdir_block) {
     $CI =& get_instance();
+    $pdir_logo_raw = $comp['logo'] ?? ($company['logo'] ?? '');
     $pdir_logo = '';
-    if (!empty($company['logo'])) {
-        $pdir_logo = (stripos($company['logo'], 'http') === 0) ? $company['logo'] : base_url(ltrim($company['logo'], '/'));
+    if (!empty($pdir_logo_raw)) {
+        $pdir_logo = (stripos($pdir_logo_raw, 'http') === 0) ? $pdir_logo_raw : base_url(ltrim($pdir_logo_raw, '/'));
     } elseif (file_exists(FCPATH . 'pic/company/logo.png')) {
         $pdir_logo = base_url('pic/company/logo.png');
     } elseif (file_exists(FCPATH . 'pic/company/mci_logo.png')) {
         $pdir_logo = base_url('pic/company/mci_logo.png');
     }
-    $pdir_comp_name = strtoupper(trim((string)($company['full_name'] ?? ($company['short_name'] ?? 'METALCORE INDUSTRIES'))));
-    $pdir_cust_name = trim((string)($customer['name'] ?? ($inv['customer_name'] ?? '')));
-    $pdir_inv_no    = trim((string)($inv_no_disp ?? ($inv['invoice_no'] ?? '')));
-    $pdir_inv_dt    = !empty($inv['invoice_date']) ? date('d-m-Y', strtotime($inv['invoice_date'])) : date('d-m-Y');
+    $pdir_comp_name = strtoupper(trim((string)($comp['full_name'] ?? $company['full_name'] ?? ($comp['short_name'] ?? $company['short_name'] ?? 'METALCORE INDUSTRIES'))));
+    $pdir_comp_addr = trim((string)($comp['full_address'] ?? ($company['full_address'] ?? '')));
+    $pdir_cust_name = trim((string)($c['name'] ?? $customer['name'] ?? ($inv['customer_name'] ?? '')));
+    $pdir_inv_no    = trim((string)($inv_no_disp ?? ($inv['dispatch_no'] ?? ($inv['invoice_no'] ?? ''))));
+    $pdir_dt_src    = (!empty($inv['entry_date']) && $inv['entry_date'] !== '0000-00-00') ? $inv['entry_date'] : ($inv['invoice_date'] ?? '');
+    $pdir_inv_dt    = (!empty($pdir_dt_src) && $pdir_dt_src !== '0000-00-00') ? date('d-m-Y', strtotime($pdir_dt_src)) : date('d-m-Y');
 
     // Match FG standard from qc_spec1 by exact product_id first, then material_type + size
     $pdir_rows = !empty($rows) ? $rows : array();
@@ -1653,7 +1656,7 @@ if ($show_pdir_block) {
                     <?php if ($pdir_logo !== ''): ?><img src="<?php echo htmlspecialchars($pdir_logo); ?>" alt="Logo" style="max-height:42px; max-width:72px; object-fit:contain; flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
                     <div style="line-height:1.25;">
                         <div style="font-weight:800; font-size:11px;"><?php echo htmlspecialchars($pdir_comp_name); ?></div>
-                        <?php if (!empty($company['full_address'])): ?><div style="font-size:7.8px; color:#475569;"><?php echo htmlspecialchars($company['full_address']); ?></div><?php endif; ?>
+                        <?php if ($pdir_comp_addr !== ''): ?><div style="font-size:7.8px; color:#475569;"><?php echo htmlspecialchars($pdir_comp_addr); ?></div><?php endif; ?>
                     </div>
                 </div>
             </td>

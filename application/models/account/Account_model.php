@@ -165,14 +165,14 @@ class Account_model extends CI_Model {
         $opening_bal = floatval($ledger['opening_balance']);
         $opening_type = $ledger['opening_type'];
 
-        // Get Dr/Cr sum before $from_date
+        // Get Dr/Cr sum before $from_date (exclude cancelled vouchers)
         if ($from_date) {
             $sql_prev = "
                 SELECT 
                     SUM(CASE WHEN entry_type = 'Dr' THEN amount ELSE 0 END) as dr_sum,
                     SUM(CASE WHEN entry_type = 'Cr' THEN amount ELSE 0 END) as cr_sum
                 FROM acc_voucher_entries E
-                INNER JOIN acc_vouchers V ON E.voucher_id = V.id
+                INNER JOIN acc_vouchers V ON E.voucher_id = V.id AND COALESCE(V.status, 'Active') != 'Cancelled'
                 WHERE E.ledger_id = ? AND V.date < ?
             ";
             $prev = $this->db->query($sql_prev, array($ledger_id, $from_date))->row_array();
@@ -207,7 +207,7 @@ class Account_model extends CI_Model {
         $sql_entries = "
             SELECT V.date, V.voucher_no, V.type as voucher_type, V.narration, E.entry_type, E.amount
             FROM acc_voucher_entries E
-            INNER JOIN acc_vouchers V ON E.voucher_id = V.id
+            INNER JOIN acc_vouchers V ON E.voucher_id = V.id AND COALESCE(V.status, 'Active') != 'Cancelled'
             $where
             ORDER BY V.date ASC, V.id ASC
         ";
@@ -226,13 +226,14 @@ class Account_model extends CI_Model {
             SELECT 
                 L.id, COALESCE(C.name, S.name, L.name) as name, L.opening_balance, L.opening_type, 
                 G.name as group_name, G.type as group_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
             FROM acc_ledgers L
             INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             GROUP BY L.id
             ORDER BY G.name, name
         ";
@@ -283,13 +284,14 @@ class Account_model extends CI_Model {
         $sql = "
             SELECT 
                 L.id, COALESCE(C.name, S.name, L.name) as name, G.type as group_type, L.opening_balance, L.opening_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
             FROM acc_ledgers L
             INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             WHERE G.type IN ('Income', 'Expense')
             GROUP BY L.id
             ORDER BY G.type, name
@@ -341,13 +343,14 @@ class Account_model extends CI_Model {
         $sql = "
             SELECT 
                 L.id, COALESCE(C.name, S.name, L.name) as name, G.type as group_type, L.opening_balance, L.opening_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
             FROM acc_ledgers L
             INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             WHERE G.type IN ('Asset', 'Liability')
             GROUP BY L.id
             ORDER BY G.type, name
@@ -400,14 +403,15 @@ class Account_model extends CI_Model {
         $sql = "
             SELECT 
                 COALESCE(C.name, S.name, L.name) as name, L.opening_balance, L.opening_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
             FROM acc_ledgers L
             INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
-            WHERE G.id IN (12, 13) -- Cash-in-hand (12), Bank Accounts (13)
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
+            WHERE G.id IN (12, 13) OR G.parent_id IN (12, 13) -- Cash-in-hand (12), Bank Accounts (13)
             GROUP BY L.id
             ORDER BY name ASC
         ";
@@ -461,7 +465,7 @@ class Account_model extends CI_Model {
                 COALESCE(SUM(CASE WHEN G.id IN (18, 19) AND E.entry_type = 'Dr' THEN E.amount 
                              WHEN G.id IN (18, 19) AND E.entry_type = 'Cr' THEN -E.amount ELSE 0 END), 0) as expense_total
             FROM acc_voucher_entries E
-            INNER JOIN acc_vouchers V ON E.voucher_id = V.id
+            INNER JOIN acc_vouchers V ON E.voucher_id = V.id AND COALESCE(V.status, 'Active') != 'Cancelled'
             INNER JOIN acc_ledgers L ON E.ledger_id = L.id
             INNER JOIN acc_groups G ON L.group_id = G.id
             WHERE V.date BETWEEN ? AND ?
@@ -478,7 +482,7 @@ class Account_model extends CI_Model {
                 COALESCE(C.name, S.name, L.name) as name,
                 COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE -E.amount END), 0) as amount
             FROM acc_voucher_entries E
-            INNER JOIN acc_vouchers V ON E.voucher_id = V.id
+            INNER JOIN acc_vouchers V ON E.voucher_id = V.id AND COALESCE(V.status, 'Active') != 'Cancelled'
             INNER JOIN acc_ledgers L ON E.ledger_id = L.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
@@ -498,13 +502,14 @@ class Account_model extends CI_Model {
                 COALESCE(C.name, S.name, L.name) as name,
                 L.opening_balance,
                 L.opening_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as total_purchase,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as total_payment
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as total_purchase,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as total_payment
             FROM acc_ledgers L
             INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             WHERE G.id = 8 OR G.parent_id = 8
             GROUP BY L.id
             ORDER BY name ASC
@@ -533,13 +538,14 @@ class Account_model extends CI_Model {
                 COALESCE(C.name, S.name, L.name) as name,
                 L.opening_balance,
                 L.opening_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as total_sales,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as total_received
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as total_sales,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as total_received
             FROM acc_ledgers L
             INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN customer C ON L.customer_id = C.id
             LEFT JOIN supplier S ON L.supplier_id = S.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             WHERE G.id = 11 OR G.parent_id = 11
             GROUP BY L.id
             ORDER BY name ASC
@@ -564,11 +570,13 @@ class Account_model extends CI_Model {
     public function get_financial_metrics() {
         $sql = "
             SELECT 
-                L.group_id, L.opening_balance, L.opening_type,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
-                COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
+                L.group_id, COALESCE(G.parent_id, 0) as parent_id, L.opening_balance, L.opening_type,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Dr' THEN E.amount ELSE 0 END), 0) as dr_total,
+                COALESCE(SUM(CASE WHEN V.id IS NOT NULL AND E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as cr_total
             FROM acc_ledgers L
+            INNER JOIN acc_groups G ON L.group_id = G.id
             LEFT JOIN acc_voucher_entries E ON L.id = E.ledger_id
+            LEFT JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             GROUP BY L.id
         ";
         $ledgers = $this->db->query($sql)->result_array();
@@ -579,6 +587,8 @@ class Account_model extends CI_Model {
         $total_payables = 0;
         
         foreach ($ledgers as $l) {
+            $gid = intval($l['group_id']);
+            $pid = intval($l['parent_id']);
             $op_dr = ($l['opening_type'] === 'Dr') ? floatval($l['opening_balance']) : 0;
             $op_cr = ($l['opening_type'] === 'Cr') ? floatval($l['opening_balance']) : 0;
             $dr = floatval($l['dr_total']);
@@ -586,17 +596,17 @@ class Account_model extends CI_Model {
             
             $net_dr = ($op_dr + $dr) - ($op_cr + $cr);
             
-            if ($l['group_id'] == 11) {
+            if ($gid === 11 || $pid === 11) {
                 $total_receivables += $net_dr;
             }
-            if ($l['group_id'] == 8) {
+            if ($gid === 8 || $pid === 8) {
                 $total_payables += -$net_dr;
             }
             
-            if (in_array($l['group_id'], array(10, 11, 12, 13, 14))) {
+            if (in_array($gid, array(10, 11, 12, 13, 14), true) || in_array($pid, array(10, 11, 12, 13, 14), true)) {
                 $current_assets += $net_dr;
             }
-            if (in_array($l['group_id'], array(7, 8, 9))) {
+            if (in_array($gid, array(7, 8, 9), true) || in_array($pid, array(7, 8, 9), true)) {
                 $current_liabilities += -$net_dr;
             }
         }
@@ -615,6 +625,7 @@ class Account_model extends CI_Model {
                 COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount 
                              WHEN E.entry_type = 'Dr' THEN -E.amount ELSE 0 END), 0) as tax_bal
             FROM acc_voucher_entries E
+            INNER JOIN acc_vouchers V ON V.id = E.voucher_id AND COALESCE(V.status, 'Active') != 'Cancelled'
             INNER JOIN acc_ledgers L ON E.ledger_id = L.id
             WHERE L.group_id = 9 OR L.group_id IN (SELECT id FROM acc_groups WHERE parent_id = 9)
         ";
@@ -629,7 +640,7 @@ class Account_model extends CI_Model {
                 COALESCE(SUM(CASE WHEN E.entry_type = 'Cr' THEN E.amount ELSE 0 END), 0) as outflow
             FROM acc_voucher_entries E
             INNER JOIN acc_ledgers L ON E.ledger_id = L.id
-            INNER JOIN acc_vouchers V ON E.voucher_id = V.id
+            INNER JOIN acc_vouchers V ON E.voucher_id = V.id AND COALESCE(V.status, 'Active') != 'Cancelled'
             WHERE (L.group_id IN (12, 13) OR L.group_id IN (SELECT id FROM acc_groups WHERE parent_id IN (12, 13)))
               AND V.date BETWEEN ? AND ?
         ";

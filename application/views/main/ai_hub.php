@@ -8,6 +8,7 @@ $tg_base   = rtrim(base_url(), '/') . '/index.php/Ai_telegram';
 $tg_bot_un = $cfg['telegram_bot_username'] ?? '';
 $has_tg    = !empty($cfg['telegram_bot_token']);
 $api_base  = rtrim(base_url(), '/') . '/index.php/Ai_api';
+$v1_base   = rtrim(base_url(), '/') . '/index.php/api/v1';
 $in_key    = $cfg['inbound_api_key'] ?? '';
 $has_llm   = !empty($cfg['llm_api_key']);
 $llm_mask  = $has_llm ? ('****' . substr($cfg['llm_api_key'], -4)) : '';
@@ -100,6 +101,7 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
             <p>Upload photo/PDF of Supplier Bill, Production Register, Spool QC Sheet, Mill TC, Electricity Meter or Attendance Sheet — OR type Hinglish/English commands — OR connect ChatGPT / Gemini / Claude / n8n / WhatsApp directly via OpenAPI!</p>
         </div>
         <div style="display:flex; gap:7px; flex-wrap:wrap;">
+            <a class="aih-btn" target="_blank" href="<?php echo $v1_base; ?>/docs">Mobile &amp; IoT v1 Docs ↗</a>
             <a class="aih-btn" target="_blank" href="<?php echo $api_base; ?>/openapi">OpenAPI 3.1 JSON ↗</a>
             <a class="aih-btn" target="_blank" href="<?php echo $api_base; ?>/context">Live Master Context ↗</a>
         </div>
@@ -109,6 +111,7 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
     <div class="aih-tabs">
         <button type="button" class="aih-tab active" onclick="aihSwitchTab(this,'scanner')">📸 Photo Scanner &amp; AI Chat</button>
         <button type="button" class="aih-tab" onclick="aihSwitchTab(this,'telegram')">✈️ Telegram Group Bot <?php echo $has_tg ? '✓' : ''; ?></button>
+        <button type="button" class="aih-tab" onclick="aihSwitchTab(this,'v1api')">📱📡 Mobile &amp; IoT API v1</button>
         <button type="button" class="aih-tab" onclick="aihSwitchTab(this,'tester')">🧪 Direct ERP Tool Tester (No Key Needed)</button>
         <button type="button" class="aih-tab" onclick="aihSwitchTab(this,'connect')">🔌 Connect External AI &amp; API Settings</button>
         <button type="button" class="aih-tab" onclick="aihSwitchTab(this,'logs')">📜 AI Audit Log (<?php echo count($logs); ?>)</button>
@@ -548,6 +551,174 @@ $pre_hint  = htmlspecialchars(trim((string)$this->input->get('hint')));
         </div>
     </div>
 
+    <!-- ===================== TAB 1C: MOBILE APP & FACTORY IoT REST API v1 ===================== -->
+    <div id="aih_pane_v1api" class="aih-pane" style="display:none;">
+        <!-- Base URL & X-API-Key Header Strip -->
+        <div class="aih-card mb-3">
+            <div class="aih-sec">
+                <span>📱📡 Unified Mobile App &amp; Factory IoT Hardware REST API v1</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <span class="aih-pill ok">Stateless Auth + Session-Lock Free</span>
+                    <span class="aih-pill info">True Hardware Idempotency</span>
+                    <a class="aih-btn" style="padding:4px 10px; font-size:11.5px;" target="_blank" href="<?php echo $v1_base; ?>/health">Health Check ↗</a>
+                    <a class="aih-btn" style="padding:4px 10px; font-size:11.5px;" target="_blank" href="<?php echo $v1_base; ?>/docs">OpenAPI v1 Spec ↗</a>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-2">
+                    <label class="aih-lbl">REST API v1 Base URL (Android / iOS / ESP32 / PLC / Modbus Gateway)</label>
+                    <div style="display:flex; gap:6px;">
+                        <input type="text" id="v1_base_url_inp" class="aih-input" value="<?php echo htmlspecialchars($v1_base); ?>" readonly style="font-family:monospace; font-weight:700;">
+                        <button type="button" class="aih-btn info" onclick="aihCopy('v1_base_url_inp')">Copy URL</button>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-2">
+                    <label class="aih-lbl">Header <code>X-API-Key</code> (or <code>Authorization: Bearer &lt;key&gt;</code>)</label>
+                    <div style="display:flex; gap:6px;">
+                        <input type="text" id="v1_api_key_inp" class="aih-input" value="<?php echo htmlspecialchars($in_key); ?>" readonly style="font-family:monospace; font-weight:700;">
+                        <button type="button" class="aih-btn primary" onclick="aihCopy('v1_api_key_inp')">Copy X-API-Key</button>
+                    </div>
+                </div>
+            </div>
+            <div style="font-size:11.5px; color:var(--erp-text-muted); margin-top:2px;">
+                Pass <code>X-Idempotency-Key</code> (or <code>X-Event-UID</code> / JSON <code>"event_uid"</code>) on every hardware or mobile <code>POST</code> — network retries automatically replay the cached <code>200 OK</code> response with <code>"idempotent_replay": true</code> instead of duplicating scale, PLC, meter, QC, or PO records!
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Left: Interactive Live Tester -->
+            <div class="col-lg-6 mb-3">
+                <div class="aih-card h-100 mb-0">
+                    <div class="aih-sec">
+                        <span>1. Live Mobile &amp; IoT Hardware Endpoint Tester</span>
+                        <span class="aih-pill ok">Live DB Connected</span>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="aih-lbl">Select Mobile App or Factory IoT Hardware Preset</label>
+                        <select id="v1_preset_sel" class="aih-select" onchange="v1LoadPreset()">
+                            <optgroup label="📡 Factory IoT Hardware Endpoints">
+                                <option value="iot_scale_push">⚖️ Digital Weighing Scale — Push Spool Weight (POST /iot/scale/weight)</option>
+                                <option value="iot_scale_latest">⚖️ Digital Weighing Scale — Read Latest Weight (GET /iot/scale/latest)</option>
+                                <option value="iot_plc_pulse">⚙️ Tubular Strander / Closer PLC — Counter Pulse (POST /iot/plc/pulse)</option>
+                                <option value="iot_energy_meter">⚡ Smart Energy Meter (Modbus) — Push kWh/kVAh/PF (POST /iot/energy/meter)</option>
+                                <option value="iot_scanner_scan">🔫 2D QR / Barcode Gun — Scan Spool + Traceability (POST /iot/scanner/scan)</option>
+                                <option value="iot_events">📡 IoT Live Hardware Telemetry Audit Stream (GET /iot/events)</option>
+                                <option value="trace_lookup">🔗 Finish-to-RM 8-Stage Lot Traceability (GET /trace)</option>
+                            </optgroup>
+                            <optgroup label="📱 Owner &amp; Shop-Floor Mobile App Endpoints">
+                                <option value="mob_dashboard">📱 Owner &amp; Plant Manager Dashboard (GET /mobile/dashboard)</option>
+                                <option value="mob_dwm_get">✅ Today's DWM Shop-Floor &amp; ISO Checklist (GET /mobile/dwm)</option>
+                                <option value="mob_dwm_toggle">☑️ Toggle DWM Checklist Task Done (POST /mobile/dwm/toggle)</option>
+                                <option value="mob_approvals_get">🛡 Pending PO, Indent &amp; RM QC Approvals (GET /mobile/approvals)</option>
+                                <option value="mob_approvals_act">👍 Approve / Reject PO (Stage→4 / Stage→3) (POST /mobile/approvals/action)</option>
+                                <option value="mob_stock">📦 Live Store RM, WIP &amp; FG Wire Rope Stock (GET /mobile/stock)</option>
+                                <option value="mob_production">⚙ Today's Wire Rope Production &amp; Active Plans (GET /mobile/production)</option>
+                                <option value="mob_qc_spool">🔬 FG Spool QC Register &amp; Pending Runs (GET /mobile/qc/spool)</option>
+                                <option value="mob_dispatch_scan">🚚 Loading-Bay Dispatch Spool QR Scan (POST /mobile/dispatch/scan)</option>
+                                <option value="mob_attendance">👥 Daily HR Attendance Summary (GET /mobile/attendance)</option>
+                            </optgroup>
+                        </select>
+                    </div>
+
+                    <div class="row mb-2">
+                        <div class="col-4">
+                            <label class="aih-lbl">HTTP Method</label>
+                            <select id="v1_method" class="aih-select" onchange="v1UpdateCurl()">
+                                <option value="POST">POST</option>
+                                <option value="GET">GET</option>
+                            </select>
+                        </div>
+                        <div class="col-8">
+                            <label class="aih-lbl">Endpoint Path (relative to <code>/api/v1</code>)</label>
+                            <input type="text" id="v1_path" class="aih-input" value="/iot/scale/weight" style="font-family:monospace;" oninput="v1UpdateCurl()">
+                        </div>
+                    </div>
+
+                    <div class="row mb-2">
+                        <div class="col-md-5 mb-2 mb-md-0">
+                            <label class="aih-lbl">Header <code>X-Device-ID</code></label>
+                            <input type="text" id="v1_device_id" class="aih-input" value="SCALE-QC-01" style="font-family:monospace;" oninput="v1UpdateCurl()">
+                        </div>
+                        <div class="col-md-7">
+                            <label class="aih-lbl">Header <code>X-Idempotency-Key</code> (Event UID)</label>
+                            <div style="display:flex; gap:5px;">
+                                <input type="text" id="v1_idem_key" class="aih-input" value="" style="font-family:monospace; font-size:11.5px;" oninput="v1UpdateCurl()">
+                                <button type="button" class="aih-btn" style="padding:6px 10px; white-space:nowrap;" onclick="v1GenUid(true)" title="Generate new unique Event UID">↻ UID</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="v1_body_wrap" class="mb-2">
+                        <label class="aih-lbl">JSON Request Body (Editable)</label>
+                        <textarea id="v1_body" class="aih-textarea" rows="8" oninput="v1UpdateCurl()"></textarea>
+                    </div>
+
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                        <button type="button" id="v1_btn_run" class="aih-btn primary" onclick="v1RunTest(false)">
+                            ▶ Run Live API Test
+                        </button>
+                        <button type="button" id="v1_btn_replay" class="aih-btn success" onclick="v1RunTest(true)" title="Re-send the exact same X-Idempotency-Key to verify cached 200 OK idempotent replay">
+                            ♻️ Test Idempotent Replay
+                        </button>
+                    </div>
+
+                    <div class="mt-3">
+                        <label class="aih-lbl">Copy-Ready Firmware / Mobile cURL Snippet</label>
+                        <pre id="v1_curl_box" class="aih-code" style="font-size:11px; max-height:150px; margin:0;"></pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Live Response Viewer & Reference Table -->
+            <div class="col-lg-6 mb-3">
+                <div class="aih-card h-100 mb-0">
+                    <div class="aih-sec">
+                        <span>2. Live JSON v1 Envelope Response</span>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <span id="v1_replay_badge" class="aih-pill ok" style="display:none;">♻️ IDEMPOTENT REPLAY ✓</span>
+                            <span id="v1_status_badge" class="aih-pill info">Ready</span>
+                        </div>
+                    </div>
+
+                    <pre id="v1_resp_out" class="aih-code" style="min-height:250px; max-height:360px;">Click "▶ Run Live API Test" on the left to execute a real REST API v1 request against Metalcore ERP.
+Then click "♻️ Test Idempotent Replay" to re-send the exact same Event UID and verify zero-duplicate hardware retry protection!</pre>
+
+                    <div class="aih-sec mt-3" style="margin-bottom:8px;">
+                        <span>v1 Endpoint Quick Catalog (19 Routes)</span>
+                        <span style="font-size:10.5px; color:var(--erp-text-muted); text-transform:none;">Click any row to load in tester</span>
+                    </div>
+                    <div class="table-responsive" style="max-height:235px; overflow-y:auto;">
+                        <table class="aih-tbl">
+                            <thead>
+                                <tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('iot_scale_push').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/iot/scale/weight</code></td><td>Digital scale push + auto-sync undispatched FG spool weight</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('iot_scale_latest').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/iot/scale/latest</code></td><td>Read live scale weight &amp; freshness age</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('iot_plc_pulse').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/iot/plc/pulse</code></td><td>Strander/Closer PLC length, Kg, RPM &amp; optional shift commit</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('iot_energy_meter').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/iot/energy/meter</code></td><td>Modbus smart meter kWh/kVAh/PF &rarr; <code>energy_gate_reading</code></td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('iot_scanner_scan').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/iot/scanner/scan</code></td><td>2D QR/barcode gun spool lookup + traceability</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('iot_events').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/iot/events</code></td><td>Hardware telemetry stream, live scales &amp; PLC counters</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('trace_lookup').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/trace</code></td><td>8-stage Finish-to-RM Wire Rope &amp; Strand traceability</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_dashboard').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/mobile/dashboard</code></td><td>Owner mobile KPIs, DWM, approvals &amp; IoT feed</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_dwm_get').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/mobile/dwm</code></td><td>Daily / Weekly / Monthly checklist</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_dwm_toggle').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/mobile/dwm/toggle</code></td><td>Toggle DWM checklist item Done / Pending</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_approvals_get').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/mobile/approvals</code></td><td>Pending POs, Indents &amp; Incoming RM QC hold</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_approvals_act').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/mobile/approvals/action</code></td><td>Approve PO (&rarr; Stage 4) or Reject PO (&rarr; Stage 3)</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_stock').trigger('change')"><td><span class="aih-pill info">GET</span></td><td><code>/mobile/stock</code></td><td>Store RM/Consumables, Floor WIP/FG &amp; ready spools</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_production').trigger('change')"><td><span class="aih-pill info">GET/POST</span></td><td><code>/mobile/production</code></td><td>Shop-floor Wire Rope production runs &amp; plans</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_qc_spool').trigger('change')"><td><span class="aih-pill info">GET/POST</span></td><td><code>/mobile/qc/spool</code></td><td>Bobbin / Spool FG QC lookup &amp; inspection entry</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_dispatch_scan').trigger('change')"><td><span class="aih-pill warn">POST</span></td><td><code>/mobile/dispatch/scan</code></td><td>Loading-bay spool QR eligibility &amp; invoice binding</td></tr>
+                                <tr style="cursor:pointer;" onclick="$('#v1_preset_sel').val('mob_attendance').trigger('change')"><td><span class="aih-pill info">GET/POST</span></td><td><code>/mobile/attendance</code></td><td>Daily HR attendance punches &amp; summary</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ===================== TAB 2: DIRECT ERP TOOL TESTER (NO KEY NEEDED!) ===================== -->
     <div id="aih_pane_tester" class="aih-pane" style="display:none;">
         <div class="row">
@@ -734,6 +905,7 @@ Photo Vision : POST <?php echo $api_base; ?>/vision_extract</div>
 
 <script>
 var AIH_API = '<?php echo $api_base; ?>';
+var V1_API  = '<?php echo $v1_base; ?>';
 var TG_API  = '<?php echo $tg_base; ?>';
 var TG_POLL_TIMER = null;
 var AIH_LAST_FILE_HASH = '';
@@ -858,6 +1030,7 @@ function aihSwitchTab(btn, key) {
     $('.aih-tab').removeClass('active'); $(btn).addClass('active');
     $('.aih-pane').hide(); $('#aih_pane_' + key).show();
     if (key === 'tester' && !$('#aih_test_payload').val()) aihLoadSamplePayload();
+    if (key === 'v1api' && !$('#v1_idem_key').val()) v1LoadPreset();
 }
 
 function aihSetPrompt(txt) { $('#aih_prompt').val(txt); }
@@ -1043,8 +1216,201 @@ function aihCopy(id) {
 function aihRegenKey() {
     if (!confirm('Regenerate Inbound API Key? Old external connections will need the new key.')) return;
     $.post(AIH_API + '/regenerate_key', {}, function(res) {
-        if (res && res.ok) $('#cfg_in_key').val(res.inbound_api_key);
+        if (res && res.ok) {
+            $('#cfg_in_key').val(res.inbound_api_key);
+            $('#v1_api_key_inp').val(res.inbound_api_key);
+            v1UpdateCurl();
+        }
     }, 'json');
+}
+
+var V1_LAST_SENT_UID = '';
+var V1_PRESETS = {
+    iot_scale_push: {
+        method: 'POST', path: '/iot/scale/weight', device: 'SCALE-QC-01',
+        body: { scale_id: 'SCALE-QC-01', location_dept: 'QC / Packing', gross_wt_kg: 64.50, tare_wt_kg: 2.50, net_wt_kg: 62.00, unit: 'Kg', is_stable: true, ref_type: 'spool', ref_code: 'SP-101' }
+    },
+    iot_scale_latest: {
+        method: 'GET', path: '/iot/scale/latest?scale_id=SCALE-QC-01', device: 'SCALE-QC-01', body: null
+    },
+    iot_plc_pulse: {
+        method: 'POST', path: '/iot/plc/pulse', device: 'PLC-TS-01',
+        body: { device_id: 'PLC-TS-01', machine_name: '165/6 TS-01', shift: 'A', machine_state: 'RUNNING', rpm: 1420, line_speed_mpm: 38.5, length_mtr: 5400, weight_kg: 61.5, spools_done: 1, wire_breaks: 0, run_minutes: 145, commit_shift: false }
+    },
+    iot_energy_meter: {
+        method: 'POST', path: '/iot/energy/meter', device: 'METER-GATE-01',
+        body: { device_id: 'METER-GATE-01', meter_name: 'Main Gate Meter (Grid)', reading_date: '<?php echo date("Y-m-d"); ?>', curr_kwh: 251450, curr_kvah: 255280, power_factor: 0.985, max_demand_kva: 142.5 }
+    },
+    iot_scanner_scan: {
+        method: 'POST', path: '/iot/scanner/scan', device: 'QR-GUN-01',
+        body: { code: 'SP-101', station: 'PACKING', include_trace: true }
+    },
+    iot_events: {
+        method: 'GET', path: '/iot/events?limit=25', device: 'IOT-MONITOR', body: null
+    },
+    trace_lookup: {
+        method: 'GET', path: '/trace?q=SP-101', device: 'MOBILE-APP', body: null
+    },
+    mob_dashboard: {
+        method: 'GET', path: '/mobile/dashboard', device: 'OWNER-MOBILE-01', body: null
+    },
+    mob_dwm_get: {
+        method: 'GET', path: '/mobile/dwm', device: 'OWNER-MOBILE-01', body: null
+    },
+    mob_dwm_toggle: {
+        method: 'POST', path: '/mobile/dwm/toggle', device: 'OWNER-MOBILE-01',
+        body: { task_id: 1, checked: 1 }
+    },
+    mob_approvals_get: {
+        method: 'GET', path: '/mobile/approvals', device: 'OWNER-MOBILE-01', body: null
+    },
+    mob_approvals_act: {
+        method: 'POST', path: '/mobile/approvals/action', device: 'OWNER-MOBILE-01',
+        body: { type: 'po', po_id: 1, decision: 'approve', remarks: 'Approved via Owner Mobile App (Direct Stage 4)' }
+    },
+    mob_stock: {
+        method: 'GET', path: '/mobile/stock?category=ALL', device: 'OWNER-MOBILE-01', body: null
+    },
+    mob_production: {
+        method: 'GET', path: '/mobile/production', device: 'FLOOR-TAB-01', body: null
+    },
+    mob_qc_spool: {
+        method: 'GET', path: '/mobile/qc/spool', device: 'QC-TAB-01', body: null
+    },
+    mob_dispatch_scan: {
+        method: 'POST', path: '/mobile/dispatch/scan', device: 'DISP-GUN-01',
+        body: { code: 'SP-101', bind_to_dispatch: false }
+    },
+    mob_attendance: {
+        method: 'GET', path: '/mobile/attendance', device: 'HR-GATE-01', body: null
+    }
+};
+
+function v1GenUid(updateCurl) {
+    var uid = 'evt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+    $('#v1_idem_key').val(uid);
+    if (updateCurl) v1UpdateCurl();
+    return uid;
+}
+
+function v1LoadPreset() {
+    var k = $('#v1_preset_sel').val();
+    var p = V1_PRESETS[k] || V1_PRESETS.iot_scale_push;
+    $('#v1_method').val(p.method);
+    $('#v1_path').val(p.path);
+    $('#v1_device_id').val(p.device || 'DEVICE-01');
+    V1_LAST_SENT_UID = '';
+    v1GenUid(false);
+    if (p.method === 'GET' || !p.body) {
+        $('#v1_body').val('');
+        $('#v1_body_wrap').hide();
+    } else {
+        $('#v1_body_wrap').show();
+        $('#v1_body').val(JSON.stringify(p.body, null, 2));
+    }
+    v1UpdateCurl();
+}
+
+function v1UpdateCurl() {
+    var method = $('#v1_method').val() || 'GET';
+    var path   = $.trim($('#v1_path').val() || '/health');
+    if (path.charAt(0) !== '/') path = '/' + path;
+    var key    = $.trim($('#v1_api_key_inp').val() || '<YOUR_X_API_KEY>');
+    var dev    = $.trim($('#v1_device_id').val() || '');
+    var uid    = $.trim($('#v1_idem_key').val() || '');
+    if (method === 'GET') $('#v1_body_wrap').hide(); else $('#v1_body_wrap').show();
+
+    var cmd = 'curl -X ' + method + ' "' + V1_API + path + '" \\\n'
+            + '  -H "X-API-Key: ' + key + '"';
+    if (dev) cmd += ' \\\n  -H "X-Device-ID: ' + dev + '"';
+    if (method === 'POST') {
+        if (uid) cmd += ' \\\n  -H "X-Idempotency-Key: ' + uid + '"';
+        var rawBody = $.trim($('#v1_body').val() || '{}');
+        var compact = rawBody;
+        try { compact = JSON.stringify(JSON.parse(rawBody)); } catch (e) {}
+        cmd += ' \\\n  -H "Content-Type: application/json" \\\n  -d \'' + compact.replace(/'/g, "'\\''") + '\'';
+    }
+    $('#v1_curl_box').text(cmd);
+}
+
+function v1RunTest(isReplay) {
+    var method = $('#v1_method').val() || 'GET';
+    var path   = $.trim($('#v1_path').val() || '/health');
+    if (path.charAt(0) !== '/') path = '/' + path;
+
+    if (isReplay && method === 'GET') {
+        alert('Idempotency replay applies to POST write endpoints (e.g. Scale, PLC, Energy Meter, DWM Toggle, PO Approval). Select a POST preset first!');
+        return;
+    }
+
+    var uid = $.trim($('#v1_idem_key').val() || '');
+    if (method === 'POST') {
+        if (isReplay) {
+            if (!V1_LAST_SENT_UID && !uid) {
+                alert('Run "▶ Run Live API Test" once first so an Event UID is stored in erp_api_idempotency, then click "♻️ Test Idempotent Replay"!');
+                return;
+            }
+            uid = V1_LAST_SENT_UID || uid;
+            $('#v1_idem_key').val(uid);
+        } else {
+            // If current UID was already sent once, generate a fresh UID for a clean new write test
+            if (!uid || uid === V1_LAST_SENT_UID) {
+                uid = v1GenUid(false);
+            }
+        }
+    }
+
+    var bodyStr = '';
+    if (method === 'POST') {
+        var raw = $.trim($('#v1_body').val() || '{}');
+        try {
+            var parsed = JSON.parse(raw);
+            bodyStr = JSON.stringify(parsed);
+        } catch (e) {
+            alert('Invalid JSON Request Body: ' + e.message);
+            return;
+        }
+    }
+    v1UpdateCurl();
+
+    var headers = {};
+    var apiKey = $.trim($('#v1_api_key_inp').val() || '');
+    var devId  = $.trim($('#v1_device_id').val() || '');
+    if (apiKey) headers['X-API-Key'] = apiKey;
+    if (devId)  headers['X-Device-ID'] = devId;
+    if (method === 'POST' && uid) headers['X-Idempotency-Key'] = uid;
+
+    var t0 = performance.now();
+    $('#v1_replay_badge').hide();
+    $('#v1_status_badge').attr('class', 'aih-pill warn').text('⏳ Calling ' + method + ' ' + path + '...');
+    $('#v1_btn_run, #v1_btn_replay').prop('disabled', true);
+
+    $.ajax({
+        url: V1_API + path,
+        type: method,
+        headers: headers,
+        contentType: method === 'POST' ? 'application/json; charset=utf-8' : undefined,
+        data: method === 'POST' ? bodyStr : undefined,
+        dataType: 'json'
+    }).done(function(res, _ts, xhr) {
+        var ms = Math.round(performance.now() - t0);
+        if (method === 'POST' && res && res.ok) {
+            V1_LAST_SENT_UID = uid;
+        }
+        $('#v1_status_badge').attr('class', 'aih-pill ok').text('HTTP ' + (xhr.status || 200) + ' OK • ' + ms + ' ms');
+        if (res && res.idempotent_replay) {
+            $('#v1_replay_badge').show();
+        }
+        $('#v1_resp_out').text(JSON.stringify(res, null, 2));
+    }).fail(function(xhr) {
+        var ms = Math.round(performance.now() - t0);
+        $('#v1_status_badge').attr('class', 'aih-pill bad').text('HTTP ' + (xhr.status || 400) + ' • ' + ms + ' ms');
+        var out = xhr.responseText || 'Request failed';
+        try { out = JSON.stringify(JSON.parse(out), null, 2); } catch (e) {}
+        $('#v1_resp_out').text(out);
+    }).always(function() {
+        $('#v1_btn_run, #v1_btn_replay').prop('disabled', false);
+    });
 }
 
 function aihRefreshLogs() {
@@ -1065,5 +1431,5 @@ function aihRefreshLogs() {
     });
 }
 
-$(document).ready(function() { aihLoadSamplePayload(); });
+$(document).ready(function() { aihLoadSamplePayload(); v1LoadPreset(); });
 </script>

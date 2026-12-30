@@ -23,7 +23,7 @@ class Ai_api extends CI_Controller
 
         header('Access-Control-Allow-Origin: *');
         header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-API-Key');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-API-Key, X-Idempotency-Key, X-Event-UID, X-Device-ID');
         if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
             http_response_code(200);
             exit;
@@ -51,10 +51,15 @@ class Ai_api extends CI_Controller
     private function require_auth($require_session_only = false)
     {
         $sess_user = $this->session->userdata('login_username');
+        $sess_cid  = intval($this->session->userdata('company_id'));
+        @session_write_close();
+
         if (!empty($sess_user)) {
             $this->auth_actor  = (string)$sess_user;
             $this->auth_source = 'Web Copilot';
-            $this->auth_cid    = intval($this->session->userdata('company_id')) ?: 1;
+            $this->auth_cid    = $sess_cid > 0 ? $sess_cid : 1;
+            $_SESSION['company_id'] = $this->auth_cid;
+            $this->Aimodel->set_active_cid($this->auth_cid);
             return true;
         }
         if ($require_session_only) {
@@ -76,6 +81,8 @@ class Ai_api extends CI_Controller
             $this->auth_actor  = 'External AI';
             $this->auth_source = 'External API';
             $this->auth_cid    = intval($cfg['company_id']) ?: 1;
+            $_SESSION['company_id'] = $this->auth_cid;
+            $this->Aimodel->set_active_cid($this->auth_cid);
             return true;
         }
 
@@ -103,9 +110,10 @@ class Ai_api extends CI_Controller
     public function context()
     {
         $this->require_auth();
+        $hint = trim((string)($this->input->get('module_hint') ?? 'auto')) ?: 'auto';
         $this->json_out(array(
             'ok'      => true,
-            'context' => $this->Aimodel->get_master_context($this->auth_cid)
+            'context' => $this->Aimodel->get_master_context($this->auth_cid, $hint)
         ));
     }
 
@@ -197,89 +205,6 @@ class Ai_api extends CI_Controller
         $file_hash = ($file_b64 !== '') ? hash('sha256', base64_decode($file_b64)) : '';
         $res = $this->Aimodel->vision_analyze($prompt, $file_b64, $mime_type, $module_hint, $this->auth_cid, 'Vision AI', $this->auth_actor, $file_hash);
         $this->json_out($res, !empty($res['ok']) ? 200 : (!empty($res['needs_api_key']) ? 400 : 422));
-    }
-
-    private function _call_llm($provider, $model, $api_key, $sys_prompt, $user_text, $file_b64 = '', $mime_type = '', $base_url = '')
-    {
-        if (!function_exists('curl_init')) {
-            return array('ok' => false, 'error' => 'PHP cURL extension is not enabled in XAMPP.');
-        }
-
-        if ($provider === 'openai' || $provider === 'openai_compatible') {
-            $url = trim($base_url) !== '' ? rtrim($base_url, '/') . '/chat/completions' : 'https://api.openai.com/v1/chat/completions';
-            $content = array(array('type' => 'text', 'text' => $user_text));
-            if ($file_b64 !== '') {
-                $content[] = array('type' => 'image_url', 'image_url' => array('url' => 'data:' . ($mime_type ?: 'image/jpeg') . ';base64,' . $file_b64));
-            }
-            $body = array(
-                'model' => $model ?: 'gpt-4o-mini',
-                'response_format' => array('type' => 'json_object'),
-                'messages' => array(
-                    array('role' => 'system', 'content' => $sys_prompt),
-                    array('role' => 'user', 'content' => $content)
-                )
-            );
-            $headers = array('Content-Type: application/json', 'Authorization: Bearer ' . $api_key);
-        } elseif ($provider === 'claude' || $provider === 'anthropic') {
-            $url = 'https://api.anthropic.com/v1/messages';
-            $content = array();
-            if ($file_b64 !== '') {
-                $content[] = array('type' => 'image', 'source' => array('type' => 'base64', 'media_type' => $mime_type ?: 'image/jpeg', 'data' => $file_b64));
-            }
-            $content[] = array('type' => 'text', 'text' => $user_text);
-            $body = array(
-                'model' => $model ?: 'claude-3-5-sonnet-20241022',
-                'max_tokens' => 4096,
-                'system' => $sys_prompt,
-                'messages' => array(array('role' => 'user', 'content' => $content))
-            );
-            $headers = array('Content-Type: application/json', 'x-api-key: ' . $api_key, 'anthropic-version: 2023-06-01');
-        } else {
-            // Default: Google Gemini (supports images AND PDFs natively!)
-            $m   = $model ?: 'gemini-2.5-flash';
-            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($m) . ':generateContent?key=' . rawurlencode($api_key);
-            $parts = array(array('text' => $user_text));
-            if ($file_b64 !== '') {
-                $parts[] = array('inline_data' => array('mime_type' => $mime_type ?: 'image/jpeg', 'data' => $file_b64));
-            }
-            $body = array(
-                'system_instruction' => array('parts' => array(array('text' => $sys_prompt))),
-                'contents' => array(array('parts' => $parts)),
-                'generationConfig' => array('responseMimeType' => 'application/json', 'temperature' => 0.1)
-            );
-            $headers = array('Content-Type: application/json');
-        }
-
-        $ch = curl_init($url);
-        curl_setopt_array($ch, array(
-            CURLOPT_POST           => true,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_HTTPHEADER     => $headers,
-            CURLOPT_POSTFIELDS     => json_encode($body),
-            CURLOPT_TIMEOUT        => 60,
-            CURLOPT_SSL_VERIFYPEER => false,
-        ));
-        $resp = curl_exec($ch);
-        $err  = curl_error($ch);
-        $code = intval(curl_getinfo($ch, CURLINFO_HTTP_CODE));
-        curl_close($ch);
-
-        if ($err) return array('ok' => false, 'error' => 'Network error calling AI provider: ' . $err);
-        $dec = json_decode((string)$resp, true);
-        if ($code >= 400 || !is_array($dec)) {
-            $msg = $dec['error']['message'] ?? ($dec['error'] ?? ('HTTP ' . $code . ': ' . substr((string)$resp, 0, 250)));
-            return array('ok' => false, 'error' => is_string($msg) ? $msg : json_encode($msg));
-        }
-
-        $text = '';
-        if ($provider === 'openai' || $provider === 'openai_compatible') {
-            $text = $dec['choices'][0]['message']['content'] ?? '';
-        } elseif ($provider === 'claude' || $provider === 'anthropic') {
-            $text = $dec['content'][0]['text'] ?? '';
-        } else {
-            $text = $dec['candidates'][0]['content']['parts'][0]['text'] ?? '';
-        }
-        return array('ok' => true, 'text' => $text);
     }
 
     /* ---------- 7. ADMIN SETTINGS & LOGS (SESSION ONLY) ---------- */

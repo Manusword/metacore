@@ -20,8 +20,11 @@ $v_mat_type    = isset($hdr['material_type']) ? $hdr['material_type'] : 'GI';
 $v_cons        = isset($hdr['construction']) ? $hdr['construction'] : '';
 $v_size        = isset($hdr['finish_size']) ? $hdr['finish_size'] : '';
 $v_area        = isset($hdr['metallic_area']) ? $hdr['metallic_area'] : '';
+$def_insp_name = trim((string)$this->session->userdata('login_emp_name'));
+if ($def_insp_name === '') $def_insp_name = trim((string)$this->session->userdata('user_name'));
+if ($def_insp_name === '') $def_insp_name = trim((string)$this->session->userdata('login_emp_id'));
 $v_operator    = isset($hdr['operator1']) ? $hdr['operator1'] : '';
-$v_inspector   = isset($hdr['inspector_name']) ? $hdr['inspector_name'] : '';
+$v_inspector   = ($is_edit && isset($hdr['inspector_name'])) ? $hdr['inspector_name'] : $def_insp_name;
 $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
 ?>
 <style>
@@ -285,6 +288,7 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
             <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap:8px;">
                 <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
                     <button type="button" class="qct-btn green" onclick="addSpoolRow(null)"><i class="i-Add"></i> + Add Spool Row</button>
+                    <button type="button" class="qct-btn" onclick="copyFirstSpoolReadingsToAll()" title="Copy Row #1 Dia, Lay, Breaking Load, UTS, Elong, Zinc &amp; Surface to all rows"><i class="i-Duplicate-Layer"></i> Copy Row #1 Readings to All</button>
                     <span style="font-size:11px; color:var(--erp-text-muted); margin-left:6px;">Quick Range:</span>
                     <input type="number" id="rng_from" class="form-control" style="width:68px; height:30px;" value="1" placeholder="From">
                     <span style="font-size:11px;">to</span>
@@ -588,14 +592,20 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
         qctRowSeq++;
         var r = qctRowSeq;
         d = d || {};
+        var dbId = parseInt(d.id, 10) || 0;
+        var dispId = parseInt(d.dispatch_id, 10) || 0;
         var cno  = d.coil_no || ('SP-' + (r < 10 ? '0' + r : r));
         var surf = d.surface_check || 'OK';
         var dec  = d.qc_decision || 'Pass';
 
+        var delBtnHtml = dispId > 0
+            ? '<span class="qct-b pass" title="Dispatched on Invoice #' + dispId + ' — ID &amp; QR Protected">DISP</span>'
+            : '<button type="button" class="qct-btn danger" style="padding:3px 7px;" onclick="removeSpoolRow(' + r + ')">&times;</button>';
+
         var tr = '' +
-        '<tr id="sp_row_' + r + '" data-ridx="' + r + '">' +
+        '<tr id="sp_row_' + r + '" data-ridx="' + r + '" data-dispid="' + dispId + '">' +
             '<td style="color:var(--erp-text-muted); font-weight:700;">' + r + '</td>' +
-            '<td><input type="text" class="form-control" name="coil_no[]" value="' + $('<div>').text(cno).html() + '" style="width:74px; font-weight:700;"></td>' +
+            '<td><input type="hidden" name="coil_db_id[]" value="' + dbId + '"><input type="text" class="form-control" name="coil_no[]" value="' + $('<div>').text(cno).html() + '" style="width:74px; font-weight:700;"></td>' +
             '<td><input type="number" step="0.01" class="form-control" id="sp_wt_' + r + '" name="coil_weight[]" value="' + (d.coil_weight || '') + '" style="width:66px;" oninput="autoEstSpoolLen(' + r + ')"></td>' +
             '<td><input type="number" step="0.1" class="form-control" id="sp_len_' + r + '" name="coil_length[]" value="' + (d.length_mtr && parseFloat(d.length_mtr) > 0 ? parseFloat(d.length_mtr) : '') + '" style="width:74px;" placeholder="Mtrs"></td>' +
             '<td><input type="number" step="1" min="0" class="form-control" name="coil_joints[]" value="' + (d.no_of_joints !== undefined && d.no_of_joints !== null ? parseInt(d.no_of_joints, 10) : 0) + '" style="width:52px;" placeholder="0"></td>' +
@@ -629,11 +639,49 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
                 '<input type="hidden" name="coil_remarks[]" value="' + $('<div>').text(d.remarks || '').html() + '">' +
             '</td>' +
             '<td><input type="text" class="form-control" id="sp_ncr_' + r + '" name="coil_nc_reason[]" value="' + $('<div>').text(d.nc_reason || '').html() + '" style="min-width:120px;" placeholder="Reason if Dev/Fail"></td>' +
-            '<td><button type="button" class="qct-btn danger" style="padding:3px 7px;" onclick="removeSpoolRow(' + r + ')">&times;</button></td>' +
+            '<td>' + delBtnHtml + '</td>' +
         '</tr>';
         $('#qct_spool_tbody').append(tr);
         evalSpoolRow(r, false);
         updateLiveStats();
+    }
+
+    function copyFirstSpoolReadingsToAll() {
+        var rows = $('#qct_spool_tbody tr');
+        if (rows.length < 2) {
+            if (typeof fun_message === 'function') fun_message('info', 'Single Row', 'Add at least 2 spool rows to copy readings.', 'toast-bottom-right');
+            return;
+        }
+        var first = $(rows[0]);
+        var r1 = first.data('ridx');
+        var vWt   = $('#sp_wt_' + r1).val();
+        var vLen  = $('#sp_len_' + r1).val();
+        var vDia  = $('#sp_dia_' + r1).val();
+        var vLay  = $('#sp_lay_' + r1).val();
+        var vKgf  = $('#sp_kgf_' + r1).val();
+        var vKn   = $('#sp_kn_' + r1).val();
+        var vUts  = $('#sp_uts_' + r1).val();
+        var vEl   = first.find('input[name="coil_elong[]"]').val();
+        var vZn   = $('#sp_zn_' + r1).val();
+        var vSurf = $('#sp_surf_' + r1).val();
+
+        rows.slice(1).each(function() {
+            var tr = $(this);
+            var r = tr.data('ridx');
+            if (vWt && !$('#sp_wt_' + r).val()) $('#sp_wt_' + r).val(vWt);
+            if (vLen && !$('#sp_len_' + r).val()) $('#sp_len_' + r).val(vLen);
+            if (vDia !== '') $('#sp_dia_' + r).val(vDia);
+            if (vLay !== '') $('#sp_lay_' + r).val(vLay);
+            if (vKgf !== '') $('#sp_kgf_' + r).val(vKgf);
+            if (vKn !== '')  $('#sp_kn_' + r).val(vKn);
+            if (vUts !== '') $('#sp_uts_' + r).val(vUts);
+            if (vEl !== '')  tr.find('input[name="coil_elong[]"]').val(vEl);
+            if (vZn !== '')  $('#sp_zn_' + r).val(vZn);
+            if (vSurf)       $('#sp_surf_' + r).val(vSurf);
+            evalSpoolRow(r, true);
+        });
+        updateLiveStats();
+        if (typeof fun_message === 'function') fun_message('success', 'Copied', 'Row #1 test readings copied to all ' + rows.length + ' spools.', 'toast-bottom-right');
     }
 
     function generateSpoolRange() {
@@ -647,7 +695,12 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
     }
 
     function removeSpoolRow(r) {
-        $('#sp_row_' + r).remove();
+        var tr = $('#sp_row_' + r);
+        if (parseInt(tr.data('dispid'), 10) > 0) {
+            alert('Cannot remove this spool row because it has already been dispatched!');
+            return;
+        }
+        tr.remove();
         updateLiveStats();
     }
 
@@ -827,11 +880,21 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
     }
 
     $(function() {
+        var isEditBatch = <?php echo $is_edit ? 'true' : 'false'; ?>;
+        var pendOpts = $('#qct_prod_entry_id option[value!="0"]');
         if (qctPrefillProdId > 0) {
             onSelectProductionEntry(qctPrefillProdId);
         } else if (qctInitCoils && qctInitCoils.length > 0) {
             renderSpecBenchmarks();
             for (var i = 0; i < qctInitCoils.length; i++) addSpoolRow(qctInitCoils[i]);
+        } else if (!isEditBatch && pendOpts.length === 1) {
+            var onlyProdId = parseInt(pendOpts.first().val(), 10) || 0;
+            if (onlyProdId > 0) {
+                $('#qct_prod_entry_id').val(onlyProdId);
+                onSelectProductionEntry(onlyProdId);
+            } else {
+                addSpoolRow({ coil_no: 'SP-01', surface_check: 'OK', qc_decision: 'Pass' });
+            }
         } else {
             addSpoolRow({ coil_no: 'SP-01', surface_check: 'OK', qc_decision: 'Pass' });
         }

@@ -370,6 +370,8 @@ if ($is_edit && $cur_customer > 0) {
                 $r_hsn = !empty($w['hsn']) ? $w['hsn'] : '7312';
                 $r_rate = isset($w['rate']) ? $w['rate'] : '';
                 $r_amt = isset($w['total_amt']) ? $w['total_amt'] : '';
+                $r_pid = !empty($w['product_id']) ? intval($w['product_id']) : 0;
+                $r_mfg_cost = ($r_pid > 0 && isset($fg_cost_map[$r_pid])) ? floatval($fg_cost_map[$r_pid]['mfg_cost_kg']) : 0;
             ?>
             <div class="dsp-item-card">
                 <input type="hidden" class="dsp-ddid" value="<?php echo $r_ddid; ?>">
@@ -378,6 +380,7 @@ if ($is_edit && $cur_customer > 0) {
                 <input type="hidden" class="dsp-old-amt" value="<?php echo htmlspecialchars($r_amt); ?>">
                 <input type="hidden" class="dsp-spool-ids" value="<?php echo htmlspecialchars($r_sp_ids); ?>">
                 <input type="hidden" class="dsp-spool-nos" value="<?php echo htmlspecialchars($r_sp_nos); ?>">
+                <input type="hidden" class="dsp-mfg-cost" value="<?php echo $r_mfg_cost > 0 ? round($r_mfg_cost, 2) : '0'; ?>">
 
                 <div class="dsp-item-top">
                     <div>
@@ -453,7 +456,7 @@ if ($is_edit && $cur_customer > 0) {
                     </div>
                 </div>
 
-                <!-- QC Spool Picker Strip -->
+                <!-- QC Spool Picker Strip & Live Margin Guard -->
                 <div class="dsp-spool-bar">
                     <button type="button" class="dsp-spool-btn" onclick="openDspSpoolPicker(this);">
                         <i class="i-Check"></i> Pick QC Spools
@@ -462,6 +465,7 @@ if ($is_edit && $cur_customer > 0) {
                         <?php echo ($r_sp_nos !== '') ? ('Spools: ' . htmlspecialchars($r_sp_nos)) : 'No QC spools selected yet (Click "Pick QC Spools" to compare & select)'; ?>
                     </div>
                     <button type="button" class="dsp-btn" style="padding:3px 8px; font-size:10.5px; <?php echo ($r_sp_nos === '') ? 'display:none;' : ''; ?>" onclick="clearRowSpools(this);" title="Clear Selected Spools">Clear</button>
+                    <div class="dsp-mg-pill" style="font-size:11px; font-weight:800; white-space:nowrap;"></div>
                 </div>
             </div>
             <?php } ?>
@@ -485,6 +489,10 @@ if ($is_edit && $cur_customer > 0) {
                 <div>
                     <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Items Sub-Total</div>
                     <div style="font-size:15px; font-weight:800; color:var(--erp-green);" id="dsp_sum_amt">₹0.00</div>
+                </div>
+                <div>
+                    <div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase;">Est. Profit (Net Realiz.)</div>
+                    <div style="font-size:15px; font-weight:800; color:var(--erp-green);" id="dsp_sum_profit">₹0.00</div>
                 </div>
             </div>
         </div>
@@ -739,6 +747,7 @@ if ($is_edit && $cur_customer > 0) {
         <input type="hidden" class="dsp-old-amt" value="">
         <input type="hidden" class="dsp-spool-ids" value="">
         <input type="hidden" class="dsp-spool-nos" value="">
+        <input type="hidden" class="dsp-mfg-cost" value="0">
 
         <div class="dsp-item-top">
             <div>
@@ -819,6 +828,7 @@ if ($is_edit && $cur_customer > 0) {
             </button>
             <div class="dsp-spool-disp empty">No QC spools selected yet (Click "Pick QC Spools" to compare &amp; select)</div>
             <button type="button" class="dsp-btn" style="padding:3px 8px; font-size:10.5px; display:none;" onclick="clearRowSpools(this);" title="Clear Selected Spools">Clear</button>
+            <div class="dsp-mg-pill" style="font-size:11px; font-weight:800; white-space:nowrap;"></div>
         </div>
     </div>
 </script>
@@ -946,6 +956,7 @@ if ($is_edit && $cur_customer > 0) {
     var dspOrderOptionsHtml = '';
     var dspIsIntraState = true;
     var dspRegisteredVehicles = [];
+    var dspFgCostMap = <?php echo json_encode(isset($fg_cost_map) && is_array($fg_cost_map) ? $fg_cost_map : new stdClass()); ?>;
 
     function dspEsc(s) {
         return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -1325,6 +1336,11 @@ if ($is_edit && $cur_customer > 0) {
             var isIntra = (p[8] === 'Yes') || dspIsIntraState;
             var packType = p[9] || 'Wooden Reel';
             var fgAvail = parseFloat(p[10]) || 0;
+            var mfgCost = parseFloat(p[11]) || 0;
+            var prodId = parseInt(p[12] || 0, 10) || 0;
+            if (mfgCost <= 0 && prodId > 0 && dspFgCostMap[prodId]) {
+                mfgCost = parseFloat(dspFgCostMap[prodId].mfg_cost_kg) || 0;
+            }
 
             $card.find('.dsp-ord-qty').val(ordQty.toFixed(2));
             $card.find('.dsp-sent-qty').val(sentQty.toFixed(2));
@@ -1333,6 +1349,7 @@ if ($is_edit && $cur_customer > 0) {
             $card.find('.dsp-rate').val(rate > 0 ? rate : '');
             $card.find('.dsp-hsn').val(hsn);
             $card.find('.dsp-unit').val(unit);
+            $card.find('.dsp-mfg-cost').val(mfgCost > 0 ? mfgCost.toFixed(2) : '0');
             if ($card.find('.dsp-pack option[value="' + packType + '"]').length) {
                 $card.find('.dsp-pack').val(packType);
             }
@@ -1363,6 +1380,8 @@ if ($is_edit && $cur_customer > 0) {
         if ($('#dsp_rows_wrap .dsp-item-card').length <= 1) {
             $card.find('.dsp-goods').val('');
             $card.find('.dsp-ord-qty, .dsp-sent-qty, .dsp-bal-qty, .dsp-fg-qty, .dsp-net, .dsp-gross, .dsp-pkg, .dsp-batch, .dsp-rate, .dsp-amt, .dsp-spool-ids, .dsp-spool-nos').val('');
+            $card.find('.dsp-mfg-cost').val('0');
+            $card.find('.dsp-mg-pill').empty();
             $card.find('.dsp-spool-disp').addClass('empty').text('No QC spools selected yet (Click "Pick QC Spools" to compare & select)');
             $card.find('.dsp-spool-bar .dsp-btn').hide();
             syncQueueCheckboxesFromRows();
@@ -1405,6 +1424,42 @@ if ($is_edit && $cur_customer > 0) {
         var todPer = parseFloat($('#dsp_tod_per').val()) || 0;
         var todVal = (totNet * todPer);
         $('#dsp_tod_cost_val').val(todVal.toFixed(2));
+
+        // Live Effective Net Realization Margin Guard (after Cash Discount % & TOD)
+        var estProfit = 0;
+        var hasCostRow = false;
+        $('#dsp_rows_wrap .dsp-item-card').each(function() {
+            var $c = $(this);
+            var netKg = parseFloat($c.find('.dsp-net').val()) || 0;
+            var rt = parseFloat($c.find('.dsp-rate').val()) || 0;
+            var mfg = parseFloat($c.find('.dsp-mfg-cost').val()) || 0;
+            var $mg = $c.find('.dsp-mg-pill');
+            if (mfg > 0 && rt > 0) {
+                var effRate = (rt * (1 - discPer / 100.0)) - todPer;
+                var diffKg = effRate - mfg;
+                var mpct = effRate > 0 ? ((diffKg / effRate) * 100.0) : -100.0;
+                if (netKg > 0) {
+                    hasCostRow = true;
+                    estProfit += (netKg * diffKg);
+                }
+                if (effRate < mfg) {
+                    $mg.html('<span style="padding:2px 8px; border-radius:999px; background:var(--erp-red-soft); color:var(--erp-red);">🔴 LOSS -₹' + Math.abs(diffKg).toFixed(2) + '/Kg (Net ₹' + effRate.toFixed(2) + ' vs Cost ₹' + mfg.toFixed(2) + ')</span>');
+                } else if (mpct < 10) {
+                    $mg.html('<span style="padding:2px 8px; border-radius:999px; background:var(--erp-amber-soft); color:var(--erp-amber);">🟠 Low +' + mpct.toFixed(1) + '% (Net ₹' + effRate.toFixed(2) + ' vs Cost ₹' + mfg.toFixed(2) + ')</span>');
+                } else {
+                    $mg.html('<span style="padding:2px 8px; border-radius:999px; background:var(--erp-green-soft); color:var(--erp-green);">🟢 +' + mpct.toFixed(1) + '% (+₹' + diffKg.toFixed(2) + '/Kg)</span>');
+                }
+            } else {
+                $mg.empty();
+            }
+        });
+        if (hasCostRow) {
+            var pSign = estProfit >= 0 ? '+' : '-';
+            $('#dsp_sum_profit').text(pSign + '₹' + Math.abs(estProfit).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
+                .css('color', estProfit >= 0 ? 'var(--erp-green)' : 'var(--erp-red)');
+        } else {
+            $('#dsp_sum_profit').text('₹0.00').css('color', 'var(--erp-text-muted)');
+        }
 
         var amortPer = parseFloat($('#dsp_amort_per').val()) || 0;
         var amortVal = (totNet * amortPer);
@@ -1502,6 +1557,39 @@ if ($is_edit && $cur_customer > 0) {
         if (taxableAmt > 0 && isexport === 'No' && billType === 'Tax Invoice' && totGst <= 0) {
             alert('Please enter CGST/SGST or IGST % for domestic Tax Invoice.');
             return;
+        }
+
+        // Effective Net Realization Margin Guard before billing at a loss
+        if (($('#dsp_is_it_cancel').val() || '0') === '0' && billType === 'Tax Invoice') {
+            var discPerChk = parseFloat($('#dsp_other_discount_per').val()) || 0;
+            var todPerChk = parseFloat($('#dsp_tod_per').val()) || 0;
+            var lossRows = [];
+            var totBillLoss = 0;
+            $('#dsp_rows_wrap .dsp-item-card').each(function() {
+                var g = $(this).find('.dsp-goods').val();
+                var n = parseFloat($(this).find('.dsp-net').val()) || 0;
+                var rt = parseFloat($(this).find('.dsp-rate').val()) || 0;
+                var mfg = parseFloat($(this).find('.dsp-mfg-cost').val()) || 0;
+                if (g && n > 0 && mfg > 0) {
+                    var effRt = (rt * (1 - discPerChk / 100.0)) - todPerChk;
+                    if (effRt < mfg) {
+                        var lbl = $.trim($(this).find('.dsp-goods option:selected').text() || ('Item #' + g)).split('|')[0];
+                        var lkg = mfg - effRt;
+                        totBillLoss += (n * lkg);
+                        lossRows.push('• ' + $.trim(lbl) + ': Net Realiz. ₹' + effRt.toFixed(2) + '/Kg vs Floor Cost ₹' + mfg.toFixed(2) + '/Kg (-₹' + lkg.toFixed(2) + '/Kg)');
+                    }
+                }
+            });
+            if (lossRows.length > 0) {
+                var okLoss = confirm(
+                    '🛡️ MARGIN GUARD ALERT — BILLING BELOW FLOOR MFG COST!\n' +
+                    '(Effective Net Realization after Cash Discount ' + discPerChk + '% & TOD)\n\n' +
+                    lossRows.join('\n') +
+                    '\n\nEstimated Invoice Loss: -₹' + Math.round(totBillLoss).toLocaleString('en-IN') +
+                    '\n\nDo you still want to generate this dispatch invoice at a loss?'
+                );
+                if (!okLoss) return;
+            }
         }
 
         $('#dsp_wait').show();

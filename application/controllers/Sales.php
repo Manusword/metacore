@@ -27,9 +27,16 @@ class Sales extends CI_Controller
     }
 
     /* ================= MODULE 1: COSTING & MARGIN ANALYSIS ================= */
-    public function costing()
+    public function costing($tab_seg = '')
     {
-        $this->ensure_spa('Sales/costing');
+        $tab = trim((string)$this->input->get('tab'));
+        if ($tab === '' && $tab_seg !== '') {
+            $tab = trim((string)$tab_seg);
+        }
+        if ($tab === '' && !empty($_SERVER['HTTP_REFERER']) && strpos((string)$_SERVER['HTTP_REFERER'], 'tab=profit') !== false) {
+            $tab = 'profit';
+        }
+        $this->ensure_spa($tab === 'profit' ? 'Sales/costing?tab=profit' : 'Sales/costing');
         $masters = $this->Salesmodel->get_masters();
         $data = array(
             'fg_products'   => $masters['fg_products'],
@@ -38,6 +45,7 @@ class Sales extends CI_Controller
             'costings'      => $this->Salesmodel->get_costing_list(),
             'profitability' => $this->Salesmodel->get_order_profitability(),
             'next_no'       => $this->Salesmodel->next_doc_no('erp_product_costing', 'costing_no', 'CST'),
+            'open_tab'      => ($tab === 'profit') ? 'profit' : 'calc',
         );
         $this->load->view('sales/costing', $data);
     }
@@ -144,6 +152,7 @@ class Sales extends CI_Controller
             'fg_products' => $masters['fg_products'],
             'grades'      => $masters['grades'],
             'customers'   => $masters['customers'],
+            'fg_cost_map' => $this->Salesmodel->get_fg_margin_guard_map(),
             'next_no'     => $this->Salesmodel->next_doc_no('erp_quotations', 'quote_no', 'QTN'),
         );
         $this->load->view('sales/quotation_add', $data);

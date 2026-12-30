@@ -554,12 +554,13 @@ class Plantops extends CI_Controller
     public function floor_mobile()
     {
         $this->ensure_spa('Plantops/floor_mobile');
+        $cid   = $this->Plantopsmodel->cid();
         $today = date('Y-m-d');
         $last_meter = $this->db->table_exists('energy_gate_reading')
-            ? $this->db->query("SELECT * FROM energy_gate_reading ORDER BY reading_date DESC, id DESC LIMIT 1")->row_array()
+            ? $this->db->query("SELECT * FROM energy_gate_reading WHERE company_id = ? ORDER BY reading_date DESC, id DESC LIMIT 1", array($cid))->row_array()
             : array();
-        $recent_gates = $this->db->table_exists('erp_gate_register')
-            ? $this->db->query("SELECT * FROM erp_gate_register WHERE entry_date = ? ORDER BY id DESC LIMIT 8", array($today))->result_array()
+        $recent_gates = $this->db->table_exists('erp_gate_vehicles')
+            ? $this->db->query("SELECT * FROM erp_gate_vehicles WHERE company_id = ? AND entry_date = ? ORDER BY id DESC LIMIT 8", array($cid, $today))->result_array()
             : array();
         $this->load->view('plantops/floor_mobile', array(
             'last_meter'   => $last_meter ?: array(),

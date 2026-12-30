@@ -11,10 +11,53 @@ defined('BASEPATH') OR exit('No direct script access allowed');
  */
 class Aimodel extends CI_Model
 {
-    private function cid()
+    private $active_cid = 0;
+
+    public function set_active_cid($cid)
     {
-        $c = intval($this->session->userdata('company_id'));
+        $this->active_cid = max(0, intval($cid));
+    }
+
+    public function cid()
+    {
+        if ($this->active_cid > 0) {
+            return $this->active_cid;
+        }
+        if (!empty($_SESSION['company_id']) && intval($_SESSION['company_id']) > 0) {
+            return intval($_SESSION['company_id']);
+        }
+        $c = isset($this->session) ? intval($this->session->userdata('company_id')) : 0;
         return $c > 0 ? $c : 1;
+    }
+
+    private function get_company_row($company_id = 0)
+    {
+        $cid = $company_id > 0 ? intval($company_id) : $this->cid();
+        if (!$this->db->table_exists('company')) {
+            return array('company_id' => $cid, 'full_name' => 'Metalcore Industries', 'short_name' => 'Metalcore', 'gstno' => '', 'state' => '');
+        }
+        $row = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+        return $row ?: array('company_id' => $cid, 'full_name' => 'Metalcore Industries', 'short_name' => 'Metalcore', 'gstno' => '', 'state' => '');
+    }
+
+    private function resolve_gst_type($explicit_gst_type, $comp, $party, $default = 'IGST')
+    {
+        $exp = strtoupper(trim((string)$explicit_gst_type));
+        if (in_array($exp, array('CGST_SGST', 'CGST/SGST', 'LOCAL', 'INTRA'), true)) return 'CGST_SGST';
+        if (in_array($exp, array('IGST', 'INTER'), true)) return 'IGST';
+
+        $comp_gst  = preg_replace('/\s+/', '', (string)($comp['gstno'] ?? ''));
+        $party_gst = preg_replace('/\s+/', '', (string)($party['gst_no'] ?? ($party['gstno'] ?? '')));
+        if (preg_match('/^(\d{2})/', $comp_gst, $m1) && preg_match('/^(\d{2})/', $party_gst, $m2)) {
+            return ($m1[1] === $m2[1]) ? 'CGST_SGST' : 'IGST';
+        }
+
+        $comp_state  = strtolower(trim((string)($comp['state'] ?? '')));
+        $party_state = strtolower(trim((string)($party['state'] ?? '')));
+        if ($comp_state !== '' && $party_state !== '') {
+            return ($comp_state === $party_state) ? 'CGST_SGST' : 'IGST';
+        }
+        return ($default === 'CGST_SGST') ? 'CGST_SGST' : 'IGST';
     }
 
     private function safe_str($v, $default = '')
@@ -262,9 +305,12 @@ class Aimodel extends CI_Model
         $hit = $this->db->query("
             SELECT log_id, module_name, record_ref, summary, created_at
             FROM ai_action_log
-            WHERE status = 'Committed' AND payload_hash = ?
+            WHERE company_id = ?
+              AND status = 'Committed'
+              AND payload_hash = ?
+              AND created_at >= (NOW() - INTERVAL 15 MINUTE)
             ORDER BY log_id DESC LIMIT 1
-        ", array($ph))->row_array();
+        ", array($this->cid(), $ph))->row_array();
         return $hit ?: null;
     }
 
@@ -277,46 +323,130 @@ class Aimodel extends CI_Model
     /* =====================================================================
      * 2. LIVE MASTER CONTEXT PACK (GIVES AI EXACT IDS, RATES & DOMAIN RULES)
      * ===================================================================== */
-    public function get_master_context($company_id = 0)
+    public function get_master_context($company_id = 0, $module_hint = 'auto')
     {
-        $cid = $company_id > 0 ? $company_id : $this->cid();
-        $comp = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+        $cid  = $company_id > 0 ? intval($company_id) : $this->cid();
+        $comp = $this->get_company_row($cid);
+        $hint = strtolower(trim((string)$module_hint));
+        $is_auto = ($hint === '' || $hint === 'auto');
 
-        $products = $this->db->query("
+        // Scope master tables by module_hint to reduce prompt tokens by ~65% when channel/module is known
+        $need = array(
+            'products'     => true,
+            'prod_filter'  => '',
+            'grades'       => true,
+            'customers'    => true,
+            'suppliers'    => true,
+            'machines'     => true,
+            'active_plans' => true,
+            'employees'    => true,
+            'ledgers'      => true,
+        );
+
+        if (!$is_auto) {
+            $need = array(
+                'products' => false, 'prod_filter' => '', 'grades' => false, 'customers' => false,
+                'suppliers' => false, 'machines' => false, 'active_plans' => false, 'employees' => false, 'ledgers' => false
+            );
+            switch ($hint) {
+                case 'create_purchase_invoice':
+                case 'create_po':
+                    $need['products'] = true; $need['prod_filter'] = "AND product_type IN ('RM','Raw Material','Consumable','Other')";
+                    $need['grades'] = true; $need['suppliers'] = true;
+                    break;
+                case 'create_qc_rm_test':
+                    $need['products'] = true; $need['prod_filter'] = "AND product_type IN ('RM','Raw Material')";
+                    $need['grades'] = true; $need['suppliers'] = true;
+                    break;
+                case 'create_store_issue':
+                    $need['products'] = true; $need['prod_filter'] = "AND product_type IN ('RM','Raw Material','Consumable','Other')";
+                    $need['machines'] = true;
+                    break;
+                case 'create_production_entry':
+                case 'create_qc_fg_test':
+                    $need['products'] = true; $need['prod_filter'] = "AND product_type IN ('FG','Finished Goods','WIP')";
+                    $need['grades'] = true; $need['machines'] = true; $need['active_plans'] = true; $need['employees'] = true;
+                    break;
+                case 'create_production_plan':
+                    $need['products'] = true; $need['prod_filter'] = "AND product_type IN ('FG','Finished Goods','WIP')";
+                    $need['grades'] = true; $need['customers'] = true; $need['machines'] = true;
+                    break;
+                case 'create_dispatch_invoice':
+                case 'create_customer_order':
+                case 'create_sales_return':
+                    $need['products'] = true; $need['prod_filter'] = "AND product_type IN ('FG','Finished Goods')";
+                    $need['grades'] = true; $need['customers'] = true;
+                    break;
+                case 'create_scrap_entry':
+                case 'create_breakdown':
+                    $need['machines'] = true;
+                    break;
+                case 'create_gate_pass':
+                    $need['suppliers'] = true; $need['customers'] = true; $need['machines'] = true;
+                    break;
+                case 'create_energy_reading':
+                    // Meter reading requires zero heavy master lists
+                    break;
+                case 'create_hr_attendance':
+                    $need['employees'] = true;
+                    break;
+                case 'create_account_voucher':
+                    $need['ledgers'] = true;
+                    break;
+                default:
+                    $need = array('products' => true, 'prod_filter' => '', 'grades' => true, 'customers' => true, 'suppliers' => true, 'machines' => true, 'active_plans' => true, 'employees' => true, 'ledgers' => true);
+                    break;
+            }
+        }
+
+        $prod_lim = $is_auto ? 250 : 120;
+        $products = $need['products'] ? $this->db->query("
             SELECT product_id, name, product_type, size, hsn_code, purchase_rate, sales_rate, cgst, sgst, igst
-            FROM product WHERE status = 'Active' ORDER BY product_type, name LIMIT 250
-        ")->result_array();
+            FROM product WHERE status = 'Active' {$need['prod_filter']} ORDER BY product_type, name LIMIT {$prod_lim}
+        ")->result_array() : array();
+        if ($need['products'] && empty($products) && $need['prod_filter'] !== '') {
+            $products = $this->db->query("
+                SELECT product_id, name, product_type, size, hsn_code, purchase_rate, sales_rate, cgst, sgst, igst
+                FROM product WHERE status = 'Active' ORDER BY product_type, name LIMIT 120
+            ")->result_array();
+        }
 
-        $grades = $this->db->query("SELECT id, name FROM product_grade ORDER BY name ASC")->result_array();
-        $customers = $this->db->query("SELECT id, name, gst_no, state, telphone FROM customer WHERE status = 'Active' ORDER BY name ASC LIMIT 150")->result_array();
-        $suppliers = $this->db->query("SELECT id, name, gst_no, state, telphone FROM supplier WHERE status = 'Active' ORDER BY name ASC LIMIT 150")->result_array();
-        $machines = $this->db->query("SELECT mc_id, name, type, process_stage, status FROM machine_list WHERE status != 'Rejected' ORDER BY name ASC")->result_array();
-        $active_plans = $this->db->query("
+        $grades       = $need['grades'] ? $this->db->query("SELECT id, name FROM product_grade ORDER BY name ASC")->result_array() : array();
+        $customers    = $need['customers'] ? $this->db->query("SELECT id, name, gst_no, state, telphone FROM customer WHERE status = 'Active' ORDER BY name ASC LIMIT 150")->result_array() : array();
+        $suppliers    = $need['suppliers'] ? $this->db->query("SELECT id, name, gst_no, state, telphone FROM supplier WHERE status = 'Active' ORDER BY name ASC LIMIT 150")->result_array() : array();
+        $machines     = $need['machines'] ? $this->db->query("SELECT mc_id, name, type, process_stage, status FROM machine_list WHERE status != 'Rejected' ORDER BY name ASC")->result_array() : array();
+        $active_plans = $need['active_plans'] ? $this->db->query("
             SELECT P.plan_id, P.plan_code, P.spec_label, P.size, P.construction, P.material_grade, P.grade_id,
                    G.name AS grade_name, P.out_product_id, P.customer_name, P.target_qty, P.produced_qty, P.status
             FROM production_plan P
             LEFT JOIN product_grade G ON G.id = P.grade_id
             WHERE P.status NOT IN ('Completed', 'Cancelled')
             ORDER BY P.plan_id DESC LIMIT 30
-        ")->result_array();
-        $employees = $this->db->query("
+        ")->result_array() : array();
+        $employees = $need['employees'] ? $this->db->query("
             SELECT E.emp_code, TRIM(CONCAT(COALESCE(E.first_name,''),' ',COALESCE(E.last_name,''))) AS name,
                    COALESCE(D.name,'') AS dept
             FROM employee E
             LEFT JOIN department D ON D.department_id = E.department_id
             WHERE E.status = 'Active' ORDER BY E.emp_code ASC LIMIT 150
-        ")->result_array();
-        $ledgers = $this->db->table_exists('acc_ledgers')
+        ")->result_array() : array();
+        $ledgers = ($need['ledgers'] && $this->db->table_exists('acc_ledgers'))
             ? $this->db->query("SELECT id, name, group_id FROM acc_ledgers ORDER BY name ASC LIMIT 120")->result_array()
             : array();
 
+        $comp_name = trim((string)($comp['full_name'] ?? ''));
+        if ($comp_name === '') $comp_name = trim((string)($comp['short_name'] ?? ''));
+        if ($comp_name === '') $comp_name = 'Metalcore Wire Rope & Strand';
+
         return array(
             'today'         => date('Y-m-d'),
+            'module_hint'   => $is_auto ? 'auto' : $hint,
             'company'       => array(
                 'company_id' => $cid,
-                'name'       => $comp['company_name'] ?? ($comp['name'] ?? 'Metalcore Wire Rope & Strand'),
-                'gst'        => $comp['gst_no'] ?? ($comp['com_gst'] ?? ''),
-                'state'      => $comp['state'] ?? '',
+                'name'       => $comp_name,
+                'short_name' => trim((string)($comp['short_name'] ?? '')) ?: $comp_name,
+                'gst'        => trim((string)($comp['gstno'] ?? '')),
+                'state'      => trim((string)($comp['state'] ?? '')),
             ),
             'domain_rules'  => array(
                 'factory_type' => 'Wire Rope & Strand Manufacturing Factory',
@@ -1023,8 +1153,9 @@ class Aimodel extends CI_Model
         $po_date = !empty($p['po_date']) ? $this->strict_date($p['po_date']) : date('Y-m-d');
         if ($po_date === '') $errs[] = 'PO Date is incomplete or invalid.';
 
-        $gst_per = $this->safe_num($p['gst_per'] ?? 18);
-        $gst_type = strtoupper($this->safe_str($p['gst_type'] ?? 'IGST', 'IGST'));
+        $comp     = $this->get_company_row();
+        $gst_per  = $this->safe_num($p['gst_per'] ?? 18);
+        $gst_type = $this->resolve_gst_type($p['gst_type'] ?? '', $comp, $sup ?: array(), 'IGST');
         $resolved_items = array();
         $subtotal = 0.0;
 
@@ -1068,7 +1199,6 @@ class Aimodel extends CI_Model
             return array('ok' => true, 'summary' => "Create PO {$po_no} to {$sup['name']} — " . count($resolved_items) . " item(s), Grand Total ₹" . number_format($grand, 0), 'resolved' => $preview);
         }
 
-        $comp = $this->db->get_where('company', array('company_id' => $this->cid()))->row_array();
         $exp_days = intval($comp['po_expire_after_days'] ?? 30);
         if ($exp_days <= 0) $exp_days = 30;
         $validity = date('Y-m-d', strtotime($po_date . " +{$exp_days} days"));
@@ -1080,7 +1210,7 @@ class Aimodel extends CI_Model
         $po_row = array(
             'po_no' => $po_no, 'po_type' => $this->safe_str($p['po_type'] ?? 'RM'), 'po_date' => $po_date, 'po_validity' => $validity,
             'quotation_ref' => $this->safe_str($p['quotation_ref'] ?? ''), 'quotation_date' => $po_date, 'indent_ref' => '',
-            'com_gst' => $comp['gst_no'] ?? '', 'com_email' => $comp['email'] ?? '',
+            'com_gst' => $comp['gstno'] ?? '', 'com_email' => $comp['email'] ?? '',
             'supplier_id' => intval($sup['id']), 's_name' => $sup['name'], 's_address' => $sup['address'] ?? '', 's_city' => $sup['city'] ?? '',
             's_person_name' => $sup['con_name1'] ?? '', 's_person_mob' => $sup['con_mob1'] ?? ($sup['telphone'] ?? ''), 's_email' => $sup['email'] ?? '',
             'total_old' => $subtotal, 'dis_per' => '0', 'dis_amt' => '0', 'total' => $subtotal,
@@ -1170,9 +1300,10 @@ class Aimodel extends CI_Model
             $errs[] = 'At least one invoice item is required.';
         }
 
+        $comp     = $this->get_company_row();
         $inv_no   = $raw_inv_no;
         $gst_per  = $this->safe_num($p['gst_per'] ?? 18);
-        $gst_type = strtoupper($this->safe_str($p['gst_type'] ?? 'IGST'));
+        $gst_type = $this->resolve_gst_type($p['gst_type'] ?? '', $comp, $sup ?: array(), 'IGST');
         $resolved_items = array();
         $subtotal = 0.0; $tot_wt = 0.0;
 
@@ -1181,6 +1312,7 @@ class Aimodel extends CI_Model
             $prod = $this->resolve_product($it['product_id'] ?? ($it['product_name'] ?? ''));
             $qty  = $this->safe_num($it['qty'] ?? ($it['net_qty'] ?? 0));
             $rate = $this->safe_num($it['rate'] ?? ($prod ? $prod['purchase_rate'] : 0));
+            $will_auto_create = false;
             $auto_created_flag = false;
             if (!$prod && !empty($p['auto_create_products'])) {
                 $raw_pname = trim($this->safe_str($it['product_name'] ?? ''));
@@ -1188,42 +1320,86 @@ class Aimodel extends CI_Model
                     $is_ss = (stripos($raw_pname, 'SS') !== false || stripos($raw_pname, 'Stainless') !== false || stripos($raw_pname, '304') !== false || stripos($raw_pname, '316') !== false);
                     $auto_hsn = $this->safe_str($it['hsn'] ?? ($is_ss ? '7223' : '7217'));
                     $auto_size = '';
-                    if (preg_match('/(\d+\.\d+|\d+)\s*(?:mm)?/i', $raw_pname, $sm)) {
+                    // Match decimal wire diameter FIRST so "SS G304 0.35mm" extracts "0.35" instead of "304"
+                    if (preg_match('/\b(\d+\.\d{1,3})\s*(?:mm)?\b/i', $raw_pname, $sm)) {
+                        $auto_size = $sm[1];
+                    } elseif (preg_match('/\b(\d{1,2})\s*mm\b/i', $raw_pname, $sm)) {
                         $auto_size = $sm[1];
                     }
-                    // Determine category_id (prefer Raw Material / Wire category from `category` table)
-                    $cat_id = 1;
-                    if ($this->db->table_exists('category')) {
-                        $cat_row = $this->db->query("SELECT category_id FROM category WHERE UPPER(product_type) = 'RM' OR LOWER(name) LIKE '%raw%' OR LOWER(name) LIKE '%wire%' ORDER BY CASE WHEN UPPER(product_type)='RM' THEN 0 ELSE 1 END, category_id ASC LIMIT 1")->row_array();
-                        if (!empty($cat_row['category_id'])) $cat_id = intval($cat_row['category_id']);
-                    }
-                    $now_dt = date('Y-m-d');
-                    $now_ts = date('Y-m-d H:i:s');
-                    $this->db->insert('product', array(
-                        'category_id'   => $cat_id,
-                        'name'          => $raw_pname,
-                        'product_code2' => '',
-                        'details'       => 'Auto-created by Purchase Telegram Bot from invoice',
-                        'unit_id'       => 1,
-                        'size'          => $auto_size,
-                        'outer_dia_1'   => $auto_size,
-                        'product_type'  => 'RM',
-                        'hsn_code'      => $auto_hsn,
-                        'sgst'          => 9,
-                        'cgst'          => 9,
-                        'igst'          => 18,
-                        'purchase_rate' => $rate > 0 ? $rate : 0,
-                        'sales_rate'    => 0,
-                        'status'        => 'Active',
-                        'save_by'       => $actor,
-                        'save_date'     => $now_dt,
-                        'update_by'     => $actor,
-                        'update_date'   => $now_ts,
-                    ));
-                    $new_pid = intval($this->db->insert_id());
-                    if ($new_pid > 0) {
-                        $prod = $this->db->get_where('product', array('product_id' => $new_pid))->row_array();
-                        $auto_created_flag = true;
+
+                    if ($mode === 'preview') {
+                        // NEVER insert into `product` during preview mode
+                        $prod = array(
+                            'product_id'    => 0,
+                            'name'          => $raw_pname,
+                            'product_type'  => 'RM',
+                            'size'          => $auto_size,
+                            'hsn_code'      => $auto_hsn,
+                            'unit_id'       => 1,
+                            'purchase_rate' => $rate > 0 ? $rate : 0,
+                        );
+                        $will_auto_create = true;
+                    } else {
+                        // Commit mode: supply all 23+ NOT NULL columns of `product` safely
+                        $cat_id = 1;
+                        if ($this->db->table_exists('category')) {
+                            $cat_row = $this->db->query("SELECT category_id FROM category WHERE UPPER(product_type) = 'RM' OR LOWER(name) LIKE '%raw%' OR LOWER(name) LIKE '%wire%' ORDER BY CASE WHEN UPPER(product_type)='RM' THEN 0 ELSE 1 END, category_id ASC LIMIT 1")->row_array();
+                            if (!empty($cat_row['category_id'])) $cat_id = intval($cat_row['category_id']);
+                        }
+                        $now_ts = date('Y-m-d H:i:s');
+                        $half_g = round($gst_per / 2, 2);
+                        $this->db->insert('product', array(
+                            'category_id'   => $cat_id,
+                            'name'          => $raw_pname,
+                            'product_code2' => '',
+                            'details'       => 'Auto-created RM product from Purchase Invoice ' . $inv_no,
+                            'unit_id'       => 1,
+                            'no_of_days'    => 7,
+                            'reorder'       => 100,
+                            'economic'      => 200,
+                            'max_level'     => 1000,
+                            'size'          => $auto_size,
+                            'row_mat_puc'   => 1,
+                            'con_mat_puc'   => 0,
+                            'repeated'      => 0,
+                            'save_by'       => $actor,
+                            'save_date'     => $now_ts,
+                            'update_by'     => $actor,
+                            'update_date'   => $now_ts,
+                            'status'        => 'Active',
+                            'save_in_store' => 1,
+                            'thread_data'   => '',
+                            'outer_dia_1'   => $auto_size,
+                            'outer_dia_2'   => '',
+                            'outer_dia_3'   => '',
+                            'outer_dia_4'   => '',
+                            'outer_dia_5'   => '',
+                            'outer_dia_6'   => '',
+                            'inner_dia_1'   => '',
+                            'thread_length' => '',
+                            'comp_length'   => '',
+                            'across_flat'   => '',
+                            'thinkness_data'=> '',
+                            'no_of_coil'    => '',
+                            'comp_part1'    => 0,
+                            'comp_part2'    => 0,
+                            'comp_part3'    => 0,
+                            'comp_part4'    => 0,
+                            'comp_part5'    => 0,
+                            'product_type'  => 'RM',
+                            'hsn_code'      => $auto_hsn,
+                            'sgst'          => $half_g,
+                            'cgst'          => $half_g,
+                            'igst'          => $gst_per,
+                            'brand'         => '',
+                            'purchase_rate' => $rate > 0 ? $rate : 0,
+                            'sales_rate'    => 0,
+                        ));
+                        $new_pid = intval($this->db->insert_id());
+                        if ($new_pid > 0) {
+                            $prod = $this->db->get_where('product', array('product_id' => $new_pid))->row_array();
+                            $auto_created_flag = true;
+                        }
                     }
                 }
             }
@@ -1244,10 +1420,11 @@ class Aimodel extends CI_Model
             $ptype = $prod['product_type'] ?: 'RM';
             $is_rm = (strtoupper(trim($ptype)) === 'RM' || stripos($ptype, 'Raw') !== false);
             $grade = $this->resolve_grade($it['grade_id'] ?? ($it['grade'] ?? ''));
-            $resolved_items[] = array(
+            $resolved_item = array(
                 'product_id'   => intval($prod['product_id']),
                 'product_name' => $prod['name'],
                 'product_type' => $ptype,
+                'size'         => $this->safe_str($prod['size'] ?? ''),
                 'qc_hold'      => $is_rm ? 1 : 0,
                 'grade_id'     => $grade ? intval($grade['id']) : 0,
                 'grade_name'   => $grade ? $grade['name'] : $this->safe_str($it['grade'] ?? ''),
@@ -1257,6 +1434,9 @@ class Aimodel extends CI_Model
                 'qty'          => $qty, 'rate' => $rate, 'amount' => $amt,
                 'unit_id'      => intval($prod['unit_id']) ?: 1
             );
+            if ($will_auto_create) $resolved_item['will_auto_create'] = true;
+            if ($auto_created_flag) $resolved_item['auto_created'] = true;
+            $resolved_items[] = $resolved_item;
         }
         if (empty($resolved_items) && empty($errs)) {
             $errs[] = 'No valid invoice line items with matched product, qty > 0, and rate > 0.';
@@ -1331,27 +1511,19 @@ class Aimodel extends CI_Model
         );
     }
 
-    private function _add_store_stock($product_id, $lotno, $grade_id, $qty, $amt, $pkg, $actor)
+    private function _add_store_stock($product_id, $lotno, $grade_id, $qty, $amt, $pkg, $actor, $comment = 'AI GRN Store Post')
     {
-        $now_dt  = date('Y-m-d');
-        $now_dtm = date('Y-m-d H:i:s');
-        $ex = $this->db->get_where('product_stock', array(
-            'product_id' => intval($product_id), 'lotno' => $lotno ?: 'General', 'product_grade_id' => (string)$grade_id
-        ))->row_array();
-        if ($ex) {
-            $this->db->where('product_stock_id', $ex['product_stock_id'])->update('product_stock', array(
-                'recive_stock_level'      => round(floatval($ex['recive_stock_level']) + $qty, 2),
-                'recive_stock_level_cost' => round(floatval($ex['recive_stock_level_cost']) + $amt, 2),
-                'pkg'                     => intval($ex['pkg']) + intval($pkg),
-                'update_by'               => $actor, 'update_date' => $now_dtm
-            ));
-        } else {
-            $this->db->insert('product_stock', array(
-                'product_id' => intval($product_id), 'lotno' => $lotno ?: 'General', 'product_grade_id' => (string)$grade_id,
-                'recive_stock_level' => round($qty, 2), 'recive_stock_level_cost' => round($amt, 2),
-                'pkg' => (string)intval($pkg), 'status' => 1, 'save_by' => $actor, 'save_date' => $now_dt, 'update_by' => $actor, 'update_date' => $now_dtm
-            ));
-        }
+        $pid = intval($product_id);
+        if ($pid <= 0 || $qty <= 0) return;
+        $this->load->model('Mymodel');
+        $this->load->model('Storemodel');
+        $lot_str = trim((string)$lotno) !== '' ? trim((string)$lotno) : 'General';
+        $gid_str = intval($grade_id) > 0 ? (string)intval($grade_id) : '';
+        $this->Storemodel->update_stock(
+            'ADD',
+            $comment,
+            array($pid, $lot_str, $gid_str, round(floatval($qty), 2), round(floatval($amt), 2), intval($pkg), 0)
+        );
     }
 
     /* ---------- ACTION 6: CREATE STORE MATERIAL ISSUE ---------- */
@@ -1802,29 +1974,103 @@ class Aimodel extends CI_Model
         $overall = ($rc > 0 && ($pc + $dc) === 0) ? 'Reject' : (($rc > 0) ? 'Partial' : (($dc > 0) ? 'Deviation' : 'Pass'));
         $post_qty = round($pass_q + $dev_q, 2);
 
+        // Consolidate Heat No from header or distinct coil heat_nos
+        $sync_heat = trim($this->safe_str($p['heat_no'] ?? ''));
+        if ($sync_heat === '') {
+            $c_heats = array();
+            foreach ($clean as $cc) {
+                $ch = trim((string)($cc['heat_no'] ?? ''));
+                if ($ch !== '' && !in_array($ch, $c_heats, true)) $c_heats[] = $ch;
+            }
+            if (!empty($c_heats)) $sync_heat = substr(implode(', ', $c_heats), 0, 100);
+        }
+
+        // Auto-match open product_invoice_entry + product_invoice_entry_details so pending RM QC alerts clear!
+        $inv_id     = intval($p['invoice_id'] ?? 0);
+        $inv_det_id = intval($p['invoice_details_id'] ?? 0);
+        $matched_grn = null;
+        if ($this->db->table_exists('product_invoice_entry_details') && $this->db->table_exists('product_invoice_entry')) {
+            if ($inv_det_id > 0) {
+                $matched_grn = $this->db->query("
+                    SELECT D.details_id, D.product_invoice_entry_id AS invoice_id, D.poid, D.price,
+                           I.invoice_date, I.vehicle_no
+                    FROM product_invoice_entry_details D
+                    INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+                    WHERE D.details_id = ? LIMIT 1
+                ", array($inv_det_id))->row_array();
+            } elseif ($sup && $prod && !$this->is_blank_val($inv_no)) {
+                $matched_grn = $this->db->query("
+                    SELECT D.details_id, D.product_invoice_entry_id AS invoice_id, D.poid, D.price,
+                           I.invoice_date, I.vehicle_no
+                    FROM product_invoice_entry_details D
+                    INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+                    LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+                    WHERE I.status = 'Active'
+                      AND I.supplier_id = ?
+                      AND LOWER(TRIM(I.invoice_no)) = LOWER(TRIM(?))
+                      AND D.product_id = ?
+                    ORDER BY (CASE WHEN Q.id IS NULL THEN 0 ELSE 1 END) ASC, D.details_id ASC
+                    LIMIT 1
+                ", array(intval($sup['id']), $inv_no, intval($prod['product_id'])))->row_array();
+            }
+            if ($matched_grn) {
+                $inv_id     = intval($matched_grn['invoice_id']);
+                $inv_det_id = intval($matched_grn['details_id']);
+            }
+        }
+
         if ($mode === 'preview') {
-            return array('ok' => true, 'summary' => "Incoming RM QC ({$overall}): " . count($clean) . " Coils — Store Post: {$post_qty} Kg, Reject: {$rej_q} Kg", 'resolved' => array('inspection_date' => $dt, 'supplier' => $sup ? $sup['name'] : '', 'product' => $prod ? $prod['name'] : '', 'overall_status' => $overall, 'coils' => $clean));
+            return array(
+                'ok'       => true,
+                'summary'  => "Incoming RM QC ({$overall}): " . count($clean) . " Coils — Store Post: {$post_qty} Kg, Reject: {$rej_q} Kg" . ($inv_det_id > 0 ? " (Linked GRN Line #{$inv_det_id})" : ''),
+                'resolved' => array(
+                    'inspection_date'    => $dt,
+                    'supplier'           => $sup ? $sup['name'] : '',
+                    'product'            => $prod ? $prod['name'] : '',
+                    'invoice_id'         => $inv_id,
+                    'invoice_details_id' => $inv_det_id,
+                    'heat_no'            => $sync_heat,
+                    'overall_status'     => $overall,
+                    'coils'              => $clean,
+                )
+            );
         }
 
         $next_id = intval($this->db->query("SELECT COALESCE(MAX(id),0)+1 AS n FROM qc_rm_inspection")->row()->n);
         $qno = 'RMQC-' . date('ym') . '-' . str_pad($next_id, 3, '0', STR_PAD_LEFT);
         $now = date('Y-m-d H:i:s');
-        $rate = $this->safe_num($p['unit_rate'] ?? ($prod ? $prod['purchase_rate'] : 0));
+        $rate = $this->safe_num($p['unit_rate'] ?? (!empty($matched_grn['price']) ? $matched_grn['price'] : ($prod ? $prod['purchase_rate'] : 0)));
         $this->db->insert('qc_rm_inspection', array(
-            'rm_qc_no' => $qno, 'invoice_id' => intval($p['invoice_id'] ?? 0), 'invoice_details_id' => intval($p['invoice_details_id'] ?? 0),
-            'supplier_id' => $sup ? intval($sup['id']) : 0, 'product_id' => $prod ? intval($prod['product_id']) : 0, 'grade_id' => $grade ? intval($grade['id']) : 0,
-            'material_type' => (stripos($prod ? $prod['name'] : '', 'SS') !== false) ? 'SS' : 'GI',
-            'nominal_dia' => $this->safe_num($p['nominal_dia'] ?? ($prod ? $prod['size'] : 0)),
-            'invoice_no' => $this->safe_str($p['invoice_no'] ?? ''), 'inspection_date' => $dt,
-            'inspector_name' => $this->safe_str($p['inspector_name'] ?? $actor), 'tc_no' => $this->safe_str($p['tc_no'] ?? ''), 'heat_no' => $this->safe_str($p['heat_no'] ?? ''),
+            'rm_qc_no'           => $qno,
+            'invoice_id'         => $inv_id,
+            'invoice_details_id' => $inv_det_id,
+            'po_id'              => !empty($matched_grn['poid']) ? intval($matched_grn['poid']) : intval($p['po_id'] ?? 0),
+            'supplier_id'        => $sup ? intval($sup['id']) : 0,
+            'product_id'         => $prod ? intval($prod['product_id']) : 0,
+            'grade_id'           => $grade ? intval($grade['id']) : 0,
+            'material_type'      => (stripos($prod ? $prod['name'] : '', 'SS') !== false) ? 'SS' : 'GI',
+            'nominal_dia'        => $this->safe_num($p['nominal_dia'] ?? ($prod ? $prod['size'] : 0)),
+            'invoice_no'         => $inv_no,
+            'invoice_date'       => !empty($matched_grn['invoice_date']) ? $matched_grn['invoice_date'] : null,
+            'vehicle_no'         => !empty($matched_grn['vehicle_no']) ? (string)$matched_grn['vehicle_no'] : $this->safe_str($p['vehicle_no'] ?? ''),
+            'inspection_date'    => $dt,
+            'inspector_name'     => $this->safe_str($p['inspector_name'] ?? $actor),
+            'tc_no'              => $this->safe_str($p['tc_no'] ?? ''),
+            'heat_no'            => $sync_heat,
             'c_obs' => isset($p['c_obs']) ? $this->safe_num($p['c_obs']) : null, 'mn_obs' => isset($p['mn_obs']) ? $this->safe_num($p['mn_obs']) : null,
             'si_obs' => isset($p['si_obs']) ? $this->safe_num($p['si_obs']) : null, 'p_obs' => isset($p['p_obs']) ? $this->safe_num($p['p_obs']) : null, 's_obs' => isset($p['s_obs']) ? $this->safe_num($p['s_obs']) : null,
-            'invoiced_qty' => round($pass_q + $dev_q + $rej_q, 2), 'total_coils' => count($clean),
-            'pass_coils' => $pc, 'pass_qty' => round($pass_q, 2), 'deviation_coils' => $dc, 'deviation_qty' => round($dev_q, 2),
-            'reject_coils' => $rc, 'reject_qty' => round($rej_q, 2), 'posted_store_qty' => $post_qty,
-            'posted_store_amt' => round($post_qty * $rate, 2), 'unit_rate' => $rate, 'overall_status' => $overall,
-            'remarks' => $this->safe_str($p['remarks'] ?? 'Entered via AI RM QC Scanner'), 'status' => 'Active',
-            'save_by' => $actor, 'save_date' => $now, 'update_by' => $actor, 'update_date' => $now
+            'invoiced_qty'       => round($pass_q + $dev_q + $rej_q, 2),
+            'total_coils'        => count($clean),
+            'pass_coils'         => $pc, 'pass_qty' => round($pass_q, 2),
+            'deviation_coils'    => $dc, 'deviation_qty' => round($dev_q, 2),
+            'reject_coils'       => $rc, 'reject_qty' => round($rej_q, 2),
+            'posted_store_qty'   => $post_qty,
+            'posted_store_amt'   => round($post_qty * $rate, 2),
+            'unit_rate'          => $rate,
+            'overall_status'     => $overall,
+            'remarks'            => $this->safe_str($p['remarks'] ?? 'Entered via AI RM QC Scanner'),
+            'status'             => 'Active',
+            'save_by'            => $actor, 'save_date' => $now, 'update_by' => $actor, 'update_date' => $now
         ));
         $rm_id = intval($this->db->insert_id());
         foreach ($clean as $cc) {
@@ -1835,10 +2081,34 @@ class Aimodel extends CI_Model
                 'return_status' => ($cc['qc_decision'] === 'Reject' ? 'Pending Return' : 'None'), 'remarks' => $cc['remarks']
             ));
         }
-        if ($post_qty > 0 && $prod) {
-            $this->_add_store_stock(intval($prod['product_id']), 'General', $grade ? intval($grade['id']) : 0, $post_qty, round($post_qty * $rate, 2), $pc + $dc, $actor);
+
+        // Sync heat_no -> lotno and clear QC Hold stage on linked GRN invoice line
+        if ($inv_det_id > 0 && $this->db->table_exists('product_invoice_entry_details')) {
+            $det_upd = array(
+                'stage'       => ($overall === 'Reject') ? 'Rejected' : 'Stored',
+                'qc_check'    => 0,
+                'update_by'   => $actor,
+                'update_date' => date('Y-m-d'),
+            );
+            if ($sync_heat !== '') {
+                $det_upd['lotno'] = $sync_heat;
+            }
+            $this->db->where('details_id', $inv_det_id)->update('product_invoice_entry_details', $det_upd);
         }
-        return array('ok' => true, 'record_id' => $rm_id, 'record_ref' => $qno, 'summary' => "RM QC {$qno} saved ({$overall}). {$post_qty} Kg posted to Store.", 'view_url' => 'Qc/rm_qc_list');
+
+        // Sync Pass + Deviation weight into Store via Storemodel::update_stock (passing heat_no as $value[1] lotno!)
+        if ($post_qty > 0 && $prod) {
+            $this->load->model('Mymodel');
+            $this->load->model('Storemodel');
+            $lot_for_store = $sync_heat !== '' ? $sync_heat : 'General';
+            $gid_str       = $grade ? (string)intval($grade['id']) : '';
+            $this->Storemodel->update_stock(
+                'ADD',
+                'Incoming RM QC ' . $qno . ' (Inv ' . $inv_no . ')',
+                array(intval($prod['product_id']), $lot_for_store, $gid_str, $post_qty, round($post_qty * $rate, 2), ($pc + $dc), 0)
+            );
+        }
+        return array('ok' => true, 'record_id' => $rm_id, 'record_ref' => $qno, 'invoice_details_id' => $inv_det_id, 'summary' => "RM QC {$qno} saved ({$overall}). {$post_qty} Kg posted to Store.", 'view_url' => 'Qc/rm_qc_list');
     }
 
     /* ---------- ACTION 13: CREATE CUSTOMER ORDER SCHEDULE ---------- */
@@ -1905,10 +2175,11 @@ class Aimodel extends CI_Model
         if (empty($items) && !empty($p['product_name'] ?? ($p['product_id'] ?? ''))) $items = array($p);
         if (empty($items)) $errs[] = 'At least one item is required for Sales Invoice.';
 
+        $comp     = $this->get_company_row();
         $dt       = !empty($p['entry_date']) ? $this->strict_date($p['entry_date']) : date('Y-m-d');
         if ($dt === '') $errs[] = 'Invoice Date is invalid.';
         $gst_per  = $this->safe_num($p['gst_per'] ?? 18);
-        $gst_type = strtoupper($this->safe_str($p['gst_type'] ?? 'CGST_SGST'));
+        $gst_type = $this->resolve_gst_type($p['gst_type'] ?? '', $comp, $cust ?: array(), 'CGST_SGST');
         $res_items = array(); $subtotal = 0.0; $tot_kg = 0.0;
 
         foreach ($items as $idx => $it) {
@@ -1961,7 +2232,7 @@ class Aimodel extends CI_Model
             'igst_per' => $is_igst ? $gst_per : '0', 'igst_val' => $is_igst ? $gst_amt : '0',
             'tds_per' => '0', 'tds_val' => '0', 'roundoff' => $roundoff, 'grandtotal' => $grand, 'grandtotal2' => $grand,
             'remarks' => $this->safe_str($p['remarks'] ?? 'Created via AI Copilot'),
-            'entry_date' => $dt, 'dispatch_no' => $next_no, 'fin_year' => intval(date('Y')), 'type_of_bill' => 'Tax Invoice',
+            'entry_date' => $dt, 'dispatch_no' => $next_no, 'fin_year' => (intval($comp['fin_year'] ?? 0) ?: intval(date('Y'))), 'type_of_bill' => 'Tax Invoice',
             'is_it_cancel' => 0, 'save_by' => $actor, 'save_date' => $now_dtm, 'update_by' => $actor, 'update_date' => $now_dt,
             'transporter_name' => $preview['transporter_name'], 'lr_no' => $this->safe_str($p['lr_no'] ?? ''),
             'eway_bill_no' => $this->safe_str($p['eway_bill_no'] ?? ''), 'driver_name' => $this->safe_str($p['driver_name'] ?? ''),
@@ -2299,23 +2570,35 @@ class Aimodel extends CI_Model
             );
         }
 
-        $ctx   = $this->get_master_context($cid);
+        $hint_clean = strtolower(trim((string)$module_hint));
+        $is_scoped  = ($hint_clean !== '' && $hint_clean !== 'auto');
+        $ctx   = $this->get_master_context($cid, $is_scoped ? $hint_clean : 'auto');
         $tools = $this->get_tool_definitions();
         $compact_ctx = array(
-            'today'        => $ctx['today'],
-            'domain'       => $ctx['domain_rules'],
-            'products'     => array_map(function($x){ return $x['product_id'].':'.$x['name'].' ('.$x['product_type'].', rate:'.$x['purchase_rate'].'/'.$x['sales_rate'].')'; }, array_slice($ctx['products'], 0, 80)),
-            'grades'       => array_map(function($x){ return $x['id'].':'.$x['name']; }, $ctx['grades']),
-            'customers'    => array_map(function($x){ return $x['id'].':'.$x['name']; }, array_slice($ctx['customers'], 0, 60)),
-            'suppliers'    => array_map(function($x){ return $x['id'].':'.$x['name']; }, array_slice($ctx['suppliers'], 0, 60)),
-            'machines'     => array_map(function($x){ return $x['mc_id'].':'.$x['name']; }, $ctx['machines']),
-            'active_plans' => array_map(function($x){ return $x['plan_code'].': '.$x['spec_label'].' ('.$x['customer_name'].')'; }, array_slice($ctx['active_plans'], 0, 15)),
-            'employees'    => array_map(function($x){ return $x['emp_code'].':'.$x['name']; }, array_slice($ctx['employees'], 0, 50)),
-            'ledgers'      => array_map(function($x){ return $x['id'].':'.$x['name']; }, array_slice($ctx['ledgers'], 0, 50)),
+            'today'   => $ctx['today'],
+            'company' => $ctx['company'],
+            'domain'  => $ctx['domain_rules'],
         );
+        if (!empty($ctx['products']))     $compact_ctx['products']     = array_map(function($x){ return $x['product_id'].':'.$x['name'].' ('.$x['product_type'].', rate:'.$x['purchase_rate'].'/'.$x['sales_rate'].')'; }, array_slice($ctx['products'], 0, 80));
+        if (!empty($ctx['grades']))       $compact_ctx['grades']       = array_map(function($x){ return $x['id'].':'.$x['name']; }, $ctx['grades']);
+        if (!empty($ctx['customers']))    $compact_ctx['customers']    = array_map(function($x){ return $x['id'].':'.$x['name']; }, array_slice($ctx['customers'], 0, 60));
+        if (!empty($ctx['suppliers']))    $compact_ctx['suppliers']    = array_map(function($x){ return $x['id'].':'.$x['name']; }, array_slice($ctx['suppliers'], 0, 60));
+        if (!empty($ctx['machines']))     $compact_ctx['machines']     = array_map(function($x){ return $x['mc_id'].':'.$x['name']; }, $ctx['machines']);
+        if (!empty($ctx['active_plans'])) $compact_ctx['active_plans'] = array_map(function($x){ return $x['plan_code'].': '.$x['spec_label'].' ('.$x['customer_name'].')'; }, array_slice($ctx['active_plans'], 0, 15));
+        if (!empty($ctx['employees']))    $compact_ctx['employees']    = array_map(function($x){ return $x['emp_code'].':'.$x['name']; }, array_slice($ctx['employees'], 0, 50));
+        if (!empty($ctx['ledgers']))      $compact_ctx['ledgers']      = array_map(function($x){ return $x['id'].':'.$x['name']; }, array_slice($ctx['ledgers'], 0, 50));
+
         $tool_guide = array();
         foreach ($tools as $t) {
+            if ($is_scoped && $t['name'] !== $hint_clean && $t['name'] !== 'query_erp_report') {
+                continue;
+            }
             $tool_guide[] = $t['name'] . ' => ' . json_encode($t['sample_payload']);
+        }
+        if (empty($tool_guide)) {
+            foreach ($tools as $t) {
+                $tool_guide[] = $t['name'] . ' => ' . json_encode($t['sample_payload']);
+            }
         }
 
         $hint_rule = ($module_hint && $module_hint !== 'auto')
@@ -2351,12 +2634,7 @@ class Aimodel extends CI_Model
         if (!$ai_raw['ok']) return $ai_raw;
 
         $txt = trim((string)$ai_raw['text']);
-        $txt = preg_replace('/^```(?:json)?\s*/i', '', $txt);
-        $txt = preg_replace('/\s*```$/', '', $txt);
-        $parsed = json_decode($txt, true);
-        if (!is_array($parsed) && preg_match('/\{[\s\S]*\}/', $txt, $m)) {
-            $parsed = json_decode($m[0], true);
-        }
+        $parsed = $this->extract_balanced_json($txt);
         if (!is_array($parsed)) {
             return array('ok' => false, 'error' => 'AI returned non-JSON output.', 'raw_text' => substr($txt, 0, 400));
         }
@@ -2449,15 +2727,19 @@ class Aimodel extends CI_Model
             $headers = array('Content-Type: application/json');
         }
 
-        $ch = curl_init($url);
-        curl_setopt_array($ch, array(
+        $curl_opts = array(
             CURLOPT_POST           => true,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_HTTPHEADER     => $headers,
             CURLOPT_POSTFIELDS     => json_encode($body),
             CURLOPT_TIMEOUT        => 60,
             CURLOPT_SSL_VERIFYPEER => false,
-        ));
+        );
+        if (defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')) {
+            $curl_opts[CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
+        }
+        $ch = curl_init($url);
+        curl_setopt_array($ch, $curl_opts);
         $resp = curl_exec($ch);
         $err  = curl_error($ch);
         $code = intval(curl_getinfo($ch, CURLINFO_HTTP_CODE));
@@ -2479,5 +2761,57 @@ class Aimodel extends CI_Model
             $text = $dec['candidates'][0]['content']['parts'][0]['text'] ?? '';
         }
         return array('ok' => true, 'text' => $text);
+    }
+
+    /**
+     * Robust balanced-JSON object extractor immune to markdown fences, leading/trailing prose,
+     * and brace characters inside quoted strings.
+     */
+    public function extract_balanced_json($raw)
+    {
+        $s = trim((string)$raw);
+        if ($s === '') return null;
+
+        // Strip outer markdown fence if present
+        $clean = preg_replace('/^```(?:json)?\s*/i', '', $s);
+        $clean = preg_replace('/\s*```$/', '', $clean);
+        $direct = json_decode($clean, true);
+        if (is_array($direct)) return $direct;
+
+        // Scan for balanced top-level JSON object {...} respecting string quotes & escapes
+        $len = strlen($s);
+        for ($start = 0; $start < $len; $start++) {
+            if ($s[$start] !== '{') continue;
+            $depth  = 0;
+            $in_str = false;
+            $esc    = false;
+            for ($i = $start; $i < $len; $i++) {
+                $ch = $s[$i];
+                if ($in_str) {
+                    if ($esc) {
+                        $esc = false;
+                    } elseif ($ch === '\\') {
+                        $esc = true;
+                    } elseif ($ch === '"') {
+                        $in_str = false;
+                    }
+                    continue;
+                }
+                if ($ch === '"') {
+                    $in_str = true;
+                } elseif ($ch === '{') {
+                    $depth++;
+                } elseif ($ch === '}') {
+                    $depth--;
+                    if ($depth === 0) {
+                        $candidate = substr($s, $start, $i - $start + 1);
+                        $dec = json_decode($candidate, true);
+                        if (is_array($dec)) return $dec;
+                        break;
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

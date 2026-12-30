@@ -579,6 +579,7 @@ class Qc extends CI_Controller
 		}
 
 		// Parse coil rows
+		$coil_db_ids = $this->input->post('coil_db_id');
 		$coil_nos   = $this->input->post('coil_no');
 		$coil_wts   = $this->input->post('coil_weight');
 		$coil_lens  = $this->input->post('coil_length');
@@ -629,6 +630,7 @@ class Qc extends CI_Controller
 				if (!in_array($dec, array('Pass', 'Deviation', 'Fail'), true)) $dec = 'Pass';
 
 				$row_data = array(
+					'coil_db_id'            => intval(isset($coil_db_ids[$i]) ? $coil_db_ids[$i] : 0),
 					'prod_entry_id'         => $prod_entry_id,
 					'coil_no'               => $cno,
 					'coil_weight'           => $cwt,
@@ -705,6 +707,24 @@ class Qc extends CI_Controller
 		);
 
 		$this->db->trans_start();
+		$prev_hdr = ($id > 0) ? $this->db->get_where('qc_log_test', array('id' => $id))->row_array() : null;
+		$existing_coils = ($id > 0) ? $this->db->get_where('qc_test1', array('qc_log_test_id' => $id))->result_array() : array();
+
+		$old_fail_wt = 0.0;
+		$old_fail_cnt = 0;
+		$ex_by_id = array();
+		$ex_by_cno = array();
+		foreach ($existing_coils as $ec) {
+			$ec_id = intval($ec['id']);
+			$ex_by_id[$ec_id] = $ec;
+			$ec_key = strtolower(trim((string)$ec['coil_no']));
+			$ex_by_cno[$ec_key][] = $ec;
+			if (($ec['qc_decision'] ?? '') === 'Fail') {
+				$old_fail_wt += floatval($ec['coil_weight']);
+				$old_fail_cnt++;
+			}
+		}
+
 		if ($id > 0) {
 			$hdr['update_by'] = $login_username;
 			$hdr['update_date'] = $today;
@@ -719,11 +739,117 @@ class Qc extends CI_Controller
 			$action = 'Save';
 		}
 
-		$this->db->where('qc_log_test_id', $log_id)->delete('qc_test1');
+		// In-place UPDATE existing qc_test1 rows (preserving id, QR links, dispatch_id, dispatch_details_id, dispatched_date)
+		$kept_ids = array();
 		foreach ($rows_to_save as $rw) {
-			$rw['qc_log_test_id'] = $log_id;
-			$this->db->insert('qc_test1', $rw);
+			$cid_in = intval($rw['coil_db_id'] ?? 0);
+			unset($rw['coil_db_id']);
+			$matched_ex = null;
+
+			if ($cid_in > 0 && isset($ex_by_id[$cid_in]) && !isset($kept_ids[$cid_in])) {
+				$matched_ex = $ex_by_id[$cid_in];
+			} else {
+				$ckey = strtolower(trim((string)$rw['coil_no']));
+				if (!empty($ex_by_cno[$ckey])) {
+					foreach ($ex_by_cno[$ckey] as $cand_ex) {
+						$cand_id = intval($cand_ex['id']);
+						if (!isset($kept_ids[$cand_id])) {
+							$matched_ex = $cand_ex;
+							break;
+						}
+					}
+				}
+			}
+
+			if ($matched_ex !== null) {
+				$mid = intval($matched_ex['id']);
+				$kept_ids[$mid] = $mid;
+				unset($rw['save_by'], $rw['save_date']);
+				$rw['qc_log_test_id'] = $log_id;
+				$rw['update_by'] = $login_username;
+				$rw['update_date'] = $today;
+				$this->db->where('id', $mid)->update('qc_test1', $rw);
+			} else {
+				$rw['qc_log_test_id'] = $log_id;
+				$this->db->insert('qc_test1', $rw);
+				$new_cid = intval($this->db->insert_id());
+				if ($new_cid > 0) $kept_ids[$new_cid] = $new_cid;
+			}
 		}
+
+		// Delete ONLY removed rows that have NOT been dispatched (COALESCE(dispatch_id, 0) = 0)
+		$this->db->where('qc_log_test_id', $log_id);
+		$this->db->where('COALESCE(dispatch_id, 0) =', 0, false);
+		if (!empty($kept_ids)) {
+			$this->db->where_not_in('id', array_values($kept_ids));
+		}
+		$this->db->delete('qc_test1');
+
+		// Re-sync header aggregates from actual qc_test1 rows (in case any dispatched spool was preserved)
+		$actual_rows = $this->db->get_where('qc_test1', array('qc_log_test_id' => $log_id))->result_array();
+		$new_fail_wt = 0.0;
+		$new_fail_cnt = 0;
+		$act_p = 0; $act_d = 0; $act_f = 0; $act_wt = 0.0;
+		foreach ($actual_rows as $ar) {
+			$act_wt += floatval($ar['coil_weight']);
+			if ($ar['qc_decision'] === 'Pass') $act_p++;
+			elseif ($ar['qc_decision'] === 'Deviation') $act_d++;
+			else {
+				$act_f++;
+				$new_fail_wt += floatval($ar['coil_weight']);
+				$new_fail_cnt++;
+			}
+		}
+		if (count($actual_rows) !== count($rows_to_save)) {
+			$this->db->where('id', $log_id)->update('qc_log_test', array(
+				'total_coils'           => count($actual_rows),
+				'total_pass_coils'      => $act_p,
+				'total_deviation_coils' => $act_d,
+				'total_fail_coils'      => $act_f,
+				'total_weight_kg'       => round($act_wt, 2),
+			));
+			$tot_pass = $act_p; $tot_dev = $act_d; $tot_fail = $act_f;
+		}
+
+		// FG Fail Stock Adjustment: deduct newly failed spool weight from FG stock (or restore if changed back to Pass/Deviation)
+		$is_fg_run = true;
+		if ($prod_entry_id > 0 && $this->db->table_exists('production_entry')) {
+			$pe_chk = $this->db->select('stock_target, plan_id')->get_where('production_entry', array('entry_id' => $prod_entry_id))->row_array();
+			if (!empty($pe_chk)) {
+				if (!empty($pe_chk['stock_target']) && strtoupper($pe_chk['stock_target']) !== 'FG') {
+					$is_fg_run = false;
+				}
+				if ($plan_id <= 0 && intval($pe_chk['plan_id'] ?? 0) > 0) {
+					$plan_id = intval($pe_chk['plan_id']);
+					$this->db->where('id', $log_id)->update('qc_log_test', array('plan_id' => $plan_id));
+				}
+			}
+		}
+		if ($is_fg_run && ($product_id > 0 || intval($prev_hdr['product_id'] ?? 0) > 0)) {
+			$this->load->model('Storemodel');
+			$old_pid = intval($prev_hdr['product_id'] ?? 0);
+			$old_gid = intval($prev_hdr['product_grade'] ?? 0);
+			if ($old_pid > 0 && $old_pid !== $product_id && $old_fail_wt > 0) {
+				$this->Storemodel->update_wip_stock('ADD', $old_pid, $old_gid, round($old_fail_wt, 2), 'FG', $old_fail_cnt, 'Reel', $qc_batch_no, "FG Spool QC Fail Reversal ($qc_batch_no)");
+				$old_fail_wt = 0.0;
+				$old_fail_cnt = 0;
+			}
+			if ($product_id > 0) {
+				$delta_fail_wt = round($new_fail_wt - $old_fail_wt, 2);
+				$delta_fail_cnt = $new_fail_cnt - $old_fail_cnt;
+				if ($delta_fail_wt >= 0.01) {
+					$this->Storemodel->update_wip_stock('SUB', $product_id, $product_grade, $delta_fail_wt, 'FG', max(0, $delta_fail_cnt), 'Reel', $qc_batch_no, "FG Spool QC Fail Deduction ($qc_batch_no)");
+				} elseif ($delta_fail_wt <= -0.01) {
+					$this->Storemodel->update_wip_stock('ADD', $product_id, $product_grade, abs($delta_fail_wt), 'FG', max(0, -$delta_fail_cnt), 'Reel', $qc_batch_no, "FG Spool QC Fail Reversal ($qc_batch_no)");
+				}
+			}
+		}
+
+		// Mark linked production_plan.stage_qc = 'Completed'
+		if ($plan_id > 0 && $this->db->table_exists('production_plan')) {
+			$this->db->where('plan_id', $plan_id)->update('production_plan', array('stage_qc' => 'Completed'));
+		}
+
 		$this->db->trans_complete();
 
 		echo json_encode(array(
@@ -792,7 +918,11 @@ class Qc extends CI_Controller
 		$this->load->model('Qcmodel');
 		$id = intval($this->input->post('id'));
 		if ($id <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid Batch ID')); return; }
-		$this->Qcmodel->delete_qc_batch($id);
+		$ok = $this->Qcmodel->delete_qc_batch($id);
+		if (!$ok) {
+			echo json_encode(array('status' => 'error', 'message' => 'Cannot delete QC Batch: one or more spools have already been dispatched!'));
+			return;
+		}
 		echo json_encode(array('status' => 'success', 'message' => 'QC Batch & all its spool tests deleted.'));
 	}
 
@@ -802,7 +932,11 @@ class Qc extends CI_Controller
 		$this->load->model('Qcmodel');
 		$id = intval($this->input->post('id'));
 		if ($id <= 0) { echo json_encode(array('status' => 'error', 'message' => 'Invalid Spool Test ID')); return; }
-		$this->Qcmodel->delete_qc_coil($id);
+		$ok = $this->Qcmodel->delete_qc_coil($id);
+		if (!$ok) {
+			echo json_encode(array('status' => 'error', 'message' => 'Cannot delete Spool: it has already been dispatched (or record not found)!'));
+			return;
+		}
 		echo json_encode(array('status' => 'success', 'message' => 'Spool test record deleted.'));
 	}
 
@@ -1121,14 +1255,27 @@ class Qc extends CI_Controller
 		$id = intval($this->input->post('id'));
 		$hdr = $this->db->get_where('qc_rm_inspection', array('id' => $id))->row_array();
 		if (empty($hdr)) { echo json_encode(array('status' => 'error', 'message' => 'Record not found.')); return; }
-		// Delete any Debit Note / Refund vouchers linked to rejected coils of this batch
+		// Delete any Debit Note / Refund vouchers linked to rejected coils of this batch & preserve heat_no on header for stock reversal
 		$coils = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => $id))->result_array();
+		$rev_heat = trim((string)($hdr['heat_no'] ?? ''));
+		$c_heats = array();
 		foreach ($coils as $c) {
 			$this->Acc->delete_purchase_return_vouchers(intval($c['id']));
+			$ch_v = trim((string)($c['heat_no'] ?? ''));
+			if ($ch_v !== '' && !in_array($ch_v, $c_heats, true)) $c_heats[] = $ch_v;
 		}
-		// Reverse any posted store qty first
+		if ($rev_heat === '' && !empty($c_heats)) {
+			$rev_heat = substr(implode(', ', $c_heats), 0, 100);
+			$this->db->where('id', $id)->update('qc_rm_inspection', array('heat_no' => $rev_heat));
+		}
+		// Reverse any posted store qty (passing $hdr['heat_no'] via sync_rm_qc_to_store)
 		$this->db->where('rm_qc_id', $id)->delete('qc_rm_inspection_coils');
 		$this->Qcmodel->sync_rm_qc_to_store($id);
+		// Clear product_invoice_entry_details.lotno = '' on the linked GRN line
+		$inv_det_id = intval($hdr['invoice_details_id'] ?? 0);
+		if ($inv_det_id > 0 && $this->db->table_exists('product_invoice_entry_details')) {
+			$this->db->where('details_id', $inv_det_id)->update('product_invoice_entry_details', array('lotno' => ''));
+		}
 		$this->db->where('id', $id)->delete('qc_rm_inspection');
 		echo json_encode(array('status' => 'success', 'message' => 'Incoming RM QC deleted, store stock & linked Debit Note vouchers reversed.'));
 	}
@@ -3085,8 +3232,33 @@ class Qc extends CI_Controller
 			return;
 		}
 		$like = '%' . $this->db->escape_like_str($q) . '%';
+		$has_rm_coils = $this->db->table_exists('qc_rm_inspection_coils');
 
-		// 1. Matching QC Spools (by coil_no OR qc_batch_no Lot No)
+		// 1. Direct search on Incoming RM QC Lots (including qc_rm_inspection_coils.heat_no!)
+		$rm_lots = array();
+		if ($this->db->table_exists('qc_rm_inspection')) {
+			$coil_cond = $has_rm_coils
+				? " OR EXISTS (SELECT 1 FROM qc_rm_inspection_coils RC WHERE RC.rm_qc_id = R.id AND (RC.heat_no LIKE ? OR RC.coil_no LIKE ?))"
+				: "";
+			$coil_lot_sel = $has_rm_coils
+				? "COALESCE(NULLIF(TRIM(R.heat_no),''), (SELECT GROUP_CONCAT(DISTINCT NULLIF(TRIM(RC2.heat_no),'') SEPARATOR ', ') FROM qc_rm_inspection_coils RC2 WHERE RC2.rm_qc_id = R.id), '') AS lot_no"
+				: "R.heat_no AS lot_no";
+			$rm_params = $has_rm_coils ? array($like, $like, $like, $like, $like) : array($like, $like, $like);
+			$rm_lots = $this->db->query("
+				SELECT R.id, R.rm_qc_no, R.product_id, {$coil_lot_sel}, R.invoice_no, R.invoice_date, R.inspection_date,
+				       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
+				       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
+				       COALESCE(S.name, '') AS supplier_name
+				FROM qc_rm_inspection R
+				LEFT JOIN product P ON P.product_id = R.product_id
+				LEFT JOIN product_grade G ON G.id = R.grade_id
+				LEFT JOIN supplier S ON S.id = R.supplier_id
+				WHERE R.heat_no LIKE ? OR R.rm_qc_no LIKE ? OR R.invoice_no LIKE ? {$coil_cond}
+				ORDER BY R.id DESC LIMIT 20
+			", $rm_params)->result_array();
+		}
+
+		// 2. Direct search on Matching QC Spools (by coil_no OR qc_batch_no Lot No)
 		$spools = $this->db->query("
 			SELECT T.*, L.qc_batch_no AS lot_no, L.entry_date AS qc_date, L.shift AS qc_shift,
 			       L.mc_no, L.product_id, L.product_grade, L.construction, L.operator1, L.inspector_name,
@@ -3103,77 +3275,124 @@ class Qc extends CI_Controller
 			ORDER BY T.id DESC LIMIT 25
 		", array($like, $like))->result_array();
 
-		// 2. Linked Production Runs
 		$prod_ids = array();
 		$disp_ids = array();
 		$grade_ids = array();
+
+		// 3. Forward Trace when searching by an RM Heat No. / RM QC ($rm_lots -> production_entry -> qc_test1 -> dispatch)
+		if (!empty($rm_lots)) {
+			$fwd_heats = array();
+			$fwd_rm_pids = array();
+			foreach ($rm_lots as $rl) {
+				if (intval($rl['product_id'] ?? 0) > 0) {
+					$fwd_rm_pids[intval($rl['product_id'])] = intval($rl['product_id']);
+				}
+				foreach (explode(',', (string)($rl['lot_no'] ?? '')) as $ht) {
+					$ht = trim($ht);
+					if ($ht !== '') $fwd_heats[strtolower($ht)] = $ht;
+				}
+			}
+			// Match production_entry rows by exact rm_heat_nos first, then by BOM RM product_id
+			$pe_cand = $this->db->query("
+				SELECT entry_id, rm_heat_nos, bom_consumption_json
+				FROM production_entry
+				ORDER BY entry_id DESC LIMIT 300
+			")->result_array();
+			$heat_matched_pids = array();
+			$rmpid_matched_pids = array();
+			foreach ($pe_cand as $pec) {
+				$eid_c = intval($pec['entry_id']);
+				$matched_by_heat = false;
+				if (!empty($fwd_heats)) {
+					$pe_hstr = strtolower((string)($pec['rm_heat_nos'] ?? ''));
+					$pe_bstr = strtolower((string)($pec['bom_consumption_json'] ?? ''));
+					foreach ($fwd_heats as $hl => $horig) {
+						if (($pe_hstr !== '' && strpos($pe_hstr, $hl) !== false) || ($pe_bstr !== '' && strpos($pe_bstr, $hl) !== false)) {
+							$heat_matched_pids[$eid_c] = $eid_c;
+							$matched_by_heat = true;
+							break;
+						}
+					}
+				}
+				if (!$matched_by_heat && !empty($fwd_rm_pids) && !empty($pec['bom_consumption_json'])) {
+					$b_arr = json_decode((string)$pec['bom_consumption_json'], true);
+					if (is_array($b_arr)) {
+						foreach ($b_arr as $bmv) {
+							if (strtoupper((string)($bmv['action'] ?? '')) === 'SUB' && isset($fwd_rm_pids[intval($bmv['product_id'] ?? 0)])) {
+								$rmpid_matched_pids[$eid_c] = $eid_c;
+								break;
+							}
+						}
+					}
+				}
+			}
+			$use_fwd_prods = !empty($heat_matched_pids) ? $heat_matched_pids : $rmpid_matched_pids;
+			foreach ($use_fwd_prods as $fpid) {
+				$prod_ids[$fpid] = $fpid;
+			}
+			// Forward: Production -> Spools
+			if (!empty($prod_ids) && empty($spools)) {
+				$spools = $this->db->query("
+					SELECT T.*, L.qc_batch_no AS lot_no, L.entry_date AS qc_date, L.shift AS qc_shift,
+					       L.mc_no, L.product_id, L.product_grade, L.construction, L.operator1, L.inspector_name,
+					       L.plan_id, COALESCE(P.name, L.construction) AS product_name,
+					       COALESCE(G.name, '') AS grade_name, COALESCE(M.name, '') AS machine_name,
+					       COALESCE(PL.plan_code, '') AS plan_code
+					FROM qc_test1 T
+					INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+					LEFT JOIN product P ON P.product_id = L.product_id
+					LEFT JOIN product_grade G ON G.id = L.product_grade
+					LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+					LEFT JOIN production_plan PL ON PL.plan_id = L.plan_id
+					WHERE T.prod_entry_id IN (" . implode(',', $prod_ids) . ") OR L.prod_entry_id IN (" . implode(',', $prod_ids) . ")
+					ORDER BY T.id DESC LIMIT 35
+				")->result_array();
+			}
+		}
+
+		// Also check direct search on production_entry (e.g. searching rm_heat_nos directly when no RM QC row matched)
+		if (empty($prod_ids) && empty($spools)) {
+			$dir_pe = $this->db->query("SELECT entry_id FROM production_entry WHERE rm_heat_nos LIKE ? ORDER BY entry_id DESC LIMIT 20", array($like))->result_array();
+			foreach ($dir_pe as $dp) {
+				$prod_ids[intval($dp['entry_id'])] = intval($dp['entry_id']);
+			}
+			if (!empty($prod_ids)) {
+				$spools = $this->db->query("
+					SELECT T.*, L.qc_batch_no AS lot_no, L.entry_date AS qc_date, L.shift AS qc_shift,
+					       L.mc_no, L.product_id, L.product_grade, L.construction, L.operator1, L.inspector_name,
+					       L.plan_id, COALESCE(P.name, L.construction) AS product_name,
+					       COALESCE(G.name, '') AS grade_name, COALESCE(M.name, '') AS machine_name,
+					       COALESCE(PL.plan_code, '') AS plan_code
+					FROM qc_test1 T
+					INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+					LEFT JOIN product P ON P.product_id = L.product_id
+					LEFT JOIN product_grade G ON G.id = L.product_grade
+					LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+					LEFT JOIN production_plan PL ON PL.plan_id = L.plan_id
+					WHERE T.prod_entry_id IN (" . implode(',', $prod_ids) . ") OR L.prod_entry_id IN (" . implode(',', $prod_ids) . ")
+					ORDER BY T.id DESC LIMIT 35
+				")->result_array();
+			}
+		}
+
 		foreach ($spools as $s) {
 			if (intval($s['prod_entry_id']) > 0) $prod_ids[intval($s['prod_entry_id'])] = intval($s['prod_entry_id']);
 			if (intval($s['dispatch_id']) > 0) $disp_ids[intval($s['dispatch_id'])] = intval($s['dispatch_id']);
 			if (intval($s['product_grade']) > 0) $grade_ids[intval($s['product_grade'])] = intval($s['product_grade']);
 		}
 
-		$prods = array();
-		if (!empty($prod_ids)) {
-			$prods = $this->db->query("
-				SELECT PE.entry_id, PE.entry_date, PE.shift, PE.operation, PE.spec_label, PE.construction,
-				       PE.material_grade, PE.size, PE.input_wire_dia, PE.total_qty, PE.qty_in_meter, PE.scrap_qty,
-				       PE.no_of_spools, PE.bom_consumption_json,
-				       COALESCE(M.name, '') AS machine_name, COALESCE(E.name, '') AS operator_name,
-				       COALESCE(PL.plan_code, '') AS plan_code
-				FROM production_entry PE
-				LEFT JOIN machine_list M ON M.mc_id = PE.mc_id
-				LEFT JOIN employee E ON E.id = PE.operator_id
-				LEFT JOIN production_plan PL ON PL.plan_id = PE.plan_id
-				WHERE PE.entry_id IN (" . implode(',', $prod_ids) . ")
-				ORDER BY PE.entry_date DESC, PE.entry_id DESC
-			")->result_array();
-		}
-
-		// 3. Matching Incoming RM QC Lots (Lot No stored in heat_no column)
-		$rm_lots = array();
-		if ($this->db->table_exists('qc_rm_inspection')) {
-			$rm_lots = $this->db->query("
-				SELECT R.id, R.rm_qc_no, R.heat_no AS lot_no, R.invoice_no, R.invoice_date, R.inspection_date,
-				       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
-				       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
-				       COALESCE(S.name, '') AS supplier_name
-				FROM qc_rm_inspection R
-				LEFT JOIN product P ON P.product_id = R.product_id
-				LEFT JOIN product_grade G ON G.id = R.grade_id
-				LEFT JOIN supplier S ON S.id = R.supplier_id
-				WHERE R.heat_no LIKE ? OR R.rm_qc_no LIKE ? OR R.invoice_no LIKE ?
-				ORDER BY R.id DESC LIMIT 20
-			", array($like, $like, $like))->result_array();
-
-			if (empty($rm_lots) && !empty($grade_ids)) {
-				$rm_lots = $this->db->query("
-					SELECT R.id, R.rm_qc_no, R.heat_no AS lot_no, R.invoice_no, R.invoice_date, R.inspection_date,
-					       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
-					       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
-					       COALESCE(S.name, '') AS supplier_name
-					FROM qc_rm_inspection R
-					LEFT JOIN product P ON P.product_id = R.product_id
-					LEFT JOIN product_grade G ON G.id = R.grade_id
-					LEFT JOIN supplier S ON S.id = R.supplier_id
-					WHERE R.grade_id IN (" . implode(',', $grade_ids) . ")
-					ORDER BY R.inspection_date DESC LIMIT 8
-				")->result_array();
-			}
-		}
-
-		// 4. Dispatches matching spool/dispatch_ids
+		// 4. Dispatches matching query OR linked spool dispatch_ids
 		$dispatches = array();
 		if ($this->db->table_exists('dispatch_details') && $this->db->table_exists('dispatch')) {
-			$cond = "DD.spool_nos LIKE ? OR DD.spool_batch_no LIKE ?";
-			$params = array($like, $like);
+			$cond = "DD.spool_nos LIKE ? OR DD.spool_batch_no LIKE ? OR CAST(D.dispatch_no AS CHAR) = ?";
+			$params = array($like, $like, $q);
 			if (!empty($disp_ids)) {
 				$cond .= " OR D.dispatch_id IN (" . implode(',', $disp_ids) . ")";
 			}
 			$dispatches = $this->db->query("
 				SELECT D.dispatch_id, D.dispatch_no AS bill_no, D.entry_date AS dispatch_date, D.vehicle_no, D.lr_no, D.grandtotal2 AS grand_total,
 				       COALESCE(C.name, '') AS customer_name,
-				       DD.qty, DD.unit_name, DD.rate, DD.spool_nos, DD.spool_batch_no,
+				       DD.qty, DD.unit_name, DD.rate, DD.spool_nos, DD.spool_batch_no, DD.spool_ids,
 				       COALESCE(P.name, '') AS product_name
 				FROM dispatch_details DD
 				INNER JOIN dispatch D ON D.dispatch_id = DD.dispatch_id
@@ -3182,6 +3401,149 @@ class Qc extends CI_Controller
 				WHERE ({$cond})
 				ORDER BY D.dispatch_id DESC LIMIT 20
 			", $params)->result_array();
+
+			// If user searched by Dispatch Invoice No. first, trace backward to spools & production!
+			if (!empty($dispatches) && empty($spools)) {
+				$d_ids_found = array();
+				$sp_ids_found = array();
+				foreach ($dispatches as $dr_f) {
+					$d_ids_found[intval($dr_f['dispatch_id'])] = intval($dr_f['dispatch_id']);
+					foreach (explode(',', (string)($dr_f['spool_ids'] ?? '')) as $sid_t) {
+						if (intval(trim($sid_t)) > 0) $sp_ids_found[intval(trim($sid_t))] = intval(trim($sid_t));
+					}
+				}
+				$sp_where_parts = array("T.dispatch_id IN (" . implode(',', $d_ids_found) . ")");
+				if (!empty($sp_ids_found)) $sp_where_parts[] = "T.id IN (" . implode(',', $sp_ids_found) . ")";
+				$spools = $this->db->query("
+					SELECT T.*, L.qc_batch_no AS lot_no, L.entry_date AS qc_date, L.shift AS qc_shift,
+					       L.mc_no, L.product_id, L.product_grade, L.construction, L.operator1, L.inspector_name,
+					       L.plan_id, COALESCE(P.name, L.construction) AS product_name,
+					       COALESCE(G.name, '') AS grade_name, COALESCE(M.name, '') AS machine_name,
+					       COALESCE(PL.plan_code, '') AS plan_code
+					FROM qc_test1 T
+					INNER JOIN qc_log_test L ON L.id = T.qc_log_test_id
+					LEFT JOIN product P ON P.product_id = L.product_id
+					LEFT JOIN product_grade G ON G.id = L.product_grade
+					LEFT JOIN machine_list M ON M.mc_id = L.mc_no
+					LEFT JOIN production_plan PL ON PL.plan_id = L.plan_id
+					WHERE (" . implode(' OR ', $sp_where_parts) . ")
+					ORDER BY T.id DESC LIMIT 35
+				")->result_array();
+				foreach ($spools as $s) {
+					if (intval($s['prod_entry_id']) > 0) $prod_ids[intval($s['prod_entry_id'])] = intval($s['prod_entry_id']);
+					if (intval($s['product_grade']) > 0) $grade_ids[intval($s['product_grade'])] = intval($s['product_grade']);
+				}
+			}
+		}
+
+		// 5. Fetch Linked Production Runs (fixing E.name -> first_name + last_name on E.emp_code = PE.operator_id!)
+		$prods = array();
+		if (!empty($prod_ids)) {
+			$prods = $this->db->query("
+				SELECT PE.entry_id, PE.entry_date, PE.shift, PE.operation, PE.spec_label, PE.construction,
+				       PE.material_grade, PE.size, PE.input_wire_dia, PE.total_qty, PE.qty_in_meter, PE.scrap_qty,
+				       PE.no_of_spools, PE.rm_heat_nos, PE.bom_consumption_json,
+				       COALESCE(M.name, '') AS machine_name,
+				       TRIM(CONCAT(COALESCE(E.first_name,''),' ',COALESCE(E.last_name,''))) AS operator_name,
+				       COALESCE(PL.plan_code, '') AS plan_code
+				FROM production_entry PE
+				LEFT JOIN machine_list M ON M.mc_id = PE.mc_id
+				LEFT JOIN employee E ON E.emp_code = PE.operator_id
+				LEFT JOIN production_plan PL ON PL.plan_id = PE.plan_id
+				WHERE PE.entry_id IN (" . implode(',', $prod_ids) . ")
+				ORDER BY PE.entry_date DESC, PE.entry_id DESC
+			")->result_array();
+		}
+
+		// 6. Backward Trace from Production Runs -> Incoming RM QC via exact PE.rm_heat_nos & BOM RM product_ids!
+		if (empty($rm_lots) && $this->db->table_exists('qc_rm_inspection')) {
+			$bwd_heats = array();
+			$bwd_rm_pids = array();
+			foreach ($prods as $pr_row) {
+				foreach (explode(',', (string)($pr_row['rm_heat_nos'] ?? '')) as $ht_p) {
+					$ht_p = trim($ht_p);
+					if ($ht_p !== '') $bwd_heats[$ht_p] = $ht_p;
+				}
+				if (!empty($pr_row['bom_consumption_json'])) {
+					$b_arr = json_decode((string)$pr_row['bom_consumption_json'], true);
+					if (is_array($b_arr)) {
+						foreach ($b_arr as $bmv) {
+							if (strtoupper((string)($bmv['action'] ?? '')) === 'SUB') {
+								if (intval($bmv['product_id'] ?? 0) > 0) {
+									$bwd_rm_pids[intval($bmv['product_id'])] = intval($bmv['product_id']);
+								}
+								$bh = trim((string)($bmv['heat_no'] ?? ''));
+								if ($bh !== '') {
+									foreach (explode(',', $bh) as $bhp) {
+										$bhp = trim($bhp);
+										if ($bhp !== '') $bwd_heats[$bhp] = $bhp;
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+
+			$coil_lot_sel = $has_rm_coils
+				? "COALESCE(NULLIF(TRIM(R.heat_no),''), (SELECT GROUP_CONCAT(DISTINCT NULLIF(TRIM(RC2.heat_no),'') SEPARATOR ', ') FROM qc_rm_inspection_coils RC2 WHERE RC2.rm_qc_id = R.id), '') AS lot_no"
+				: "R.heat_no AS lot_no";
+
+			// Priority A: Exact RM Heat No. match
+			if (!empty($bwd_heats)) {
+				$escaped_heats = array();
+				foreach ($bwd_heats as $hv) {
+					$escaped_heats[] = $this->db->escape($hv);
+				}
+				$in_heats = implode(',', $escaped_heats);
+				$c_in_cond = $has_rm_coils
+					? " OR EXISTS (SELECT 1 FROM qc_rm_inspection_coils RC WHERE RC.rm_qc_id = R.id AND TRIM(RC.heat_no) IN ({$in_heats}))"
+					: "";
+				$rm_lots = $this->db->query("
+					SELECT R.id, R.rm_qc_no, R.product_id, {$coil_lot_sel}, R.invoice_no, R.invoice_date, R.inspection_date,
+					       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
+					       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
+					       COALESCE(S.name, '') AS supplier_name
+					FROM qc_rm_inspection R
+					LEFT JOIN product P ON P.product_id = R.product_id
+					LEFT JOIN product_grade G ON G.id = R.grade_id
+					LEFT JOIN supplier S ON S.id = R.supplier_id
+					WHERE (TRIM(R.heat_no) IN ({$in_heats}) {$c_in_cond})
+					ORDER BY R.inspection_date DESC, R.id DESC LIMIT 12
+				")->result_array();
+			}
+
+			// Priority B: Exact BOM RM Wire product_id (never unrelated wire diameters!)
+			if (empty($rm_lots) && !empty($bwd_rm_pids)) {
+				$rm_lots = $this->db->query("
+					SELECT R.id, R.rm_qc_no, R.product_id, {$coil_lot_sel}, R.invoice_no, R.invoice_date, R.inspection_date,
+					       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
+					       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
+					       COALESCE(S.name, '') AS supplier_name
+					FROM qc_rm_inspection R
+					LEFT JOIN product P ON P.product_id = R.product_id
+					LEFT JOIN product_grade G ON G.id = R.grade_id
+					LEFT JOIN supplier S ON S.id = R.supplier_id
+					WHERE R.product_id IN (" . implode(',', $bwd_rm_pids) . ")
+					ORDER BY R.inspection_date DESC, R.id DESC LIMIT 10
+				")->result_array();
+			}
+
+			// Priority C: Last-resort fallback by grade_id only if neither heat nor BOM RM product_id was recorded
+			if (empty($rm_lots) && empty($bwd_rm_pids) && !empty($grade_ids)) {
+				$rm_lots = $this->db->query("
+					SELECT R.id, R.rm_qc_no, R.product_id, {$coil_lot_sel}, R.invoice_no, R.invoice_date, R.inspection_date,
+					       R.inspector_name, R.tc_no, R.overall_status, R.invoiced_qty, R.pass_qty, R.reject_qty,
+					       COALESCE(P.name, '') AS product_name, COALESCE(G.name, '') AS grade_name,
+					       COALESCE(S.name, '') AS supplier_name
+					FROM qc_rm_inspection R
+					LEFT JOIN product P ON P.product_id = R.product_id
+					LEFT JOIN product_grade G ON G.id = R.grade_id
+					LEFT JOIN supplier S ON S.id = R.supplier_id
+					WHERE R.grade_id IN (" . implode(',', $grade_ids) . ")
+					ORDER BY R.inspection_date DESC, R.id DESC LIMIT 6
+				")->result_array();
+			}
 		}
 
 		// 5. Sales Returns & CAPA complaints

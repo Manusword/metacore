@@ -1311,6 +1311,14 @@ class Dispatchmodel extends CI_Model
                 return ($c !== 0) ? $c : (intval($a['id']) - intval($b['id']));
             });
             if ($cons === '' && !empty($item_spools[0]['construction'])) $cons = $item_spools[0]['construction'];
+            if ($gid <= 0 && !empty($item_spools[0]['log_grade_id'])) {
+                $gid = intval($item_spools[0]['log_grade_id']);
+                if ($gname === '' && $gid > 0) {
+                    $gr_fb = $this->db->select('name')->get_where('product_grade', array('id' => $gid))->row_array();
+                    if (!empty($gr_fb['name'])) $gname = trim((string)$gr_fb['name']);
+                }
+                if (strtoupper($gname) === 'G304') $mat = 'SS';
+            }
 
             // 1. Applicable FG Spec (Customer External Override > Internal Factory Standard)
             $spec = null;
@@ -1332,13 +1340,106 @@ class Dispatchmodel extends CI_Model
                 }
             }
 
-            // 2. RM Chemical Composition (Auto-pulled from latest active Incoming RM QC for same grade & material!)
+            // 2. RM Chemical Composition — True Spool -> Production Entry -> RM Heat / BOM RM Wire -> Incoming RM QC Traceability!
             $rm_chem = null;
-            if ($gid > 0) {
+            $traced_heats = array();
+            $traced_rm_pids = array();
+            $sp_prod_ids = array();
+            foreach ($item_spools as $isp) {
+                $pe_id = intval($isp['prod_entry_id'] ?? 0);
+                if ($pe_id > 0) $sp_prod_ids[$pe_id] = $pe_id;
+            }
+            if (!empty($sp_prod_ids) && $this->db->table_exists('production_entry')) {
+                $pe_rows = $this->db->query("
+                    SELECT entry_id, plan_id, design_id, rm_heat_nos, bom_consumption_json
+                    FROM production_entry
+                    WHERE entry_id IN (" . implode(',', $sp_prod_ids) . ")
+                ")->result_array();
+                $fb_design_ids = array();
+                $fb_plan_ids = array();
+                foreach ($pe_rows as $per) {
+                    foreach (explode(',', (string)($per['rm_heat_nos'] ?? '')) as $ht_tok) {
+                        $ht_tok = trim($ht_tok);
+                        if ($ht_tok !== '') $traced_heats[$ht_tok] = $ht_tok;
+                    }
+                    if (!empty($per['bom_consumption_json'])) {
+                        $bom_arr = json_decode((string)$per['bom_consumption_json'], true);
+                        if (is_array($bom_arr)) {
+                            foreach ($bom_arr as $bmv) {
+                                if (strtoupper((string)($bmv['action'] ?? '')) === 'SUB') {
+                                    $b_pid = intval($bmv['product_id'] ?? 0);
+                                    if ($b_pid > 0) $traced_rm_pids[$b_pid] = $b_pid;
+                                    foreach (explode(',', (string)($bmv['heat_no'] ?? '')) as $b_ht) {
+                                        $b_ht = trim($b_ht);
+                                        if ($b_ht !== '') $traced_heats[$b_ht] = $b_ht;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (intval($per['design_id'] ?? 0) > 0) $fb_design_ids[intval($per['design_id'])] = intval($per['design_id']);
+                    if (intval($per['plan_id'] ?? 0) > 0) $fb_plan_ids[intval($per['plan_id'])] = intval($per['plan_id']);
+                }
+                if (empty($traced_rm_pids) && !empty($fb_plan_ids) && $this->db->table_exists('production_plan')) {
+                    $pl_rm = $this->db->query("SELECT in_product_id, design_id FROM production_plan WHERE plan_id IN (" . implode(',', $fb_plan_ids) . ")")->result_array();
+                    foreach ($pl_rm as $plr) {
+                        if (intval($plr['in_product_id'] ?? 0) > 0) $traced_rm_pids[intval($plr['in_product_id'])] = intval($plr['in_product_id']);
+                        if (intval($plr['design_id'] ?? 0) > 0) $fb_design_ids[intval($plr['design_id'])] = intval($plr['design_id']);
+                    }
+                }
+                if (empty($traced_rm_pids) && !empty($fb_design_ids)) {
+                    $this->load->model('Productdesignmodel');
+                    foreach ($fb_design_ids as $fdid) {
+                        $exp_d = $this->Productdesignmodel->explode_design($fdid);
+                        foreach (($exp_d['rm_breakdown'] ?? array()) as $rm_b) {
+                            $res_b = $this->Productdesignmodel->resolve_rm_product(intval($rm_b['rm_product_id']), $mat, $rm_b['wire_dia_mm'], $gname, $rm_b['rm_name'], $gid);
+                            $r_pid_b = !empty($res_b['product_id']) ? intval($res_b['product_id']) : intval($rm_b['rm_product_id']);
+                            if ($r_pid_b > 0) $traced_rm_pids[$r_pid_b] = $r_pid_b;
+                        }
+                    }
+                }
+            }
+
+            $chem_cols = "id, rm_qc_no, tc_no, tc_date, heat_no, chem_status, inspection_date,
+                          c_min, c_max, c_obs, mn_min, mn_max, mn_obs, si_min, si_max, si_obs,
+                          p_min, p_max, p_obs, s_min, s_max, s_obs, cr_min, cr_max, cr_obs, ni_min, ni_max, ni_obs";
+            $has_rm_coils = $this->db->table_exists('qc_rm_inspection_coils');
+
+            // Priority A: Exact RM Heat No. from Dispatched Spool's Production Run
+            if (!empty($traced_heats) && $this->db->table_exists('qc_rm_inspection')) {
+                $esc_h = array();
+                foreach ($traced_heats as $th) $esc_h[] = $this->db->escape($th);
+                $in_h_sql = implode(',', $esc_h);
+                $c_match_sql = $has_rm_coils
+                    ? " OR EXISTS (SELECT 1 FROM qc_rm_inspection_coils RC WHERE RC.rm_qc_id = qc_rm_inspection.id AND TRIM(RC.heat_no) IN ({$in_h_sql}))"
+                    : "";
+                $pid_pref_order = !empty($traced_rm_pids) ? "(CASE WHEN product_id IN (" . implode(',', $traced_rm_pids) . ") THEN 1 ELSE 0 END) DESC, " : "";
                 $rm_chem = $this->db->query("
-                    SELECT id, rm_qc_no, tc_no, tc_date, heat_no, chem_status, inspection_date,
-                           c_min, c_max, c_obs, mn_min, mn_max, mn_obs, si_min, si_max, si_obs,
-                           p_min, p_max, p_obs, s_min, s_max, s_obs, cr_min, cr_max, cr_obs, ni_min, ni_max, ni_obs
+                    SELECT {$chem_cols}
+                    FROM qc_rm_inspection
+                    WHERE status = 'Active' AND overall_status != 'Reject'
+                      AND (TRIM(heat_no) IN ({$in_h_sql}) {$c_match_sql})
+                    ORDER BY {$pid_pref_order} inspection_date DESC, id DESC
+                    LIMIT 1
+                ")->row_array();
+            }
+
+            // Priority B: Exact BOM RM Wire product_id from Dispatched Spool's Production Run
+            if (empty($rm_chem) && !empty($traced_rm_pids) && $this->db->table_exists('qc_rm_inspection')) {
+                $rm_chem = $this->db->query("
+                    SELECT {$chem_cols}
+                    FROM qc_rm_inspection
+                    WHERE status = 'Active' AND overall_status != 'Reject'
+                      AND product_id IN (" . implode(',', $traced_rm_pids) . ")
+                    ORDER BY inspection_date DESC, id DESC
+                    LIMIT 1
+                ")->row_array();
+            }
+
+            // Priority C: Fallback to Grade + Material
+            if (empty($rm_chem) && $gid > 0 && $this->db->table_exists('qc_rm_inspection')) {
+                $rm_chem = $this->db->query("
+                    SELECT {$chem_cols}
                     FROM qc_rm_inspection
                     WHERE status = 'Active' AND grade_id = ? AND material_type = ? AND overall_status != 'Reject'
                     ORDER BY inspection_date DESC, id DESC
