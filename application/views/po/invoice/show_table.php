@@ -423,6 +423,26 @@
                                 onclick="toggleInvoiceItemsRow(this)">
                             Items (<?php echo $item_cnt; ?>) <span class="toggle-arrow"><?php echo $auto_expand ? '▴' : '▾'; ?></span>
                         </button>
+                        <?php
+                        $rm_lots_row = array();
+                        foreach ($row_items as $_ri) {
+                            $_pt = strtoupper(trim((string)($_ri['product_type'] ?? '')));
+                            $_is_rm = (intval($_ri['qc_check'] ?? 0) === 1 || in_array($_pt, array('RM', 'RAW MATERIAL'), true));
+                            if (!$_is_rm) continue;
+                            $_ln = trim((string)($_ri['lotno'] ?? ''));
+                            if ($_ln === '' || $_ln === '0') {
+                                $_dq_ri = isset($qc_by_det[intval($_ri['details_id'] ?? 0)]) ? $qc_by_det[intval($_ri['details_id'] ?? 0)] : null;
+                                $_ln = !empty($_dq_ri['heat_no']) ? trim((string)$_dq_ri['heat_no']) : '';
+                            }
+                            if ($_ln !== '' && $_ln !== '0') $rm_lots_row[$_ln] = $_ln;
+                        }
+                        if (!empty($rm_lots_row)): ?>
+                            <div style="margin-top:4px; display:flex; flex-wrap:wrap; justify-content:center; gap:3px;">
+                                <?php foreach ($rm_lots_row as $_rl): ?>
+                                    <span class="inv-qc-b" style="background:rgba(14,165,233,0.14); color:#0284c7; border:1px solid rgba(14,165,233,0.35); font-family:monospace;" title="RM Heat / Lot No.">Lot: <?php echo htmlspecialchars($_rl, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
                     </td>
 
                     <td class="text-right" style="color: var(--erp-cyan-bright); font-weight: 600; white-space: nowrap;">
@@ -494,6 +514,7 @@
                                         <th class="text-center" style="width: 38px;">#</th>
                                         <th>Item / Product</th>
                                         <th class="text-center">PO No.</th>
+                                        <th class="text-center">Lot / Heat No.</th>
                                         <th class="text-center">HSN</th>
                                         <th class="text-right">Qty</th>
                                         <th class="text-center">Unit</th>
@@ -533,6 +554,23 @@
                                             </td>
                                             <td class="text-center" style="font-family: monospace; color: #e37209;">
                                                 <?php echo !empty($it['linked_po_no']) ? htmlspecialchars($it['linked_po_no'], ENT_QUOTES, 'UTF-8') : '-'; ?>
+                                            </td>
+                                            <td class="text-center" style="font-family: monospace; white-space: nowrap;">
+                                                <?php
+                                                $it_pt = strtoupper(trim((string)($it['product_type'] ?? '')));
+                                                $it_is_rm = (intval($it['qc_check'] ?? 0) === 1 || in_array($it_pt, array('RM', 'RAW MATERIAL'), true));
+                                                $it_lot = trim((string)($it['lotno'] ?? ''));
+                                                if (($it_lot === '' || $it_lot === '0') && isset($qc_by_det[intval($it['details_id'] ?? 0)]['heat_no'])) {
+                                                    $it_lot = trim((string)$qc_by_det[intval($it['details_id'] ?? 0)]['heat_no']);
+                                                }
+                                                if ($it_is_rm && $it_lot !== '' && $it_lot !== '0') {
+                                                    echo '<span class="inv-qc-b" style="background:rgba(14,165,233,0.14); color:#0284c7; border:1px solid rgba(14,165,233,0.35);">' . htmlspecialchars($it_lot, ENT_QUOTES, 'UTF-8') . '</span>';
+                                                } elseif ($it_is_rm) {
+                                                    echo '<span style="color:var(--erp-text-muted); font-size:0.74rem;">Pending</span>';
+                                                } else {
+                                                    echo '-';
+                                                }
+                                                ?>
                                             </td>
                                             <td class="text-center" style="font-family: monospace;"><?php echo !empty($it['hsn']) ? htmlspecialchars($it['hsn'], ENT_QUOTES, 'UTF-8') : '-'; ?></td>
                                             <td class="text-right font-weight-bold" style="color: var(--erp-cyan-bright);"><?php echo number_format(floatval($it['net']), 2); ?></td>

@@ -865,7 +865,7 @@ class Pomodel extends CI_Model
             return $map;
         }
         $id_list = implode(',', array_unique($clean_ids));
-        $sql = "SELECT D.*, P.name as product_name, P.details as product_details, U.name as unit_name, PED.po_no as linked_po_no
+        $sql = "SELECT D.*, P.name as product_name, P.details as product_details, P.product_type as product_type, U.name as unit_name, PED.po_no as linked_po_no
                 FROM product_invoice_entry_details AS D
                 LEFT JOIN product AS P ON P.product_id = D.product_id
                 LEFT JOIN unit AS U ON U.unit_id = D.unitname_id
@@ -893,7 +893,7 @@ class Pomodel extends CI_Model
         $id_list = implode(',', array_unique($clean));
 
         $rows = $this->db->query("
-            SELECT Q.id AS rm_qc_id, Q.rm_qc_no, Q.invoice_id, Q.invoice_details_id, Q.unit_rate,
+            SELECT Q.id AS rm_qc_id, Q.rm_qc_no, Q.heat_no, Q.invoice_id, Q.invoice_details_id, Q.unit_rate,
                    Q.pass_qty, Q.deviation_qty, Q.reject_qty, Q.posted_store_qty,
                    COALESCE(SUM(CASE WHEN C.qc_decision = 'Reject' AND C.return_status = 'Returned' THEN C.coil_weight ELSE 0 END), 0) AS returned_qty,
                    COALESCE(SUM(CASE WHEN C.qc_decision = 'Reject' AND C.return_status != 'Returned' THEN C.coil_weight ELSE 0 END), 0) AS pending_return_qty,
@@ -918,6 +918,7 @@ class Pomodel extends CI_Model
             $res['by_detail'][$did] = array(
                 'rm_qc_id'           => (int)$r['rm_qc_id'],
                 'rm_qc_no'           => $r['rm_qc_no'],
+                'heat_no'            => trim((string)($r['heat_no'] ?? '')),
                 'pass_qty'           => floatval($r['pass_qty']),
                 'dev_qty'            => floatval($r['deviation_qty']),
                 'fail_qty'           => floatval($r['reject_qty']),
