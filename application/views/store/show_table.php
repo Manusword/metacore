@@ -220,6 +220,46 @@ if (!empty($res2)) {
     .st-task-sub { background-color: rgba(239,68,68,0.2); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.4); }
     .st-task-new { background-color: rgba(56,189,248,0.2); color: var(--erp-cyan-bright); border: 1px solid rgba(56,189,248,0.4); }
     .st-task-upd { background-color: rgba(245,158,11,0.2); color: var(--erp-amber); border: 1px solid rgba(245,158,11,0.4); }
+
+    /* Highlighted Stock Qty Column (Light & Dark theme) */
+    .st-qty-col-th {
+        background: rgba(227, 114, 9, 0.14) !important;
+        color: #c25e00 !important;
+        border-left: 2px solid rgba(227, 114, 9, 0.45) !important;
+        border-right: 2px solid rgba(227, 114, 9, 0.45) !important;
+    }
+    html[data-theme="dark"] .st-qty-col-th {
+        background: rgba(227, 114, 9, 0.22) !important;
+        color: #fb923c !important;
+    }
+    .st-qty-col-td {
+        background: rgba(227, 114, 9, 0.05) !important;
+        border-left: 2px solid rgba(227, 114, 9, 0.35) !important;
+        border-right: 2px solid rgba(227, 114, 9, 0.35) !important;
+        white-space: nowrap;
+    }
+    html[data-theme="dark"] .st-qty-col-td {
+        background: rgba(227, 114, 9, 0.09) !important;
+    }
+    .st-qty-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 7px;
+        font-size: 0.98rem;
+        font-weight: 900;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.2px;
+        min-width: 78px;
+        text-align: right;
+    }
+    .st-qty-ok   { background: rgba(22,163,74,0.14); color: #15803d; border: 1.5px solid rgba(22,163,74,0.45); }
+    .st-qty-low  { background: rgba(217,119,6,0.16); color: #b45309; border: 1.5px solid rgba(217,119,6,0.5); }
+    .st-qty-out  { background: rgba(220,38,38,0.14); color: #b91c1c; border: 1.5px solid rgba(220,38,38,0.48); }
+    .st-qty-over { background: rgba(2,132,199,0.14); color: #0369a1; border: 1.5px solid rgba(2,132,199,0.45); }
+    html[data-theme="dark"] .st-qty-ok   { background: rgba(34,197,94,0.18); color: #4ade80; border-color: rgba(74,222,128,0.5); }
+    html[data-theme="dark"] .st-qty-low  { background: rgba(245,158,11,0.22); color: #fbbf24; border-color: rgba(251,191,36,0.55); }
+    html[data-theme="dark"] .st-qty-out  { background: rgba(239,68,68,0.22); color: #f87171; border-color: rgba(248,113,113,0.55); }
+    html[data-theme="dark"] .st-qty-over { background: rgba(56,189,248,0.2); color: #38bdf8; border-color: rgba(56,189,248,0.5); }
 </style>
 
 <!-- Executive Store KPI Strip (Click alert cards to quick-filter!) -->
@@ -281,11 +321,11 @@ if (!empty($res2)) {
                 <th class="text-center">Health</th>
                 <th>Product Name &amp; Info</th>
                 <th class="text-center">Type</th>
-                <th class="text-right">Stock Qty</th>
+                <th style="min-width: 135px;">Levels (Min / Re / Max)</th>
+                <th class="text-right st-qty-col-th">Stock Qty</th>
                 <th class="text-center">Unit / Pkgs</th>
                 <th class="text-right">Avg Rate (₹)</th>
                 <th class="text-right">Stock Value (₹)</th>
-                <th style="min-width: 135px;">Levels (Min / Re / Max)</th>
                 <th class="text-center">In / Out</th>
                 <th class="text-right">Incoming PO</th>
                 <th class="text-center">Last Updated</th>
@@ -333,30 +373,35 @@ if (!empty($res2)) {
                 if ($qty <= 0) {
                     $health_lbl = 'Out of Stock';
                     $health_cls = 'st-health-out';
+                    $qty_badge_cls = 'st-qty-out';
                     $bar_color = '#ef4444';
                     $bar_pct = 0;
                     $qty_color = '#f87171';
                 } elseif ($min_l > 0 && $qty <= $min_l) {
                     $health_lbl = 'Critical';
                     $health_cls = 'st-health-out';
+                    $qty_badge_cls = 'st-qty-out';
                     $bar_color = '#ef4444';
                     $bar_pct = ($max_l > 0) ? min(100, max(8, round(($qty / $max_l) * 100))) : 20;
                     $qty_color = '#f87171';
                 } elseif ($re_l > 0 && $qty <= $re_l) {
                     $health_lbl = 'Re-order';
                     $health_cls = 'st-health-low';
+                    $qty_badge_cls = 'st-qty-low';
                     $bar_color = '#f59e0b';
                     $bar_pct = ($max_l > 0) ? min(100, round(($qty / $max_l) * 100)) : 50;
                     $qty_color = '#fbbf24';
                 } elseif ($max_l > 0 && $qty > $max_l) {
                     $health_lbl = 'Overstock';
                     $health_cls = 'st-health-over';
+                    $qty_badge_cls = 'st-qty-over';
                     $bar_color = '#38bdf8';
                     $bar_pct = 100;
                     $qty_color = '#38bdf8';
                 } else {
                     $health_lbl = 'Healthy';
                     $health_cls = 'st-health-ok';
+                    $qty_badge_cls = 'st-qty-ok';
                     $bar_color = '#22c55e';
                     $bar_pct = ($max_l > 0) ? min(100, round(($qty / $max_l) * 100)) : 100;
                     $qty_color = '#4ade80';
@@ -399,8 +444,17 @@ if (!empty($res2)) {
                         <span class="st-pill <?php echo $pt_cls; ?>"><?php echo $pt !== '' ? htmlspecialchars($pt, ENT_QUOTES, 'UTF-8') : 'Other'; ?></span>
                     </td>
 
-                    <td class="text-right font-weight-bold" style="color: <?php echo $qty_color; ?>; font-size: 0.96rem; white-space: nowrap;">
-                        <?php echo number_format($qty, 2); ?>
+                    <td>
+                        <div style="font-size: 0.74rem; color: var(--erp-text-label); margin-bottom: 4px; white-space: nowrap;">
+                            Min: <strong><?php echo $min_l; ?></strong> | Re: <strong style="color: var(--erp-amber);"><?php echo $re_l; ?></strong> | Max: <strong><?php echo $max_l; ?></strong>
+                        </div>
+                        <div class="progress" style="height: 8px; border-radius: 4px; background-color: var(--erp-surface-3);">
+                            <div class="progress-bar" style="width: <?php echo $bar_pct; ?>%; background-color: <?php echo $bar_color; ?>; border-radius: 4px;"></div>
+                        </div>
+                    </td>
+
+                    <td class="text-right st-qty-col-td">
+                        <span class="st-qty-badge <?php echo $qty_badge_cls; ?>"><?php echo number_format($qty, 2); ?></span>
                     </td>
 
                     <td class="text-center" style="white-space: nowrap;">
@@ -414,15 +468,6 @@ if (!empty($res2)) {
 
                     <td class="text-right font-weight-bold" style="color: #e37209; white-space: nowrap;">
                         ₹<?php echo number_format($cost, 2); ?>
-                    </td>
-
-                    <td>
-                        <div style="font-size: 0.74rem; color: var(--erp-text-label); margin-bottom: 4px; white-space: nowrap;">
-                            Min: <strong><?php echo $min_l; ?></strong> | Re: <strong style="color: var(--erp-amber);"><?php echo $re_l; ?></strong> | Max: <strong><?php echo $max_l; ?></strong>
-                        </div>
-                        <div class="progress" style="height: 8px; border-radius: 4px; background-color: var(--erp-surface-3);">
-                            <div class="progress-bar" style="width: <?php echo $bar_pct; ?>%; background-color: <?php echo $bar_color; ?>; border-radius: 4px;"></div>
-                        </div>
                     </td>
 
                     <td class="text-center" style="font-size: 0.76rem; white-space: nowrap;">
@@ -575,12 +620,11 @@ if (!empty($res2)) {
         <?php if (!empty($res2)): ?>
         <tfoot>
             <tr>
-                <th colspan="4" class="text-right">TOTAL (<?php echo $total_items; ?> Items):</th>
-                <th class="text-right" style="color: var(--erp-cyan-bright) !important;"><?php echo number_format($total_qty_sum, 2); ?></th>
+                <th colspan="5" class="text-right">TOTAL (<?php echo $total_items; ?> Items):</th>
+                <th class="text-right st-qty-col-th" style="font-size:0.96rem; font-weight:900;"><?php echo number_format($total_qty_sum, 2); ?></th>
                 <th class="text-center" style="color: var(--erp-text-muted) !important;"><?php echo number_format($total_pkg_sum); ?> pkgs</th>
                 <th></th>
                 <th class="text-right" style="color: #e37209 !important;">₹<?php echo number_format($total_cost_sum, 2); ?></th>
-                <th></th>
                 <th class="text-center" style="font-size: 0.78rem;">
                     <span style="color: var(--erp-green);">In: <?php echo number_format($total_in_sum, 1); ?></span> /
                     <span style="color: var(--erp-amber);">Out: <?php echo number_format($total_out_sum, 1); ?></span>
