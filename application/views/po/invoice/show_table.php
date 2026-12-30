@@ -19,6 +19,9 @@
     $sum_igst = 0.00;
     $sum_grand = 0.00;
     $total_line_items = 0;
+    $sum_pend_rm_qc_invs = 0;
+    $sum_pend_rm_qc_qty  = 0.00;
+    $inv_pend_qc_meta    = array();
 
     if (!empty($res2)) {
         foreach ($res2 as $row_k) {
@@ -32,8 +35,26 @@
             $sum_igst += isset($row_k['igst_total']) ? floatval($row_k['igst_total']) : 0;
             $sum_grand += isset($row_k['grandtotal']) ? floatval($row_k['grandtotal']) : 0;
             $iid = $row_k['product_invoice_entry_id'];
+            $p_qc_q = 0.0; $p_qc_cnt = 0; $first_p_det = 0;
             if (isset($items_map[$iid])) {
                 $total_line_items += count($items_map[$iid]);
+                if (($row_k['status'] ?? 'Active') === 'Active') {
+                    foreach ($items_map[$iid] as $it_k) {
+                        $did_k = intval($it_k['details_id'] ?? 0);
+                        $pt_k  = strtoupper(trim((string)($it_k['product_type'] ?? '')));
+                        $is_rm_k = (intval($it_k['qc_check'] ?? 0) === 1 || in_array($pt_k, array('RM', 'RAW MATERIAL'), true));
+                        if ($is_rm_k && empty($qc_by_det[$did_k])) {
+                            $p_qc_q += floatval($it_k['net'] ?? 0);
+                            $p_qc_cnt++;
+                            if ($first_p_det === 0) $first_p_det = $did_k;
+                        }
+                    }
+                }
+            }
+            $inv_pend_qc_meta[$iid] = array('qty' => $p_qc_q, 'cnt' => $p_qc_cnt, 'first_det' => $first_p_det);
+            if ($p_qc_cnt > 0) {
+                $sum_pend_rm_qc_invs++;
+                $sum_pend_rm_qc_qty += $p_qc_q;
             }
             if (isset($qc_by_inv[$iid])) {
                 $sum_returned_qty += floatval($qc_by_inv[$iid]['returned_qty']);
@@ -176,6 +197,8 @@
     .inv-qc-pass { background: rgba(22,163,74,0.14); color: #15803d; }
     .inv-qc-dev  { background: rgba(217,119,6,0.16); color: #b45309; }
     .inv-qc-hold { background: rgba(227,114,9,0.15); color: #c25e00; }
+    .inv-row-qc-pend > td { background-color: rgba(245, 158, 11, 0.10) !important; }
+    .inv-row-qc-pend > td:first-child { border-left: 4px solid #f59e0b !important; }
     html[data-theme="dark"] .inv-qc-ret  { color: #2dd4bf; }
     html[data-theme="dark"] .inv-qc-fail { color: #f87171; }
     html[data-theme="dark"] .inv-qc-pass { color: #4ade80; }
@@ -204,7 +227,12 @@
     <div class="inv-kpi-box">
         <div class="inv-kpi-label">Invoices</div>
         <div class="inv-kpi-val"><?php echo $inv_count; ?></div>
-        <div class="inv-kpi-sub"><?php echo $total_line_items; ?> line item<?php echo $total_line_items == 1 ? '' : 's'; ?></div>
+        <div class="inv-kpi-sub">
+            <?php echo $total_line_items; ?> line item<?php echo $total_line_items == 1 ? '' : 's'; ?>
+            <?php if ($sum_pend_rm_qc_invs > 0): ?>
+                <br><span style="color:#d97706; font-weight:800;">⏳ <?php echo $sum_pend_rm_qc_invs; ?> Pending RM QC (<?php echo number_format($sum_pend_rm_qc_qty, 2); ?> Kg)</span>
+            <?php endif; ?>
+        </div>
     </div>
     <div class="inv-kpi-box" style="border-left-color: #38bdf8;">
         <div class="inv-kpi-label">Total Qty</div>
@@ -308,11 +336,24 @@
                 $inv_ret_amt = !empty($inv_qc) ? floatval($inv_qc['returned_amt']) : 0.0;
                 $inv_pend_ret = !empty($inv_qc) ? floatval($inv_qc['pending_return_qty']) : 0.0;
                 $inv_ret_refs = !empty($inv_qc['return_refs']) ? $inv_qc['return_refs'] : '';
+                $inv_pqc_info = isset($inv_pend_qc_meta[$inv_id]) ? $inv_pend_qc_meta[$inv_id] : array('qty'=>0,'cnt'=>0,'first_det'=>0);
+                $has_pend_rm_qc = ($status === 'Active' && intval($inv_pqc_info['cnt']) > 0);
                 ?>
-                <tr class="inv-main-row">
+                <tr class="inv-main-row <?php echo $has_pend_rm_qc ? 'inv-row-qc-pend' : ''; ?>">
                     <td class="text-center" style="color: var(--erp-text-muted);">
                         <div><?php echo $i; ?>.</div>
                         <span class="inv-pill <?php echo $status_cls; ?>" style="margin-top: 3px;"><?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php if ($has_pend_rm_qc): ?>
+                            <div style="margin-top:4px;">
+                                <a href="<?php echo base_url('index.php/Welcome/home?Qc/rm_qc_add/0/' . intval($inv_pqc_info['first_det'])); ?>" target="_blank" class="inv-qc-b inv-qc-hold" style="text-decoration:none; border:1px solid #f59e0b;" title="RM Invoice waiting in Incoming RM QC — click to inspect">
+                                    ⏳ RM QC Pending (<?php echo number_format(floatval($inv_pqc_info['qty']), 0); ?> Kg) &rarr;
+                                </a>
+                            </div>
+                        <?php elseif (!empty($inv_qc) && floatval($inv_qc['pass_qty'] ?? 0) > 0): ?>
+                            <div style="margin-top:3px;">
+                                <span class="inv-qc-b inv-qc-pass">RM QC Pass ✓</span>
+                            </div>
+                        <?php endif; ?>
                         <?php if ($inv_ret_qty > 0): ?>
                             <div style="margin-top:3px;">
                                 <span class="inv-qc-b inv-qc-ret" title="<?php echo htmlspecialchars($inv_ret_refs); ?>">Returned: <?php echo number_format($inv_ret_qty, 0); ?> Kg ✓</span>

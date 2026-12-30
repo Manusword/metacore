@@ -174,6 +174,216 @@ class Pomodel extends CI_Model
         return $grouped;
     }//function close
 
+    /**
+     * Batch fetch live Invoice/GRN receipt & Incoming RM QC split (Approved vs Pending QC vs Rejected)
+     * per PO and per (PO, Product) so PO List never mixes QC-pending qty into Store-approved qty.
+     */
+    public function get_po_qc_receipt_summary_map($po_ids)
+    {
+        $by_po   = array();
+        $by_item = array();
+        if (empty($po_ids) || !is_array($po_ids)) {
+            return array('by_po' => $by_po, 'by_item' => $by_item);
+        }
+        $clean = array();
+        foreach ($po_ids as $id) {
+            $i = intval($id);
+            if ($i > 0) $clean[$i] = $i;
+        }
+        if (empty($clean)) {
+            return array('by_po' => $by_po, 'by_item' => $by_item);
+        }
+        $in_list = implode(',', $clean);
+        $has_rmqc = $this->db->table_exists('qc_rm_inspection');
+
+        $sql = "
+            SELECT CAST(D.poid AS UNSIGNED) AS po_id,
+                   D.details_id, D.product_invoice_entry_id AS invoice_id, D.invoice_no, D.invoice_date,
+                   D.product_id, CAST(COALESCE(NULLIF(D.net,''),'0') AS DECIMAL(14,2)) AS inv_qty,
+                   D.qc_check, D.lotno,
+                   COALESCE(P.product_type, '') AS product_type,
+                   COALESCE(P.category_id, 0) AS category_id
+                   " . ($has_rmqc ? ",
+                   Q.id AS rm_qc_id, Q.rm_qc_no, Q.overall_status AS rm_qc_status,
+                   COALESCE(Q.posted_store_qty, 0) AS posted_store_qty,
+                   COALESCE(Q.pass_qty, 0) AS pass_qty,
+                   COALESCE(Q.deviation_qty, 0) AS deviation_qty,
+                   COALESCE(Q.reject_qty, 0) AS reject_qty" : "") . "
+            FROM product_invoice_entry_details D
+            INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            LEFT JOIN product P ON P.product_id = D.product_id
+            " . ($has_rmqc ? "LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND COALESCE(Q.status,'Active') = 'Active'" : "") . "
+            WHERE COALESCE(I.status, 'Active') = 'Active'
+              AND CAST(COALESCE(NULLIF(D.poid,''),'0') AS UNSIGNED) IN ($in_list)
+            ORDER BY D.details_id ASC
+        ";
+        $rows = $this->db->query($sql)->result_array();
+        $seen_inv_by_po = array();
+
+        foreach ($rows as $r) {
+            $po_id = intval($r['po_id']);
+            $prod_id = intval($r['product_id']);
+            if ($po_id <= 0) continue;
+
+            $inv_qty = floatval($r['inv_qty']);
+            $pt_up = strtoupper(trim((string)($r['product_type'] ?? '')));
+            $is_rm = (intval($r['qc_check']) === 1 || in_array($pt_up, array('RM', 'RAW MATERIAL'), true) || intval($r['category_id']) === 111);
+            $has_qc = ($has_rmqc && !empty($r['rm_qc_id']));
+
+            $approved_q = 0.0;
+            $pending_q  = 0.0;
+            $rejected_q = 0.0;
+
+            if ($is_rm) {
+                if ($has_qc) {
+                    $approved_q = floatval($r['posted_store_qty']);
+                    $rejected_q = floatval($r['reject_qty']);
+                } else {
+                    $pending_q  = $inv_qty;
+                }
+            } else {
+                $approved_q = $inv_qty;
+            }
+
+            if (!isset($by_po[$po_id])) {
+                $by_po[$po_id] = array(
+                    'invoiced_qty'         => 0.0,
+                    'approved_qty'         => 0.0,
+                    'pending_qc_qty'       => 0.0,
+                    'rejected_qty'         => 0.0,
+                    'inv_count'            => 0,
+                    'pending_qc_inv_count' => 0,
+                    'first_pending_det_id' => 0,
+                );
+                $seen_inv_by_po[$po_id] = array();
+            }
+            $by_po[$po_id]['invoiced_qty']   += $inv_qty;
+            $by_po[$po_id]['approved_qty']   += $approved_q;
+            $by_po[$po_id]['pending_qc_qty'] += $pending_q;
+            $by_po[$po_id]['rejected_qty']   += $rejected_q;
+            $iid = intval($r['invoice_id']);
+            if ($iid > 0 && !isset($seen_inv_by_po[$po_id][$iid])) {
+                $seen_inv_by_po[$po_id][$iid] = true;
+                $by_po[$po_id]['inv_count']++;
+            }
+            if ($pending_q > 0) {
+                $by_po[$po_id]['pending_qc_inv_count']++;
+                if ($by_po[$po_id]['first_pending_det_id'] === 0) {
+                    $by_po[$po_id]['first_pending_det_id'] = intval($r['details_id']);
+                }
+            }
+
+            $ikey = $po_id . ':' . $prod_id;
+            if (!isset($by_item[$ikey])) {
+                $by_item[$ikey] = array(
+                    'invoiced_qty'         => 0.0,
+                    'approved_qty'         => 0.0,
+                    'pending_qc_qty'       => 0.0,
+                    'rejected_qty'         => 0.0,
+                    'is_rm'                => $is_rm,
+                    'first_pending_det_id' => 0,
+                );
+            }
+            $by_item[$ikey]['invoiced_qty']   += $inv_qty;
+            $by_item[$ikey]['approved_qty']   += $approved_q;
+            $by_item[$ikey]['pending_qc_qty'] += $pending_q;
+            $by_item[$ikey]['rejected_qty']   += $rejected_q;
+            if ($pending_q > 0 && $by_item[$ikey]['first_pending_det_id'] === 0) {
+                $by_item[$ikey]['first_pending_det_id'] = intval($r['details_id']);
+            }
+        }
+
+        return array('by_po' => $by_po, 'by_item' => $by_item);
+    }
+
+    /**
+     * Full printable PO Receipt, Invoice-wise & Incoming RM QC Status report for Po/po_tracking_print/{po_id}
+     */
+    public function get_po_full_tracking_report($po_id)
+    {
+        $po_id = intval($po_id);
+        if ($po_id <= 0) return null;
+
+        $po = $this->db->query("
+            SELECT A.*, COALESCE(S.name, A.s_name) AS supplier_name,
+                   COALESCE(S.gst_no, '') AS supplier_gst,
+                   COALESCE(S.address, A.s_address) AS supplier_address,
+                   COALESCE(S.city, A.s_city) AS supplier_city,
+                   COALESCE(S.telphone, A.s_person_mob) AS supplier_mob,
+                   COALESCE(S.email, A.s_email) AS supplier_email
+            FROM po_entry A
+            LEFT JOIN supplier S ON S.id = A.supplier_id
+            WHERE A.po_id = ?
+            LIMIT 1
+        ", array($po_id))->row_array();
+        if (empty($po)) return null;
+
+        $items = $this->db->query("
+            SELECT A.*, COALESCE(P.name, CONCAT('Product #', A.product_id)) AS pname,
+                   COALESCE(P.product_type, '') AS product_type,
+                   COALESCE(P.category_id, 0) AS category_id,
+                   COALESCE(U.name, '') AS uname
+            FROM po_entry_details A
+            LEFT JOIN product P ON P.product_id = A.product_id
+            LEFT JOIN unit U ON U.unit_id = A.unitname_id
+            WHERE A.po_entry_id = ?
+            ORDER BY A.po_entry_details_id ASC
+        ", array($po_id))->result_array();
+
+        $has_rmqc  = $this->db->table_exists('qc_rm_inspection');
+        $has_coils = $this->db->table_exists('qc_rm_inspection_coils');
+
+        $inv_lines = $this->db->query("
+            SELECT D.*, I.product_invoice_save_no, I.product_invoice_save_date, I.invoice_no AS hdr_inv_no,
+                   I.invoice_date AS hdr_inv_date, I.vehicle_no, I.eway_bill_no, I.gate_pass_no,
+                   I.grandtotal AS inv_grandtotal, I.status AS inv_status,
+                   COALESCE(P.name, CONCAT('Product #', D.product_id)) AS pname,
+                   COALESCE(P.product_type, '') AS product_type,
+                   COALESCE(P.category_id, 0) AS category_id,
+                   COALESCE(U.name, '') AS uname
+                   " . ($has_rmqc ? ",
+                   Q.id AS rm_qc_id, Q.rm_qc_no, Q.inspection_date, Q.inspector_name, Q.tc_no,
+                   Q.heat_no AS qc_heat_no, Q.chem_status, Q.overall_status AS rm_qc_status,
+                   Q.total_coils, Q.pass_coils, Q.pass_qty, Q.deviation_coils, Q.deviation_qty,
+                   Q.reject_coils, Q.reject_qty, Q.posted_store_qty, Q.remarks AS qc_remarks" : "") . "
+            FROM product_invoice_entry_details D
+            INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            LEFT JOIN product P ON P.product_id = D.product_id
+            LEFT JOIN unit U ON U.unit_id = D.unitname_id
+            " . ($has_rmqc ? "LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND COALESCE(Q.status,'Active') = 'Active'" : "") . "
+            WHERE COALESCE(I.status, 'Active') = 'Active'
+              AND CAST(COALESCE(NULLIF(D.poid,''),'0') AS UNSIGNED) = ?
+            ORDER BY I.invoice_date ASC, I.product_invoice_entry_id ASC, D.details_id ASC
+        ", array($po_id))->result_array();
+
+        $qc_coils_map = array();
+        if ($has_rmqc && $has_coils && !empty($inv_lines)) {
+            $qids = array();
+            foreach ($inv_lines as $il) {
+                if (!empty($il['rm_qc_id'])) $qids[intval($il['rm_qc_id'])] = intval($il['rm_qc_id']);
+            }
+            if (!empty($qids)) {
+                $crows = $this->db->query("SELECT * FROM qc_rm_inspection_coils WHERE rm_qc_id IN (" . implode(',', $qids) . ") ORDER BY id ASC")->result_array();
+                foreach ($crows as $cr) {
+                    $qid = intval($cr['rm_qc_id']);
+                    if (!isset($qc_coils_map[$qid])) $qc_coils_map[$qid] = array();
+                    $qc_coils_map[$qid][] = $cr;
+                }
+            }
+        }
+
+        $qc_summary = $this->get_po_qc_receipt_summary_map(array($po_id));
+
+        return array(
+            'po'           => $po,
+            'items'        => $items,
+            'inv_lines'    => $inv_lines,
+            'qc_coils_map' => $qc_coils_map,
+            'qc_by_po'     => $qc_summary['by_po'][$po_id] ?? array('invoiced_qty'=>0,'approved_qty'=>0,'pending_qc_qty'=>0,'rejected_qty'=>0,'inv_count'=>0,'pending_qc_inv_count'=>0),
+            'qc_by_item'   => $qc_summary['by_item'],
+        );
+    }
+
 
     //get PO product details form po_entry_details_id
 	public function get_po_product_details_with_podetails_id($po_entry_details_id)

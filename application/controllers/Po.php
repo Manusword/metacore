@@ -1660,6 +1660,28 @@ class Po extends CI_Controller {
 		else{redirect('Welcome/');}
 	}//function close
 
+	// Printable Full PO Material Receipt, Invoice Breakdown & Incoming RM QC Status Sheet (Next Tab)
+	public function po_tracking_print($po_id = 0)
+	{
+		$id = intval($po_id ?: $this->uri->segment(3));
+		if ($id <= 0) {
+			show_error('Invalid PO ID.', 404);
+			return;
+		}
+		$report = $this->Pomodel->get_po_full_tracking_report($id);
+		if (empty($report)) {
+			show_error('Purchase Order not found.', 404);
+			return;
+		}
+		$cid = intval($this->session->userdata('company_id')) ?: 1;
+		$comp = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+		if (empty($comp)) {
+			$comp = $this->db->limit(1)->get('company')->row_array();
+		}
+		$report['company'] = $comp ?: array();
+		$this->load->view('po/print/po_tracking_print', $report);
+	}//function close
+
 
 
 

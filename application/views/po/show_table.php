@@ -32,6 +32,9 @@
         }
     }
     $po_items_map = !empty($po_ids_for_items) ? $this->Pomodel->get_po_items_grouped_by_po_ids($po_ids_for_items) : array();
+    $po_qc_summary = !empty($po_ids_for_items) ? $this->Pomodel->get_po_qc_receipt_summary_map($po_ids_for_items) : array('by_po' => array(), 'by_item' => array());
+    $po_qc_by_po   = isset($po_qc_summary['by_po']) ? $po_qc_summary['by_po'] : array();
+    $po_qc_by_item = isset($po_qc_summary['by_item']) ? $po_qc_summary['by_item'] : array();
 ?>
 
 <style>
@@ -92,6 +95,12 @@
     }
     .po-report-table tbody tr:hover td {
         background-color: var(--erp-row-hover) !important;
+    }
+    .po-report-table tbody tr.po-row-qc-pend > td {
+        background-color: rgba(245, 158, 11, 0.11) !important;
+    }
+    .po-report-table tbody tr.po-row-qc-pend > td:first-child {
+        border-left: 4px solid #f59e0b !important;
     }
     .po-report-table tfoot td {
         background-color: var(--erp-surface-alt) !important;
@@ -317,8 +326,13 @@
                 $wa_url = ($tel_digits !== '') ? ("https://api.whatsapp.com/send?phone={$tel_digits}&text=" . urlencode($wa_msg)) : '';
                 $mail_url = ($supplier_email !== '') ? ("mailto:{$supplier_email}?subject=" . rawurlencode("Purchase Order #{$po_no} - MetalCore Industries") . "&body=" . rawurlencode($wa_msg)) : '';
                 $print_url = base_url('index.php/Welcome/print_po/' . $po_id);
+                $po_qinfo = isset($po_qc_by_po[$po_id]) ? $po_qc_by_po[$po_id] : null;
+                $po_pend_qc_qty = !empty($po_qinfo) ? floatval($po_qinfo['pending_qc_qty']) : 0.0;
+                $po_app_qc_qty  = !empty($po_qinfo) ? floatval($po_qinfo['approved_qty']) : 0.0;
+                $po_first_pqc_det = !empty($po_qinfo) ? intval($po_qinfo['first_pending_det_id']) : 0;
+                $po_has_pend_qc = ($po_pend_qc_qty > 0);
                 ?>
-                <tr <?php if ($is_disabled) echo 'style="opacity: 0.75;" title="PO DISABLED"'; ?>>
+                <tr class="<?php echo $po_has_pend_qc ? 'po-row-qc-pend' : ''; ?>" <?php if ($is_disabled) echo 'style="opacity: 0.75;" title="PO DISABLED"'; elseif ($po_has_pend_qc) echo 'title="Incoming RM QC Pending for ' . number_format($po_pend_qc_qty, 2) . ' Kg"'; ?>>
                     <td class="text-center" style="color: var(--erp-text-muted);">
                         <?php echo $i; ?>.
                         <?php if (isset($r['text_edited']) && $r['text_edited'] == 1): ?>
@@ -403,6 +417,13 @@
                             <div style="margin-top:4px;">
                                 <span class="po-status-pill <?php echo $rec_cls; ?>" style="font-size: 0.69rem !important; padding: 2px 6px !important; cursor:pointer;" onclick="togglePoListItems(<?php echo $po_id; ?>)" title="Click to view item-wise received details">Rec: <?php echo $rec_item; ?>/<?php echo $tot_item; ?> ▾</span>
                             </div>
+                            <?php if ($po_has_pend_qc): ?>
+                                <div style="margin-top:4px;">
+                                    <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Qc/rm_qc_add/0/' . $po_first_pqc_det); ?>" class="po-status-pill po-status-wait" style="font-size: 0.68rem !important; padding: 2px 6px !important; text-decoration:none;" title="RM Invoice received at gate, waiting for Incoming RM QC approval">
+                                        ⏳ QC Pend: <?php echo number_format($po_pend_qc_qty, 2); ?>
+                                    </a>
+                                </div>
+                            <?php endif; ?>
                         <?php elseif ($po_stage === 3): ?>
                             <span class="po-status-pill po-status-rejected">❌ Rejected</span>
                             <?php if (!empty($r['comment'])): ?>
@@ -474,6 +495,9 @@
                                 <span class="badge badge-danger">Disabled</span>
                             <?php endif; ?>
                             <?php if ($po_stage >= 4): ?>
+                                <a target="_blank" href="<?php echo base_url('index.php/Po/po_tracking_print/' . $po_id); ?>" class="po-act-btn" style="border-color:rgba(227,114,9,0.55); color:#e37209 !important;" title="Open Printable PO Item, Invoice Receipt &amp; Incoming RM QC Status Sheet (Next Tab)">
+                                    📋 Status Print
+                                </a>
                                 <a href="javascript:void(0)" onclick="showPage('Po/invoice_list')" class="po-act-btn" style="border-color:rgba(56,189,248,0.5); color:#0284c7 !important;" title="Open Connected GRN / Purchase Invoices">
                                     📥 GRN
                                 </a>
@@ -504,8 +528,9 @@
                                             <th class="text-right">Net Rate (₹)</th>
                                             <th class="text-right">Taxable (₹)</th>
                                             <th class="text-right">GST (₹)</th>
-                                            <th class="text-right">Received</th>
-                                            <th class="text-right">Pending</th>
+                                            <th class="text-right">QC Approved (Store)</th>
+                                            <th class="text-right">Pending RM QC</th>
+                                            <th class="text-right">Balance PO</th>
                                             <th class="text-center">Item Status</th>
                                         </tr>
                                     </thead>
@@ -513,15 +538,21 @@
                                     <?php
                                         $it_idx = 1;
                                         foreach ($row_items as $it):
+                                            $it_pid = intval($it['product_id'] ?? 0);
                                             $it_ord = floatval($it['qunt'] ?? 0);
-                                            $it_rec = floatval($it['rev_qunt'] ?? 0);
-                                            $it_pend = max(0, $it_ord - $it_rec);
+                                            $it_qinfo = isset($po_qc_by_item[$po_id . ':' . $it_pid]) ? $po_qc_by_item[$po_id . ':' . $it_pid] : null;
+                                            $it_inv  = $it_qinfo ? floatval($it_qinfo['invoiced_qty']) : floatval($it['rev_qunt'] ?? 0);
+                                            $it_app  = $it_qinfo ? floatval($it_qinfo['approved_qty']) : floatval($it['rev_qunt'] ?? 0);
+                                            $it_pqc  = $it_qinfo ? floatval($it_qinfo['pending_qc_qty']) : 0.0;
+                                            $it_rej  = $it_qinfo ? floatval($it_qinfo['rejected_qty']) : 0.0;
+                                            $it_pdet = $it_qinfo ? intval($it_qinfo['first_pending_det_id']) : 0;
+                                            $it_pend = max(0, $it_ord - $it_inv);
                                             $it_rate = floatval($it['rate'] ?? 0);
                                             $it_net = ($it['net'] !== '' && $it['net'] !== null) ? floatval($it['net']) : $it_rate;
                                             $it_amt = floatval($it['amount'] ?? 0);
                                             $it_gst = floatval($it['itemgstrs'] ?? 0);
-                                            $it_done = ($it_ord > 0 && $it_rec >= $it_ord) || ((int)($it['item_stage'] ?? 0) === 1);
-                                            $it_part = (!$it_done && $it_rec > 0);
+                                            $it_done = ($it_ord > 0 && $it_inv >= $it_ord && $it_pqc <= 0) || ((int)($it['item_stage'] ?? 0) === 1 && $it_pqc <= 0);
+                                            $it_part = (!$it_done && ($it_inv > 0 || $it_pqc > 0));
                                     ?>
                                         <tr>
                                             <td class="text-center" style="color: var(--erp-text-muted) !important;"><?php echo $it_idx++; ?>.</td>
@@ -538,10 +569,26 @@
                                             <td class="text-right">₹<?php echo number_format($it_net, 2); ?></td>
                                             <td class="text-right font-weight-bold">₹<?php echo number_format($it_amt, 2); ?></td>
                                             <td class="text-right" style="color: var(--erp-amber) !important;">₹<?php echo number_format($it_gst, 2); ?></td>
-                                            <td class="text-right font-weight-bold" style="color: var(--erp-green) !important;"><?php echo number_format($it_rec, 2); ?></td>
+                                            <td class="text-right font-weight-bold" style="color: var(--erp-green) !important;">
+                                                <?php echo number_format($it_app, 2); ?>
+                                                <?php if ($it_rej > 0): ?>
+                                                    <br><small style="color: var(--erp-red);">Rej: <?php echo number_format($it_rej, 2); ?></small>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="text-right font-weight-bold" style="color: <?php echo ($it_pqc > 0) ? 'var(--erp-amber)' : 'var(--erp-text-muted)'; ?> !important;">
+                                                <?php if ($it_pqc > 0): ?>
+                                                    <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Qc/rm_qc_add/0/' . $it_pdet); ?>" class="po-status-pill po-status-wait" style="font-size:0.7rem !important; padding:2px 6px !important; text-decoration:none;" title="Pending Incoming RM QC — click to test">
+                                                        ⏳ <?php echo number_format($it_pqc, 2); ?>
+                                                    </a>
+                                                <?php else: ?>
+                                                    0.00
+                                                <?php endif; ?>
+                                            </td>
                                             <td class="text-right font-weight-bold" style="color: <?php echo ($it_pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($it_pend, 2); ?></td>
                                             <td class="text-center">
-                                                <?php if ($it_done): ?>
+                                                <?php if ($it_pqc > 0): ?>
+                                                    <span class="po-status-pill po-status-wait" style="font-size:0.7rem !important; padding:2px 7px !important;">⏳ QC Pending</span>
+                                                <?php elseif ($it_done): ?>
                                                     <span class="po-status-pill po-status-done" style="font-size:0.7rem !important; padding:2px 7px !important;">✓ Received</span>
                                                 <?php elseif ($it_part): ?>
                                                     <span class="po-status-pill po-status-partial" style="font-size:0.7rem !important; padding:2px 7px !important;">Partial</span>
