@@ -10,7 +10,7 @@ $next_issue_no = $this->Storemodel->get_next_issue_slip_no();
 $cur_issue_no = ($is_edit && !empty($res2[0]['indent_no'])) ? $res2[0]['indent_no'] : $next_issue_no;
 $cur_issue_type = ($is_edit && !empty($res2[0]['issue_type'])) ? $res2[0]['issue_type'] : '';
 $cur_purpose = ($is_edit && isset($res2[0]['purpose'])) ? $res2[0]['purpose'] : 'Production';
-$cur_shift = ($is_edit && isset($res2[0]['shift'])) ? $res2[0]['shift'] : 'General';
+$cur_shift = ($is_edit && isset($res2[0]['shift']) && in_array($res2[0]['shift'], array('Shift A', 'Shift B'), true)) ? $res2[0]['shift'] : 'Shift A';
 $cur_wo = ($is_edit && isset($res2[0]['work_order_no'])) ? $res2[0]['work_order_no'] : '';
 $cur_comment = ($is_edit && isset($res2[0]['comment'])) ? $res2[0]['comment'] : '';
 $default_actor_name = trim((string)$this->session->userdata('login_emp_name'));
@@ -48,7 +48,7 @@ $issue_types = array(
 );
 
 $purposes = array('Production', 'Maintenance', 'General / Office', 'Tool Room', 'R&D / Sample', 'Packing / Dispatch', 'Other');
-$shifts = array('General', 'Shift A', 'Shift B');
+$shifts = array('Shift A', 'Shift B');
 $units_list = isset($unit) && is_array($unit) ? $unit : array();
 $emp_list = isset($active_employees) && is_array($active_employees) ? $active_employees : array();
 $is_rm_initial = ($cur_issue_type === 'RM');
