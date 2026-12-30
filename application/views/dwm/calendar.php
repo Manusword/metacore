@@ -418,7 +418,18 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
             dataLabels: { enabled: false },
             grid: { borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' },
             legend: { position: 'top' },
-            tooltip: { shared: true, intersect: false }
+            tooltip: {
+                shared: true,
+                intersect: false,
+                y: {
+                    formatter: function(v, opts) {
+                        var sName = (opts && opts.w && opts.w.globals && opts.w.globals.seriesNames && opts.w.globals.seriesNames[opts.seriesIndex]) || '';
+                        var isRs = sName.indexOf('₹') !== -1;
+                        var s = Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: isRs ? 0 : 1 });
+                        return isRs ? ('₹' + s) : s;
+                    }
+                }
+            }
         };
         apexInst = new ApexCharts(chartEl, opts);
         apexInst.render();

@@ -504,6 +504,21 @@ class Dwmmodel extends CI_Model
         $s_breakdown  = $init_arr();
         $s_dwm_done   = $init_arr();
 
+        $fmt_in = function($num, $dec = 0) {
+            if (function_exists('ind_num')) return ind_num($num, $dec);
+            $neg = $num < 0 ? '-' : '';
+            $n = number_format(abs(floatval($num)), $dec, '.', '');
+            $parts = explode('.', $n);
+            $int = $parts[0];
+            if (strlen($int) > 3) {
+                $last3 = substr($int, -3);
+                $rest = substr($int, 0, -3);
+                $rest = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest);
+                $int = $rest . ',' . $last3;
+            }
+            return $neg . $int . (isset($parts[1]) ? '.' . $parts[1] : '');
+        };
+
         // 5. Purchase (GRN / Purchase Invoices)
         if ($this->db->table_exists('product_invoice_entry')) {
             $purs = $this->db->query("
@@ -521,7 +536,7 @@ class Dwmmodel extends CI_Model
                 $add($p['dt'], array(
                     'type'  => 'purchase',
                     'layer' => 'purchase',
-                    'title' => 'Purchase: ₹' . number_format($amt, 0) . ' (' . $cnt . ' Inv)',
+                    'title' => 'Purchase: ₹' . $fmt_in($amt, 0) . ' (' . $cnt . ' Inv)',
                     'dept'  => 'Purchase',
                     'route' => 'Po/invoice_list',
                     'done'  => false,
@@ -548,7 +563,7 @@ class Dwmmodel extends CI_Model
                 $add($s['dt'], array(
                     'type'  => 'sale',
                     'layer' => 'sale',
-                    'title' => 'Sale: ₹' . number_format($amt, 0) . ' (' . $cnt . ' Inv)',
+                    'title' => 'Sale: ₹' . $fmt_in($amt, 0) . ' (' . $cnt . ' Inv)',
                     'dept'  => 'Dispatch',
                     'route' => 'Dispatch/dispatch_list',
                     'done'  => false,
@@ -581,7 +596,7 @@ class Dwmmodel extends CI_Model
                 $add($pr['dt'], array(
                     'type'  => 'production',
                     'layer' => 'production',
-                    'title' => 'Prod: ' . number_format($kg, 1) . ' Kg' . ($mtr > 0 ? ' (' . number_format($mtr, 0) . ' m)' : ''),
+                    'title' => 'Prod: ' . $fmt_in($kg, 1) . ' Kg' . ($mtr > 0 ? ' (' . $fmt_in($mtr, 0) . ' m)' : ''),
                     'dept'  => 'Production',
                     'route' => 'Production/list',
                     'done'  => false,
@@ -612,7 +627,7 @@ class Dwmmodel extends CI_Model
                 $add($dt, array(
                     'type'  => 'scrap',
                     'layer' => 'scrap',
-                    'title' => 'Scrap: ' . number_format($s_scrap[$d], 1) . ' Kg',
+                    'title' => 'Scrap: ' . $fmt_in($s_scrap[$d], 1) . ' Kg',
                     'dept'  => 'Production',
                     'route' => 'Production/scrap_list',
                     'done'  => false,
