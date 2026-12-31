@@ -610,5 +610,6 @@ foreach ($coils as $c) {
         renderAllQrCodes();
     };
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -161,5 +161,6 @@ $steps = array(
         <tr><td>Prepared By — Production / QMS</td><td>Approved By — M.R. / Managing Director</td></tr>
     </table>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

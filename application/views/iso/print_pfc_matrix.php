@@ -54,7 +54,21 @@ $init_ops = (!empty($saved_ops) && is_array($saved_ops)) ? $saved_ops : $default
     .sym-delay { border: 2px solid #dc2626; background: #fee2e2; border-radius: 2px 10px 10px 2px; font-size: 9px; color: #991b1b; }
     .sym-dec   { width: 14px; height: 14px; border: 2px solid #7c3aed; background: #f3e8ff; transform: rotate(45deg); }
 
-    .legend { font-size: 8.6px; line-height: 1.65; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; }
+    .legend-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px 10px;
+        font-size: 8.6px;
+        line-height: 1.3;
+        align-items: center;
+    }
+    .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        white-space: nowrap;
+        font-weight: 600;
+    }
     .meta { display: flex; justify-content: space-between; background: #f8fafc; border: 1px solid #111; padding: 4px 10px; font-weight: 700; font-size: 10px; margin-bottom: 6px; gap: 16px; }
     table.tbl { width: 100%; border-collapse: collapse; font-size: 9.2px; }
     table.tbl th, table.tbl td { border: 1px solid #222; padding: 4px 4px; vertical-align: middle; }
@@ -141,28 +155,31 @@ $init_ops = (!empty($saved_ops) && is_array($saved_ops)) ? $saved_ops : $default
 <div class="page">
     <table class="hdr">
         <tr>
-            <td style="width:26%;">
+            <td style="width:23%;">
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:42px;max-width:72px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
-                    <div style="line-height:1.25;"><div style="font-weight:800;font-size:11px;"><?php echo htmlspecialchars($comp_name); ?></div><?php if ($comp_addr !== ''): ?><div style="font-size:7.8px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?></div>
+                    <?php if ($comp_logo !== ''): ?><img src="<?php echo htmlspecialchars($comp_logo); ?>" alt="Logo" style="max-height:38px;max-width:66px;object-fit:contain;flex-shrink:0;" onerror="this.style.display='none'"><?php endif; ?>
+                    <div style="line-height:1.2;"><div style="font-weight:800;font-size:10.5px;"><?php echo htmlspecialchars($comp_name); ?></div><?php if ($comp_addr !== ''): ?><div style="font-size:7.5px;color:#475569;"><?php echo htmlspecialchars($comp_addr); ?></div><?php endif; ?></div>
                 </div>
             </td>
-            <td style="width:27%;text-align:center;">
-                <div style="font-size:15.5px;font-weight:800;">PROCESS FLOW CHART</div>
-                <div style="font-size:9px;color:#475569;">IATF / ISO 9001:2015 Matrix</div>
+            <td style="width:23%;text-align:center;">
+                <div style="font-size:14.5px;font-weight:800;">PROCESS FLOW CHART</div>
+                <div style="font-size:8.8px;color:#475569;">IATF / ISO 9001:2015 Matrix</div>
             </td>
-            <td style="width:20%;font-size:9.2px;line-height:1.5;">
+            <td style="width:18%;font-size:8.8px;line-height:1.4;">
                 <strong>Document No.:</strong> <?php echo htmlspecialchars($doc_no); ?><br>
                 <strong>Revision No.:</strong> <span id="pfcRevDisp"><?php echo htmlspecialchars($rev_no); ?></span><br>
                 <strong>Effective Date:</strong> <?php echo htmlspecialchars($eff_dt); ?>
             </td>
-            <td style="width:27%;" class="legend">
-                <div><span class="sym sym-op"></span> Operation</div>
-                <div><span class="sym sym-oi"></span> Op + Inspection</div>
-                <div><span class="sym sym-insp"></span> Inspection</div>
-                <div><span class="sym sym-stor"></span> Storage</div>
-                <div><span class="sym sym-tran">&#8680;</span> Transport</div>
-                <div><span class="sym sym-delay">D</span> Delay &nbsp;<span class="sym sym-dec"></span> Decision</div>
+            <td style="width:36%;padding:4px 8px;">
+                <div class="legend-grid">
+                    <span class="legend-item"><span class="sym sym-op"></span> Operation</span>
+                    <span class="legend-item"><span class="sym sym-oi"></span> Op + Inspection</span>
+                    <span class="legend-item"><span class="sym sym-insp"></span> Inspection</span>
+                    <span class="legend-item"><span class="sym sym-stor"></span> Storage</span>
+                    <span class="legend-item"><span class="sym sym-tran">&#8680;</span> Transport</span>
+                    <span class="legend-item"><span class="sym sym-delay">D</span> Delay</span>
+                    <span class="legend-item"><span class="sym sym-dec"></span> Decision</span>
+                </div>
             </td>
         </tr>
     </table>
@@ -419,5 +436,6 @@ $init_ops = (!empty($saved_ops) && is_array($saved_ops)) ? $saved_ops : $default
     renderPfcTable();
 })();
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -209,5 +209,6 @@ $eff_short = mb_strimwidth((string)($f['effect_title'] ?? 'Effect / Defect'), 0,
         <div><div style="height:20px;"></div><div class="sign-line">Approved By (For <?php echo htmlspecialchars($comp_name); ?>)</div></div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -213,5 +213,6 @@ $next_rev_dt = date('d-m-Y', strtotime('+1 year'));
         </tr>
     </table>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

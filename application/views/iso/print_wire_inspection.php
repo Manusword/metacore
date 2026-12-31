@@ -75,5 +75,6 @@ $eff_dt = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effecti
         <div>Approved By: M.R. / Admin</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

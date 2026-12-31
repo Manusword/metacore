@@ -244,5 +244,6 @@ $scrapPct = (float)($d['scrap_allowance_pct'] ?? 2.0);
     </table>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

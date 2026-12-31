@@ -166,5 +166,6 @@ $pick_id     = intval($pick_id ?? 0);
         <div><div style="height:28px;"></div><div class="sign-line">Approved By (For <?php echo htmlspecialchars($comp_name); ?>)</div></div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -95,5 +95,6 @@ $pts = array(
         <div class="sig-box">APPROVED BY — M.D. / QMR</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

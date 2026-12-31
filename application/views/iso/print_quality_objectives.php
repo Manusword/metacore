@@ -150,5 +150,6 @@ $list    = (isset($rows) && is_array($rows)) ? $rows : array();
         </tr>
     </table>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

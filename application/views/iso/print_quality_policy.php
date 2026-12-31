@@ -175,5 +175,6 @@ function setLang(mode) {
     }
 }
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

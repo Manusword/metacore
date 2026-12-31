@@ -143,5 +143,6 @@ $blank_cnt = max(0, 22 - count($c_rows));
         Measuring Instruments : &nbsp;(1) U.T.M. Machine &nbsp;&nbsp; (2) Micrometer &nbsp;&nbsp; (3) Weighing Scale
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

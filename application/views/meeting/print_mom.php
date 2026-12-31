@@ -132,5 +132,6 @@ $comp_addr = !empty($c['full_address']) ? $c['full_address'] : '';
     </div>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

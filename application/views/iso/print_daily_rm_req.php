@@ -496,5 +496,6 @@ function createRmIndent(mat, dia, qty, btn) {
         }).catch(function(){ btn.disabled = false; btn.textContent = '+ Indent'; alert('Network error'); });
 }
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

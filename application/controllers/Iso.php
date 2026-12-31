@@ -1054,12 +1054,12 @@ class Iso extends CI_Controller
                        COALESCE(I.product_invoice_save_no, '') AS grn_save_no,
                        COALESCE(I.gate_pass_no, '') AS gate_pass_no,
                        COALESCE(PED.po_no, I.po_ref_no, '') AS po_no,
-                       PE.po_date,
+                       COALESCE(NULLIF(PED.po_date,'0000-00-00'), PE.po_date) AS po_date,
                        COALESCE(NULLIF(D.lotno,''), NULLIF(Q.heat_no,''), '') AS lotno,
                        D.net, D.package,
                        P.name AS product_name,
                        COALESCE(NULLIF(P.outer_dia_1,''), NULLIF(P.size,''), '') AS size_mm,
-                       COALESCE(NULLIF(Q.grade_name,''), NULLIF(G.name,''), '') AS grade_name,
+                       COALESCE(NULLIF(GQ.name,''), NULLIF(G.name,''), NULLIF(Q.material_type,''), '') AS grade_name,
                        Q.id AS rm_qc_id, Q.rm_qc_no, Q.inspection_date AS qc_insp_date,
                        Q.tc_no, Q.heat_no, Q.overall_status, Q.chem_status,
                        Q.pass_qty, Q.deviation_qty, Q.reject_qty, Q.remarks AS qc_remarks,
@@ -1070,8 +1070,9 @@ class Iso extends CI_Controller
                 LEFT JOIN product_grade G ON G.id = D.product_grade_id
                 LEFT JOIN supplier S ON S.id = COALESCE(NULLIF(I.supplier_id,0), D.supplier_id)
                 LEFT JOIN po_entry_details PED ON PED.po_entry_details_id = D.poid
-                LEFT JOIN po_entry PE ON PE.po_id = PED.po_id
+                LEFT JOIN po_entry PE ON PE.po_id = PED.po_entry_id
                 LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+                LEFT JOIN product_grade GQ ON GQ.id = Q.grade_id
                 WHERE COALESCE(I.status, 'Active') != 'Cancelled'
                   AND (UPPER(TRIM(COALESCE(P.product_type,''))) IN ('RM','RAW MATERIAL') OR COALESCE(P.row_mat_puc,0) = 1 OR COALESCE(D.qc_check,0) = 1)
                   $sup_where
@@ -1562,30 +1563,30 @@ class Iso extends CI_Controller
         $month    = trim((string)$this->input->get('month'));
         if ($month !== '' && !preg_match('/^\d{4}-\d{2}$/', $month)) $month = '';
 
-        // Auto-select first machine that has TPM entries when opened directly without ?mc_no=
-        if ($raw_get === null && !empty($machines)) {
+        if ($raw_get === null) {
             $q_first = $this->db->query("
                 SELECT mc_name FROM iso_daily_machine_checks
                 WHERE company_id = ? AND sheet_code = 'tpm'
                 ORDER BY check_date DESC, mc_id ASC LIMIT 1
             ", array($cid))->row_array();
-            if (!empty($q_first['mc_name'])) {
-                $mc_no = $q_first['mc_name'];
-            }
+            $mc_no = !empty($q_first['mc_name']) ? $q_first['mc_name'] : '__blank__';
+        } elseif ($mc_no === '') {
+            $mc_no = '__blank__';
         }
 
-        $tpm_rows = array();
+        $params = array($cid);
+        $where  = " WHERE company_id = ? AND sheet_code = 'tpm' ";
+        if ($mc_no !== '__blank__' && strcasecmp($mc_no, 'ALL') !== 0) {
+            $where .= " AND mc_name = ? ";
+            $params[] = $mc_no;
+        }
+        if ($month !== '') {
+            $where .= " AND check_date LIKE ? ";
+            $params[] = $month . '-%';
+        }
+
+        $by_mc_tpm = array();
         if ($mc_no !== '__blank__') {
-            $params = array($cid);
-            $where  = " WHERE company_id = ? AND sheet_code = 'tpm' ";
-            if ($mc_no !== '' && strcasecmp($mc_no, 'ALL') !== 0) {
-                $where .= " AND mc_name = ? ";
-                $params[] = $mc_no;
-            }
-            if ($month !== '') {
-                $where .= " AND check_date LIKE ? ";
-                $params[] = $month . '-%';
-            }
             $raw = $this->db->query("
                 SELECT check_date, mc_name, item_idx, status_val, checked_by
                 FROM iso_daily_machine_checks
@@ -1593,30 +1594,47 @@ class Iso extends CI_Controller
                 ORDER BY check_date DESC, mc_id ASC, item_idx ASC
             ", $params)->result_array();
 
-            $grouped = array();
             foreach ($raw as $r) {
-                $key = $r['check_date'] . '|' . ($mc_no === '' || strcasecmp($mc_no, 'ALL') === 0 ? $r['mc_name'] : '');
-                if (!isset($grouped[$key])) {
-                    $grouped[$key] = array(
-                        'check_date' => $r['check_date'],
-                        'mc_name'    => $r['mc_name'],
+                $mn  = trim((string)$r['mc_name']);
+                $dt  = $r['check_date'];
+                if (!isset($by_mc_tpm[$mn])) $by_mc_tpm[$mn] = array();
+                if (!isset($by_mc_tpm[$mn][$dt])) {
+                    $by_mc_tpm[$mn][$dt] = array(
+                        'check_date' => $dt,
+                        'mc_name'    => $mn,
                         'checked_by' => $r['checked_by'],
                         'items'      => array(),
                     );
                 }
-                $idx = intval($r['item_idx']);
-                $grouped[$key]['items'][$idx] = $r['status_val'];
+                $by_mc_tpm[$mn][$dt]['items'][intval($r['item_idx'])] = $r['status_val'];
             }
-            $tpm_rows = array_slice(array_values($grouped), 0, 22);
+        }
+
+        $pages = array();
+        if (strcasecmp($mc_no, 'ALL') === 0) {
+            foreach ($machines as $m) {
+                $mn = trim((string)$m['name']);
+                $pages[] = array(
+                    'mc_name' => $mn,
+                    'rows'    => isset($by_mc_tpm[$mn]) ? array_slice(array_values($by_mc_tpm[$mn]), 0, 20) : array(),
+                );
+            }
+        } elseif ($mc_no === '__blank__') {
+            $pages[] = array('mc_name' => '', 'rows' => array());
+        } else {
+            $pages[] = array(
+                'mc_name' => $mc_no,
+                'rows'    => isset($by_mc_tpm[$mc_no]) ? array_slice(array_values($by_mc_tpm[$mc_no]), 0, 20) : array(),
+            );
         }
 
         $data = array(
-            'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
-            'machines' => $machines,
-            'mc_no'    => $mc_no,
-            'month'    => $month,
-            'tpm_rows' => $tpm_rows,
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
+            'machines'  => $machines,
+            'mc_no'     => $mc_no,
+            'month'     => $month,
+            'tpm_pages' => $pages,
         );
         $this->load->view('iso/print_tpm_sheet', $data);
     }
@@ -1785,11 +1803,13 @@ class Iso extends CI_Controller
         $prod_date = trim((string)$this->input->get('prod_date')) ?: date('Y-m-d');
         $shift     = trim((string)$this->input->get('shift'));
         $mode      = trim((string)$this->input->get('mode')) ?: 'machines';
-        $machines  = $this->db->table_exists('machine_list')
+        $sel_mc_id = intval($this->input->get('mc_id'));
+        $all_machines = $this->db->table_exists('machine_list')
             ? $this->db->query("
                 SELECT mc_id, name, process_stage
                 FROM machine_list
                 WHERE hide_status = 0
+                  AND COALESCE(status,'') != 'Delete'
                   AND LOWER(name) NOT LIKE '%compressor%'
                   AND LOWER(name) NOT LIKE '%ttm%'
                 ORDER BY
@@ -1803,6 +1823,13 @@ class Iso extends CI_Controller
             ")->result_array()
             : array();
 
+        $machines = $all_machines;
+        if ($mode === 'single' && $sel_mc_id > 0) {
+            $machines = array_values(array_filter($all_machines, function($m) use ($sel_mc_id) {
+                return intval($m['mc_id']) === $sel_mc_id;
+            }));
+        }
+
         // Fetch existing production entries for selected date & shift
         $entries_by_mc = array();
         if ($mode !== 'blank' && $this->db->table_exists('production_entry')) {
@@ -1811,6 +1838,10 @@ class Iso extends CI_Controller
             if ($shift !== '') {
                 $sh_sql = " AND UPPER(TRIM(COALESCE(P.shift,''))) = ? ";
                 $params[] = strtoupper($shift);
+            }
+            if ($mode === 'single' && $sel_mc_id > 0) {
+                $sh_sql .= " AND P.mc_id = ? ";
+                $params[] = $sel_mc_id;
             }
             $emp_join = $this->db->table_exists('employee') ? "LEFT JOIN employee E ON (E.emp_code = P.operator_id OR CAST(E.id AS CHAR) = P.operator_id)" : "";
             $emp_sel  = $this->db->table_exists('employee') ? "COALESCE(NULLIF(CONCAT_WS(' ', E.first_name, E.last_name),''), P.operator_id, '')" : "COALESCE(P.operator_id, '')";
@@ -1832,6 +1863,8 @@ class Iso extends CI_Controller
             'prod_date'     => $prod_date,
             'shift'         => $shift,
             'mode'          => $mode,
+            'sel_mc_id'     => $sel_mc_id,
+            'all_machines'  => $all_machines,
             'machines'      => $machines,
             'entries_by_mc' => $entries_by_mc,
         );
@@ -2143,23 +2176,54 @@ class Iso extends CI_Controller
 
     public function qms_machine_programme()
     {
-        $machines = $this->db->table_exists('machine_list')
-            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
-            : array();
-        $mc_id = intval($this->input->get('mc_id'));
-        $sel_mc = null; $latest_plan = array();
-        if ($mc_id > 0) {
-            foreach ($machines as $m) { if (intval($m['mc_id']) === $mc_id) { $sel_mc = $m; break; } }
-            if ($this->db->table_exists('production_plan')) {
-                $latest_plan = $this->db->query("SELECT * FROM production_plan WHERE mc_id = ? ORDER BY plan_id DESC LIMIT 1", array($mc_id))->row_array() ?: array();
+        $machines = $this->_get_shopfloor_machines();
+        $raw_mc   = $this->input->get('mc_id');
+        $mc_param = ($raw_mc === null) ? '0' : trim((string)$raw_mc);
+
+        $latest_plans_by_mc = array();
+        if ($this->db->table_exists('production_plan')) {
+            $prows = $this->db->query("
+                SELECT P.*
+                FROM production_plan P
+                INNER JOIN (
+                    SELECT mc_id, MAX(plan_id) AS max_pid
+                    FROM production_plan
+                    GROUP BY mc_id
+                ) X ON X.max_pid = P.plan_id
+            ")->result_array();
+            foreach ($prows as $pr) {
+                $latest_plans_by_mc[intval($pr['mc_id'])] = $pr;
             }
         }
+
+        $pages = array();
+        if (strcasecmp($mc_param, 'ALL') === 0) {
+            foreach ($machines as $m) {
+                $mid = intval($m['mc_id']);
+                $pages[] = array(
+                    'mc'   => $m,
+                    'plan' => $latest_plans_by_mc[$mid] ?? array(),
+                );
+            }
+        } elseif ($mc_param === '0' || $mc_param === '' || $mc_param === '__blank__') {
+            $mc_param = '0';
+            $pages[] = array('mc' => null, 'plan' => array());
+        } else {
+            $mid = intval($mc_param);
+            $sel_mc = null;
+            foreach ($machines as $m) { if (intval($m['mc_id']) === $mid) { $sel_mc = $m; break; } }
+            $pages[] = array(
+                'mc'   => $sel_mc,
+                'plan' => $latest_plans_by_mc[$mid] ?? array(),
+            );
+        }
+
         $this->load->view('iso/print_machine_programme', array(
-            'company'     => $this->Isomodel->get_company_info(),
-            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-MPS-02'),
-            'machines'    => $machines,
-            'sel_mc'      => $sel_mc,
-            'latest_plan' => $latest_plan,
+            'company'  => $this->Isomodel->get_company_info(),
+            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-MPS-02'),
+            'machines' => $machines,
+            'mc_param' => $mc_param,
+            'pages'    => $pages,
         ));
     }
 
@@ -2326,81 +2390,128 @@ class Iso extends CI_Controller
         return ucfirst(substr($parts[0], 0, 3));
     }
 
-    private function _load_monthly_sheet_marks($sheet_code, $month, &$mc_name, $machines, $raw_mc_get, $by_shift = false)
+    private function _build_monthly_sheet_pages($sheet_code, $month, &$mc_name, $machines, $raw_mc_get, $by_shift = false)
     {
         $this->_ensure_daily_machine_check_table();
         $cid = $this->Isomodel->cid();
         if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
 
-        // If opened without ?mc_name= query param, auto-pick first machine with saved data this month
-        if ($raw_mc_get === null && $mc_name === '' && !empty($machines)) {
-            $first = $this->db->query("
-                SELECT mc_name FROM iso_daily_machine_checks
+        // Default when opened directly without ?mc_name=
+        if ($raw_mc_get === null && $mc_name === '') {
+            $cnt_saved = intval($this->db->query("
+                SELECT COUNT(DISTINCT mc_name) AS c FROM iso_daily_machine_checks
                 WHERE company_id = ? AND sheet_code = ? AND check_date LIKE ?
-                ORDER BY mc_id ASC LIMIT 1
-            ", array($cid, $sheet_code, $month . '-%'))->row_array();
-            if (!empty($first['mc_name'])) {
-                $mc_name = $first['mc_name'];
+            ", array($cid, $sheet_code, $month . '-%'))->row_array()['c'] ?? 0);
+            if ($cnt_saved > 1) {
+                $mc_name = 'ALL';
+            } elseif ($cnt_saved === 1) {
+                $first = $this->db->query("
+                    SELECT mc_name FROM iso_daily_machine_checks
+                    WHERE company_id = ? AND sheet_code = ? AND check_date LIKE ?
+                    ORDER BY mc_id ASC LIMIT 1
+                ", array($cid, $sheet_code, $month . '-%'))->row_array();
+                $mc_name = !empty($first['mc_name']) ? $first['mc_name'] : '__blank__';
+            } else {
+                $mc_name = '__blank__';
             }
+        } elseif ($mc_name === '') {
+            $mc_name = '__blank__';
         }
 
-        $res = array(
+        $empty_bucket = array(
             'marks'       => array(),
             'op_init'     => array(),
             'sup_init'    => array(),
             'remarks_arr' => array(),
         );
-        if ($mc_name === '__blank__') return $res;
+
+        if ($mc_name === '__blank__') {
+            return array(
+                array('mc_name' => '', 'process_stage' => '', 'data' => $empty_bucket),
+            );
+        }
 
         $params = array($cid, $sheet_code, $month . '-%');
         $mc_sql = '';
-        if ($mc_name !== '' && strcasecmp($mc_name, 'ALL') !== 0) {
+        if (strcasecmp($mc_name, 'ALL') !== 0) {
             $mc_sql = ' AND mc_name = ? ';
             $params[] = $mc_name;
-        } elseif ($mc_name === '') {
-            // No machine chosen and no data auto-picked
-            return $res;
         }
 
         $rows = $this->db->query("
             SELECT DAY(check_date) AS d, check_date, shift, item_idx, mc_name, status_val, checked_by, verified_by, remarks
             FROM iso_daily_machine_checks
             WHERE company_id = ? AND sheet_code = ? AND check_date LIKE ? {$mc_sql}
-            ORDER BY check_date ASC, shift ASC
+            ORDER BY mc_id ASC, check_date ASC, shift ASC
         ", $params)->result_array();
 
-        $rem_map = array();
+        $by_mc = array();
+        $rem_by_mc = array();
         foreach ($rows as $r) {
+            $mn  = trim((string)$r['mc_name']);
+            if (!isset($by_mc[$mn])) {
+                $by_mc[$mn] = $empty_bucket;
+                $rem_by_mc[$mn] = array();
+            }
             $d   = intval($r['d']);
             $sh  = strtoupper(trim((string)$r['shift'])) === 'B' ? 'B' : 'A';
             $idx = intval($r['item_idx']);
             $st  = strtoupper(trim((string)$r['status_val']));
             $key = $by_shift ? ($idx . '|' . $sh . '|' . $d) : ($idx . '|' . $d);
 
-            if (!isset($res['marks'][$key])) {
-                $res['marks'][$key] = $st;
+            if (!isset($by_mc[$mn]['marks'][$key])) {
+                $by_mc[$mn]['marks'][$key] = $st;
             } else {
-                // Worst-case priority across shifts/machines: NG > OK > OFF
-                $cur = $res['marks'][$key];
+                $cur = $by_mc[$mn]['marks'][$key];
                 if ($st === 'NG' || ($st === 'OK' && $cur === 'OFF')) {
-                    $res['marks'][$key] = $st;
+                    $by_mc[$mn]['marks'][$key] = $st;
                 }
             }
 
             $ikey = $by_shift ? ($sh . '|' . $d) : (string)$d;
-            if (!empty($r['checked_by']) && empty($res['op_init'][$ikey])) {
-                $res['op_init'][$ikey] = $this->_short_initial($r['checked_by']);
+            if (!empty($r['checked_by']) && empty($by_mc[$mn]['op_init'][$ikey])) {
+                $by_mc[$mn]['op_init'][$ikey] = $this->_short_initial($r['checked_by']);
             }
-            if (!empty($r['verified_by']) && empty($res['sup_init'][$ikey])) {
-                $res['sup_init'][$ikey] = $this->_short_initial($r['verified_by']);
+            if (!empty($r['verified_by']) && empty($by_mc[$mn]['sup_init'][$ikey])) {
+                $by_mc[$mn]['sup_init'][$ikey] = $this->_short_initial($r['verified_by']);
             }
             $rm = trim((string)$r['remarks']);
             if ($rm !== '') {
-                $rem_map[$r['check_date'] . ' (' . $sh . ')'] = date('d/m', strtotime($r['check_date'])) . ' [' . $sh . ']: ' . $rm;
+                $rem_by_mc[$mn][$r['check_date'] . ' (' . $sh . ')'] = date('d/m', strtotime($r['check_date'])) . ' [' . $sh . ']: ' . $rm;
             }
         }
-        $res['remarks_arr'] = array_values($rem_map);
-        return $res;
+        foreach ($rem_by_mc as $mn => $rmap) {
+            $by_mc[$mn]['remarks_arr'] = array_values($rmap);
+        }
+
+        $pages = array();
+        if (strcasecmp($mc_name, 'ALL') === 0) {
+            foreach ($machines as $m) {
+                $mn = trim((string)$m['name']);
+                $pages[] = array(
+                    'mc_name'       => $mn,
+                    'process_stage' => trim((string)($m['process_stage'] ?? '')),
+                    'data'          => $by_mc[$mn] ?? $empty_bucket,
+                );
+            }
+            if (empty($pages)) {
+                $pages[] = array('mc_name' => '', 'process_stage' => '', 'data' => $empty_bucket);
+            }
+        } else {
+            $st_found = '';
+            foreach ($machines as $m) {
+                if (strcasecmp(trim((string)$m['name']), $mc_name) === 0) {
+                    $st_found = trim((string)($m['process_stage'] ?? ''));
+                    break;
+                }
+            }
+            $pages[] = array(
+                'mc_name'       => $mc_name,
+                'process_stage' => $st_found,
+                'data'          => $by_mc[$mc_name] ?? $empty_bucket,
+            );
+        }
+        return $pages;
     }
 
     public function daily_shopfloor_entry()
@@ -2634,25 +2745,26 @@ class Iso extends CI_Controller
         $month    = trim((string)$this->input->get('month')) ?: date('Y-m');
         $raw_get  = $this->input->get('mc_name');
         $mc_name  = trim((string)$raw_get);
-        $sheet_data = $this->_load_monthly_sheet_marks('line_audit', $month, $mc_name, $machines, $raw_get, false);
+        $pages    = $this->_build_monthly_sheet_pages('line_audit', $month, $mc_name, $machines, $raw_get, false);
         $this->load->view('iso/print_daily_line_audit', array(
-            'company'    => $this->Isomodel->get_company_info(),
-            'doc'        => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
-            'machines'   => $machines,
-            'month'      => $month,
-            'mc_name'    => $mc_name,
-            'sheet_data' => $sheet_data,
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
+            'machines'    => $machines,
+            'month'       => $month,
+            'mc_name'     => $mc_name,
+            'sheet_pages' => $pages,
         ));
     }
 
     public function qms_machine_labels()
     {
-        $machines = $this->db->table_exists('machine_list')
-            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
-            : array();
+        $machines = $this->_get_shopfloor_machines();
+        $raw_mc   = $this->input->get('mc_name');
+        $mc_name  = ($raw_mc === null || trim((string)$raw_mc) === '') ? 'ALL' : trim((string)$raw_mc);
         $this->load->view('iso/print_machine_labels', array(
             'company'  => $this->Isomodel->get_company_info(),
             'machines' => $machines,
+            'mc_name'  => $mc_name,
         ));
     }
 
@@ -2662,14 +2774,14 @@ class Iso extends CI_Controller
         $month    = trim((string)$this->input->get('month')) ?: date('Y-m');
         $raw_get  = $this->input->get('mc_name');
         $mc_name  = trim((string)$raw_get);
-        $sheet_data = $this->_load_monthly_sheet_marks('mc_check', $month, $mc_name, $machines, $raw_get, true);
+        $pages    = $this->_build_monthly_sheet_pages('mc_check', $month, $mc_name, $machines, $raw_get, true);
         $this->load->view('iso/print_machine_checksheet', array(
-            'company'    => $this->Isomodel->get_company_info(),
-            'doc'        => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
-            'machines'   => $machines,
-            'month'      => $month,
-            'mc_name'    => $mc_name,
-            'sheet_data' => $sheet_data,
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
+            'machines'    => $machines,
+            'month'       => $month,
+            'mc_name'     => $mc_name,
+            'sheet_pages' => $pages,
         ));
     }
 
@@ -2679,15 +2791,46 @@ class Iso extends CI_Controller
         $month    = trim((string)$this->input->get('month')) ?: date('Y-m');
         $raw_get  = $this->input->get('mc_name');
         $mc_name  = trim((string)$raw_get);
-        $sheet_data = $this->_load_monthly_sheet_marks('clit', $month, $mc_name, $machines, $raw_get, false);
+        $pages    = $this->_build_monthly_sheet_pages('clit', $month, $mc_name, $machines, $raw_get, false);
         $this->load->view('iso/print_clit_sheet', array(
-            'company'    => $this->Isomodel->get_company_info(),
-            'doc'        => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
-            'machines'   => $machines,
-            'month'      => $month,
-            'mc_name'    => $mc_name,
-            'sheet_data' => $sheet_data,
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
+            'machines'    => $machines,
+            'month'       => $month,
+            'mc_name'     => $mc_name,
+            'sheet_pages' => $pages,
         ));
+    }
+
+    public function save_page_zoom()
+    {
+        header('Content-Type: application/json');
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `erp_user_page_zoom` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `company_id` INT(11) NOT NULL DEFAULT 1,
+                `emp_id` INT(11) NOT NULL DEFAULT 0,
+                `page_key` VARCHAR(160) NOT NULL,
+                `zoom_pct` INT(11) NOT NULL DEFAULT 100,
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_upz` (`company_id`, `emp_id`, `page_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $cid      = intval($this->session->userdata('company_id')) ?: 1;
+        $emp_id   = intval($this->session->userdata('login_emp_id')) ?: 0;
+        $page_key = strtolower(trim((string)$this->input->post('page_key')));
+        $zoom_pct = max(50, min(200, intval($this->input->post('zoom_pct') ?: 100)));
+        if ($page_key === '') {
+            echo json_encode(array('status' => 'error', 'message' => 'Missing page key.'));
+            return;
+        }
+        $this->db->query("
+            INSERT INTO erp_user_page_zoom (company_id, emp_id, page_key, zoom_pct)
+            VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE zoom_pct = VALUES(zoom_pct), updated_at = NOW()
+        ", array($cid, $emp_id, substr($page_key, 0, 155), $zoom_pct));
+        echo json_encode(array('status' => 'success', 'zoom_pct' => $zoom_pct));
     }
 
     public function qms_swot_analysis()

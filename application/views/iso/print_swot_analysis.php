@@ -113,5 +113,6 @@ $sw = isset($swot) && is_array($swot) ? $swot : array();
         <div class="sig-box">Approved By<br>(MD / Director)</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

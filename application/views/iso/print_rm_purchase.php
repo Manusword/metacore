@@ -214,5 +214,6 @@ foreach ($list as $r) {
         <div class="sig-box">Approved By (GM / MD)</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

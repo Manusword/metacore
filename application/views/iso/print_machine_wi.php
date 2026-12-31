@@ -158,5 +158,6 @@ $wi = $wis[$key] ?? $wis['rope_mc'];
         </tr>
     </table>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

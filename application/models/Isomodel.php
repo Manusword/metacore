@@ -1290,12 +1290,12 @@ class Isomodel extends CI_Model
         return $this->db->query("
             SELECT C.id AS coil_id, Q.id AS rm_qc_id, Q.rm_qc_no,
                    Q.inspection_date AS entry_date, Q.invoice_no, Q.invoice_date,
-                   COALESCE(S.name, Q.supplier_name, 'Supplier') AS supplier_name,
-                   COALESCE(P.name, Q.product_name, '') AS product_name,
+                   COALESCE(S.name, 'Supplier') AS supplier_name,
+                   COALESCE(P.name, CONCAT(COALESCE(Q.material_type,''), ' ', COALESCE(Q.nominal_dia,''))) AS product_name,
                    C.coil_no, C.coil_weight, C.obs_dia, C.uts_kgf_mm2 AS obs_uts, C.zinc_coating AS obs_zinc,
                    C.qc_decision, C.return_status, C.return_challan_no,
                    Q.chem_status, Q.overall_status, Q.inspector_name,
-                   COALESCE(NULLIF(C.reject_reason,''), NULLIF(C.remarks,''), NULLIF(Q.remarks,''),
+                   COALESCE(NULLIF(C.reject_reason,''), NULLIF(C.deviation_note,''), NULLIF(C.remarks,''), NULLIF(Q.remarks,''),
                             CASE WHEN UPPER(COALESCE(C.qc_decision,'')) = 'DEVIATION' THEN 'Accepted Under Deviation'
                                  WHEN UPPER(COALESCE(Q.chem_status,'')) IN ('DEVIATION','FAIL') THEN CONCAT('TC Chemical ', Q.chem_status)
                                  ELSE C.qc_decision END) AS remarks

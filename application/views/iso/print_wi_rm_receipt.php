@@ -170,5 +170,6 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
         </tr>
     </table>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

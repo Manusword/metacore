@@ -45,5 +45,6 @@ body { font-family:'Segoe UI', Arial, sans-serif; color:#111; background:#fff; p
     </div>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -460,5 +460,6 @@ $c_logo = !empty($comp['logo']) ? base_url($comp['logo']) : '';
         <div class="sig-box">Approved By (Factory Owner / MD)</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

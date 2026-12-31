@@ -191,5 +191,6 @@ function showTab(key, btnId) {
     document.getElementById(btnId).classList.add('active');
 }
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

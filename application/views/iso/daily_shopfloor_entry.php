@@ -732,5 +732,6 @@ document.addEventListener('DOMContentLoaded', function(){
     syncMachinePillsFromCells();
 });
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

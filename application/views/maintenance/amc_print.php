@@ -140,5 +140,6 @@ $a = isset($amc) && is_array($amc) ? $amc : null;
     <?php endif; ?>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

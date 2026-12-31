@@ -259,5 +259,6 @@ $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d-m-
     </table>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

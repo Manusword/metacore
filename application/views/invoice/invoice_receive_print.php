@@ -360,5 +360,6 @@ $ret_refs = !empty($inv_qc['return_refs']) ? $inv_qc['return_refs'] : '';
 </div>
 
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -8,14 +8,16 @@ $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00
 $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
 $sel_dt  = trim((string)($prod_date ?? date('Y-m-d')));
 $sel_sh  = trim((string)($shift ?? ''));
-$mode    = trim((string)($mode ?? 'machines')); // 'machines' | 'blank'
+$mode    = trim((string)($mode ?? 'machines')); // 'machines' | 'blank' | 'single'
+$sel_mid = intval($sel_mc_id ?? 0);
+$all_mcs = (isset($all_machines) && is_array($all_machines)) ? $all_machines : ((isset($machines) && is_array($machines)) ? $machines : array());
 $mc_list = (isset($machines) && is_array($machines)) ? $machines : array();
 $by_mc   = (isset($entries_by_mc) && is_array($entries_by_mc)) ? $entries_by_mc : array();
 
 $rows = array();
 $tot_tgt_mtr = 0; $tot_act_mtr = 0; $tot_act_kg = 0; $tot_bob = 0; $tot_scr = 0;
 $used_mc_ids = array();
-if ($mode === 'machines' && !empty($mc_list)) {
+if (($mode === 'machines' || $mode === 'single') && !empty($mc_list)) {
     foreach ($mc_list as $m) {
         $mid = intval($m['mc_id']);
         $used_mc_ids[$mid] = true;
@@ -107,15 +109,36 @@ if ($mode === 'machines' && !empty($mc_list)) {
             <option value="A" <?php if ($sel_sh === 'A') echo 'selected'; ?>>Shift A</option>
             <option value="B" <?php if ($sel_sh === 'B') echo 'selected'; ?>>Shift B</option>
         </select>
-        <select name="mode" onchange="this.form.submit()">
-            <option value="machines" <?php if ($mode === 'machines') echo 'selected'; ?>>Pre-fill Machines (<?php echo count($mc_list); ?>)</option>
-            <option value="blank" <?php if ($mode === 'blank') echo 'selected'; ?>>Blank Rows Only</option>
+        <select id="dpe_mc_sel" onchange="onDpeMcChange(this.value)">
+            <option value="blank" <?php if ($mode === 'blank') echo 'selected'; ?>>-- Blank Sheet (Handwrite) --</option>
+            <option value="machines" <?php if ($mode === 'machines') echo 'selected'; ?>>-- All Machines (<?php echo count($all_mcs); ?>) --</option>
+            <?php foreach ($all_mcs as $am): $amid = intval($am['mc_id']); ?>
+                <option value="mc_<?php echo $amid; ?>" <?php if ($mode === 'single' && $sel_mid === $amid) echo 'selected'; ?>>
+                    <?php echo htmlspecialchars($am['name']); ?>
+                </option>
+            <?php endforeach; ?>
         </select>
+        <input type="hidden" name="mode" id="dpe_mode_inp" value="<?php echo htmlspecialchars($mode); ?>">
+        <input type="hidden" name="mc_id" id="dpe_mc_id_inp" value="<?php echo intval($sel_mid); ?>">
         <button type="submit">Apply</button>
         <button type="button" onclick="window.print()">&#128424; Print A4 Landscape</button>
         <button type="button" style="background:#475569;" onclick="window.close()">Close</button>
     </form>
 </div>
+<script>
+function onDpeMcChange(v) {
+    var mInp = document.getElementById('dpe_mode_inp');
+    var idInp = document.getElementById('dpe_mc_id_inp');
+    if (v === 'blank' || v === 'machines') {
+        mInp.value = v;
+        idInp.value = '0';
+    } else if (v.indexOf('mc_') === 0) {
+        mInp.value = 'single';
+        idInp.value = v.replace('mc_', '');
+    }
+    mInp.form.submit();
+}
+</script>
 
 <div class="page">
     <table class="hdr">
@@ -212,5 +235,6 @@ if ($mode === 'machines' && !empty($mc_list)) {
         <div class="sig-box">VERIFIED BY — QA / M.R.<br><small style="font-weight:500;color:#64748b;">सत्यापन (गुणवत्ता / प्रबंधन प्रतिनिधि)</small></div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

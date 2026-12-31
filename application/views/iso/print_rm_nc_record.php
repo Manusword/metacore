@@ -232,5 +232,6 @@ function deleteManualNcRow(id, btn) {
     }).then(function(){ window.location.reload(); });
 }
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

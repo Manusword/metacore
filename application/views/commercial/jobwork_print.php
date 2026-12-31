@@ -53,5 +53,6 @@ th { background:#fff; font-weight:700; }
     </div>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

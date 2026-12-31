@@ -419,6 +419,7 @@
 <!-- ************************************************************************** -->
 
 This is Computer Generated Statement, Does not required Signature .......................................................
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 
 </html>

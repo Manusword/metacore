@@ -302,5 +302,6 @@ $is_rej    = $has_sup && $total < 60;
         </tr>
     </table>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -156,5 +156,6 @@ if ($row_cnt < 10 || $row_cnt > 30) $row_cnt = max(18, count($qc_list));
         <div class="sig-box">ERP Entry By &amp; Date</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

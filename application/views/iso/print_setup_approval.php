@@ -344,5 +344,6 @@ $cols = array('final_od', 'core_od', 'outer_od', 'no_wires', 'pitch', 'lay_dir',
     };
 })();
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

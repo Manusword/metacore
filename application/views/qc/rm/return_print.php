@@ -360,5 +360,6 @@ $has_chem = ($r['c_obs'] !== null || $r['mn_obs'] !== null || $r['si_obs'] !== n
 </div>
 
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

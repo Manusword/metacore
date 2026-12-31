@@ -155,5 +155,6 @@ function chgDprZoom(delta) {
     if (lbl) lbl.textContent = dprZoom + '%';
 }
 </script>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

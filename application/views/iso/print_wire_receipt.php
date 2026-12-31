@@ -148,5 +148,6 @@ $blank_cnt = max(0, 12 - count($list));
         <div class="sig-box">Approved By (M.R. / GM)</div>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

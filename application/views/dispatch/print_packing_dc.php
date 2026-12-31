@@ -163,5 +163,6 @@ td { padding:7px 8px; border:1px solid #cbd5e1; }
     </div>
 </div>
 <?php $this->load->view('main/print_validator'); ?>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

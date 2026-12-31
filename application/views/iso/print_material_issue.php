@@ -121,5 +121,6 @@ $blank_rows = max(0, 18 - count($list));
         <span>APPROVED BY: ___________________________</span>
     </div>
 </div>
+<?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>
