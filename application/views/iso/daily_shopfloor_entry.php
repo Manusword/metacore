@@ -133,12 +133,23 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
     .mc-pill {
         border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 700;
         cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 6px;
-        border: 1px solid var(--ok-bd); background: var(--ok-bg); color: var(--ok-fg);
+        border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+        transition: all 0.1s ease;
+    }
+    .mc-pill.is-ok {
+        border-color: var(--ok-bd); background: var(--ok-bg); color: var(--ok-fg);
+    }
+    .mc-pill.is-ng {
+        border-color: var(--ng-bd); background: var(--ng-bg); color: var(--ng-fg);
     }
     .mc-pill.is-off {
         border-color: var(--off-bd); background: var(--off-bg); color: var(--off-fg);
-        text-decoration: line-through; opacity: 0.85;
+        text-decoration: line-through; opacity: 0.88;
     }
+    .mc-mini-btn.st-ok { color: var(--ok-fg); border-color: var(--ok-bd); }
+    .mc-mini-btn.st-ng { color: var(--ng-fg); border-color: var(--ng-bd); }
+    .mc-mini-btn.st-off { color: var(--off-fg); }
+    .mc-mini-btn.st-clr { color: var(--muted); }
 
     /* Section Cards & Matrix Tables */
     .sheet-card {
@@ -332,20 +343,21 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
         <div class="mc-status-card" style="color:#b91c1c; font-weight:700;">No active machines found in Machine Master (`machine_list`).</div>
     <?php else: ?>
 
-    <!-- Quick Step-1 Bar: Toggle Which Machines Ran Today -->
+    <!-- Quick Step-1 Bar: 4-State Cycle per Machine -->
     <div class="mc-status-card">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
             <div style="font-size:12.5px; font-weight:800;">
-                1&#65039;&#8419; Quick Machine Running / Off Switch
+                1&#65039;&#8419; Quick Machine 4-Step Status Switch
                 <span style="font-weight:600; color:var(--muted); font-size:11.5px; margin-left:6px;">
-                    (Jo machine aaj band hai us par click karke <b>OFF (—)</b> kar dein, phir upar <b>"1-Click: All Running M/Cs OK"</b> dabayein! Kisi cell par click karke <b>✓ OK → ✗ NG → — OFF</b> badal sakte hain.)
+                    (Machine par click karke badlein: <b>1st Click = ✓ OK</b> &rarr; <b>2nd = ✗ Not OK</b> &rarr; <b>3rd = — M/C Not Running</b> &rarr; <b>4th = ○ Default Blank</b>)
                 </span>
             </div>
             <div style="font-size:11.5px; font-weight:700; color:var(--muted);">
                 Legend:
                 <span style="color:var(--ok-fg); font-weight:900;">&#10003; OK</span> &nbsp;|&nbsp;
-                <span style="color:var(--ng-fg); font-weight:900;">&#10007; NG (Problem)</span> &nbsp;|&nbsp;
-                <span style="color:var(--off-fg); font-weight:900;">&mdash; M/C Off</span>
+                <span style="color:var(--ng-fg); font-weight:900;">&#10007; Not OK</span> &nbsp;|&nbsp;
+                <span style="color:var(--off-fg); font-weight:900;">&mdash; M/C Off</span> &nbsp;|&nbsp;
+                <span style="color:var(--muted); font-weight:900;">&#9675; Blank</span>
             </div>
         </div>
         <div class="mc-pill-wrap">
@@ -356,8 +368,10 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                 $nxt_mid = ($m_i + 1 < $mc_total) ? intval($mcs[$m_i + 1]['mc_id']) : 0;
                 $nxt_mname = ($m_i + 1 < $mc_total) ? $mcs[$m_i + 1]['name'] : '';
             ?>
-                <div class="mc-pill" id="mcpill_<?php echo $mid; ?>" data-mc="<?php echo $mid; ?>" onclick="toggleMachineOff(<?php echo $mid; ?>)">
-                    <span class="mc-dot">&#9679;</span>
+                <div class="mc-pill" id="mcpill_<?php echo $mid; ?>" data-mc="<?php echo $mid; ?>" data-pill-st=""
+                     title="Click to cycle: ✓ OK → ✗ Not OK → — M/C Off → ○ Blank"
+                     onclick="cycleMachineStatus(<?php echo $mid; ?>)">
+                    <span class="mc-dot">&#9675;</span>
                     <span><?php echo htmlspecialchars($mc['name']); ?></span>
                     <?php if ($nxt_mid > 0): ?>
                         <span class="pill-mini-act" title="Copy ALL sheets of <?php echo htmlspecialchars($mc['name']); ?> ONLY to <?php echo htmlspecialchars($nxt_mname); ?> &rarr;"
@@ -433,8 +447,10 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                                     <span class="mc-th-stage"><?php echo htmlspecialchars($mc['process_stage']); ?></span>
                                 <?php endif; ?>
                                 <div class="mc-col-actions">
-                                    <button type="button" class="mc-mini-btn" title="Mark machine OK in this sheet" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'OK')">&#10003;</button>
-                                    <button type="button" class="mc-mini-btn" title="Mark machine OFF in this sheet" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'OFF')">&mdash;</button>
+                                    <button type="button" class="mc-mini-btn st-ok" title="1. Mark column ✓ OK" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'OK')">&#10003;</button>
+                                    <button type="button" class="mc-mini-btn st-ng" title="2. Mark column ✗ Not OK (NG)" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'NG')">&#10007;</button>
+                                    <button type="button" class="mc-mini-btn st-off" title="3. Mark column — Machine Off / Not Running" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'OFF')">&mdash;</button>
+                                    <button type="button" class="mc-mini-btn st-clr" title="4. Clear column to Default Blank" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, '')">&#9675;</button>
                                     <?php if ($nxt_mid_sec > 0): ?>
                                         <button type="button" class="mc-mini-btn cp-btn"
                                                 title="Copy this column (<?php echo htmlspecialchars($mc['name']); ?>) ONLY to next column (<?php echo htmlspecialchars($nxt_mn_sec); ?>) &rarr;"
@@ -718,15 +734,30 @@ function isSheetVisible(scode) {
     return el && el.style.display !== 'none';
 }
 
-function toggleMachineOff(mcId) {
-    var makeOff = !OFF_MACHINES[mcId];
-    OFF_MACHINES[mcId] = makeOff;
+function cycleMachineStatus(mcId) {
+    var pill = document.getElementById('mcpill_' + mcId);
+    var cur = pill ? (pill.getAttribute('data-pill-st') || '') : '';
+    var nxt = (cur === '') ? 'OK' : ((cur === 'OK') ? 'NG' : ((cur === 'NG') ? 'OFF' : ''));
+
     var cells = document.querySelectorAll('td.chk-cell[data-mc="' + mcId + '"]');
+    var visCells = [];
     for (var i = 0; i < cells.length; i++) {
         var sc = cells[i].getAttribute('data-sheet');
         if (sc === 'tpm' && !isSheetVisible('tpm')) continue;
-        renderCell(cells[i], makeOff ? 'OFF' : 'OK');
+        visCells.push(cells[i]);
     }
+    if (visCells.length) {
+        if (!ALL_COL_BACKUPS[mcId]) ALL_COL_BACKUPS[mcId] = [];
+        ALL_COL_BACKUPS[mcId].push(captureCellsSnapshot(visCells));
+        var ubtn = document.getElementById('mc_all_undo_' + mcId);
+        if (ubtn) ubtn.style.display = 'inline-flex';
+        pushGlobalUndo(visCells, 'Machine status ' + (nxt || 'Blank'));
+        for (var j = 0; j < visCells.length; j++) {
+            renderCell(visCells[j], nxt);
+        }
+    }
+    if (pill) pill.setAttribute('data-pill-st', nxt);
+    OFF_MACHINES[mcId] = (nxt === 'OFF');
     syncMachinePillsFromCells();
     markDirty();
 }
@@ -818,25 +849,52 @@ function toggleSectionBody(scode) {
 function syncMachinePillsFromCells() {
     var pills = document.querySelectorAll('.mc-pill');
     for (var i = 0; i < pills.length; i++) {
-        var mid = pills[i].getAttribute('data-mc');
+        var pill = pills[i];
+        var mid = pill.getAttribute('data-mc');
         var cells = document.querySelectorAll('td.chk-cell[data-mc="' + mid + '"]');
-        var total = 0, offCnt = 0;
+        var totalVis = 0, filled = 0, okCnt = 0, ngCnt = 0, offCnt = 0;
         for (var j = 0; j < cells.length; j++) {
+            var sc = cells[j].getAttribute('data-sheet');
+            if (sc === 'tpm' && !isSheetVisible('tpm')) continue;
+            totalVis++;
             var st = cells[j].getAttribute('data-st') || '';
             if (st !== '') {
-                total++;
-                if (st === 'OFF') offCnt++;
+                filled++;
+                if (st === 'OK') okCnt++;
+                else if (st === 'NG') ngCnt++;
+                else if (st === 'OFF') offCnt++;
             }
         }
-        var isOff = (total > 0 && total === offCnt);
-        OFF_MACHINES[mid] = isOff;
-        if (isOff) {
-            pills[i].classList.add('is-off');
-            pills[i].querySelector('.mc-dot').textContent = '—';
+        pill.classList.remove('is-ok', 'is-ng', 'is-off');
+        var dot = pill.querySelector('.mc-dot');
+        var pst = '';
+        if (filled === 0) {
+            pst = '';
+            if (dot) dot.textContent = '○';
+        } else if (offCnt === filled) {
+            pst = 'OFF';
+            pill.classList.add('is-off');
+            if (dot) dot.textContent = '—';
+        } else if (ngCnt === filled) {
+            pst = 'NG';
+            pill.classList.add('is-ng');
+            if (dot) dot.textContent = '✗';
+        } else if (okCnt === filled) {
+            pst = 'OK';
+            pill.classList.add('is-ok');
+            if (dot) dot.textContent = '✓';
+        } else if (ngCnt > 0) {
+            // Mixed with at least one NG: highlight red warning, next click moves to NG/OFF cleanly
+            pst = 'OK';
+            pill.classList.add('is-ng');
+            if (dot) dot.textContent = '✗';
         } else {
-            pills[i].classList.remove('is-off');
-            pills[i].querySelector('.mc-dot').textContent = '●';
+            pst = 'OK';
+            pill.classList.add('is-ok');
+            if (dot) dot.textContent = '✓';
         }
+        pill.setAttribute('data-pill-st', pst);
+        OFF_MACHINES[mid] = (pst === 'OFF');
     }
     updateLiveCounts();
 }
