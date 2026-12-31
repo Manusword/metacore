@@ -18,11 +18,11 @@ body { font-family: Arial, Helvetica, sans-serif; color:#0f172a; margin:0; paddi
 .sheet { max-width:840px; margin:0 auto; background:#fff; border:1px solid #cbd5e1; padding:22px 26px; }
 .hdr { display:flex; justify-content:space-between; border-bottom:3px solid #e37209; padding-bottom:10px; margin-bottom:14px; }
 .hdr h1 { margin:0; font-size:20px; }
-.badge { background:#0f172a; color:#fff; padding:5px 12px; border-radius:4px; font-weight:800; font-size:12px; letter-spacing:0.5px; }
+.badge { background:#f1f5f9; color:#0f172a; border:1.5px solid #0f172a; padding:5px 12px; border-radius:4px; font-weight:800; font-size:12px; letter-spacing:0.5px; }
 .meta { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; font-size:12.5px; }
 .box { border:1px solid #cbd5e1; border-radius:6px; padding:10px 12px; }
 table { width:100%; border-collapse:collapse; font-size:12px; margin-bottom:14px; }
-th { background:#0f172a; color:#fff; padding:7px 8px; text-align:left; border:1px solid #0f172a; }
+th { background:#e2e8f0; color:#0f172a; padding:7px 8px; text-align:left; border:1px solid #334155; font-weight:800; }
 td { padding:7px 8px; border:1px solid #cbd5e1; }
 .tr { text-align:right; }
 .tc { text-align:center; }

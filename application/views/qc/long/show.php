@@ -30,7 +30,6 @@
                                                             <option value=''>Select</option>
                                                             <option>A</option>
                                                             <option>B</option>
-                                                            <option>C</option>
                                                       </select>
                                           </div> 
 

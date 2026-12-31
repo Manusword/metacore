@@ -373,6 +373,7 @@ function saveMonthlyEbBill(e) {
     $.post("<?php echo base_url('index.php/Maintenance/save_monthly_eb_bill'); ?>", $('#monthlyEbBillForm').serialize(), function(res) {
         $('#btnEbSave').prop('disabled', false).text('💾 Save EB Bill');
         if (res && res.success) {
+            if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
             if (typeof fun_message === 'function') fun_message('success', 'Saved', res.message, 'toast-bottom-right');
             else alert(res.message);
             if (typeof showPage === 'function') showPage('Maintenance/add_meter_reading');
@@ -448,6 +449,7 @@ function saveEnergyReading() {
     $.post("<?php echo base_url('index.php/Maintenance/meter_reading_save'); ?>", $('#energyReadingForm').serialize(), function(res) {
         $('#btnEngSave').prop('disabled', false).text('💾 Save Gate Reading');
         if (res && res.success) {
+            if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
             if (typeof fun_message === 'function') fun_message('success', 'Saved', res.message, 'toast-bottom-right');
             setTimeout(function() {
                 window.location.href = "<?php echo base_url('index.php/Welcome/home?Maintenance/list_meter_reading'); ?>";

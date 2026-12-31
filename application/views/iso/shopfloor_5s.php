@@ -3,6 +3,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
         <h2 style="margin:0; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">🧹 5S Audit, 🦺 Safety / Fire &amp; 💡 Kaizen Hub</h2>
         <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+            <a href="<?php echo site_url('Iso/daily_shopfloor_entry'); ?>" target="_blank" rel="noopener" class="iso-btn" style="background:#16a34a;color:#fff;font-weight:800;">&#9889; Date-Wise All-Machine Check &#8599;</a>
             <span class="iso-pill iso-pill-ok" style="font-size:11.5px; padding:4px 10px;">🦺 Accident-Free Days: <strong><?php echo intval($safe_days ?? 0); ?></strong></span>
             <button type="button" class="iso-btn iso-btn-primary" onclick="$('#f5sForm')[0].reset(); $('#m5sModal').modal('show');">+ 5S Audit</button>
             <button type="button" class="iso-btn iso-btn-sec" onclick="$('#fSafForm')[0].reset(); $('#mSafModal').modal('show');">+ Safety Event</button>

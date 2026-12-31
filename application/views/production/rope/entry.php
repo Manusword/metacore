@@ -964,6 +964,7 @@ if (!empty($active_plans)) {
             $('#rope_pro_save, .rpe-save-next-btn').prop('disabled', false);
 
             if (resp === 'Save' || resp === 'Update') {
+                if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                 fun_message('success', resp, 'Production Entry ' + (resp === 'Save' ? 'Saved' : 'Updated') + ' & Stock Synced!', 'toast-bottom-right');
                 if (stayForNext) {
                     // Keep Date & Shift, clear machine/output for ultra-fast next machine entry

@@ -8,6 +8,16 @@ $eff_dt = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effecti
 $sel_mo = $month ?? date('Y-m');
 $mcs = isset($machines) && is_array($machines) ? $machines : array();
 $sel_mc = trim((string)($mc_name ?? ''));
+$disp_mc = ($sel_mc === '__blank__') ? '' : ($sel_mc === 'ALL' ? 'ALL MACHINES (SUMMARY)' : $sel_mc);
+$sd_marks = (isset($sheet_data['marks']) && is_array($sheet_data['marks'])) ? $sheet_data['marks'] : array();
+$sd_sup   = (isset($sheet_data['sup_init']) && is_array($sheet_data['sup_init'])) ? $sheet_data['sup_init'] : array();
+$sd_rem   = (isset($sheet_data['remarks_arr']) && is_array($sheet_data['remarks_arr'])) ? $sheet_data['remarks_arr'] : array();
+$fmt_cell = function($st) {
+    if ($st === 'OK')  return '<span style="color:#15803d;font-weight:900;font-size:11px;">&#10003;</span>';
+    if ($st === 'NG')  return '<span style="color:#b91c1c;font-weight:900;font-size:11px;">&#10007;</span>';
+    if ($st === 'OFF') return '<span style="color:#64748b;font-weight:700;">&mdash;</span>';
+    return '';
+};
 $points = array(
     'कार्य करने की विधि मशीन पर है? (Work instruction available at machine?)',
     'ऑपरेटर कार्यविधि अनुसार कार्य करता है? (Operator follows work instruction?)',
@@ -48,11 +58,16 @@ $points = array(
 <div class="toolbar">
     <strong><?php echo htmlspecialchars($doc_no); ?> — Daily Line Audit Check Sheet</strong>
     <form method="get" style="display:flex;gap:6px;align-items:center;margin:0;flex-wrap:wrap;">
+        <a href="<?php echo site_url('Iso/daily_shopfloor_entry?date=' . urlencode($sel_mo === date('Y-m') ? date('Y-m-d') : ($sel_mo . '-01'))); ?>" target="_blank" rel="noopener"
+           style="background:#16a34a; color:#fff; text-decoration:none; border-radius:5px; padding:5px 11px; font-weight:800; font-size:11.5px;">
+            &#9889; Date-Wise All-Machine Entry &#8599;
+        </a>
         <input type="month" name="month" value="<?php echo htmlspecialchars($sel_mo); ?>">
         <select name="mc_name">
-            <option value="">All / Blank M/C</option>
+            <option value="ALL" <?php echo (strcasecmp($sel_mc, 'ALL') === 0) ? 'selected' : ''; ?>>-- All Machines (Combined) --</option>
+            <option value="__blank__" <?php echo ($sel_mc === '__blank__' || $sel_mc === '') ? 'selected' : ''; ?>>-- Blank / Handwrite --</option>
             <?php foreach ($mcs as $mc): ?>
-                <option <?php echo ($sel_mc === $mc['name']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($mc['name']); ?></option>
+                <option value="<?php echo htmlspecialchars($mc['name']); ?>" <?php echo ($sel_mc === $mc['name']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($mc['name']); ?></option>
             <?php endforeach; ?>
         </select>
         <button type="submit">Apply</button>
@@ -83,7 +98,7 @@ $points = array(
     <div class="meta">
         <span>MONTH : <?php echo strtoupper(date('M Y', strtotime($sel_mo . '-01'))); ?></span>
         <span>SECTION : ______________________</span>
-        <span>M/C NO. : <?php echo htmlspecialchars($sel_mc !== '' ? $sel_mc : '________________'); ?></span>
+        <span>M/C NO. : <?php echo htmlspecialchars($disp_mc !== '' ? $disp_mc : '________________'); ?></span>
         <span>AUDITOR : ______________________</span>
     </div>
     <table class="tbl">
@@ -95,20 +110,22 @@ $points = array(
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($points as $i => $pt): ?>
+            <?php foreach ($points as $i => $pt): $pidx = $i + 1; ?>
             <tr>
-                <td style="text-align:center;font-weight:800;"><?php echo $i + 1; ?></td>
+                <td style="text-align:center;font-weight:800;"><?php echo $pidx; ?></td>
                 <td style="padding-left:6px;font-weight:600;"><?php echo htmlspecialchars($pt); ?></td>
-                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"></td><?php endfor; ?>
+                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"><?php echo $fmt_cell($sd_marks[$pidx . '|' . $d] ?? ''); ?></td><?php endfor; ?>
             </tr>
             <?php endforeach; ?>
             <tr style="background:#f8fafc;font-weight:800;">
                 <td colspan="2" style="padding-left:6px;height:28px;">Supervisor Sign.</td>
-                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"></td><?php endfor; ?>
+                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day" style="font-size:7.5px;"><?php echo htmlspecialchars($sd_sup[(string)$d] ?? ''); ?></td><?php endfor; ?>
             </tr>
             <tr>
                 <td colspan="2" style="padding-left:6px;height:54px;vertical-align:top;font-weight:800;">Remarks :</td>
-                <td colspan="31"></td>
+                <td colspan="31" style="text-align:left; padding:5px 8px; vertical-align:top; font-weight:600;">
+                    <?php echo !empty($sd_rem) ? htmlspecialchars(implode('  |  ', $sd_rem)) : ''; ?>
+                </td>
             </tr>
         </tbody>
     </table>

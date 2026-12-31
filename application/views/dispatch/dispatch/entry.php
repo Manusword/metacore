@@ -1666,6 +1666,7 @@ if ($is_edit && $cur_customer > 0) {
             var r = $.trim(resp);
             $('#dsp_wait').hide();
             if (r === 'Save' || r === 'Update') {
+                if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                 if (typeof fun_message === 'function') fun_message('success', r, 'Dispatch Invoice Saved Successfully', 'toast-bottom-right');
                 showPage('Dispatch/dispatch_list');
             } else {

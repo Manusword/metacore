@@ -20,12 +20,20 @@ $v_mat_type    = isset($hdr['material_type']) ? $hdr['material_type'] : 'GI';
 $v_cons        = isset($hdr['construction']) ? $hdr['construction'] : '';
 $v_size        = isset($hdr['finish_size']) ? $hdr['finish_size'] : '';
 $v_area        = isset($hdr['metallic_area']) ? $hdr['metallic_area'] : '';
-$def_insp_name = trim((string)$this->session->userdata('login_emp_name'));
-if ($def_insp_name === '') $def_insp_name = trim((string)$this->session->userdata('user_name'));
-if ($def_insp_name === '') $def_insp_name = trim((string)$this->session->userdata('login_emp_id'));
-$v_operator    = isset($hdr['operator1']) ? $hdr['operator1'] : '';
-$v_inspector   = ($is_edit && isset($hdr['inspector_name'])) ? $hdr['inspector_name'] : $def_insp_name;
+$def_insp_name = trim(preg_replace('/\([^)]*\)/', '', (string)$this->session->userdata('login_emp_name')));
+if ($def_insp_name === '') $def_insp_name = trim(preg_replace('/\([^)]*\)/', '', (string)$this->session->userdata('login_username')));
+if ($def_insp_name === '') $def_insp_name = trim(preg_replace('/\([^)]*\)/', '', (string)$this->session->userdata('user_name')));
+$emp_names_clean = array();
+if (!empty($employees) && is_array($employees)) {
+    foreach ($employees as $em) {
+        $fn = trim((string)($em['full_name'] ?? ''));
+        if ($fn !== '') $emp_names_clean[] = $fn;
+    }
+}
+$v_operator    = trim(preg_replace('/\([^)]*\)/', '', isset($hdr['operator1']) ? (string)$hdr['operator1'] : ''));
+$v_inspector   = trim(preg_replace('/\([^)]*\)/', '', ($is_edit && isset($hdr['inspector_name'])) ? (string)$hdr['inspector_name'] : $def_insp_name));
 $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
+$pend_run_cnt  = is_array($prod_entries) ? count($prod_entries) : 0;
 ?>
 <style>
     .qct-wrap { color: var(--erp-text); padding-bottom: 28px; }
@@ -109,6 +117,29 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
     .live-stat.pass { background: var(--erp-green-soft); color: var(--erp-green); border-color: rgba(34,197,94,.3); }
     .live-stat.dev  { background: var(--erp-amber-soft); color: var(--erp-amber); border-color: rgba(245,158,11,.3); }
     .live-stat.fail { background: var(--erp-red-soft);   color: var(--erp-red);   border-color: rgba(239,68,68,.3); }
+    .qct-pend-red {
+        display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+        font-size: 11px; font-weight: 800; background: #fee2e2; color: #b91c1c; border: 1px solid #ef4444;
+    }
+    html[data-theme="dark"] .qct-pend-red {
+        background: rgba(239, 68, 68, 0.24); color: #fecaca; border-color: #f87171;
+    }
+    .qct-pend-ok {
+        display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px;
+        font-size: 11px; font-weight: 800; background: var(--erp-green-soft); color: var(--erp-green); border: 1px solid rgba(34,197,94,.4);
+    }
+    .th-spec-lim {
+        display: block; font-size: 9.5px; font-weight: 800; color: #0284c7;
+        text-transform: none; letter-spacing: 0; margin-top: 2px;
+    }
+    html[data-theme="dark"] .th-spec-lim { color: #38bdf8; }
+    .cell-cp-wrap { display: flex; align-items: center; gap: 2px; }
+    .cp-mini {
+        border: 1px solid var(--erp-border-strong); background: var(--erp-surface-2); color: var(--erp-text-muted);
+        border-radius: 4px; font-size: 10px; font-weight: 800; padding: 1px 4px; cursor: pointer; line-height: 1.2;
+    }
+    .cp-mini:hover { border-color: #e37209; color: #e37209; }
+    .cp-mini.undo { color: #0284c7; border-color: rgba(2,132,199,0.5); display: none; }
 </style>
 
 <div class="main-content qct-wrap">
@@ -119,6 +150,11 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
                 <i class="i-Check text-primary"></i>
                 <span><?php echo $is_edit ? 'Edit Spool / Coil QC Inspection' : 'Wire Rope &amp; Strand — Unified Spool / Coil QC Inspection'; ?></span>
                 <?php if ($v_batch_no !== '') { ?><span class="qct-pill"><?php echo htmlspecialchars($v_batch_no); ?></span><?php } ?>
+                <?php if ($pend_run_cnt > 0): ?>
+                    <span class="qct-pend-red">&#128308; <?php echo $pend_run_cnt; ?> Pending Production Run(s)</span>
+                <?php else: ?>
+                    <span class="qct-pend-ok">&#10003; 0 Pending Runs</span>
+                <?php endif; ?>
             </h3>
             <p>Directly linked to Production Runs (`No. of Spools / Reels`) &mdash; Enter spool-wise Dia, Lay, Breaking Load (TTM kgf / kN) &amp; UTS with live Internal &amp; External Customer Spec comparison</p>
         </div>
@@ -145,7 +181,14 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
             <div class="row mb-2">
                 <div class="col-lg-8 col-md-12 mb-2">
                     <div class="d-flex align-items-center justify-content-between mb-1" style="gap:8px; flex-wrap:wrap;">
-                        <label class="mb-0">Pending QC Production Runs (<span id="qct_pend_cnt"><?php echo count($prod_entries); ?></span> Pending &mdash; Already QC-saved runs auto-hide)</label>
+                        <label class="mb-0">
+                            Pending QC Production Runs
+                            <?php if ($pend_run_cnt > 0): ?>
+                                <span class="qct-pend-red" style="padding:1px 8px; font-size:10px;"><span id="qct_pend_cnt"><?php echo $pend_run_cnt; ?></span> Pending</span>
+                            <?php else: ?>
+                                <span class="qct-pend-ok" style="padding:1px 8px; font-size:10px;"><span id="qct_pend_cnt">0</span> Pending</span>
+                            <?php endif; ?>
+                        </label>
                         <input type="text" id="qct_prod_filter" class="form-control" style="width:210px; height:26px; font-size:11px; padding:2px 8px;" placeholder="Filter by Date / Machine / Plan..." oninput="filterPendingProdRuns(this.value)">
                     </div>
                     <select class="form-control" name="prod_entry_id" id="qct_prod_entry_id" onchange="onSelectProductionEntry(this.value)">
@@ -189,7 +232,6 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
                     <select class="form-control" name="shift" id="qct_shift">
                         <option value="A" <?php echo ($v_shift === 'A') ? 'selected' : ''; ?>>A</option>
                         <option value="B" <?php echo ($v_shift === 'B') ? 'selected' : ''; ?>>B</option>
-                        <option value="C" <?php echo ($v_shift === 'C') ? 'selected' : ''; ?>>C</option>
                     </select>
                 </div>
                 <div class="col-lg-2 col-md-6 mb-2">
@@ -248,11 +290,25 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
                 </div>
                 <div class="col-lg-2 col-md-3 mb-2">
                     <label>Operator</label>
-                    <input type="text" class="form-control" name="operator1" id="qct_operator1" value="<?php echo htmlspecialchars($v_operator); ?>" placeholder="Operator name">
+                    <input type="text" list="qct_emp_datalist" class="form-control" name="operator1" id="qct_operator1" value="<?php echo htmlspecialchars($v_operator); ?>" placeholder="Select / Type Operator">
                 </div>
                 <div class="col-lg-2 col-md-3 mb-2">
                     <label>QC Inspector</label>
-                    <input type="text" class="form-control" name="inspector_name" id="qct_inspector" value="<?php echo htmlspecialchars($v_inspector); ?>" placeholder="Lab QC Engineer">
+                    <select class="form-control" name="inspector_name" id="qct_inspector">
+                        <?php if ($v_inspector !== ''): ?>
+                            <option value="<?php echo htmlspecialchars($v_inspector); ?>" selected><?php echo htmlspecialchars($v_inspector); ?></option>
+                        <?php else: ?>
+                            <option value="">-- Select Inspector --</option>
+                        <?php endif; ?>
+                        <?php foreach ($emp_names_clean as $emn): if (strcasecmp($emn, $v_inspector) === 0) continue; ?>
+                            <option value="<?php echo htmlspecialchars($emn); ?>"><?php echo htmlspecialchars($emn); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <datalist id="qct_emp_datalist">
+                        <?php foreach ($emp_names_clean as $emn): ?>
+                            <option value="<?php echo htmlspecialchars($emn); ?>"></option>
+                        <?php endforeach; ?>
+                    </datalist>
                 </div>
                 <div class="col-lg-4 col-md-12 mb-2">
                     <label>Batch QC Remarks</label>
@@ -309,18 +365,18 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
                             <th>Wt (Kg)</th>
                             <th>Length (m)</th>
                             <th>Joints</th>
-                            <th>Obs. Dia (mm)*</th>
-                            <th>Lay (mm)</th>
-                            <th>BL (kgf) TTM</th>
-                            <th>BL (kN)</th>
-                            <th>UTS (MPa)</th>
-                            <th>Elong %</th>
-                            <th>Zinc (g/m&sup2;)</th>
+                            <th>Obs. Dia (mm)*<span class="th-spec-lim" id="th_lim_dia"></span></th>
+                            <th>Lay (mm)<span class="th-spec-lim" id="th_lim_lay"></span></th>
+                            <th>BL (kgf) TTM<span class="th-spec-lim" id="th_lim_kgf"></span></th>
+                            <th>BL (kN)<span class="th-spec-lim" id="th_lim_kn"></span></th>
+                            <th>UTS (MPa)<span class="th-spec-lim" id="th_lim_uts"></span></th>
+                            <th>Elong %<span class="th-spec-lim" id="th_lim_elong"></span></th>
+                            <th>Zinc (g/m&sup2;)<span class="th-spec-lim" id="th_lim_zn"></span></th>
                             <th>Surface</th>
                             <th>Spec Match (Live)</th>
                             <th>QC Decision*</th>
                             <th>NC / Deviation Reason</th>
-                            <th></th>
+                            <th>Act</th>
                         </tr>
                     </thead>
                     <tbody id="qct_spool_tbody"></tbody>
@@ -374,9 +430,19 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
         }
 
         if (!intS) {
+            $('#th_lim_dia, #th_lim_lay, #th_lim_kgf, #th_lim_kn, #th_lim_uts, #th_lim_elong, #th_lim_zn').text('');
             box.html('<div style="color:var(--erp-amber); font-size:12px; font-weight:700;">No Specification Standard found in Spec Master for this Product + Grade + Construction yet. Readings will still save normally.</div>');
             return;
         }
+
+        // Populate inline spec limits directly under each column header
+        var refHeaderS = getActiveExtSpec() || intS;
+        $('#th_lim_dia').text((parseFloat(refHeaderS.min_size) > 0 || parseFloat(refHeaderS.max_size) > 0) ? (parseFloat(refHeaderS.min_size).toFixed(3) + '–' + parseFloat(refHeaderS.max_size).toFixed(3)) : '');
+        $('#th_lim_lay').text((parseFloat(refHeaderS.lay_length_min) > 0 || parseFloat(refHeaderS.lay_length_max) > 0) ? (parseFloat(refHeaderS.lay_length_min).toFixed(1) + '–' + parseFloat(refHeaderS.lay_length_max).toFixed(1)) : '');
+        $('#th_lim_kgf').text(parseFloat(refHeaderS.bl_min_kgf) > 0 ? ('≥ ' + parseFloat(refHeaderS.bl_min_kgf).toFixed(1)) : '');
+        $('#th_lim_kn').text(parseFloat(refHeaderS.bl_min_kn) > 0 ? ('≥ ' + parseFloat(refHeaderS.bl_min_kn).toFixed(3)) : '');
+        $('#th_lim_uts').text(parseFloat(refHeaderS.uts_min) > 0 ? ('≥ ' + parseFloat(refHeaderS.uts_min).toFixed(0)) : '');
+        $('#th_lim_zn').text(parseFloat(refHeaderS.zinc_coating_min) > 0 ? ('≥ ' + parseFloat(refHeaderS.zinc_coating_min).toFixed(0)) : '');
 
         $('#qct_spec_id').val(intS.id);
         if (parseFloat(intS.metallic_area) > 0 && (!parseFloat($('#qct_metallic_area').val()) || parseFloat($('#qct_metallic_area').val()) <= 0)) {
@@ -598,24 +664,32 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
         var surf = d.surface_check || 'OK';
         var dec  = d.qc_decision || 'Pass';
 
-        var delBtnHtml = dispId > 0
-            ? '<span class="qct-b pass" title="Dispatched on Invoice #' + dispId + ' — ID &amp; QR Protected">DISP</span>'
-            : '<button type="button" class="qct-btn danger" style="padding:3px 7px;" onclick="removeSpoolRow(' + r + ')">&times;</button>';
+        var delBtnHtml = '<div style="display:flex;align-items:center;gap:3px;">' +
+            '<button type="button" class="cp-mini" title="Copy all readings from row above (except Spool No.)" onclick="copySpoolRowFromAbove(' + r + ')">&#10697;</button>' +
+            (dispId > 0
+                ? '<span class="qct-b pass" title="Dispatched on Invoice #' + dispId + ' — ID &amp; QR Protected">DISP</span>'
+                : '<button type="button" class="qct-btn danger" style="padding:2px 6px;" onclick="removeSpoolRow(' + r + ')">&times;</button>') +
+            '</div>';
+
+        function cpBtn(colName) {
+            return '<button type="button" class="cp-mini" title="Copy this value ONLY to the next row below" onclick="copySpoolCellNext(this,\'' + colName + '\')">&#8595;</button>' +
+                   '<button type="button" class="cp-mini undo" title="Undo copied value (restore original)" onclick="undoSpoolCellCopy(this,\'' + colName + '\')">&#8679;</button>';
+        }
 
         var tr = '' +
         '<tr id="sp_row_' + r + '" data-ridx="' + r + '" data-dispid="' + dispId + '">' +
             '<td style="color:var(--erp-text-muted); font-weight:700;">' + r + '</td>' +
             '<td><input type="hidden" name="coil_db_id[]" value="' + dbId + '"><input type="text" class="form-control" name="coil_no[]" value="' + $('<div>').text(cno).html() + '" style="width:74px; font-weight:700;"></td>' +
-            '<td><input type="number" step="0.01" class="form-control" id="sp_wt_' + r + '" name="coil_weight[]" value="' + (d.coil_weight || '') + '" style="width:66px;" oninput="autoEstSpoolLen(' + r + ')"></td>' +
-            '<td><input type="number" step="0.1" class="form-control" id="sp_len_' + r + '" name="coil_length[]" value="' + (d.length_mtr && parseFloat(d.length_mtr) > 0 ? parseFloat(d.length_mtr) : '') + '" style="width:74px;" placeholder="Mtrs"></td>' +
-            '<td><input type="number" step="1" min="0" class="form-control" name="coil_joints[]" value="' + (d.no_of_joints !== undefined && d.no_of_joints !== null ? parseInt(d.no_of_joints, 10) : 0) + '" style="width:52px;" placeholder="0"></td>' +
-            '<td><input type="number" step="0.001" class="form-control" id="sp_dia_' + r + '" name="coil_dia[]" value="' + (d.finish_size || '') + '" style="width:76px;" oninput="evalSpoolRow(' + r + ',true)"></td>' +
-            '<td><input type="number" step="0.1" class="form-control" id="sp_lay_' + r + '" name="coil_lay[]" value="' + (d.lay_length || '') + '" style="width:66px;" oninput="evalSpoolRow(' + r + ',true)"></td>' +
-            '<td><input type="number" step="0.1" class="form-control" id="sp_kgf_' + r + '" name="coil_bl_kgf[]" value="' + (d.breaking_load || '') + '" style="width:78px; font-weight:700;" placeholder="kgf" oninput="syncSpoolForce(' + r + ',\'kgf\')"></td>' +
-            '<td><input type="number" step="0.001" class="form-control" id="sp_kn_' + r + '" name="coil_bl_kn[]" value="' + (d.breaking_load_kn || '') + '" style="width:74px;" placeholder="kN" oninput="syncSpoolForce(' + r + ',\'kn\')"></td>' +
-            '<td><input type="number" step="0.1" class="form-control" id="sp_uts_' + r + '" name="coil_uts[]" value="' + (d.uts || '') + '" style="width:74px;" placeholder="MPa" oninput="syncSpoolForce(' + r + ',\'uts\')"></td>' +
-            '<td><input type="number" step="0.1" class="form-control" name="coil_elong[]" value="' + (d.elongation_pct || '') + '" style="width:60px;" placeholder="%"></td>' +
-            '<td><input type="number" step="0.5" class="form-control" id="sp_zn_' + r + '" name="coil_zinc[]" value="' + (d.zinc_coating || '') + '" style="width:64px;" placeholder="g/m2" oninput="evalSpoolRow(' + r + ',true)"></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.01" class="form-control" id="sp_wt_' + r + '" name="coil_weight[]" value="' + (d.coil_weight || '') + '" style="width:62px;" oninput="autoEstSpoolLen(' + r + ')">' + cpBtn('coil_weight[]') + '</div></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.1" class="form-control" id="sp_len_' + r + '" name="coil_length[]" value="' + (d.length_mtr && parseFloat(d.length_mtr) > 0 ? parseFloat(d.length_mtr) : '') + '" style="width:68px;" placeholder="Mtrs">' + cpBtn('coil_length[]') + '</div></td>' +
+            '<td><input type="number" step="1" min="0" class="form-control" name="coil_joints[]" value="' + (d.no_of_joints !== undefined && d.no_of_joints !== null ? parseInt(d.no_of_joints, 10) : 0) + '" style="width:50px;" placeholder="0"></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.001" class="form-control" id="sp_dia_' + r + '" name="coil_dia[]" value="' + (d.finish_size || '') + '" style="width:70px;" oninput="evalSpoolRow(' + r + ',true)">' + cpBtn('coil_dia[]') + '</div></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.1" class="form-control" id="sp_lay_' + r + '" name="coil_lay[]" value="' + (d.lay_length || '') + '" style="width:62px;" oninput="evalSpoolRow(' + r + ',true)">' + cpBtn('coil_lay[]') + '</div></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.1" class="form-control" id="sp_kgf_' + r + '" name="coil_bl_kgf[]" value="' + (d.breaking_load || '') + '" style="width:72px; font-weight:700;" placeholder="kgf" oninput="syncSpoolForce(' + r + ',\'kgf\')">' + cpBtn('coil_bl_kgf[]') + '</div></td>' +
+            '<td><input type="number" step="0.001" class="form-control" id="sp_kn_' + r + '" name="coil_bl_kn[]" value="' + (d.breaking_load_kn || '') + '" style="width:70px;" placeholder="kN" oninput="syncSpoolForce(' + r + ',\'kn\')"></td>' +
+            '<td><input type="number" step="0.1" class="form-control" id="sp_uts_' + r + '" name="coil_uts[]" value="' + (d.uts || '') + '" style="width:70px;" placeholder="MPa" oninput="syncSpoolForce(' + r + ',\'uts\')"></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.1" class="form-control" name="coil_elong[]" value="' + (d.elongation_pct || '') + '" style="width:56px;" placeholder="%">' + cpBtn('coil_elong[]') + '</div></td>' +
+            '<td><div class="cell-cp-wrap"><input type="number" step="0.5" class="form-control" id="sp_zn_' + r + '" name="coil_zinc[]" value="' + (d.zinc_coating || '') + '" style="width:60px;" placeholder="g/m2" oninput="evalSpoolRow(' + r + ',true)">' + cpBtn('coil_zinc[]') + '</div></td>' +
             '<td>' +
                 '<select class="form-control" id="sp_surf_' + r + '" name="coil_surface[]" style="width:86px;" onchange="evalSpoolRow(' + r + ',true)">' +
                     '<option value="OK"' + (surf === 'OK' ? ' selected' : '') + '>OK</option>' +
@@ -642,6 +716,52 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
             '<td>' + delBtnHtml + '</td>' +
         '</tr>';
         $('#qct_spool_tbody').append(tr);
+        evalSpoolRow(r, false);
+        updateLiveStats();
+    }
+
+    function copySpoolCellNext(btn, colName) {
+        var $curTr = $(btn).closest('tr');
+        var $nxtTr = $curTr.next('tr');
+        if (!$nxtTr.length) return;
+        var $src = $curTr.find('[name="' + colName + '"]');
+        var $dst = $nxtTr.find('[name="' + colName + '"]');
+        if (!$src.length || !$dst.length) return;
+        if ($dst.attr('data-orig-val') === undefined) {
+            $dst.attr('data-orig-val', $dst.val() || '');
+        }
+        $dst.val($src.val());
+        $nxtTr.find('.cp-mini.undo').filter(function(){ return $(this).prev('.cp-mini').attr('onclick').indexOf(colName) !== -1; }).show();
+        var nr = $nxtTr.data('ridx');
+        if (colName === 'coil_bl_kgf[]') syncSpoolForce(nr, 'kgf');
+        else if (colName === 'coil_weight[]') autoEstSpoolLen(nr);
+        else evalSpoolRow(nr, true);
+        updateLiveStats();
+    }
+
+    function undoSpoolCellCopy(btn, colName) {
+        var $tr = $(btn).closest('tr');
+        var $dst = $tr.find('[name="' + colName + '"]');
+        if ($dst.length && $dst.attr('data-orig-val') !== undefined) {
+            $dst.val($dst.attr('data-orig-val'));
+            $dst.removeAttr('data-orig-val');
+        }
+        $(btn).hide();
+        var r = $tr.data('ridx');
+        if (colName === 'coil_bl_kgf[]') syncSpoolForce(r, 'kgf');
+        else evalSpoolRow(r, true);
+        updateLiveStats();
+    }
+
+    function copySpoolRowFromAbove(r) {
+        var $cur = $('#sp_row_' + r);
+        var $prev = $cur.prev('tr');
+        if (!$prev.length) return;
+        var cols = ['coil_weight[]','coil_length[]','coil_joints[]','coil_dia[]','coil_lay[]','coil_bl_kgf[]','coil_bl_kn[]','coil_uts[]','coil_elong[]','coil_zinc[]','coil_surface[]','coil_decision[]'];
+        for (var i = 0; i < cols.length; i++) {
+            var v = $prev.find('[name="' + cols[i] + '"]').val();
+            if (v !== undefined) $cur.find('[name="' + cols[i] + '"]').val(v);
+        }
         evalSpoolRow(r, false);
         updateLiveStats();
     }
@@ -862,6 +982,7 @@ $v_remarks     = isset($hdr['remarks']) ? $hdr['remarks'] : '';
             success: function(res) {
                 btn.prop('disabled', false).html('<i class="i-Yes"></i> <?php echo $is_edit ? "Update QC Inspection Batch" : "Save Spool-Wise QC Inspection"; ?>');
                 if (res && res.status === 'success') {
+                    if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                     if (typeof fun_message === 'function') fun_message('success', 'QC Saved', res.message, 'toast-bottom-right');
                     else alert(res.message);
                     setTimeout(function() { qctGo('Qc/list_test1'); }, 650);

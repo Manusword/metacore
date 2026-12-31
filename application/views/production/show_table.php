@@ -1,6 +1,30 @@
 <?php
 $rows = (isset($res2) && is_array($res2)) ? $res2 : array();
 
+// Map active Spool QC Inspection batches (qc_log_test) by prod_entry_id so FG runs pending QC stand out clearly
+$qc_done_map = array();
+$prod_ids = array();
+foreach ($rows as $rr) {
+    $pid_tmp = intval($rr['entry_id'] ?? 0);
+    if ($pid_tmp > 0) $prod_ids[] = $pid_tmp;
+}
+if (!empty($prod_ids) && $this->db->table_exists('qc_log_test')) {
+    $qrows = $this->db->select('id, prod_entry_id, qc_batch_no')
+        ->where('status', 'Active')
+        ->where_in('prod_entry_id', array_unique($prod_ids))
+        ->get('qc_log_test')->result_array();
+    foreach ($qrows as $qr) {
+        $qc_done_map[intval($qr['prod_entry_id'])] = $qr;
+    }
+}
+$pending_fg_qc_cnt = 0;
+foreach ($rows as $rr) {
+    $st_tmp = !empty($rr['stock_target']) ? $rr['stock_target'] : 'FG';
+    if ($st_tmp === 'FG' && empty($qc_done_map[intval($rr['entry_id'] ?? 0)])) {
+        $pending_fg_qc_cnt++;
+    }
+}
+
 $tot_kg = 0; $tot_fg_kg = 0; $tot_wip_kg = 0;
 $tot_mtrs = 0; $tot_tgt_mtrs = 0;
 $tot_spools = 0; $tot_scrap = 0;
@@ -110,7 +134,36 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
         outline-offset: -1px;
         background: rgba(220, 38, 38, 0.09) !important;
     }
+    .prt-row-qcpend {
+        background: rgba(239, 68, 68, 0.055);
+    }
+    html[data-theme="dark"] .prt-row-qcpend {
+        background: rgba(239, 68, 68, 0.11);
+    }
+    .prt-qcpend-btn {
+        background: #fee2e2; border: 1px solid #ef4444; color: #b91c1c !important;
+        padding: 3px 8px; border-radius: 4px; font-size: 10.5px; font-weight: 800; text-decoration: none !important;
+    }
+    html[data-theme="dark"] .prt-qcpend-btn {
+        background: rgba(239, 68, 68, 0.25); border-color: #f87171; color: #fecaca !important;
+    }
+    .prt-lot-pill {
+        display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 4px;
+        font-size: 10px; font-weight: 700; background: rgba(14,165,233,0.14); color: #0369a1;
+        border: 1px solid rgba(14,165,233,0.35);
+    }
+    html[data-theme="dark"] .prt-lot-pill { color: #7dd3fc; }
 </style>
+
+<?php if ($pending_fg_qc_cnt > 0): ?>
+<div style="margin-bottom:12px; padding:9px 14px; border-radius:9px; border:1px solid #ef4444; background:rgba(239,68,68,0.12); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+    <div style="font-size:12.5px; font-weight:800; color:#dc2626;">
+        &#128308; <?php echo $pending_fg_qc_cnt; ?> FG Production Run(s) Pending Spool QC Inspection
+        <span style="font-weight:600; color:var(--erp-text); margin-left:6px;">(Click <b>⏳ QC Pending</b> on any highlighted row to complete Spool QC)</span>
+    </div>
+    <a href="<?php echo base_url('index.php/Welcome/home?Qc/long_test_add'); ?>" class="prt-qcpend-btn">Open Spool QC Entry &rarr;</a>
+</div>
+<?php endif; ?>
 
 <!-- KPI Summary Strip -->
 <div class="prt-kpi-grid">
@@ -205,8 +258,10 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                         $scr_pct_row = ($r_kg + $r_scr) > 0 ? (($r_scr / ($r_kg + $r_scr)) * 100) : 0;
                         $flag_scrap = ($scr_pct_row > 5);
                         $flag_eff   = ($ef <= 0 || $ef < 45 || $ef > 115);
+                        $qc_rec     = $qc_done_map[intval($r['entry_id'])] ?? null;
+                        $is_qc_pend = ($st === 'FG' && empty($qc_rec));
                     ?>
-                        <tr>
+                        <tr<?php if ($is_qc_pend) echo ' class="prt-row-qcpend"'; ?>>
                             <td class="prt-muted"><?php echo $i++; ?></td>
                             <td style="white-space:nowrap;">
                                 <div style="font-weight:600; color: var(--erp-text-strong);"><?php echo htmlspecialchars($edate); ?></div>
@@ -241,6 +296,9 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                     Op: <b style="color: var(--erp-text-label);"><?php echo htmlspecialchars(!empty($r['operation']) ? $r['operation'] : 'Finish'); ?></b>
                                     <?php if (!empty($r['input_wire_dia'])) echo ' | Wire: ' . htmlspecialchars($r['input_wire_dia']) . ' mm'; ?>
                                 </div>
+                                <?php if (!empty($r['rm_heat_nos'])): ?>
+                                    <div><span class="prt-lot-pill">Lot/Heat: <?php echo htmlspecialchars($r['rm_heat_nos']); ?></span></div>
+                                <?php endif; ?>
                             </td>
                             <td class="prt-muted<?php if ($flag_rpm) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_rpm) echo ' title="Missing RPM or WT/Mtr — please verify"'; ?>>
                                 <?php if (floatval($r['mc_speed']) > 0 || floatval($r['pitch']) > 0) { ?>
@@ -280,7 +338,13 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                 <span class="prt-pill <?php echo ($st === 'FG') ? 'prt-fg' : 'prt-wip'; ?>"><?php echo htmlspecialchars($st); ?></span>
                             </td>
                             <td class="text-center" style="white-space:nowrap;">
-                                <a class="prt-act-edit" style="background:var(--erp-green-soft); color:var(--erp-green); border-color:rgba(34,197,94,0.4);" href="<?php echo base_url() . 'index.php/Welcome/home?Qc/long_test_add/0/' . (int)$r['entry_id']; ?>" title="Spool-Wise QC Inspection">+QC</a>
+                                <?php if (!empty($qc_rec)): ?>
+                                    <a class="prt-act-edit" style="background:var(--erp-green-soft); color:var(--erp-green) !important; border-color:rgba(34,197,94,0.45);" href="<?php echo base_url() . 'index.php/Welcome/home?Qc/long_test_add/' . intval($qc_rec['id']); ?>" title="QC Completed (<?php echo htmlspecialchars($qc_rec['qc_batch_no'] ?? 'Saved'); ?>) — Click to View/Edit">&#10003; QC Done</a>
+                                <?php elseif ($is_qc_pend): ?>
+                                    <a class="prt-qcpend-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Qc/long_test_add/0/' . (int)$r['entry_id']; ?>" title="Spool QC Inspection Pending — Click to Inspect">&#9203; QC Pending</a>
+                                <?php else: ?>
+                                    <a class="prt-act-edit" style="background:var(--erp-surface-2); color:var(--erp-text-muted) !important; border-color:var(--erp-border-strong);" href="<?php echo base_url() . 'index.php/Welcome/home?Qc/long_test_add/0/' . (int)$r['entry_id']; ?>" title="Optional WIP Spool QC">+QC</a>
+                                <?php endif; ?>
                                 <a class="prt-act-edit" style="background:rgba(56,189,248,0.14); color:#0284c7 !important; border-color:rgba(56,189,248,0.4);" href="javascript:void(0)" onclick="showPage('Qc/list_test1')" title="Open Connected QC Inspection Report">🧪 Rep</a>
                                 <?php $tr_q_prod = !empty($r['plan_code']) ? $r['plan_code'] : (!empty($r['rm_heat_nos']) ? trim(explode(',', $r['rm_heat_nos'])[0]) : $spec); ?>
                                 <a target="_blank" class="prt-act-edit" style="background:rgba(99,102,241,0.14); color:#6366f1 !important; border-color:rgba(99,102,241,0.4);" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode((string)$tr_q_prod)); ?>" title="Trace Production Run End-to-End">🔗 Trace</a>

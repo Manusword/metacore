@@ -657,6 +657,7 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
         function(resp) {
             var r = $.trim(resp);
             if (r === 'Save' || r === 'Update') {
+                if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                 if (typeof fun_message === 'function') fun_message('success', r, 'Customer Order Saved Successfully', 'toast-bottom-right');
                 showPage('Dispatch/schedule_list');
             } else {

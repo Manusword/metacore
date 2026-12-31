@@ -8,7 +8,10 @@ $list = (isset($rows) && is_array($rows)) ? $rows : array();
             <h2 style="margin:0; font-size:1.35rem; font-weight:800; color:var(--erp-text-strong);">&#9989; Rewinding Machine Daily Check Sheet</h2>
             <div style="font-size:12px; color:var(--erp-text-muted);">Doc No.: <strong><?php echo htmlspecialchars($doc_no); ?></strong> &bull; Daily inspection log for Traverse, Killing Plate, M/C Cleaning &amp; Killing Roll Greasing</div>
         </div>
-        <a href="<?php echo base_url('index.php/Iso/print_rewinding_check'); ?>" target="_blank" rel="noopener" class="iso-btn iso-btn-print">&#128424; Print A4 Sheet</a>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <a href="<?php echo site_url('Iso/daily_shopfloor_entry'); ?>" target="_blank" rel="noopener" class="iso-btn" style="background:#16a34a;color:#fff;font-weight:800;">&#9889; Date-Wise All-Machine Entry &#8599;</a>
+            <a href="<?php echo base_url('index.php/Iso/print_rewinding_check'); ?>" target="_blank" rel="noopener" class="iso-btn iso-btn-print">&#128424; Print A4 Sheet</a>
+        </div>
     </div>
 
     <div style="background:var(--erp-surface-raised); border:1px solid var(--erp-border-strong); border-radius:10px; padding:14px; margin-bottom:14px;">

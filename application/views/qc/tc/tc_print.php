@@ -49,7 +49,7 @@ $fmt_c = function($v) {
     table.tc { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
     table.tc td, table.tc th { border: 1px solid #1e293b; padding: 5px 6px; vertical-align: middle; font-size: 10.5px; }
     table.tc th { background: #e2e8f0; font-weight: 700; text-align: center; }
-    .sec-bar { background: #0f172a; color: #fff; text-align: center; font-weight: 800; font-size: 11.5px; padding: 4px; letter-spacing: 0.4px; border: 1px solid #0f172a; }
+    .sec-bar { background: #e2e8f0; color: #0f172a; text-align: center; font-weight: 800; font-size: 11.5px; padding: 4px; letter-spacing: 0.4px; border: 1px solid #1e293b; }
     .ctr { text-align: center; }
     .lbl { background: #f8fafc; font-weight: 700; }
     .obs-row td { background: #fefce8; font-weight: 700; }

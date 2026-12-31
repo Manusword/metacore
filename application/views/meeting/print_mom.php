@@ -19,12 +19,12 @@ $comp_addr = !empty($c['full_address']) ? $c['full_address'] : '';
         .sheet { width: 210mm; min-height: 270mm; margin: 14px auto; background: #fff; padding: 12mm; box-shadow: 0 4px 16px rgba(0,0,0,0.2); }
         .hdr { border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end; }
         .hdr-name { font-size: 20px; font-weight: 800; color: #0f172a; }
-        .hdr-tag { background: #0f172a; color: #fff; padding: 4px 12px; font-weight: 800; font-size: 11px; border-radius: 4px; text-transform: uppercase; }
+        .hdr-tag { background: #f1f5f9; color: #0f172a; border: 1.5px solid #0f172a; padding: 4px 12px; font-weight: 800; font-size: 11px; border-radius: 4px; text-transform: uppercase; }
         table.meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
         table.meta td { border: 1px solid #cbd5e1; padding: 6px 9px; font-size: 11.5px; }
         table.meta td.k { background: #f8fafc; font-weight: 700; width: 18%; color: #334155; }
         table.pts { width: 100%; border-collapse: collapse; margin-top: 8px; }
-        table.pts th { background: #0f172a; color: #fff; padding: 7px 8px; font-size: 11px; text-align: left; border: 1px solid #0f172a; }
+        table.pts th { background: #e2e8f0; color: #0f172a; padding: 7px 8px; font-size: 11px; text-align: left; border: 1px solid #334155; font-weight: 800; }
         table.pts td { border: 1px solid #cbd5e1; padding: 7px 8px; font-size: 11.5px; vertical-align: top; }
         @media print {
             body { background: #fff; }

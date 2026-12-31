@@ -57,10 +57,9 @@ class Dwmmodel extends CI_Model
                 array('Mark Workers Attendance',                             'HR',          'Attendance',                    'Daily',   1, '09:10 AM',  20),
                 array('Main Energy Meter Reading',                           'Maintenance', 'Maintenance/add_meter_reading', 'Daily',   1, '09:15 AM',  30),
                 array('Shop Floor Round: 5S, Housekeeping & Breakdown',      'Maintenance', 'Iso/shopfloor_5s',              'Daily',   1, '09:30 AM',  35),
-                array('Verify CLIT Sheet & Machine Daily Check Sheet',       'ISO / Maint', 'Iso/qms_clit_sheet',            'Daily',   1, '09:45 AM',  38),
+                array('All-Machine Daily Check (M/C + CLIT + Line Audit)',   'ISO / Maint', 'Iso/daily_shopfloor_entry',     'Daily',   1, '09:45 AM',  38),
                 array('Today Dispatch Plan & Pending RM/Lab Reports Check',  'Dispatch/QC', 'Dispatch/schedule_list',        'Daily',   1, '10:00 AM',  40),
                 array('Incoming Wire Coil Tagging & FIFO Check (GI/SS)',     'Store',       'Store/raw_material_stock',      'Daily',   1, '11:00 AM',  45),
-                array('Daily Line Audit Check Sheet (MCI-PROD-LAC-01)',      'ISO / Prod',  'Iso/qms_daily_line_audit',      'Daily',   1, '02:00 PM',  48),
                 array('Daily Production Entry / Bot Photo (MCI-PROD-DPE-05)','Production',  'Production/rope_pro_add',       'Daily',   1, 'Shift End', 50),
                 array('Spool QC Inspection / Bot Photo (MCI-QC-SPT-04)',     'QC',          'Qc/long_test_add',              'Daily',   1, 'Shift End', 55),
                 array('Scrap & Daily Cash / Expense Vouchers',               'Account',     'account/voucher/index',         'Daily',   1, '06:30 PM',  60),
@@ -93,6 +92,34 @@ class Dwmmodel extends CI_Model
                     'sort_order' => $d[6],
                     'is_active'  => 1,
                 ));
+            }
+        } else {
+            // Upgrade existing Daily CLIT + Line Audit tasks into the unified Date-Wise All-Machine Daily Check entry
+            $has_unified = intval($this->db->where('company_id', $cid)->where('route', 'Iso/daily_shopfloor_entry')->count_all_results('erp_dwm_tasks'));
+            if ($has_unified === 0) {
+                $clit_row = $this->db->where('company_id', $cid)->where('frequency', 'Daily')->where('route', 'Iso/qms_clit_sheet')->get('erp_dwm_tasks')->row_array();
+                if (!empty($clit_row)) {
+                    $this->db->where('id', intval($clit_row['id']))->update('erp_dwm_tasks', array(
+                        'title' => 'All-Machine Daily Check (M/C + CLIT + Line Audit)',
+                        'dept'  => 'ISO / Maint',
+                        'route' => 'Iso/daily_shopfloor_entry',
+                    ));
+                } else {
+                    $this->db->insert('erp_dwm_tasks', array(
+                        'company_id' => $cid,
+                        'title'      => 'All-Machine Daily Check (M/C + CLIT + Line Audit)',
+                        'dept'       => 'ISO / Maint',
+                        'route'      => 'Iso/daily_shopfloor_entry',
+                        'frequency'  => 'Daily',
+                        'due_day'    => 1,
+                        'time_slot'  => '09:45 AM',
+                        'sort_order' => 38,
+                        'is_active'  => 1,
+                    ));
+                }
+                // Deactivate separate Daily Line Audit row so DWM doesn't show duplicate daily machine check rows
+                $this->db->where('company_id', $cid)->where('frequency', 'Daily')->where('route', 'Iso/qms_daily_line_audit')
+                         ->update('erp_dwm_tasks', array('is_active' => 0));
             }
         }
     }

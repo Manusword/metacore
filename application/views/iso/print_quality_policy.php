@@ -4,8 +4,17 @@ $comp_name = trim((string)($comp['full_name'] ?? ($comp['short_name'] ?? 'Metalc
 $comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : (!empty($comp['logo']) ? base_url(ltrim($comp['logo'], '/')) : '');
 $comp_upper = strtoupper($comp_name);
 $doc_no  = !empty($doc['doc_no']) ? $doc['doc_no'] : 'MCI-QMS-POL-01';
-$rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00';
-$eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
+$qp_data = isset($qp) && is_array($qp) ? $qp : array();
+$rev_no  = isset($qp_data['rev_no']) && $qp_data['rev_no'] !== '' ? $qp_data['rev_no'] : (isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00');
+$eff_raw = !empty($qp_data['eff_date']) ? $qp_data['eff_date'] : (!empty($doc['effective_date']) ? $doc['effective_date'] : date('Y-m-d'));
+$eff_dt  = date('d-m-Y', strtotime($eff_raw));
+$en_intro = !empty($qp_data['en_intro']) ? $qp_data['en_intro'] : ($comp_name . ' is committed to manufacturing and supplying high-quality Galvanized (GI) and Stainless Steel (SS) Wire Strands and Wire Ropes that meet customer requirements and applicable standards.');
+$hi_intro = !empty($qp_data['hi_intro']) ? $qp_data['hi_intro'] : ($comp_name . ' उच्च गुणवत्ता वाले गैल्वनाइज्ड (GI) और स्टेनलेस स्टील (SS) वायर स्ट्रैंड तथा वायर रोप के निर्माण और आपूर्ति के लिए प्रतिबद्ध है, जो ग्राहकों की आवश्यकताओं और लागू मानकों को पूरा करते हैं।');
+$en_pts_raw = !empty($qp_data['en_points']) ? $qp_data['en_points'] : "Supplying quality products to our customers.\nDelivering products on time.\nFollowing the requirements of ISO 9001:2015.\nContinually improving our Quality Management System.\nProviding a safe and positive working environment for our employees.\nEnhancing customer satisfaction through consistent quality and service.";
+$hi_pts_raw = !empty($qp_data['hi_points']) ? $qp_data['hi_points'] : "ग्राहकों को गुणवत्तापूर्ण उत्पाद उपलब्ध कराना।\nउत्पादों की समय पर डिलीवरी सुनिश्चित करना।\nISO 9001:2015 की सभी आवश्यकताओं का पालन करना।\nअपने गुणवत्ता प्रबंधन तंत्र (QMS) में निरंतर सुधार करना।\nकर्मचारियों को सुरक्षित और सकारात्मक कार्य वातावरण देना।\nनिरंतर गुणवत्ता और सेवा द्वारा ग्राहक संतुष्टि बढ़ाना।";
+$en_pts = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $en_pts_raw))));
+$hi_pts = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $hi_pts_raw))));
+$sig_txt = !empty($qp_data['signatory']) ? $qp_data['signatory'] : 'Authorized Signatory / Director | अधिकृत हस्ताक्षरकर्ता / निदेशक';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -79,6 +88,7 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
         <button id="btnEn" onclick="setLang('en')">English</button>
         <button id="btnHi" onclick="setLang('hi')">हिंदी</button>
         <button id="btnBoth" class="active" onclick="setLang('both')">English + हिंदी</button>
+        <a href="<?php echo base_url('index.php/Welcome/home?Iso/quality_policy_setting'); ?>" target="_blank" style="background:#0d9488;color:#fff;border-radius:5px;padding:5px 12px;font-weight:700;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;">⚙ Edit in Settings ↗</a>
         <button class="print-btn" onclick="window.print()">🖨 Print A4 Landscape</button>
         <button onclick="window.close()">Close</button>
     </div>
@@ -106,42 +116,32 @@ $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effect
             <!-- ENGLISH -->
             <div class="lang-box en" id="qpEn">
                 <div class="sec-head">Quality Policy</div>
-                <p class="policy-txt">
-                    <strong><?php echo htmlspecialchars($comp_name); ?></strong> is committed to manufacturing and supplying high-quality Galvanized (GI) and Stainless Steel (SS) Wire Strands and Wire Ropes that meet customer requirements and applicable standards.
-                </p>
+                <p class="policy-txt"><?php echo nl2br(htmlspecialchars($en_intro)); ?></p>
                 <p class="policy-txt" style="margin-bottom:4px;">We are committed to:</p>
                 <ul class="policy-list">
-                    <li>Supplying quality products to our customers.</li>
-                    <li>Delivering products on time.</li>
-                    <li>Following the requirements of ISO 9001:2015.</li>
-                    <li>Continually improving our Quality Management System.</li>
-                    <li>Providing a safe and positive working environment for our employees.</li>
-                    <li>Enhancing customer satisfaction through consistent quality and service.</li>
+                    <?php foreach ($en_pts as $pt): ?>
+                        <li><?php echo htmlspecialchars($pt); ?></li>
+                    <?php endforeach; ?>
                 </ul>
             </div>
 
             <!-- HINDI -->
             <div class="lang-box hi" id="qpHi">
                 <div class="sec-head">गुणवत्ता नीति</div>
-                <p class="policy-txt">
-                    <strong><?php echo htmlspecialchars($comp_name); ?></strong> उच्च गुणवत्ता वाले गैल्वनाइज्ड (GI) और स्टेनलेस स्टील (SS) वायर स्ट्रैंड तथा वायर रोप के निर्माण और आपूर्ति के लिए प्रतिबद्ध है, जो ग्राहकों की आवश्यकताओं और लागू मानकों को पूरा करते हैं।
-                </p>
+                <p class="policy-txt"><?php echo nl2br(htmlspecialchars($hi_intro)); ?></p>
                 <p class="policy-txt" style="margin-bottom:4px;">हम निम्न के लिए प्रतिबद्ध हैं:</p>
                 <ul class="policy-list">
-                    <li>ग्राहकों को गुणवत्तापूर्ण उत्पाद उपलब्ध कराना।</li>
-                    <li>उत्पादों की समय पर डिलीवरी सुनिश्चित करना।</li>
-                    <li>ISO 9001:2015 की सभी आवश्यकताओं का पालन करना।</li>
-                    <li>अपने गुणवत्ता प्रबंधन तंत्र (QMS) में निरंतर सुधार करना।</li>
-                    <li>कर्मचारियों को सुरक्षित और सकारात्मक कार्य वातावरण देना।</li>
-                    <li>निरंतर गुणवत्ता और सेवा द्वारा ग्राहक संतुष्टि बढ़ाना।</li>
+                    <?php foreach ($hi_pts as $pt): ?>
+                        <li><?php echo htmlspecialchars($pt); ?></li>
+                    <?php endforeach; ?>
                 </ul>
             </div>
         </div>
     </div>
 
     <div class="sig-row">
-        <span id="qpSigLeft">Authorized Signatory / Director &nbsp;|&nbsp; अधिकृत हस्ताक्षरकर्ता / निदेशक</span>
-        <span style="padding-right:30px;" id="qpSigRight">Date / दिनांक: ________________</span>
+        <span id="qpSigLeft"><?php echo htmlspecialchars($sig_txt); ?></span>
+        <span style="padding-right:30px;" id="qpSigRight">Date / दिनांक: <?php echo htmlspecialchars($eff_dt); ?></span>
     </div>
 </div>
 

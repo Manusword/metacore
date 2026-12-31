@@ -8,6 +8,16 @@ $eff_dt = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effecti
 $sel_mo = $month ?? date('Y-m');
 $mcs = isset($machines) && is_array($machines) ? $machines : array();
 $sel_mc = trim((string)($mc_name ?? ''));
+$disp_mc = ($sel_mc === '__blank__') ? '' : ($sel_mc === 'ALL' ? 'ALL MACHINES (SUMMARY)' : $sel_mc);
+$sd_marks = (isset($sheet_data['marks']) && is_array($sheet_data['marks'])) ? $sheet_data['marks'] : array();
+$sd_op    = (isset($sheet_data['op_init']) && is_array($sheet_data['op_init'])) ? $sheet_data['op_init'] : array();
+$sd_sup   = (isset($sheet_data['sup_init']) && is_array($sheet_data['sup_init'])) ? $sheet_data['sup_init'] : array();
+$fmt_cell = function($st) {
+    if ($st === 'OK')  return '<span style="color:#15803d;font-weight:900;font-size:9.8px;">&#10003;</span>';
+    if ($st === 'NG')  return '<span style="color:#b91c1c;font-weight:900;font-size:10px;">&#10007;</span>';
+    if ($st === 'OFF') return '<span style="color:#64748b;font-weight:700;">&mdash;</span>';
+    return '';
+};
 $points = array(
     'ट्यूब के अंदर की सफाई (हफ्ते में एक बार) व बाहर की सफाई रोज़ करना। (Inside tube weekly & outside daily cleaning.)',
     'डाई की सेटिंग और डाई का वायर से एलाइनमेंट चेक करना। (Check die setting & wire alignment.)',
@@ -46,11 +56,16 @@ $points = array(
 <div class="toolbar">
     <strong><?php echo htmlspecialchars($doc_no); ?> — Machine Daily Check Sheet (Shift A &amp; B)</strong>
     <form method="get" style="display:flex;gap:6px;align-items:center;margin:0;flex-wrap:wrap;">
+        <a href="<?php echo site_url('Iso/daily_shopfloor_entry?date=' . urlencode($sel_mo === date('Y-m') ? date('Y-m-d') : ($sel_mo . '-01'))); ?>" target="_blank" rel="noopener"
+           style="background:#16a34a; color:#fff; text-decoration:none; border-radius:5px; padding:5px 11px; font-weight:800; font-size:11.5px;">
+            &#9889; Date-Wise All-Machine Entry &#8599;
+        </a>
         <input type="month" name="month" value="<?php echo htmlspecialchars($sel_mo); ?>">
         <select name="mc_name">
-            <option value="">-- Blank / Select M/C --</option>
+            <option value="ALL" <?php echo (strcasecmp($sel_mc, 'ALL') === 0) ? 'selected' : ''; ?>>-- All Machines (Combined) --</option>
+            <option value="__blank__" <?php echo ($sel_mc === '__blank__' || $sel_mc === '') ? 'selected' : ''; ?>>-- Blank / Handwrite --</option>
             <?php foreach ($mcs as $mc): ?>
-                <option <?php echo ($sel_mc === $mc['name']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($mc['name']); ?></option>
+                <option value="<?php echo htmlspecialchars($mc['name']); ?>" <?php echo ($sel_mc === $mc['name']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($mc['name']); ?></option>
             <?php endforeach; ?>
         </select>
         <button type="submit">Apply</button>
@@ -77,8 +92,8 @@ $points = array(
         </tr>
     </table>
     <div class="meta">
-        <span>मशीन का नाम / Name : <?php echo htmlspecialchars($sel_mc !== '' ? $sel_mc : '________________'); ?></span>
-        <span>मशीन नं. / M/C No. : <?php echo htmlspecialchars($sel_mc !== '' ? $sel_mc : '____________'); ?></span>
+        <span>मशीन का नाम / Name : <?php echo htmlspecialchars($disp_mc !== '' ? $disp_mc : '________________'); ?></span>
+        <span>मशीन नं. / M/C No. : <?php echo htmlspecialchars($disp_mc !== '' ? $disp_mc : '____________'); ?></span>
         <span>महीना / Month : <?php echo strtoupper(date('M Y', strtotime($sel_mo . '-01'))); ?></span>
     </div>
     <table class="tbl">
@@ -91,22 +106,22 @@ $points = array(
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($points as $i => $pt): ?>
+            <?php foreach ($points as $i => $pt): $pidx = $i + 1; ?>
             <tr>
-                <td rowspan="2" style="text-align:center;font-weight:800;"><?php echo $i + 1; ?></td>
+                <td rowspan="2" style="text-align:center;font-weight:800;"><?php echo $pidx; ?></td>
                 <td rowspan="2" style="padding-left:5px;font-weight:600;line-height:1.3;"><?php echo htmlspecialchars($pt); ?></td>
                 <td style="text-align:center;font-weight:800;background:#f8fafc;">A</td>
-                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"></td><?php endfor; ?>
+                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"><?php echo $fmt_cell($sd_marks[$pidx . '|A|' . $d] ?? ''); ?></td><?php endfor; ?>
             </tr>
             <tr>
                 <td style="text-align:center;font-weight:800;background:#f1f5f9;">B</td>
-                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"></td><?php endfor; ?>
+                <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"><?php echo $fmt_cell($sd_marks[$pidx . '|B|' . $d] ?? ''); ?></td><?php endfor; ?>
             </tr>
             <?php endforeach; ?>
-            <tr style="background:#f8fafc;font-weight:800;"><td colspan="2" style="padding-left:5px;">ऑपरेटर हस्ताक्षर / Operator Sign</td><td style="text-align:center;">A</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
-            <tr style="background:#f1f5f9;font-weight:800;"><td colspan="2" style="padding-left:5px;">ऑपरेटर हस्ताक्षर / Operator Sign</td><td style="text-align:center;">B</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
-            <tr style="background:#f8fafc;font-weight:800;"><td colspan="2" style="padding-left:5px;">सुपरवाइजर हस्ताक्षर / Verified By</td><td style="text-align:center;">A</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
-            <tr style="background:#f1f5f9;font-weight:800;"><td colspan="2" style="padding-left:5px;">सुपरवाइजर हस्ताक्षर / Verified By</td><td style="text-align:center;">B</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day"></td>'; ?></tr>
+            <tr style="background:#f8fafc;font-weight:800;"><td colspan="2" style="padding-left:5px;">ऑपरेटर हस्ताक्षर / Operator Sign</td><td style="text-align:center;">A</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day" style="font-size:7px;">' . htmlspecialchars($sd_op['A|' . $d] ?? '') . '</td>'; ?></tr>
+            <tr style="background:#f1f5f9;font-weight:800;"><td colspan="2" style="padding-left:5px;">ऑपरेटर हस्ताक्षर / Operator Sign</td><td style="text-align:center;">B</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day" style="font-size:7px;">' . htmlspecialchars($sd_op['B|' . $d] ?? '') . '</td>'; ?></tr>
+            <tr style="background:#f8fafc;font-weight:800;"><td colspan="2" style="padding-left:5px;">सुपरवाइजर हस्ताक्षर / Verified By</td><td style="text-align:center;">A</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day" style="font-size:7px;">' . htmlspecialchars($sd_sup['A|' . $d] ?? '') . '</td>'; ?></tr>
+            <tr style="background:#f1f5f9;font-weight:800;"><td colspan="2" style="padding-left:5px;">सुपरवाइजर हस्ताक्षर / Verified By</td><td style="text-align:center;">B</td><?php for ($d=1;$d<=31;$d++) echo '<td class="day" style="font-size:7px;">' . htmlspecialchars($sd_sup['B|' . $d] ?? '') . '</td>'; ?></tr>
         </tbody>
     </table>
     <div class="note">

@@ -13,13 +13,25 @@ $month_label = date('F Y', strtotime($sel_month . '-01'));
 
 $mc_list = (isset($machines) && is_array($machines)) ? $machines : array();
 $sel_mc  = trim((string)($mc_name ?? ''));
+$is_blank_mc = ($sel_mc === '__blank__');
+$disp_mc = $is_blank_mc ? '' : ($sel_mc === 'ALL' ? 'ALL RUNNING MACHINES (SUMMARY)' : $sel_mc);
 $sel_stage = '';
 foreach ($mc_list as $m) {
-    if ($sel_mc !== '' && strcasecmp(trim((string)$m['name']), $sel_mc) === 0) {
+    if ($disp_mc !== '' && strcasecmp(trim((string)$m['name']), $disp_mc) === 0) {
         $sel_stage = trim((string)($m['process_stage'] ?? ''));
         break;
     }
 }
+$sd_marks = (isset($sheet_data['marks']) && is_array($sheet_data['marks'])) ? $sheet_data['marks'] : array();
+$sd_op    = (isset($sheet_data['op_init']) && is_array($sheet_data['op_init'])) ? $sheet_data['op_init'] : array();
+$sd_sup   = (isset($sheet_data['sup_init']) && is_array($sheet_data['sup_init'])) ? $sheet_data['sup_init'] : array();
+$sd_rem   = (isset($sheet_data['remarks_arr']) && is_array($sheet_data['remarks_arr'])) ? $sheet_data['remarks_arr'] : array();
+$fmt_cell = function($st) {
+    if ($st === 'OK')  return '<span style="color:#15803d;font-weight:900;font-size:10px;">&#10003;</span>';
+    if ($st === 'NG')  return '<span style="color:#b91c1c;font-weight:900;font-size:10.5px;">&#10007;</span>';
+    if ($st === 'OFF') return '<span style="color:#64748b;font-weight:700;">&mdash;</span>';
+    return '';
+};
 
 $clit_items = array(
     // C - Cleaning
@@ -95,8 +107,13 @@ $clit_items = array(
 <div class="toolbar">
     <strong><?php echo htmlspecialchars($doc_no); ?> — CLIT Check Sheet (Cleaning • Lubrication • Inspection • Tightening)</strong>
     <form method="get" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin:0;">
+        <a href="<?php echo site_url('Iso/daily_shopfloor_entry?date=' . urlencode($sel_month === date('Y-m') ? date('Y-m-d') : ($sel_month . '-01'))); ?>" target="_blank" rel="noopener"
+           style="background:#16a34a; color:#fff; text-decoration:none; border-radius:5px; padding:5px 11px; font-weight:800; font-size:11.5px;">
+            &#9889; Date-Wise All-Machine Entry &#8599;
+        </a>
         <select name="mc_name">
-            <option value="">-- Blank Machine (Handwrite) --</option>
+            <option value="ALL" <?php if (strcasecmp($sel_mc, 'ALL') === 0) echo 'selected'; ?>>-- All Machines (Combined) --</option>
+            <option value="__blank__" <?php if ($sel_mc === '__blank__' || $sel_mc === '') echo 'selected'; ?>>-- Blank Machine (Handwrite) --</option>
             <?php foreach ($mc_list as $m): $mn = trim((string)$m['name']); ?>
                 <option value="<?php echo htmlspecialchars($mn); ?>" <?php if (strcasecmp($sel_mc, $mn) === 0) echo 'selected'; ?>>
                     <?php echo htmlspecialchars($mn); ?>
@@ -141,11 +158,11 @@ $clit_items = array(
 
     <table class="meta">
         <tr>
-            <td style="width:24%;"><strong>Machine No. / Name:</strong> <?php echo $sel_mc !== '' ? htmlspecialchars($sel_mc) : '_____________________'; ?></td>
+            <td style="width:24%;"><strong>Machine No. / Name:</strong> <?php echo $disp_mc !== '' ? htmlspecialchars($disp_mc) : '_____________________'; ?></td>
             <td style="width:18%;"><strong>Section:</strong> <?php echo $sel_stage !== '' ? htmlspecialchars($sel_stage) : '_______________'; ?></td>
             <td style="width:16%;"><strong>Month:</strong> <?php echo htmlspecialchars($month_label); ?></td>
             <td style="width:20%;"><strong>Operator:</strong> _________________</td>
-            <td style="width:22%; font-size:8.2px;"><strong>Legend:</strong> <b>&#10003;</b> = OK &nbsp;|&nbsp; <b>&#10007;</b> = Abnormal &nbsp;|&nbsp; <b>O</b> = Off/Holiday</td>
+            <td style="width:22%; font-size:8.2px;"><strong>Legend:</strong> <b>&#10003;</b> = OK &nbsp;|&nbsp; <b>&#10007;</b> = Abnormal &nbsp;|&nbsp; <b>&mdash;</b> = Off/Holiday</td>
         </tr>
     </table>
 
@@ -164,6 +181,7 @@ $clit_items = array(
         </thead>
         <tbody>
             <?php $sr = 1; foreach ($clit_items as $it):
+                $idx_num = $sr;
                 $cat = $it[0];
                 $cls = ($cat === 'C') ? 'tag-c' : (($cat === 'L') ? 'tag-l' : (($cat === 'I') ? 'tag-i' : 'tag-t'));
             ?>
@@ -174,23 +192,26 @@ $clit_items = array(
                 <td class="left" style="font-size:7.8px; color:#334155;"><?php echo htmlspecialchars($it[2]); ?></td>
                 <td style="font-weight:700; font-size:7.6px;"><?php echo htmlspecialchars($it[3]); ?></td>
                 <?php for ($d = 1; $d <= $days_in_month; $d++): ?>
-                    <td class="day-cell"></td>
+                    <td class="day-cell"><?php echo $fmt_cell($sd_marks[$idx_num . '|' . $d] ?? ''); ?></td>
                 <?php endfor; ?>
             </tr>
             <?php endforeach; ?>
             <tr style="background:#f8fafc; font-weight:700;">
                 <td colspan="5" class="left"><strong>Operator Daily Initial (ऑपरेटर हस्ताक्षर)</strong></td>
-                <?php for ($d = 1; $d <= $days_in_month; $d++): ?><td class="day-cell"></td><?php endfor; ?>
+                <?php for ($d = 1; $d <= $days_in_month; $d++): ?><td class="day-cell" style="font-size:7px;"><?php echo htmlspecialchars($sd_op[(string)$d] ?? ''); ?></td><?php endfor; ?>
             </tr>
             <tr style="background:#f8fafc; font-weight:700;">
                 <td colspan="5" class="left"><strong>Supervisor Verification Initial (सुपरवाइज़र जाँच)</strong></td>
-                <?php for ($d = 1; $d <= $days_in_month; $d++): ?><td class="day-cell"></td><?php endfor; ?>
+                <?php for ($d = 1; $d <= $days_in_month; $d++): ?><td class="day-cell" style="font-size:7px;"><?php echo htmlspecialchars($sd_sup[(string)$d] ?? ''); ?></td><?php endfor; ?>
             </tr>
         </tbody>
     </table>
 
     <div class="abn-box">
         <strong>Abnormality / Breakdown Remarks (अगर किसी दिन &#10007; हो तो कारण व एक्शन लिखें):</strong>
+        <?php if (!empty($sd_rem)): ?>
+            <span style="margin-left:6px; color:#0f172a; font-weight:600;"><?php echo htmlspecialchars(implode('  |  ', $sd_rem)); ?></span>
+        <?php endif; ?>
     </div>
 
     <div class="sig-row">

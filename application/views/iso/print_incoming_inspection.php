@@ -23,17 +23,43 @@ if (!empty($rec['checks_json'])) {
     if (is_array($dec)) $checks_saved = $dec;
 }
 
-$val_inv_no   = (string)($rec['invoice_no'] ?? ($inv['invoice_no'] ?? ''));
-$val_inv_dt   = (string)($rec['invoice_date'] ?? (!empty($inv['invoice_date']) ? date('d-m-Y', strtotime($inv['invoice_date'])) : ''));
-$val_po       = (string)($rec['po_no_date'] ?? '');
-$val_grn      = (string)($rec['grn_no'] ?? '');
-$val_grade    = (string)($rec['material_grade'] ?? ($inv['grade_name'] ?? ''));
-$val_size     = (string)($rec['wire_size'] ?? ($inv['size_mm'] ?? ''));
-$val_lot      = (string)($rec['lot_no'] ?? ($inv['lotno'] ?? ''));
-$val_qty      = (string)($rec['received_qty'] ?? ((!empty($inv['net']) || !empty($inv['package'])) ? (number_format(floatval($inv['net'] ?? 0), 2) . ' kg / ' . intval($inv['package'] ?? 0) . ' pkgs') : ''));
-$val_rep_no   = (string)($rec['report_no'] ?? '');
-$val_dec      = (string)($rec['decision'] ?? '');
-$val_remarks  = (string)($rec['remarks'] ?? '');
+$sup_invs = (isset($supplier_invoices) && is_array($supplier_invoices)) ? $supplier_invoices : array();
+$sel_did  = intval($selected_det_id ?? 0);
+$auto_cks = (!empty($inv['auto_checks']) && is_array($inv['auto_checks'])) ? $inv['auto_checks'] : array();
+if (empty($checks_saved) && !empty($auto_cks)) {
+    $checks_saved = $auto_cks;
+}
+
+$pick_val = function($a, $b = '') {
+    $sa = trim((string)$a);
+    return ($sa !== '') ? $sa : trim((string)$b);
+};
+
+$inv_po_str = '';
+if (!empty($inv['po_no'])) {
+    $inv_po_str = $inv['po_no'] . (!empty($inv['po_date']) && $inv['po_date'] !== '0000-00-00' ? (' (' . date('d-m-Y', strtotime($inv['po_date'])) . ')') : '');
+}
+$inv_grn_str = trim(implode(' / ', array_filter(array($inv['grn_save_no'] ?? '', $inv['gate_pass_no'] ?? ''))));
+$inv_qty_str = (!empty($inv['net']) || !empty($inv['package']))
+    ? (number_format(floatval($inv['net'] ?? 0), 2) . ' Kg' . (intval($inv['package'] ?? 0) > 0 ? (' / ' . intval($inv['package']) . ' Coils') : ''))
+    : '';
+$inv_dec_map = '';
+if (!empty($inv['overall_status'])) {
+    $os = strtoupper(trim((string)$inv['overall_status']));
+    $inv_dec_map = ($os === 'PASS') ? 'Accepted' : (($os === 'REJECT') ? 'Rejected' : 'Hold');
+}
+
+$val_inv_no   = $pick_val($rec['invoice_no'] ?? '', $inv['invoice_no'] ?? '');
+$val_inv_dt   = $pick_val($rec['invoice_date'] ?? '', (!empty($inv['invoice_date']) && $inv['invoice_date'] !== '0000-00-00') ? date('d-m-Y', strtotime($inv['invoice_date'])) : '');
+$val_po       = $pick_val($rec['po_no_date'] ?? '', $inv_po_str);
+$val_grn      = $pick_val($rec['grn_no'] ?? '', $inv_grn_str);
+$val_grade    = $pick_val($rec['material_grade'] ?? '', $inv['grade_name'] ?? '');
+$val_size     = $pick_val($rec['wire_size'] ?? '', $inv['size_mm'] ?? ($inv['product_name'] ?? ''));
+$val_lot      = $pick_val($rec['lot_no'] ?? '', $inv['lotno'] ?? '');
+$val_qty      = $pick_val($rec['received_qty'] ?? '', $inv_qty_str);
+$val_rep_no   = $pick_val($rec['report_no'] ?? '', $inv['rm_qc_no'] ?? '');
+$val_dec      = $pick_val($rec['decision'] ?? '', $inv_dec_map);
+$val_remarks  = $pick_val($rec['remarks'] ?? '', $inv['qc_remarks'] ?? '');
 
 $checks = array(
     array('Wire Diameter', '0.30 – 0.60 mm (Micrometer check ±0.01 mm)'),
@@ -108,12 +134,21 @@ $checks = array(
     </div>
     <form method="get" action="">
         <label style="font-size:11px;color:#cbd5e1;">RM Supplier:</label>
-        <select name="supplier_id" id="iirSupSel" onchange="this.form.submit()">
+        <select name="supplier_id" id="iirSupSel" onchange="document.getElementById('iirDetSel').value='0'; this.form.submit()">
             <option value="0">— Select RM Supplier —</option>
             <?php foreach ($sup_list as $sp): ?>
                 <option value="<?php echo intval($sp['id']); ?>" <?php echo (intval($sp['id']) === $sel_sid) ? 'selected' : ''; ?>>
                     <?php echo htmlspecialchars($sp['name']); ?>
                 </option>
+            <?php endforeach; ?>
+        </select>
+        <select name="details_id" id="iirDetSel" onchange="this.form.submit()" title="Pick RM Purchase Invoice / RM QC Batch to auto-fill all inspection details" style="max-width:250px;">
+            <option value="0">— Auto Latest Invoice / RM QC —</option>
+            <?php foreach ($sup_invs as $si):
+                $did_opt = intval($si['details_id']);
+                $lbl_opt = 'Inv #' . ($si['invoice_no'] ?: '-') . ' • ' . ($si['product_name'] ?: 'RM') . ' (' . number_format(floatval($si['net'] ?? 0), 0) . ' Kg)' . (!empty($si['rm_qc_no']) ? ' [' . $si['rm_qc_no'] . ']' : ' [QC Pend]');
+            ?>
+                <option value="<?php echo $did_opt; ?>" <?php echo ($sel_did === $did_opt) ? 'selected' : ''; ?>><?php echo htmlspecialchars($lbl_opt); ?></option>
             <?php endforeach; ?>
         </select>
         <input type="date" name="inspection_date" id="iirDateInput" value="<?php echo htmlspecialchars($insp_dt); ?>">

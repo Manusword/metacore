@@ -49,7 +49,6 @@
                                                       <select class="form-control" id="shift">
                                                             <option  <?php if(isset($res2[0]['shift'])){if($res2[0]['shift']=='A'){echo "selected";}}?> >A</option>
                                                             <option  <?php if(isset($res2[0]['shift'])){if($res2[0]['shift']=='B'){echo "selected";}}?>>B</option>
-                                                            <option  <?php if(isset($res2[0]['shift'])){if($res2[0]['shift']=='C'){echo "selected";}}?>>C</option>
                                                       </select>
                                           </div> 
 

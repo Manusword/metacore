@@ -40,7 +40,7 @@ $steps = array(
     .page:last-child { page-break-after: auto; }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
     table.hdr td { border: 1px solid #111; padding: 6px 8px; vertical-align: middle; }
-    h3.sec { font-size: 11.5px; font-weight: 800; background: #0f172a; color: #fff; padding: 3.5px 9px; margin: 10px 0 4px; }
+    h3.sec { font-size: 11.5px; font-weight: 800; background: #e2e8f0; color: #0f172a; border: 1px solid #334155; padding: 3.5px 9px; margin: 10px 0 4px; }
     table.tbl { width: 100%; border-collapse: collapse; font-size: 9.8px; margin-bottom: 8px; }
     table.tbl th, table.tbl td { border: 1px solid #334155; padding: 4px 6px; vertical-align: top; }
     table.tbl th { background: #e2e8f0; font-weight: 800; text-align: left; }

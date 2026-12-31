@@ -21,7 +21,7 @@ $list    = (isset($rows) && is_array($rows)) ? $rows : array();
     .page { width: 297mm; min-height: 210mm; margin: 10px auto; background: #fff; padding: 8mm 9mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
     table.hdr td { border: 1px solid #111; padding: 5px 8px; vertical-align: middle; }
-    .sec { background: #0f172a; color: #fff; text-align: center; font-weight: 800; font-size: 11px; padding: 3px; letter-spacing: 0.4px; border: 1px solid #0f172a; }
+    .sec { background: #e2e8f0; color: #0f172a; text-align: center; font-weight: 800; font-size: 11px; padding: 3px; letter-spacing: 0.4px; border: 1px solid #334155; }
     table.tbl { width: 100%; border-collapse: collapse; font-size: 9.6px; }
     table.tbl th, table.tbl td { border: 1px solid #334155; padding: 2.5px 4px; text-align: center; vertical-align: middle; }
     table.tbl th { background: #e2e8f0; font-weight: 700; }

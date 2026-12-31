@@ -96,7 +96,7 @@ $wi = $wis[$key] ?? $wis['rope_mc'];
     .page { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 13mm 14mm; box-shadow: 0 4px 18px rgba(0,0,0,0.22); }
     table.hdr { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
     table.hdr td { border: 1px solid #111; padding: 7px 9px; vertical-align: middle; }
-    h3.sec { font-size: 12.5px; font-weight: 800; background: #0f172a; color: #fff; padding: 5px 10px; margin: 14px 0 8px; }
+    h3.sec { font-size: 12.5px; font-weight: 800; background: #e2e8f0; color: #0f172a; border: 1px solid #334155; padding: 5px 10px; margin: 14px 0 8px; }
     ul.steps { margin: 0 0 10px 0; padding: 0; list-style: none; }
     ul.steps li { border-bottom: 1px dashed #cbd5e1; padding: 6px 4px; }
     .en { font-weight: 700; color: #0f172a; }

@@ -1288,14 +1288,24 @@ class Isomodel extends CI_Model
     {
         if (!$this->db->table_exists('qc_rm_inspection_coils') || !$this->db->table_exists('qc_rm_inspection')) return array();
         return $this->db->query("
-            SELECT Q.inspection_date AS entry_date, Q.invoice_no, Q.invoice_date,
-                   COALESCE(S.name, 'Supplier') AS supplier_name,
-                   C.coil_no, C.uts_kgf_mm2 AS obs_uts, C.zinc_coating AS obs_zinc,
-                   C.qc_decision, COALESCE(NULLIF(C.reject_reason,''), C.remarks, '') AS remarks
+            SELECT C.id AS coil_id, Q.id AS rm_qc_id, Q.rm_qc_no,
+                   Q.inspection_date AS entry_date, Q.invoice_no, Q.invoice_date,
+                   COALESCE(S.name, Q.supplier_name, 'Supplier') AS supplier_name,
+                   COALESCE(P.name, Q.product_name, '') AS product_name,
+                   C.coil_no, C.coil_weight, C.obs_dia, C.uts_kgf_mm2 AS obs_uts, C.zinc_coating AS obs_zinc,
+                   C.qc_decision, C.return_status, C.return_challan_no,
+                   Q.chem_status, Q.overall_status, Q.inspector_name,
+                   COALESCE(NULLIF(C.reject_reason,''), NULLIF(C.remarks,''), NULLIF(Q.remarks,''),
+                            CASE WHEN UPPER(COALESCE(C.qc_decision,'')) = 'DEVIATION' THEN 'Accepted Under Deviation'
+                                 WHEN UPPER(COALESCE(Q.chem_status,'')) IN ('DEVIATION','FAIL') THEN CONCAT('TC Chemical ', Q.chem_status)
+                                 ELSE C.qc_decision END) AS remarks
             FROM qc_rm_inspection_coils C
             INNER JOIN qc_rm_inspection Q ON Q.id = C.rm_qc_id
             LEFT JOIN supplier S ON S.id = Q.supplier_id
-            WHERE UPPER(COALESCE(C.qc_decision,'')) IN ('REJECT','REJECTED','FAIL','HOLD')
+            LEFT JOIN product P ON P.product_id = Q.product_id
+            WHERE Q.status = 'Active'
+              AND (UPPER(COALESCE(C.qc_decision,'')) IN ('REJECT','REJECTED','FAIL','HOLD','DEVIATION')
+                   OR UPPER(COALESCE(Q.chem_status,'')) IN ('FAIL','DEVIATION'))
             ORDER BY Q.inspection_date DESC, C.id DESC
             LIMIT 100
         ")->result_array();

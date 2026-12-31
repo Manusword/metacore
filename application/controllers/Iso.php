@@ -814,13 +814,134 @@ class Iso extends CI_Controller
         $this->load->view('iso/print_quality_objectives', $data);
     }
 
+    private function _ensure_quality_policy_columns()
+    {
+        if (!$this->db->table_exists('company')) return;
+        $cols = array(
+            'quality_policy_en'        => "TEXT NULL",
+            'quality_policy_points_en' => "TEXT NULL",
+            'quality_policy_hi'        => "TEXT NULL",
+            'quality_policy_points_hi' => "TEXT NULL",
+            'quality_policy_rev_no'    => "VARCHAR(20) NOT NULL DEFAULT '00'",
+            'quality_policy_eff_date'  => "DATE NULL",
+            'quality_policy_signatory' => "VARCHAR(160) NOT NULL DEFAULT 'Authorized Signatory / Director'",
+        );
+        foreach ($cols as $col => $ddl) {
+            if (!$this->db->field_exists($col, 'company')) {
+                $this->db->query("ALTER TABLE `company` ADD COLUMN `{$col}` {$ddl}");
+            }
+        }
+    }
+
+    private function _default_quality_policy($comp_name)
+    {
+        $cn = trim((string)$comp_name) ?: 'Metalcore Industries';
+        return array(
+            'en_intro'  => "{$cn} is committed to manufacturing and supplying high-quality Galvanized (GI) and Stainless Steel (SS) Wire Strands and Wire Ropes that meet customer requirements and applicable standards.",
+            'en_points' => implode("\n", array(
+                'Supplying quality products to our customers.',
+                'Delivering products on time.',
+                'Following the requirements of ISO 9001:2015.',
+                'Continually improving our Quality Management System.',
+                'Providing a safe and positive working environment for our employees.',
+                'Enhancing customer satisfaction through consistent quality and service.',
+            )),
+            'hi_intro'  => "{$cn} उच्च गुणवत्ता वाले गैल्वनाइज्ड (GI) और स्टेनलेस स्टील (SS) वायर स्ट्रैंड तथा वायर रोप के निर्माण और आपूर्ति के लिए प्रतिबद्ध है, जो ग्राहकों की आवश्यकताओं और लागू मानकों को पूरा करते हैं।",
+            'hi_points' => implode("\n", array(
+                'ग्राहकों को गुणवत्तापूर्ण उत्पाद उपलब्ध कराना।',
+                'उत्पादों की समय पर डिलीवरी सुनिश्चित करना।',
+                'ISO 9001:2015 की सभी आवश्यकताओं का पालन करना।',
+                'अपने गुणवत्ता प्रबंधन तंत्र (QMS) में निरंतर सुधार करना।',
+                'कर्मचारियों को सुरक्षित और सकारात्मक कार्य वातावरण देना।',
+                'निरंतर गुणवत्ता और सेवा द्वारा ग्राहक संतुष्टि बढ़ाना।',
+            )),
+            'rev_no'    => '00',
+            'eff_date'  => date('Y-m-d'),
+            'signatory' => 'Authorized Signatory / Director | अधिकृत हस्ताक्षरकर्ता / निदेशक',
+        );
+    }
+
     public function qms_quality_policy()
     {
+        $this->_ensure_quality_policy_columns();
+        $cid  = intval($this->session->userdata('company_id')) ?: $this->Isomodel->cid();
+        $comp = $this->db->get_where('company', array('company_id' => $cid))->row_array();
+        $info = $this->Isomodel->get_company_info();
+        if (!empty($comp)) $info = array_merge($info, $comp);
+        $defs = $this->_default_quality_policy($info['full_name'] ?? ($info['short_name'] ?? 'Metalcore Industries'));
+        $doc  = $this->Isomodel->get_doc_meta('MCI-QMS-POL-01');
+
         $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-POL-01'),
+            'company' => $info,
+            'doc'     => $doc,
+            'qp'      => array(
+                'en_intro'  => trim((string)($info['quality_policy_en'] ?? '')) ?: $defs['en_intro'],
+                'en_points' => trim((string)($info['quality_policy_points_en'] ?? '')) ?: $defs['en_points'],
+                'hi_intro'  => trim((string)($info['quality_policy_hi'] ?? '')) ?: $defs['hi_intro'],
+                'hi_points' => trim((string)($info['quality_policy_points_hi'] ?? '')) ?: $defs['hi_points'],
+                'rev_no'    => trim((string)($info['quality_policy_rev_no'] ?? '')) !== '' ? $info['quality_policy_rev_no'] : ($doc['rev_no'] ?? '00'),
+                'eff_date'  => (!empty($info['quality_policy_eff_date']) && $info['quality_policy_eff_date'] !== '0000-00-00') ? $info['quality_policy_eff_date'] : ($doc['effective_date'] ?? date('Y-m-d')),
+                'signatory' => trim((string)($info['quality_policy_signatory'] ?? '')) ?: $defs['signatory'],
+            ),
         );
         $this->load->view('iso/print_quality_policy', $data);
+    }
+
+    public function quality_policy_setting()
+    {
+        $this->ensure_spa('Iso/quality_policy_setting');
+        $this->_ensure_quality_policy_columns();
+        $cid  = intval($this->session->userdata('company_id')) ?: $this->Isomodel->cid();
+        $comp = $this->db->get_where('company', array('company_id' => $cid))->row_array() ?: array();
+        $defs = $this->_default_quality_policy($comp['full_name'] ?? ($comp['short_name'] ?? 'Metalcore Industries'));
+        $doc  = $this->Isomodel->get_doc_meta('MCI-QMS-POL-01');
+
+        $this->load->view('iso/quality_policy_setting', array(
+            'company'  => $comp,
+            'doc'      => $doc,
+            'defaults' => $defs,
+            'qp'       => array(
+                'en_intro'  => trim((string)($comp['quality_policy_en'] ?? '')) ?: $defs['en_intro'],
+                'en_points' => trim((string)($comp['quality_policy_points_en'] ?? '')) ?: $defs['en_points'],
+                'hi_intro'  => trim((string)($comp['quality_policy_hi'] ?? '')) ?: $defs['hi_intro'],
+                'hi_points' => trim((string)($comp['quality_policy_points_hi'] ?? '')) ?: $defs['hi_points'],
+                'rev_no'    => trim((string)($comp['quality_policy_rev_no'] ?? '')) !== '' ? $comp['quality_policy_rev_no'] : ($doc['rev_no'] ?? '00'),
+                'eff_date'  => (!empty($comp['quality_policy_eff_date']) && $comp['quality_policy_eff_date'] !== '0000-00-00') ? $comp['quality_policy_eff_date'] : ($doc['effective_date'] ?? date('Y-m-d')),
+                'signatory' => trim((string)($comp['quality_policy_signatory'] ?? '')) ?: $defs['signatory'],
+            ),
+        ));
+    }
+
+    public function quality_policy_save()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_quality_policy_columns();
+        $cid = intval($this->session->userdata('company_id')) ?: $this->Isomodel->cid();
+        $eff = trim((string)$this->input->post('eff_date'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $eff)) $eff = date('Y-m-d');
+        $rev = trim((string)$this->input->post('rev_no'));
+        if ($rev === '') $rev = '00';
+
+        $upd = array(
+            'quality_policy_en'        => trim((string)$this->input->post('en_intro')),
+            'quality_policy_points_en' => trim((string)$this->input->post('en_points')),
+            'quality_policy_hi'        => trim((string)$this->input->post('hi_intro')),
+            'quality_policy_points_hi' => trim((string)$this->input->post('hi_points')),
+            'quality_policy_rev_no'    => $rev,
+            'quality_policy_eff_date'  => $eff,
+            'quality_policy_signatory' => trim((string)$this->input->post('signatory')) ?: 'Authorized Signatory / Director',
+        );
+        $this->db->where('company_id', $cid)->update('company', $upd);
+
+        // Also keep iso_documents MCI-QMS-POL-01 revision & effective date in sync
+        if ($this->db->table_exists('iso_documents')) {
+            $this->db->where('company_id', $cid)->where('doc_no', 'MCI-QMS-POL-01')->update('iso_documents', array(
+                'rev_no'         => $rev,
+                'effective_date' => $eff,
+            ));
+        }
+
+        echo json_encode(array('status' => 'success', 'message' => 'Quality Policy saved to Company Settings successfully!'));
     }
 
     public function qms_material_issue()
@@ -894,12 +1015,13 @@ class Iso extends CI_Controller
         $cid      = $this->Isomodel->cid();
         $req_id   = intval($this->input->get('id'));
         $sid      = intval($this->input->get('supplier_id'));
+        $inv_did  = intval($this->input->get('details_id'));
         $req_date = trim((string)$this->input->get('inspection_date'));
         $is_new   = intval($this->input->get('new')) === 1;
 
         $rm_suppliers = $this->Isomodel->get_rm_suppliers();
         $record = array();
-        if (!$is_new && $this->db->table_exists('iso_incoming_inspections')) {
+        if (!$is_new && $inv_did <= 0 && $this->db->table_exists('iso_incoming_inspections')) {
             if ($req_id > 0) {
                 $record = $this->db->get_where('iso_incoming_inspections', array('id' => $req_id, 'company_id' => $cid))->row_array();
                 if (!empty($record) && $sid <= 0) $sid = intval($record['supplier_id']);
@@ -918,19 +1040,101 @@ class Iso extends CI_Controller
 
         $sup = ($sid > 0 && $this->db->table_exists('supplier')) ? $this->db->get_where('supplier', array('id' => $sid))->row_array() : array();
 
-        // Pre-fill latest invoice info for selected RM supplier when starting a new blank entry
+        // Fetch all RM Purchase Invoice lines (+ linked Incoming RM QC & Coil readings) for this supplier (or all RM suppliers)
+        $supplier_invoices = array();
         $latest_inv = array();
-        if (empty($record) && $sid > 0 && $this->db->table_exists('product_invoice_entry_details')) {
-            $latest_inv = $this->db->query("
-                SELECT D.invoice_no, D.invoice_date, D.lotno, D.net, D.package,
-                       COALESCE(NULLIF(P.size,''), NULLIF(P.outer_dia_1,''), P.name, '') AS size_mm,
-                       COALESCE(G.name, '') AS grade_name
+        if ($this->db->table_exists('product_invoice_entry_details') && $this->db->table_exists('product_invoice_entry')) {
+            $sup_where = ($sid > 0) ? " AND COALESCE(NULLIF(I.supplier_id,0), D.supplier_id) = " . intval($sid) . " " : "";
+            $supplier_invoices = $this->db->query("
+                SELECT D.details_id,
+                       COALESCE(NULLIF(I.supplier_id,0), D.supplier_id) AS eff_supplier_id,
+                       COALESCE(S.name, '') AS supplier_name,
+                       COALESCE(NULLIF(I.invoice_no,''), D.invoice_no, '') AS invoice_no,
+                       COALESCE(NULLIF(I.invoice_date,'0000-00-00'), NULLIF(D.invoice_date,'0000-00-00')) AS invoice_date,
+                       COALESCE(I.product_invoice_save_no, '') AS grn_save_no,
+                       COALESCE(I.gate_pass_no, '') AS gate_pass_no,
+                       COALESCE(PED.po_no, I.po_ref_no, '') AS po_no,
+                       PE.po_date,
+                       COALESCE(NULLIF(D.lotno,''), NULLIF(Q.heat_no,''), '') AS lotno,
+                       D.net, D.package,
+                       P.name AS product_name,
+                       COALESCE(NULLIF(P.outer_dia_1,''), NULLIF(P.size,''), '') AS size_mm,
+                       COALESCE(NULLIF(Q.grade_name,''), NULLIF(G.name,''), '') AS grade_name,
+                       Q.id AS rm_qc_id, Q.rm_qc_no, Q.inspection_date AS qc_insp_date,
+                       Q.tc_no, Q.heat_no, Q.overall_status, Q.chem_status,
+                       Q.pass_qty, Q.deviation_qty, Q.reject_qty, Q.remarks AS qc_remarks,
+                       Q.inspector_name, Q.nominal_dia, Q.dia_min, Q.dia_max
                 FROM product_invoice_entry_details D
+                INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
                 LEFT JOIN product P ON P.product_id = D.product_id
                 LEFT JOIN product_grade G ON G.id = D.product_grade_id
-                WHERE D.supplier_id = ? AND UPPER(TRIM(COALESCE(P.product_type,''))) = 'RM'
-                ORDER BY D.invoice_date DESC, D.details_id DESC LIMIT 1
-            ", array($sid))->row_array();
+                LEFT JOIN supplier S ON S.id = COALESCE(NULLIF(I.supplier_id,0), D.supplier_id)
+                LEFT JOIN po_entry_details PED ON PED.po_entry_details_id = D.poid
+                LEFT JOIN po_entry PE ON PE.po_id = PED.po_id
+                LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND Q.status = 'Active'
+                WHERE COALESCE(I.status, 'Active') != 'Cancelled'
+                  AND (UPPER(TRIM(COALESCE(P.product_type,''))) IN ('RM','RAW MATERIAL') OR COALESCE(P.row_mat_puc,0) = 1 OR COALESCE(D.qc_check,0) = 1)
+                  $sup_where
+                ORDER BY COALESCE(NULLIF(I.invoice_date,'0000-00-00'), I.product_invoice_save_date) DESC, D.details_id DESC
+                LIMIT 50
+            ")->result_array();
+
+            if ($inv_did > 0) {
+                foreach ($supplier_invoices as $sinv) {
+                    if (intval($sinv['details_id']) === $inv_did) { $latest_inv = $sinv; break; }
+                }
+            }
+            if (empty($latest_inv) && !empty($supplier_invoices)) {
+                $latest_inv = $supplier_invoices[0];
+            }
+            if (!empty($latest_inv) && $sid <= 0 && !empty($latest_inv['eff_supplier_id'])) {
+                $sid = intval($latest_inv['eff_supplier_id']);
+                $sup = $this->db->get_where('supplier', array('id' => $sid))->row_array();
+            }
+        }
+
+        // Enrich $latest_inv with auto-extracted grade/size & coil physical summary from qc_rm_inspection_coils
+        if (!empty($latest_inv)) {
+            $pname_li = trim((string)($latest_inv['product_name'] ?? ''));
+            if (empty($latest_inv['grade_name']) && $pname_li !== '') {
+                if (preg_match('/\b(G304|304|316|38B|51A|52B|62A|62B)\b/i', $pname_li, $gm)) {
+                    $latest_inv['grade_name'] = strtoupper($gm[1]);
+                }
+            }
+            if ((empty($latest_inv['size_mm']) || $latest_inv['size_mm'] === '0') && $pname_li !== '') {
+                if (preg_match('/(\d+\.\d+)/', $pname_li, $sm)) {
+                    $latest_inv['size_mm'] = $sm[1] . ' mm';
+                }
+            }
+            $auto_checks = array();
+            if (!empty($latest_inv['rm_qc_id']) && $this->db->table_exists('qc_rm_inspection_coils')) {
+                $crows = $this->db->get_where('qc_rm_inspection_coils', array('rm_qc_id' => intval($latest_inv['rm_qc_id'])))->result_array();
+                if (!empty($crows)) {
+                    $dias = array(); $uts = array(); $surfs = array(); $wraps = array(); $ng_cnt = 0;
+                    foreach ($crows as $cr) {
+                        if (floatval($cr['obs_dia']) > 0) $dias[] = floatval($cr['obs_dia']);
+                        if (floatval($cr['uts_kgf_mm2']) > 0) $uts[] = floatval($cr['uts_kgf_mm2']);
+                        if (!empty($cr['surface'])) $surfs[$cr['surface']] = true;
+                        if (!empty($cr['wrap_test'])) $wraps[$cr['wrap_test']] = true;
+                        if (strtoupper((string)$cr['qc_decision']) === 'REJECT') $ng_cnt++;
+                    }
+                    $dia_obs = !empty($dias) ? (min($dias) === max($dias) ? number_format(min($dias), 3) . ' mm' : number_format(min($dias), 3) . '–' . number_format(max($dias), 3) . ' mm') : 'Checked OK';
+                    $uts_obs = !empty($uts) ? ('UTS ' . number_format(min($uts), 1) . '–' . number_format(max($uts), 1) . ' kgf/mm²') : '';
+                    $surf_ok = !isset($surfs['Minor Rust']) && !isset($surfs['Scratches']) && !isset($surfs['Flaking/Dull']);
+                    $wrap_ok = !isset($wraps['Crack/Peel']);
+                    $auto_checks = array(
+                        0 => array('obs' => $dia_obs, 'status' => ($ng_cnt > 0 ? 'NG' : 'OK'), 'remarks' => $uts_obs),
+                        1 => array('obs' => !empty($surfs) ? implode(', ', array_keys($surfs)) : 'Smooth OK', 'status' => ($surf_ok ? 'OK' : 'NG'), 'remarks' => ''),
+                        2 => array('obs' => isset($surfs['Minor Rust']) ? 'Minor Rust' : 'No Rust', 'status' => (isset($surfs['Minor Rust']) ? 'NG' : 'OK'), 'remarks' => ''),
+                        3 => array('obs' => count($crows) . ' Coils (' . (!empty($wraps) ? implode(',', array_keys($wraps)) : 'OK') . ')', 'status' => ($wrap_ok ? 'OK' : 'NG'), 'remarks' => ''),
+                        4 => array('obs' => number_format(floatval($latest_inv['net'] ?? 0), 2) . ' Kg', 'status' => 'OK', 'remarks' => 'Matches Bill'),
+                        5 => array('obs' => trim(($latest_inv['grade_name'] ?? '') . ' / ' . ($latest_inv['lotno'] ?? ''), ' /'), 'status' => (!empty($latest_inv['lotno']) ? 'OK' : 'NG'), 'remarks' => ''),
+                        6 => array('obs' => 'Clean & Dry', 'status' => 'OK', 'remarks' => ''),
+                        7 => array('obs' => !empty($latest_inv['tc_no']) ? ('TC: ' . $latest_inv['tc_no']) : ('Chem: ' . ($latest_inv['chem_status'] ?: 'Verified')), 'status' => (($latest_inv['chem_status'] ?? 'Pass') === 'Fail' ? 'NG' : 'OK'), 'remarks' => ''),
+                    );
+                }
+            }
+            $latest_inv['auto_checks'] = $auto_checks;
         }
 
         $history = array();
@@ -944,14 +1148,16 @@ class Iso extends CI_Controller
         }
 
         $data = array(
-            'company'         => $this->Isomodel->get_company_info(),
-            'doc'             => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-08'),
-            'suppliers'       => $rm_suppliers,
-            'sup'             => $sup ?: array(),
-            'record'          => $record ?: array(),
-            'latest_inv'      => $latest_inv ?: array(),
-            'history'         => $history,
-            'inspection_date' => !empty($record['inspection_date']) ? $record['inspection_date'] : ($req_date !== '' ? $req_date : date('Y-m-d')),
+            'company'           => $this->Isomodel->get_company_info(),
+            'doc'               => $this->Isomodel->get_doc_meta('MCI-QMS-FRM-08'),
+            'suppliers'         => $rm_suppliers,
+            'supplier_invoices' => $supplier_invoices,
+            'selected_det_id'   => $inv_did,
+            'sup'               => $sup ?: array(),
+            'record'            => $record ?: array(),
+            'latest_inv'        => $latest_inv ?: array(),
+            'history'           => $history,
+            'inspection_date'   => !empty($record['inspection_date']) ? $record['inspection_date'] : ($req_date !== '' ? $req_date : (!empty($latest_inv['qc_insp_date']) ? $latest_inv['qc_insp_date'] : date('Y-m-d'))),
         );
         $this->load->view('iso/print_incoming_inspection', $data);
     }
@@ -1059,14 +1265,157 @@ class Iso extends CI_Controller
         $this->load->view('iso/print_rm_phys_spec', $data);
     }
 
+    private function _ensure_rm_nc_table()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `iso_rm_nc_actions` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `company_id` INT(11) NOT NULL DEFAULT 1,
+                `coil_id` INT(11) NOT NULL DEFAULT 0,
+                `entry_date` DATE NULL,
+                `supplier_name` VARCHAR(180) NOT NULL DEFAULT '',
+                `invoice_no` VARCHAR(80) NOT NULL DEFAULT '',
+                `invoice_date` DATE NULL,
+                `coil_no` VARCHAR(80) NOT NULL DEFAULT '',
+                `wire_grade_size` VARCHAR(120) NOT NULL DEFAULT '',
+                `obs_uts` VARCHAR(40) NOT NULL DEFAULT '',
+                `obs_zinc` VARCHAR(40) NOT NULL DEFAULT '',
+                `nc_reason` VARCHAR(255) NOT NULL DEFAULT '',
+                `corrective_action` VARCHAR(255) NOT NULL DEFAULT '',
+                `disposal` VARCHAR(100) NOT NULL DEFAULT '',
+                `auth_sign` VARCHAR(100) NOT NULL DEFAULT '',
+                `updated_by` VARCHAR(100) NOT NULL DEFAULT '',
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_coil` (`company_id`, `coil_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
     public function qms_rm_nc_record()
     {
+        $this->_ensure_rm_nc_table();
+        $cid = $this->Isomodel->cid();
+        $auto_rows = $this->Isomodel->get_rm_nc_records();
+        $saved_map = array();
+        $manual_rows = array();
+        $saved_all = $this->db->where('company_id', $cid)->order_by('entry_date', 'DESC')->order_by('id', 'DESC')->get('iso_rm_nc_actions')->result_array();
+        foreach ($saved_all as $sa) {
+            if (intval($sa['coil_id']) > 0) {
+                $saved_map[intval($sa['coil_id'])] = $sa;
+            } else {
+                $manual_rows[] = array(
+                    'manual_id'         => intval($sa['id']),
+                    'coil_id'           => 0,
+                    'entry_date'        => $sa['entry_date'],
+                    'supplier_name'     => $sa['supplier_name'],
+                    'invoice_no'        => $sa['invoice_no'],
+                    'invoice_date'      => $sa['invoice_date'],
+                    'coil_no'           => $sa['coil_no'],
+                    'product_name'      => $sa['wire_grade_size'],
+                    'obs_uts'           => $sa['obs_uts'],
+                    'obs_zinc'          => $sa['obs_zinc'],
+                    'remarks'           => $sa['nc_reason'],
+                    'corrective_action' => $sa['corrective_action'],
+                    'disposal'          => $sa['disposal'],
+                    'auth_sign'         => $sa['auth_sign'],
+                    'qc_decision'       => $sa['disposal'] ?: 'NC',
+                );
+            }
+        }
+        foreach ($auto_rows as &$ar) {
+            $cid_k = intval($ar['coil_id'] ?? 0);
+            $ov = ($cid_k > 0 && isset($saved_map[$cid_k])) ? $saved_map[$cid_k] : array();
+            $ar['manual_id'] = intval($ov['id'] ?? 0);
+            $ar['corrective_action'] = !empty($ov['corrective_action']) ? $ov['corrective_action'] : (!empty($ar['return_challan_no']) ? ('RGP #' . $ar['return_challan_no']) : '');
+            $ar['disposal']          = !empty($ov['disposal']) ? $ov['disposal'] : (!empty($ar['return_status']) && $ar['return_status'] === 'Returned' ? 'Returned to Supplier' : ($ar['qc_decision'] ?? 'Hold'));
+            $ar['auth_sign']         = !empty($ov['auth_sign']) ? $ov['auth_sign'] : ($ar['inspector_name'] ?? '');
+            if (!empty($ov['nc_reason'])) $ar['remarks'] = $ov['nc_reason'];
+        }
+        unset($ar);
+
+        $merged = array_merge($auto_rows, $manual_rows);
+        $total_qc_inspected = $this->db->table_exists('qc_rm_inspection')
+            ? intval($this->db->where('status', 'Active')->count_all_results('qc_rm_inspection'))
+            : 0;
+
         $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-NCR-01'),
-            'rows'    => $this->Isomodel->get_rm_nc_records(),
+            'company'            => $this->Isomodel->get_company_info(),
+            'doc'                => $this->Isomodel->get_doc_meta('MCI-QMS-NCR-01'),
+            'rows'               => $merged,
+            'total_qc_inspected' => $total_qc_inspected,
         );
         $this->load->view('iso/print_rm_nc_record', $data);
+    }
+
+    public function rm_nc_record_save()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_rm_nc_table();
+        $cid   = $this->Isomodel->cid();
+        $items = json_decode((string)$this->input->post('rows_json'), true);
+        if (!is_array($items)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid NC rows payload.'));
+            return;
+        }
+        $actor = $this->actor();
+        $saved_cnt = 0;
+        foreach ($items as $it) {
+            $coil_id   = intval($it['coil_id'] ?? 0);
+            $manual_id = intval($it['manual_id'] ?? 0);
+            $sup       = trim((string)($it['supplier_name'] ?? ''));
+            $reason    = trim((string)($it['nc_reason'] ?? ''));
+            $ca        = trim((string)($it['corrective_action'] ?? ''));
+            $disp      = trim((string)($it['disposal'] ?? ''));
+            $sig       = trim((string)($it['auth_sign'] ?? ''));
+            if ($coil_id <= 0 && $manual_id <= 0 && $sup === '' && $reason === '' && $ca === '') continue;
+
+            $payload = array(
+                'company_id'        => $cid,
+                'coil_id'           => $coil_id,
+                'entry_date'        => !empty($it['entry_date']) ? $it['entry_date'] : date('Y-m-d'),
+                'supplier_name'     => $sup,
+                'invoice_no'        => trim((string)($it['invoice_no'] ?? '')),
+                'invoice_date'      => !empty($it['invoice_date']) ? $it['invoice_date'] : null,
+                'coil_no'           => trim((string)($it['coil_no'] ?? '')),
+                'wire_grade_size'   => trim((string)($it['wire_grade_size'] ?? '')),
+                'obs_uts'           => trim((string)($it['obs_uts'] ?? '')),
+                'obs_zinc'          => trim((string)($it['obs_zinc'] ?? '')),
+                'nc_reason'         => $reason,
+                'corrective_action' => $ca,
+                'disposal'          => $disp,
+                'auth_sign'         => $sig,
+                'updated_by'        => $actor,
+            );
+
+            if ($coil_id > 0) {
+                $ex = $this->db->get_where('iso_rm_nc_actions', array('company_id' => $cid, 'coil_id' => $coil_id))->row_array();
+                if (!empty($ex)) {
+                    $this->db->where('id', intval($ex['id']))->update('iso_rm_nc_actions', $payload);
+                } else {
+                    $this->db->insert('iso_rm_nc_actions', $payload);
+                }
+                $saved_cnt++;
+            } elseif ($manual_id > 0) {
+                $this->db->where('id', $manual_id)->where('company_id', $cid)->update('iso_rm_nc_actions', $payload);
+                $saved_cnt++;
+            } else {
+                $this->db->insert('iso_rm_nc_actions', $payload);
+                $saved_cnt++;
+            }
+        }
+        echo json_encode(array('status' => 'success', 'saved' => $saved_cnt, 'message' => 'RM NC Record actions saved successfully!'));
+    }
+
+    public function rm_nc_record_delete()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_rm_nc_table();
+        $id = intval($this->input->post('manual_id'));
+        if ($id > 0) {
+            $this->db->where('id', $id)->where('company_id', $this->Isomodel->cid())->where('coil_id', 0)->delete('iso_rm_nc_actions');
+        }
+        echo json_encode(array('status' => 'success'));
     }
 
     public function qms_rm_test_record()
@@ -1205,15 +1554,69 @@ class Iso extends CI_Controller
 
     public function qms_tpm_sheet()
     {
-        $mc_no = trim((string)$this->input->get('mc_no'));
-        $machines = $this->db->table_exists('machine_list')
-            ? $this->db->query("SELECT mc_id, name FROM machine_list WHERE hide_status = 0 ORDER BY order_list ASC, name ASC")->result_array()
-            : array();
+        $this->_ensure_daily_machine_check_table();
+        $cid      = $this->Isomodel->cid();
+        $machines = $this->_get_shopfloor_machines();
+        $raw_get  = $this->input->get('mc_no');
+        $mc_no    = trim((string)$raw_get);
+        $month    = trim((string)$this->input->get('month'));
+        if ($month !== '' && !preg_match('/^\d{4}-\d{2}$/', $month)) $month = '';
+
+        // Auto-select first machine that has TPM entries when opened directly without ?mc_no=
+        if ($raw_get === null && !empty($machines)) {
+            $q_first = $this->db->query("
+                SELECT mc_name FROM iso_daily_machine_checks
+                WHERE company_id = ? AND sheet_code = 'tpm'
+                ORDER BY check_date DESC, mc_id ASC LIMIT 1
+            ", array($cid))->row_array();
+            if (!empty($q_first['mc_name'])) {
+                $mc_no = $q_first['mc_name'];
+            }
+        }
+
+        $tpm_rows = array();
+        if ($mc_no !== '__blank__') {
+            $params = array($cid);
+            $where  = " WHERE company_id = ? AND sheet_code = 'tpm' ";
+            if ($mc_no !== '' && strcasecmp($mc_no, 'ALL') !== 0) {
+                $where .= " AND mc_name = ? ";
+                $params[] = $mc_no;
+            }
+            if ($month !== '') {
+                $where .= " AND check_date LIKE ? ";
+                $params[] = $month . '-%';
+            }
+            $raw = $this->db->query("
+                SELECT check_date, mc_name, item_idx, status_val, checked_by
+                FROM iso_daily_machine_checks
+                {$where}
+                ORDER BY check_date DESC, mc_id ASC, item_idx ASC
+            ", $params)->result_array();
+
+            $grouped = array();
+            foreach ($raw as $r) {
+                $key = $r['check_date'] . '|' . ($mc_no === '' || strcasecmp($mc_no, 'ALL') === 0 ? $r['mc_name'] : '');
+                if (!isset($grouped[$key])) {
+                    $grouped[$key] = array(
+                        'check_date' => $r['check_date'],
+                        'mc_name'    => $r['mc_name'],
+                        'checked_by' => $r['checked_by'],
+                        'items'      => array(),
+                    );
+                }
+                $idx = intval($r['item_idx']);
+                $grouped[$key]['items'][$idx] = $r['status_val'];
+            }
+            $tpm_rows = array_slice(array_values($grouped), 0, 22);
+        }
+
         $data = array(
             'company'  => $this->Isomodel->get_company_info(),
             'doc'      => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
             'machines' => $machines,
             'mc_no'    => $mc_no,
+            'month'    => $month,
+            'tpm_rows' => $tpm_rows,
         );
         $this->load->view('iso/print_tpm_sheet', $data);
     }
@@ -1572,15 +1975,111 @@ class Iso extends CI_Controller
         $this->load->view('iso/print_rope_finish_nc', $data);
     }
 
+    private function _ensure_pfc_history_table()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `iso_pfc_matrix_history` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `company_id` INT(11) NOT NULL DEFAULT 1,
+                `rev_no` VARCHAR(20) NOT NULL DEFAULT '01',
+                `size_val` VARCHAR(80) NOT NULL DEFAULT '',
+                `grade_val` VARCHAR(80) NOT NULL DEFAULT '',
+                `ops_json` LONGTEXT NOT NULL,
+                `change_summary` VARCHAR(500) NOT NULL DEFAULT '',
+                `saved_by` VARCHAR(120) NOT NULL DEFAULT '',
+                `saved_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_comp` (`company_id`, `id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
     public function qms_pfc_matrix()
     {
+        $this->_ensure_pfc_history_table();
+        $cid     = $this->Isomodel->cid();
+        $hist_id = intval($this->input->get('version_id'));
+        $history = $this->db->select('id, rev_no, size_val, grade_val, change_summary, saved_by, saved_at')
+            ->where('company_id', $cid)->order_by('id', 'DESC')->limit(50)->get('iso_pfc_matrix_history')->result_array();
+
+        $current = array();
+        if ($hist_id > 0) {
+            $current = $this->db->get_where('iso_pfc_matrix_history', array('id' => $hist_id, 'company_id' => $cid))->row_array() ?: array();
+        }
+        if (empty($current) && !empty($history)) {
+            $current = $this->db->get_where('iso_pfc_matrix_history', array('id' => intval($history[0]['id']), 'company_id' => $cid))->row_array() ?: array();
+        }
+
+        $saved_ops = array();
+        if (!empty($current['ops_json'])) {
+            $dec = json_decode($current['ops_json'], true);
+            if (is_array($dec)) $saved_ops = $dec;
+        }
+
+        $req_sz = trim((string)$this->input->get('size'));
+        $req_gr = trim((string)$this->input->get('grade'));
+
         $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MCI-QMS-PFC-02'),
-            'size'    => trim((string)$this->input->get('size')),
-            'grade'   => trim((string)$this->input->get('grade')),
+            'company'   => $this->Isomodel->get_company_info(),
+            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-PFC-02'),
+            'size'      => $req_sz !== '' ? $req_sz : ($current['size_val'] ?? ''),
+            'grade'     => $req_gr !== '' ? $req_gr : ($current['grade_val'] ?? ''),
+            'rev_no'    => !empty($current['rev_no']) ? $current['rev_no'] : '',
+            'saved_ops' => $saved_ops,
+            'history'   => $history,
+            'loaded_id' => intval($current['id'] ?? 0),
         );
         $this->load->view('iso/print_pfc_matrix', $data);
+    }
+
+    public function pfc_matrix_save()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_pfc_history_table();
+        $cid      = $this->Isomodel->cid();
+        $ops_raw  = (string)$this->input->post('ops_json');
+        $ops_arr  = json_decode($ops_raw, true);
+        if (!is_array($ops_arr) || empty($ops_arr)) {
+            echo json_encode(array('status' => 'error', 'message' => 'PFC Matrix must contain at least one operation row.'));
+            return;
+        }
+        $size_val  = trim((string)$this->input->post('size_val'));
+        $grade_val = trim((string)$this->input->post('grade_val'));
+        $note      = trim((string)$this->input->post('change_summary'));
+
+        $prev = $this->db->where('company_id', $cid)->order_by('id', 'DESC')->limit(1)->get('iso_pfc_matrix_history')->row_array();
+        $next_num = !empty($prev) ? (intval($prev['rev_no']) + 1) : 1;
+        $rev_str  = str_pad((string)$next_num, 2, '0', STR_PAD_LEFT);
+
+        if ($note === '') {
+            $note = 'Updated PFC Matrix (' . count($ops_arr) . ' steps)';
+        }
+
+        $this->db->insert('iso_pfc_matrix_history', array(
+            'company_id'     => $cid,
+            'rev_no'         => $rev_str,
+            'size_val'       => $size_val,
+            'grade_val'      => $grade_val,
+            'ops_json'       => json_encode($ops_arr, JSON_UNESCAPED_UNICODE),
+            'change_summary' => substr($note, 0, 490),
+            'saved_by'       => $this->actor(),
+            'saved_at'       => date('Y-m-d H:i:s'),
+        ));
+        $new_id = intval($this->db->insert_id());
+
+        if ($this->db->table_exists('iso_documents')) {
+            $this->db->where('company_id', $cid)->where('doc_no', 'MCI-QMS-PFC-02')->update('iso_documents', array(
+                'rev_no'         => $rev_str,
+                'effective_date' => date('Y-m-d'),
+            ));
+        }
+
+        echo json_encode(array(
+            'status'  => 'success',
+            'id'      => $new_id,
+            'rev_no'  => $rev_str,
+            'message' => 'PFC Matrix saved (Rev ' . $rev_str . ') & logged to history!',
+        ));
     }
 
     public function qms_daily_rm_req()
@@ -1664,17 +2163,485 @@ class Iso extends CI_Controller
         ));
     }
 
+    private function _ensure_daily_machine_check_table()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `iso_daily_machine_checks` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `company_id` INT(11) NOT NULL DEFAULT 1,
+                `check_date` DATE NOT NULL,
+                `shift` VARCHAR(5) NOT NULL DEFAULT 'A',
+                `sheet_code` VARCHAR(30) NOT NULL,
+                `item_idx` INT(11) NOT NULL DEFAULT 1,
+                `mc_id` INT(11) NOT NULL DEFAULT 0,
+                `mc_name` VARCHAR(100) NOT NULL DEFAULT '',
+                `status_val` VARCHAR(12) NOT NULL DEFAULT 'OK',
+                `checked_by` VARCHAR(100) NOT NULL DEFAULT '',
+                `verified_by` VARCHAR(100) NOT NULL DEFAULT '',
+                `remarks` VARCHAR(255) NOT NULL DEFAULT '',
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_dmc` (`company_id`, `check_date`, `shift`, `sheet_code`, `item_idx`, `mc_id`),
+                KEY `idx_dmc_lookup` (`company_id`, `sheet_code`, `check_date`, `mc_name`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
+    private function _get_shopfloor_machines()
+    {
+        if (!$this->db->table_exists('machine_list')) return array();
+        return $this->db->query("
+            SELECT mc_id, name, machine_code, process_stage
+            FROM machine_list
+            WHERE COALESCE(status, '') != 'Delete'
+              AND COALESCE(hide_status, 0) = 0
+            ORDER BY
+                CASE
+                    WHEN LOWER(COALESCE(process_stage,'')) LIKE '%bobbin%' OR LOWER(name) LIKE '%spooling%' THEN 1
+                    WHEN LOWER(COALESCE(process_stage,'')) LIKE '%strand%' THEN 2
+                    WHEN LOWER(COALESCE(process_stage,'')) LIKE '%rope%' OR LOWER(COALESCE(process_stage,'')) LIKE '%clos%' THEN 3
+                    WHEN LOWER(COALESCE(process_stage,'')) LIKE '%rewind%' OR LOWER(name) LIKE '%rewind%' THEN 4
+                    WHEN LOWER(COALESCE(process_stage,'')) LIKE '%test%' OR LOWER(name) LIKE '%ttm%' THEN 5
+                    ELSE 6
+                END ASC,
+                order_list ASC,
+                mc_id ASC
+        ")->result_array();
+    }
+
+    private function _get_daily_checksheet_definitions()
+    {
+        return array(
+            'mc_check' => array(
+                'code'     => 'mc_check',
+                'doc_no'   => 'MCI-PROD-MC-04',
+                'title'    => '1. Machine Daily Check Sheet (मशीन दैनिक चेक शीट)',
+                'subtitle' => 'Shift A & Shift B • Syncs directly to Iso/qms_machine_checksheet',
+                'route'    => 'Iso/qms_machine_checksheet',
+                'color'    => '#0284c7',
+                'items'    => array(
+                    1 => array('tag' => 'Daily',  'work' => 'ट्यूब के अंदर की सफाई (हफ्ते में एक बार) व बाहर की सफाई रोज़ करना (Tube inside weekly & outside daily cleaning)'),
+                    2 => array('tag' => 'Daily',  'work' => 'डाई की सेटिंग और डाई का वायर से एलाइनमेंट चेक करना (Die setting & wire alignment check)'),
+                    3 => array('tag' => 'Daily',  'work' => 'हेड व ट्यूब पर अंदर लगे बुश चेक करना — बुश कटे नहीं होने चाहिए (Check head & tube bushes for wear)'),
+                    4 => array('tag' => 'Daily',  'work' => 'सेंसर (रिंग/लूप सेंसर) और ऑटोमैटिक ब्रेक चेक करें (Check ring/loop sensors & automatic brake)'),
+                    5 => array('tag' => 'Daily',  'work' => 'बेयरिंग एलाइनमेंट व उसकी स्थिति जांच लें (Check bearing alignment & condition)'),
+                    6 => array('tag' => 'Daily',  'work' => 'क्लच प्लेट की जांच करना — बहुत ज्यादा टाइट या ढीली न हो (Check clutch plate tension)'),
+                    7 => array('tag' => 'Daily',  'work' => 'मशीन की ट्यूब पर लगे बेयरिंग में ऑयल का लेवल चेक करना (Check tube bearing oil level)'),
+                ),
+            ),
+            'clit' => array(
+                'code'     => 'clit',
+                'doc_no'   => 'MCI-MNT-CLIT-01',
+                'title'    => '2. CLIT Autonomous Maintenance Check Sheet (Cleaning • Lubrication • Inspection • Tightening)',
+                'subtitle' => 'Daily & Weekly C-L-I-T • Syncs directly to Iso/qms_clit_sheet',
+                'route'    => 'Iso/qms_clit_sheet',
+                'color'    => '#d97706',
+                'items'    => array(
+                    1  => array('cat' => 'C', 'tag' => 'Daily',  'work' => 'Machine body, frame, bobbin cradle & floor cleaning (मशीन बॉडी व फर्श सफ़ाई)'),
+                    2  => array('cat' => 'C', 'tag' => 'Daily',  'work' => 'Die box, ceramic/carbide guides & wire path cleaning (डाई बॉक्स व गाइड सफ़ाई)'),
+                    3  => array('cat' => 'C', 'tag' => 'Weekly', 'work' => 'Motor cooling fins, fan mesh & control panel exterior (मोटर फिन व पैनल सफ़ाई)'),
+                    4  => array('cat' => 'C', 'tag' => 'Daily',  'work' => 'Safety guard glass, door tracks & sensor lens cleaning (सेफ़्टी गार्ड व सेंसर)'),
+                    5  => array('cat' => 'L', 'tag' => 'Daily',  'work' => 'Main gearbox oil level & oil condition check (गियरबॉक्स ऑयल लेवल जाँच)'),
+                    6  => array('cat' => 'L', 'tag' => 'Weekly', 'work' => 'Cradle / rotor bearings & trunnion greasing (बियरिंग ग्रीसिंग)'),
+                    7  => array('cat' => 'L', 'tag' => 'Daily',  'work' => 'Take-up traverse screw, lead screw & guide rods oiling (ट्रैवर्स स्क्रू ऑयलिंग)'),
+                    8  => array('cat' => 'L', 'tag' => 'Daily',  'work' => 'Chain / drive & pneumatic FRL lubricator oil level (चेन व FRL ऑयल लेवल)'),
+                    9  => array('cat' => 'I', 'tag' => 'Daily',  'work' => 'Emergency stop button, safety door interlock & brake (इमरजेंसी स्टॉप व ब्रेक)'),
+                    10 => array('cat' => 'I', 'tag' => 'Daily',  'work' => 'Abnormal noise, vibration or bearing/motor heating < 65°C (शोर, वाइब्रेशन व हीटिंग)'),
+                    11 => array('cat' => 'I', 'tag' => 'Daily',  'work' => 'Wire tensioner, pay-off brake pads & pulley grooves (टेंशनर व पुली ग्रूव)'),
+                    12 => array('cat' => 'I', 'tag' => 'Weekly', 'work' => 'V-belts / timing belts tension, air pressure & oil leak (बेल्ट, एयर व लीकेज)'),
+                    13 => array('cat' => 'T', 'tag' => 'Daily',  'work' => 'Bobbin lock pins, pintles & spindle clamping nuts (बॉबिन लॉक पिन व नट)'),
+                    14 => array('cat' => 'T', 'tag' => 'Daily',  'work' => 'Die holder bolts, closing die clamp & capstan bolts (डाई होल्डर व कैपस्टन बोल्ट)'),
+                    15 => array('cat' => 'T', 'tag' => 'Weekly', 'work' => 'Motor foundation bolts, gearbox base & guard bolts (फाउंडेशन व गार्ड बोल्ट)'),
+                    16 => array('cat' => 'T', 'tag' => 'Weekly', 'work' => 'Electrical terminal box cover, earthing & cable glands (अर्थिंग व केबल ग्लैंड)'),
+                ),
+            ),
+            'line_audit' => array(
+                'code'     => 'line_audit',
+                'doc_no'   => 'MCI-PROD-LAC-01',
+                'title'    => '3. Daily Line Audit Check Sheet (दैनिक लाइन ऑडिट — SOP • 5S • PPE • Parameters)',
+                'subtitle' => 'Process discipline & safety audit • Syncs directly to Iso/qms_daily_line_audit',
+                'route'    => 'Iso/qms_daily_line_audit',
+                'color'    => '#059669',
+                'items'    => array(
+                    1  => array('tag' => 'Daily', 'work' => 'कार्य करने की विधि मशीन पर है? (Work instruction available at machine?)'),
+                    2  => array('tag' => 'Daily', 'work' => 'ऑपरेटर कार्यविधि अनुसार कार्य करता है? (Operator follows work instruction?)'),
+                    3  => array('tag' => 'Daily', 'work' => 'चेक शीट मशीन पर उपलब्ध है? (Check sheet available on machine?)'),
+                    4  => array('tag' => 'Daily', 'work' => 'ऑपरेटर चेक शीट में दिए गए कार्य करता है? (Operator fills & follows check sheet?)'),
+                    5  => array('tag' => 'Daily', 'work' => 'आवश्यकतानुसार बिन्स कार्य स्थल पर उपलब्ध हैं? (Required bins available at workstation?)'),
+                    6  => array('tag' => 'Daily', 'work' => 'ऑपरेटर द्वारा बिन्स का इस्तेमाल किया जाता है? (Operator uses bins properly?)'),
+                    7  => array('tag' => 'Daily', 'work' => 'ऑपरेटर द्वारा व्यक्तिगत सुरक्षा उपकरणों (PPE) का इस्तेमाल होता है? (Operator wears PPE?)'),
+                    8  => array('tag' => 'Daily', 'work' => 'मशीनों पर जरूरत के अनुसार पैरामीटर सेट किया जाता है? (Machine parameters set as required?)'),
+                    9  => array('tag' => 'Daily', 'work' => 'ऑपरेटर द्वारा मशीनों की सफाई की जाती है? (Operator keeps machine clean?)'),
+                    10 => array('tag' => 'Daily', 'work' => 'ऑपरेटर द्वारा मशीनों पर लगी शीटों को फॉलो किया जाता है? (Operator follows displayed sheets?)'),
+                ),
+            ),
+            'general_5s' => array(
+                'code'     => 'general_5s',
+                'doc_no'   => 'MCI-PROD-WR-02 / 5S',
+                'title'    => '4. Rewinding, Gauges, Tools & Shopfloor 5S / Safety Daily Check',
+                'subtitle' => 'Rewinding M/C auto-syncs to Iso/rewinding_checksheet • Covers Micrometer/TTM/Compressor/Fire Safety',
+                'route'    => 'Iso/rewinding_checksheet',
+                'color'    => '#7c3aed',
+                'items'    => array(
+                    1 => array('tag' => 'Daily', 'work' => 'Traverse Mechanism & Spool Layer Winding Smoothness (ट्रैवर्स व लेयर वाइंडिंग जाँच)'),
+                    2 => array('tag' => 'Daily', 'work' => 'Killing Plate / Preformer Rollers Alignment & Surface (किलिंग प्लेट व रोलर स्थिति)'),
+                    3 => array('tag' => 'Daily', 'work' => 'Workstation 5S Cleaning & Scrap Wire Segregation Bin (मशीन 5S सफ़ाई व स्क्रैप बिन)'),
+                    4 => array('tag' => 'Daily', 'work' => 'Killing Roll / Guide Rollers Greasing & Smooth Rotation (किलिंग रोल व गाइड ग्रीसिंग)'),
+                    5 => array('tag' => 'Daily', 'work' => 'Measuring Tool / Micrometer Zero-Error, TTM Grip & Gauge Check (माइक्रोमीटर ज़ीरो व गेज जाँच)'),
+                    6 => array('tag' => 'Daily', 'work' => 'Air Line / Compressor Moisture Drain & Fire Extinguisher Clear Access (एयर ड्रेन व फायर सेफ़्टी)'),
+                ),
+            ),
+            'tpm' => array(
+                'code'        => 'tpm',
+                'doc_no'      => 'MCI-MNT-TPM-02',
+                'title'       => '5. 15-Day Total Productive Maintenance (TPM) Sheet (पंद्रह दिवसीय TPM जाँच)',
+                'subtitle'    => '15-Day Frequency (1st & 15th of Month) • Syncs directly to Iso/qms_tpm_sheet',
+                'route'       => 'Iso/qms_tpm_sheet',
+                'color'       => '#be123c',
+                'collapsible' => true,
+                'items'       => array(
+                    1  => array('tag' => '15-Day', 'work' => 'Brake System — Brake Time Response (ब्रेक रुकने का समय)'),
+                    2  => array('tag' => '15-Day', 'work' => 'Brake System — Wire Break Auto-Stop System (वायर टूटने पर ऑटो-ब्रेक)'),
+                    3  => array('tag' => '15-Day', 'work' => 'Brake System — Solenoid Valve Operation (सोलनॉइड वाल्व जाँच)'),
+                    4  => array('tag' => '15-Day', 'work' => 'Brake System — Brake Shoe / Liner Wear (ब्रेक शू / लाइनर घिसावट)'),
+                    5  => array('tag' => '15-Day', 'work' => 'Clutch Pad Friction & Gap Check (क्लच पैड जाँच)'),
+                    6  => array('tag' => '15-Day', 'work' => 'V-Belts / Timing Belts Condition & Tension (बेल्ट स्थिति व टाइटनेस)'),
+                    7  => array('tag' => '15-Day', 'work' => 'Killing Roll Bearings & Groove Check (किलिंग रोल जाँच)'),
+                    8  => array('tag' => '15-Day', 'work' => 'Bush & Pulley Groove Wear Check (बुश व पुली ग्रूव जाँच)'),
+                    9  => array('tag' => '15-Day', 'work' => 'Ghula / Cradle Greasing & Lubrication (घुला / क्रेडल ग्रीसिंग)'),
+                    10 => array('tag' => '15-Day', 'work' => 'Lay Length Gear Setting & Backlash Check (गियर सेटिंग जाँच)'),
+                ),
+            ),
+        );
+    }
+
+    private function _short_initial($name)
+    {
+        $n = trim(preg_replace('/\([^)]*\)/', '', (string)$name));
+        if ($n === '') return '';
+        $parts = preg_split('/\s+/', $n);
+        if (count($parts) >= 2) {
+            return strtoupper(substr($parts[0], 0, 1) . substr($parts[1], 0, 1));
+        }
+        return ucfirst(substr($parts[0], 0, 3));
+    }
+
+    private function _load_monthly_sheet_marks($sheet_code, $month, &$mc_name, $machines, $raw_mc_get, $by_shift = false)
+    {
+        $this->_ensure_daily_machine_check_table();
+        $cid = $this->Isomodel->cid();
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+
+        // If opened without ?mc_name= query param, auto-pick first machine with saved data this month
+        if ($raw_mc_get === null && $mc_name === '' && !empty($machines)) {
+            $first = $this->db->query("
+                SELECT mc_name FROM iso_daily_machine_checks
+                WHERE company_id = ? AND sheet_code = ? AND check_date LIKE ?
+                ORDER BY mc_id ASC LIMIT 1
+            ", array($cid, $sheet_code, $month . '-%'))->row_array();
+            if (!empty($first['mc_name'])) {
+                $mc_name = $first['mc_name'];
+            }
+        }
+
+        $res = array(
+            'marks'       => array(),
+            'op_init'     => array(),
+            'sup_init'    => array(),
+            'remarks_arr' => array(),
+        );
+        if ($mc_name === '__blank__') return $res;
+
+        $params = array($cid, $sheet_code, $month . '-%');
+        $mc_sql = '';
+        if ($mc_name !== '' && strcasecmp($mc_name, 'ALL') !== 0) {
+            $mc_sql = ' AND mc_name = ? ';
+            $params[] = $mc_name;
+        } elseif ($mc_name === '') {
+            // No machine chosen and no data auto-picked
+            return $res;
+        }
+
+        $rows = $this->db->query("
+            SELECT DAY(check_date) AS d, check_date, shift, item_idx, mc_name, status_val, checked_by, verified_by, remarks
+            FROM iso_daily_machine_checks
+            WHERE company_id = ? AND sheet_code = ? AND check_date LIKE ? {$mc_sql}
+            ORDER BY check_date ASC, shift ASC
+        ", $params)->result_array();
+
+        $rem_map = array();
+        foreach ($rows as $r) {
+            $d   = intval($r['d']);
+            $sh  = strtoupper(trim((string)$r['shift'])) === 'B' ? 'B' : 'A';
+            $idx = intval($r['item_idx']);
+            $st  = strtoupper(trim((string)$r['status_val']));
+            $key = $by_shift ? ($idx . '|' . $sh . '|' . $d) : ($idx . '|' . $d);
+
+            if (!isset($res['marks'][$key])) {
+                $res['marks'][$key] = $st;
+            } else {
+                // Worst-case priority across shifts/machines: NG > OK > OFF
+                $cur = $res['marks'][$key];
+                if ($st === 'NG' || ($st === 'OK' && $cur === 'OFF')) {
+                    $res['marks'][$key] = $st;
+                }
+            }
+
+            $ikey = $by_shift ? ($sh . '|' . $d) : (string)$d;
+            if (!empty($r['checked_by']) && empty($res['op_init'][$ikey])) {
+                $res['op_init'][$ikey] = $this->_short_initial($r['checked_by']);
+            }
+            if (!empty($r['verified_by']) && empty($res['sup_init'][$ikey])) {
+                $res['sup_init'][$ikey] = $this->_short_initial($r['verified_by']);
+            }
+            $rm = trim((string)$r['remarks']);
+            if ($rm !== '') {
+                $rem_map[$r['check_date'] . ' (' . $sh . ')'] = date('d/m', strtotime($r['check_date'])) . ' [' . $sh . ']: ' . $rm;
+            }
+        }
+        $res['remarks_arr'] = array_values($rem_map);
+        return $res;
+    }
+
+    public function daily_shopfloor_entry()
+    {
+        $this->_ensure_daily_machine_check_table();
+        $cid        = $this->Isomodel->cid();
+        $check_date = trim((string)$this->input->get('date'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $check_date)) $check_date = date('Y-m-d');
+        $shift = strtoupper(trim((string)$this->input->get('shift')));
+        if (!in_array($shift, array('A', 'B'), true)) $shift = 'A';
+
+        $machines = $this->_get_shopfloor_machines();
+        $sheets   = $this->_get_daily_checksheet_definitions();
+
+        // Active employees for Checked By & Supervisor Verified By (clean names without emp_code)
+        $employees = array();
+        if ($this->db->table_exists('employee')) {
+            $erows = $this->db->query("
+                SELECT id, TRIM(CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,''))) AS full_name
+                FROM employee
+                WHERE COALESCE(status, 'Active') = 'Active'
+                ORDER BY first_name ASC, last_name ASC
+            ")->result_array();
+            foreach ($erows as $er) {
+                if ($er['full_name'] !== '') $employees[] = $er['full_name'];
+            }
+        }
+        $default_actor = trim(preg_replace('/\([^)]*\)/', '', $this->actor()));
+        $login_emp_id  = intval($this->session->userdata('login_emp_id'));
+        if ($login_emp_id > 0 && $this->db->table_exists('employee')) {
+            $me = $this->db->select('first_name, last_name')->get_where('employee', array('id' => $login_emp_id))->row_array();
+            if (!empty($me)) {
+                $mn = trim(($me['first_name'] ?? '') . ' ' . ($me['last_name'] ?? ''));
+                if ($mn !== '') $default_actor = $mn;
+            }
+        }
+
+        // Load existing saved checks for (company_id, check_date, shift)
+        $saved_rows = $this->db->get_where('iso_daily_machine_checks', array(
+            'company_id' => $cid,
+            'check_date' => $check_date,
+            'shift'      => $shift,
+        ))->result_array();
+
+        $cell_map    = array();
+        $checked_by  = $default_actor;
+        $verified_by = $default_actor;
+        $remarks     = '';
+        $last_saved  = '';
+
+        foreach ($saved_rows as $sr) {
+            $k = $sr['sheet_code'] . '|' . intval($sr['item_idx']) . '|' . intval($sr['mc_id']);
+            $cell_map[$k] = strtoupper(trim((string)$sr['status_val']));
+            if (!empty($sr['checked_by']))  $checked_by  = $sr['checked_by'];
+            if (!empty($sr['verified_by'])) $verified_by = $sr['verified_by'];
+            if (!empty($sr['remarks']))     $remarks     = $sr['remarks'];
+            if (!empty($sr['updated_at']) && $sr['updated_at'] > $last_saved) $last_saved = $sr['updated_at'];
+        }
+
+        // Also check whether Shift A & Shift B have entries on this date (for quick status pill)
+        $shift_counts = array('A' => 0, 'B' => 0);
+        $sc_rows = $this->db->query("
+            SELECT shift, COUNT(*) AS cnt
+            FROM iso_daily_machine_checks
+            WHERE company_id = ? AND check_date = ?
+            GROUP BY shift
+        ", array($cid, $check_date))->result_array();
+        foreach ($sc_rows as $scr) {
+            $sh_k = strtoupper(trim((string)$scr['shift']));
+            if (isset($shift_counts[$sh_k])) $shift_counts[$sh_k] = intval($scr['cnt']);
+        }
+
+        $this->load->view('iso/daily_shopfloor_entry', array(
+            'company'       => $this->Isomodel->get_company_info(),
+            'check_date'    => $check_date,
+            'shift'         => $shift,
+            'machines'      => $machines,
+            'sheets'        => $sheets,
+            'employees'     => $employees,
+            'default_actor' => $default_actor,
+            'checked_by'    => $checked_by,
+            'verified_by'   => $verified_by,
+            'remarks'       => $remarks,
+            'cell_map'      => $cell_map,
+            'saved_count'   => count($saved_rows),
+            'last_saved'    => $last_saved,
+            'shift_counts'  => $shift_counts,
+        ));
+    }
+
+    public function daily_shopfloor_save()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_daily_machine_check_table();
+        $cid        = $this->Isomodel->cid();
+        $check_date = trim((string)$this->input->post('check_date'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $check_date)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid check date.'));
+            return;
+        }
+        $shift = strtoupper(trim((string)$this->input->post('shift')));
+        if (!in_array($shift, array('A', 'B'), true)) $shift = 'A';
+
+        $checked_by  = trim(preg_replace('/\([^)]*\)/', '', (string)$this->input->post('checked_by'))) ?: $this->actor();
+        $verified_by = trim(preg_replace('/\([^)]*\)/', '', (string)$this->input->post('verified_by'))) ?: $checked_by;
+        $remarks     = trim((string)$this->input->post('remarks'));
+        $cells       = json_decode((string)$this->input->post('cells_json'), true);
+
+        if (!is_array($cells)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid checksheet payload.'));
+            return;
+        }
+
+        $machines = $this->_get_shopfloor_machines();
+        $mc_map   = array();
+        $rw_mc_id = 0;
+        foreach ($machines as $m) {
+            $mid = intval($m['mc_id']);
+            $mc_map[$mid] = trim((string)$m['name']);
+            if ($rw_mc_id === 0 && stripos($m['name'], 'rewind') !== false) {
+                $rw_mc_id = $mid;
+            }
+        }
+
+        $this->db->trans_start();
+        // Replace current date + shift cells cleanly so cleared cells are removed too
+        $this->db->where('company_id', $cid)->where('check_date', $check_date)->where('shift', $shift)->delete('iso_daily_machine_checks');
+
+        $batch = array();
+        $rw_vals = array();
+        $ok_cnt = 0; $ng_cnt = 0; $off_cnt = 0;
+        $now = date('Y-m-d H:i:s');
+
+        foreach ($cells as $k => $st_raw) {
+            $st = strtoupper(trim((string)$st_raw));
+            if (!in_array($st, array('OK', 'NG', 'OFF'), true)) continue;
+            $parts = explode('|', (string)$k);
+            if (count($parts) !== 3) continue;
+            $scode = trim($parts[0]);
+            $iidx  = intval($parts[1]);
+            $mid   = intval($parts[2]);
+            if ($scode === '' || $iidx <= 0 || !isset($mc_map[$mid])) continue;
+
+            if ($st === 'OK') $ok_cnt++;
+            elseif ($st === 'NG') $ng_cnt++;
+            else $off_cnt++;
+
+            $batch[] = array(
+                'company_id'  => $cid,
+                'check_date'  => $check_date,
+                'shift'       => $shift,
+                'sheet_code'  => $scode,
+                'item_idx'    => $iidx,
+                'mc_id'       => $mid,
+                'mc_name'     => $mc_map[$mid],
+                'status_val'  => $st,
+                'checked_by'  => $checked_by,
+                'verified_by' => $verified_by,
+                'remarks'     => $remarks,
+                'updated_at'  => $now,
+            );
+
+            if ($scode === 'general_5s' && $mid === $rw_mc_id && $iidx >= 1 && $iidx <= 4) {
+                $rw_vals[$iidx] = ($st === 'NG') ? 'Not OK' : 'OK';
+            }
+        }
+
+        if (!empty($batch)) {
+            $this->db->insert_batch('iso_daily_machine_checks', $batch);
+        }
+
+        // Auto-sync Rewinding Machine checks into iso_rewinding_checksheet (MCI-PROD-WR-02)
+        $this->Isomodel->ensure_tables();
+        if (!empty($rw_vals) && $this->db->table_exists('iso_rewinding_checksheet')) {
+            $rw_payload = array(
+                'company_id'    => $cid,
+                'check_date'    => $check_date,
+                'check_time'    => ($shift === 'B') ? '20:00' : '09:30',
+                'traverse_ok'   => $rw_vals[1] ?? 'OK',
+                'killing_plate' => $rw_vals[2] ?? 'OK',
+                'mc_cleaning'   => ($rw_vals[3] ?? 'OK') === 'Not OK' ? 'Pending' : 'OK',
+                'roll_greasing' => ($rw_vals[4] ?? 'OK') === 'Not OK' ? 'Pending' : 'OK',
+                'checked_by'    => $checked_by,
+                'remarks'       => trim(($remarks !== '' ? $remarks . ' ' : '') . '[Shift ' . $shift . ']'),
+                'created_by'    => $this->actor(),
+            );
+            $ex_rw = $this->db->get_where('iso_rewinding_checksheet', array(
+                'company_id' => $cid,
+                'check_date' => $check_date,
+                'check_time' => $rw_payload['check_time'],
+            ))->row_array();
+            if (!empty($ex_rw)) {
+                $this->db->where('id', intval($ex_rw['id']))->update('iso_rewinding_checksheet', $rw_payload);
+            } else {
+                $this->db->insert('iso_rewinding_checksheet', $rw_payload);
+            }
+        }
+
+        // Auto-complete today's DWM Daily Checksheet task(s) when at least 1 check is saved!
+        if (!empty($batch) && $this->db->table_exists('erp_dwm_tasks') && $this->db->table_exists('erp_dwm_logs')) {
+            $dwm_tasks = $this->db->query("
+                SELECT id FROM erp_dwm_tasks
+                WHERE company_id = ? AND is_active = 1 AND frequency = 'Daily'
+                  AND route IN ('Iso/daily_shopfloor_entry', 'Iso/qms_clit_sheet', 'Iso/qms_machine_checksheet', 'Iso/qms_daily_line_audit')
+            ", array($cid))->result_array();
+            foreach ($dwm_tasks as $dt) {
+                $this->db->query("
+                    INSERT INTO erp_dwm_logs (company_id, task_id, period_key, scheduled_date, completed_at, completed_by)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE completed_at = COALESCE(completed_at, VALUES(completed_at)), completed_by = VALUES(completed_by)
+                ", array($cid, intval($dt['id']), $check_date, $check_date, $now, $checked_by));
+            }
+        }
+
+        $this->db->trans_complete();
+
+        echo json_encode(array(
+            'status'      => 'success',
+            'saved_cells' => count($batch),
+            'ok_cnt'      => $ok_cnt,
+            'ng_cnt'      => $ng_cnt,
+            'off_cnt'     => $off_cnt,
+            'saved_at'    => date('d-m-Y h:i A', strtotime($now)),
+            'message'     => "Saved {$check_date} (Shift {$shift}): {$ok_cnt} OK, {$ng_cnt} NG, {$off_cnt} OFF — Synced to CLIT, Machine Checksheet, Line Audit, Rewinding & DWM!",
+        ));
+    }
+
     public function qms_daily_line_audit()
     {
-        $machines = $this->db->table_exists('machine_list')
-            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
-            : array();
+        $machines = $this->_get_shopfloor_machines();
+        $month    = trim((string)$this->input->get('month')) ?: date('Y-m');
+        $raw_get  = $this->input->get('mc_name');
+        $mc_name  = trim((string)$raw_get);
+        $sheet_data = $this->_load_monthly_sheet_marks('line_audit', $month, $mc_name, $machines, $raw_get, false);
         $this->load->view('iso/print_daily_line_audit', array(
-            'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
-            'machines' => $machines,
-            'month'    => trim((string)$this->input->get('month')) ?: date('Y-m'),
-            'mc_name'  => trim((string)$this->input->get('mc_name')),
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc'        => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
+            'machines'   => $machines,
+            'month'      => $month,
+            'mc_name'    => $mc_name,
+            'sheet_data' => $sheet_data,
         ));
     }
 
@@ -1691,29 +2658,35 @@ class Iso extends CI_Controller
 
     public function qms_machine_checksheet()
     {
-        $machines = $this->db->table_exists('machine_list')
-            ? $this->db->where('status !=', 'Delete')->order_by('order_list', 'ASC')->get('machine_list')->result_array()
-            : array();
+        $machines = $this->_get_shopfloor_machines();
+        $month    = trim((string)$this->input->get('month')) ?: date('Y-m');
+        $raw_get  = $this->input->get('mc_name');
+        $mc_name  = trim((string)$raw_get);
+        $sheet_data = $this->_load_monthly_sheet_marks('mc_check', $month, $mc_name, $machines, $raw_get, true);
         $this->load->view('iso/print_machine_checksheet', array(
-            'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
-            'machines' => $machines,
-            'month'    => trim((string)$this->input->get('month')) ?: date('Y-m'),
-            'mc_name'  => trim((string)$this->input->get('mc_name')),
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc'        => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
+            'machines'   => $machines,
+            'month'      => $month,
+            'mc_name'    => $mc_name,
+            'sheet_data' => $sheet_data,
         ));
     }
 
     public function qms_clit_sheet()
     {
-        $machines = $this->db->table_exists('machine_list')
-            ? $this->db->where('status !=', 'Delete')->where('hide_status', 0)->order_by('order_list', 'ASC')->get('machine_list')->result_array()
-            : array();
+        $machines = $this->_get_shopfloor_machines();
+        $month    = trim((string)$this->input->get('month')) ?: date('Y-m');
+        $raw_get  = $this->input->get('mc_name');
+        $mc_name  = trim((string)$raw_get);
+        $sheet_data = $this->_load_monthly_sheet_marks('clit', $month, $mc_name, $machines, $raw_get, false);
         $this->load->view('iso/print_clit_sheet', array(
-            'company'  => $this->Isomodel->get_company_info(),
-            'doc'      => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
-            'machines' => $machines,
-            'month'    => trim((string)$this->input->get('month')) ?: date('Y-m'),
-            'mc_name'  => trim((string)$this->input->get('mc_name')),
+            'company'    => $this->Isomodel->get_company_info(),
+            'doc'        => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
+            'machines'   => $machines,
+            'month'      => $month,
+            'mc_name'    => $mc_name,
+            'sheet_data' => $sheet_data,
         ));
     }
 
@@ -1781,8 +2754,45 @@ class Iso extends CI_Controller
         ));
     }
 
+    private function _ensure_org_chart_table()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `iso_org_chart_history` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `company_id` INT(11) NOT NULL DEFAULT 1,
+                `rev_no` VARCHAR(20) NOT NULL DEFAULT '01',
+                `chart_json` LONGTEXT NOT NULL,
+                `change_summary` VARCHAR(500) NOT NULL DEFAULT '',
+                `saved_by` VARCHAR(120) NOT NULL DEFAULT '',
+                `saved_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_comp` (`company_id`, `id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
     public function qms_org_chart()
     {
+        $this->_ensure_org_chart_table();
+        $cid     = $this->Isomodel->cid();
+        $ver_id  = intval($this->input->get('version_id'));
+        $history = $this->db->select('id, rev_no, change_summary, saved_by, saved_at')
+            ->where('company_id', $cid)->order_by('id', 'DESC')->limit(50)->get('iso_org_chart_history')->result_array();
+
+        $current = array();
+        if ($ver_id > 0) {
+            $current = $this->db->get_where('iso_org_chart_history', array('id' => $ver_id, 'company_id' => $cid))->row_array() ?: array();
+        }
+        if (empty($current) && !empty($history)) {
+            $current = $this->db->get_where('iso_org_chart_history', array('id' => intval($history[0]['id']), 'company_id' => $cid))->row_array() ?: array();
+        }
+
+        $saved_chart = array();
+        if (!empty($current['chart_json'])) {
+            $dec = json_decode($current['chart_json'], true);
+            if (is_array($dec)) $saved_chart = $dec;
+        }
+
         $emps = array();
         if ($this->db->table_exists('employee')) {
             $emps = $this->db->query("
@@ -1792,13 +2802,64 @@ class Iso extends CI_Controller
                 FROM employee E
                 LEFT JOIN department D ON D.department_id = E.department_id
                 WHERE COALESCE(E.status,'Active')='Active'
-                ORDER BY E.id ASC LIMIT 24
+                ORDER BY E.id ASC LIMIT 40
             ")->result_array();
         }
         $this->load->view('iso/print_org_chart', array(
-            'company'   => $this->Isomodel->get_company_info(),
-            'doc'       => $this->Isomodel->get_doc_meta('MCI-QMS-ORG-01'),
-            'employees' => $emps,
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-QMS-ORG-01'),
+            'employees'   => $emps,
+            'saved_chart' => $saved_chart,
+            'rev_no'      => !empty($current['rev_no']) ? $current['rev_no'] : '',
+            'history'     => $history,
+            'loaded_id'   => intval($current['id'] ?? 0),
+        ));
+    }
+
+    public function org_chart_save()
+    {
+        header('Content-Type: application/json');
+        $this->_ensure_org_chart_table();
+        $cid       = $this->Isomodel->cid();
+        $chart_raw = (string)$this->input->post('chart_json');
+        $chart_arr = json_decode($chart_raw, true);
+        if (!is_array($chart_arr) || empty($chart_arr['branches'])) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid Organization Chart structure.'));
+            return;
+        }
+        $note = trim((string)$this->input->post('change_summary'));
+        $prev = $this->db->where('company_id', $cid)->order_by('id', 'DESC')->limit(1)->get('iso_org_chart_history')->row_array();
+        $next_num = !empty($prev) ? (intval($prev['rev_no']) + 1) : 1;
+        $rev_str  = str_pad((string)$next_num, 2, '0', STR_PAD_LEFT);
+
+        if ($note === '') {
+            $p_cnt = 0;
+            foreach ($chart_arr['branches'] as $br) $p_cnt += count($br['people'] ?? array());
+            $note = 'Updated Org Chart (' . count($chart_arr['branches']) . ' Depts, ' . $p_cnt . ' Roles)';
+        }
+
+        $this->db->insert('iso_org_chart_history', array(
+            'company_id'     => $cid,
+            'rev_no'         => $rev_str,
+            'chart_json'      => json_encode($chart_arr, JSON_UNESCAPED_UNICODE),
+            'change_summary' => substr($note, 0, 490),
+            'saved_by'       => $this->actor(),
+            'saved_at'       => date('Y-m-d H:i:s'),
+        ));
+        $new_id = intval($this->db->insert_id());
+
+        if ($this->db->table_exists('iso_documents')) {
+            $this->db->where('company_id', $cid)->where('doc_no', 'MCI-QMS-ORG-01')->update('iso_documents', array(
+                'rev_no'         => $rev_str,
+                'effective_date' => date('Y-m-d'),
+            ));
+        }
+
+        echo json_encode(array(
+            'status'  => 'success',
+            'id'      => $new_id,
+            'rev_no'  => $rev_str,
+            'message' => 'Organization Chart saved (Rev ' . $rev_str . ') & logged to history!',
         ));
     }
 

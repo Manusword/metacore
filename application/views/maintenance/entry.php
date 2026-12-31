@@ -730,6 +730,7 @@ $existing_parts = (isset($parts_rows) && is_array($parts_rows)) ? $parts_rows : 
             var r = $.trim(resp);
             $('#mbd_saving').hide();
             if (r === 'Save' || r === 'Update') {
+                if (typeof window.erpClearFormDraft === 'function') window.erpClearFormDraft();
                 if (typeof fun_message === 'function') {
                     fun_message('success', r, 'Breakdown Saved & Machine Status Synced', 'toast-bottom-right');
                 }

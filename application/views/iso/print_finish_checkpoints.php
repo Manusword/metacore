@@ -39,7 +39,7 @@ $pts = array(
     table.hdr td { border: 1px solid #111; padding: 6px 8px; vertical-align: middle; }
     table.tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
     table.tbl th, table.tbl td { border: 1px solid #222; padding: 8px 9px; vertical-align: top; }
-    table.tbl th { background: #0f172a; color: #fff; font-weight: 800; text-align: center; }
+    table.tbl th { background: #e2e8f0; color: #0f172a; font-weight: 800; text-align: center; }
     .hi { display: block; color: #334155; font-size: 10px; margin-top: 3px; }
     .ok-col { background: #f0fdf4; }
     .ng-col { background: #fef2f2; }

@@ -689,6 +689,37 @@ class Company extends CI_Model
             if (!empty($rgp_chk) && ($rgp_chk['status'] !== 'Active' || $rgp_chk['show_in_list'] !== 'Yes' || $rgp_chk['name'] !== 'RGP / NRGP & Returns Dashboard')) {
                 $this->db->query("UPDATE erp_sub_menu SET main_menu_id = 1, name = 'RGP / NRGP & Returns Dashboard', status = 'Active', show_in_list = 'Yes' WHERE id = ?", array((int)$rgp_chk['id']));
             }
+            // Ensure Quality Policy setting exists under Setting menu (main_menu_id = 22)
+            $qp_cid = intval($this->session->userdata('company_id')) ?: 1;
+            $qp_chk = $this->db->query("SELECT id, status, show_in_list FROM erp_sub_menu WHERE id_name = 'Iso/quality_policy_setting' LIMIT 1")->row_array();
+            if (empty($qp_chk)) {
+                $this->db->insert('erp_sub_menu', array(
+                    'company_id'       => $qp_cid,
+                    'main_menu_id'     => 22,
+                    'name'             => 'Quality Policy',
+                    'id_name'          => 'Iso/quality_policy_setting',
+                    'is_direct_link'   => 'No',
+                    'link'             => '',
+                    'access_to_emp_id' => '1',
+                    'status'           => 'Active',
+                    'menu_order'       => '07',
+                    'show_in_list'     => 'Yes',
+                ));
+                $new_qp_id = (int)$this->db->insert_id();
+                if ($new_qp_id > 0 && $this->db->table_exists('erp_role_permission')) {
+                    $roles_with_setting = $this->db->query("SELECT DISTINCT company_id, role_id FROM erp_role_permission WHERE menu_id = 22")->result_array();
+                    foreach ($roles_with_setting as $rw) {
+                        $this->db->insert('erp_role_permission', array(
+                            'company_id'  => (int)($rw['company_id'] ?: $qp_cid),
+                            'role_id'     => (int)$rw['role_id'],
+                            'menu_id'     => 22,
+                            'sub_menu_id' => $new_qp_id,
+                        ));
+                    }
+                }
+            } elseif ($qp_chk['status'] !== 'Active' || $qp_chk['show_in_list'] !== 'Yes') {
+                $this->db->query("UPDATE erp_sub_menu SET main_menu_id = 22, status = 'Active', show_in_list = 'Yes' WHERE id = ?", array((int)$qp_chk['id']));
+            }
         }
 
         $sql = "

@@ -24,7 +24,7 @@ $depts = $k['depts'] ?? array();
     table.tbl { width: 100%; border-collapse: collapse; font-size: 8.8px; }
     table.tbl th, table.tbl td { border: 1px solid #334155; padding: 3.5px 5px; }
     table.tbl th { background: #e2e8f0; font-weight: 800; }
-    .sec { background: #0f172a; color: #fff; padding: 3px 8px; font-weight: 800; font-size: 9.5px; display: flex; justify-content: space-between; }
+    .sec { background: #e2e8f0; color: #0f172a; border: 1px solid #334155; border-bottom: none; padding: 3px 8px; font-weight: 800; font-size: 9.5px; display: flex; justify-content: space-between; }
     .num { text-align: right; } .ctr { text-align: center; }
     .sig-row { margin-top: 20px; display: flex; justify-content: space-between; font-weight: 700; font-size: 9.5px; }
     .sig-box { width: 30%; border-top: 1px solid #0f172a; padding-top: 4px; text-align: center; }

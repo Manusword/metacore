@@ -8,6 +8,16 @@ $rev_no  = isset($doc['rev_no']) && $doc['rev_no'] !== '' ? $doc['rev_no'] : '00
 $eff_dt  = !empty($doc['effective_date']) ? date('d-m-Y', strtotime($doc['effective_date'])) : date('d-m-Y');
 $mc_list = (isset($machines) && is_array($machines)) ? $machines : array();
 $sel_mc  = trim((string)($mc_no ?? ''));
+$disp_mc = ($sel_mc === '__blank__') ? '' : ($sel_mc === 'ALL' ? 'ALL MACHINES' : $sel_mc);
+$trows   = (isset($tpm_rows) && is_array($tpm_rows)) ? $tpm_rows : array();
+$blank_cnt = max(0, 18 - count($trows));
+$fmt_tpm = function($st) {
+    $s = strtoupper(trim((string)$st));
+    if ($s === 'OK')  return '<span style="color:#15803d;font-weight:900;">&#10003; OK</span>';
+    if ($s === 'NG')  return '<span style="color:#b91c1c;font-weight:900;">&#10007; NG</span>';
+    if ($s === 'OFF') return '<span style="color:#64748b;font-weight:700;">&mdash; OFF</span>';
+    return '';
+};
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -36,9 +46,14 @@ $sel_mc  = trim((string)($mc_no ?? ''));
 <body>
 <div class="toolbar">
     <strong><?php echo htmlspecialchars($doc_no); ?> — Total Productive Maintenance (TPM) Sheet</strong>
-    <form method="get" style="display:flex;gap:6px;align-items:center;margin:0;">
+    <form method="get" style="display:flex;gap:6px;align-items:center;margin:0;flex-wrap:wrap;">
+        <a href="<?php echo site_url('Iso/daily_shopfloor_entry'); ?>" target="_blank" rel="noopener"
+           style="background:#16a34a; color:#fff; text-decoration:none; border-radius:5px; padding:5px 11px; font-weight:800; font-size:11.5px;">
+            &#9889; Date-Wise All-Machine Entry &#8599;
+        </a>
         <select name="mc_no" onchange="this.form.submit()">
-            <option value="">— Select Machine (Optional) —</option>
+            <option value="ALL" <?php if (strcasecmp($sel_mc, 'ALL') === 0) echo 'selected'; ?>>— All Machines —</option>
+            <option value="__blank__" <?php if ($sel_mc === '__blank__' || $sel_mc === '') echo 'selected'; ?>>— Blank Sheet (Handwrite) —</option>
             <?php foreach ($mc_list as $m): ?>
                 <option value="<?php echo htmlspecialchars($m['name']); ?>" <?php if ($m['name'] === $sel_mc) echo 'selected'; ?>>
                     <?php echo htmlspecialchars($m['name']); ?>
@@ -74,30 +89,43 @@ $sel_mc  = trim((string)($mc_no ?? ''));
 
     <div class="meta">
         <span>FREQUENCY : 15 DAYS</span>
-        <span>MACHINE NO. : <?php echo htmlspecialchars($sel_mc !== '' ? $sel_mc : '____________________________'); ?></span>
+        <span>MACHINE NO. : <?php echo htmlspecialchars($disp_mc !== '' ? $disp_mc : '____________________________'); ?></span>
     </div>
 
     <table class="tbl">
         <thead>
             <tr>
-                <th rowspan="2" style="width:8.5%;">DATE</th>
+                <th rowspan="2" style="width:11%;">DATE<?php echo (strcasecmp($sel_mc, 'ALL') === 0) ? ' / M/C' : ''; ?></th>
                 <th colspan="4">BRAKE SYSTEM</th>
                 <th rowspan="2" style="width:9%;">CLUTCH<br>PAD</th>
                 <th rowspan="2" style="width:8%;">BELTS</th>
-                <th rowspan="2" style="width:9.5%;">KILLING<br>ROLL</th>
-                <th rowspan="2" style="width:9.5%;">BUSH &amp;<br>PULLY</th>
-                <th rowspan="2" style="width:9.5%;">GHULA<br>GREASING</th>
+                <th rowspan="2" style="width:9%;">KILLING<br>ROLL</th>
+                <th rowspan="2" style="width:9%;">BUSH &amp;<br>PULLY</th>
+                <th rowspan="2" style="width:9%;">GHULA<br>GREASING</th>
                 <th rowspan="2" style="width:9%;">GEAR<br>SETTING</th>
             </tr>
             <tr>
                 <th style="width:9%;">BRAKE<br>TIME</th>
-                <th style="width:10%;">WIRE BRAKE<br>SYSTEM</th>
-                <th style="width:9%;">SOL.<br>VALVE</th>
+                <th style="width:9.5%;">WIRE BRAKE<br>SYSTEM</th>
+                <th style="width:8.5%;">SOL.<br>VALVE</th>
                 <th style="width:9%;">BRAKE<br>SHOE</th>
             </tr>
         </thead>
         <tbody>
-        <?php for ($k = 0; $k < 20; $k++): ?>
+        <?php foreach ($trows as $tr): $its = $tr['items'] ?? array(); ?>
+            <tr>
+                <td style="height:24px;font-weight:700;">
+                    <?php echo !empty($tr['check_date']) ? date('d-m-Y', strtotime($tr['check_date'])) : ''; ?>
+                    <?php if (strcasecmp($sel_mc, 'ALL') === 0 && !empty($tr['mc_name'])): ?>
+                        <div style="font-size:8px;color:#475569;"><?php echo htmlspecialchars($tr['mc_name']); ?></div>
+                    <?php endif; ?>
+                </td>
+                <?php for ($ti = 1; $ti <= 10; $ti++): ?>
+                    <td><?php echo $fmt_tpm($its[$ti] ?? ''); ?></td>
+                <?php endfor; ?>
+            </tr>
+        <?php endforeach; ?>
+        <?php for ($k = 0; $k < $blank_cnt; $k++): ?>
             <tr><td style="height:24px;">&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
         <?php endfor; ?>
         </tbody>

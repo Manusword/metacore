@@ -34,7 +34,11 @@ $blank_cnt = max(0, 26 - count($list));
 <body>
 <div class="toolbar">
     <strong><?php echo htmlspecialchars($doc_no); ?> — Rewinding Machine Daily Check Sheet</strong>
-    <div style="display:flex;gap:8px;">
+    <div style="display:flex;gap:8px;align-items:center;">
+        <a href="<?php echo site_url('Iso/daily_shopfloor_entry'); ?>" target="_blank" rel="noopener"
+           style="background:#16a34a; color:#fff; text-decoration:none; border-radius:5px; padding:6px 12px; font-weight:800; font-size:12px;">
+            &#9889; Date-Wise All-Machine Entry &#8599;
+        </a>
         <button onclick="window.print()">&#128424; Print A4</button>
         <button style="background:#475569;" onclick="window.close()">Close</button>
     </div>

@@ -500,6 +500,9 @@ class Qc extends CI_Controller
 		$result['fg_products'] = $this->db->query("SELECT product_id, name, size FROM product WHERE status = 'Active' AND product_type IN ('FG','Finished Goods') ORDER BY CAST(size AS DECIMAL(10,3)) ASC, name ASC")->result_array();
 		$result['grade'] = $this->db->query("SELECT id, name FROM product_grade WHERE status = 'Active' ORDER BY name ASC")->result_array();
 		$result['customers'] = $this->db->query("SELECT id, name FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
+		$result['employees'] = $this->db->table_exists('employee')
+			? $this->db->query("SELECT id, TRIM(CONCAT(COALESCE(first_name,''),' ',COALESCE(last_name,''))) AS full_name FROM employee WHERE COALESCE(status,'Active')='Active' ORDER BY first_name ASC, last_name ASC")->result_array()
+			: array();
 		$this->load->view('qc/long/entry', $result);
 	} //function close
 

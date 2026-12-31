@@ -223,7 +223,8 @@ unset($g);
             <h5 style="margin:0; font-size:14px; font-weight:800; color:var(--erp-text-strong);">📚 Category / Department-Wise QMS Reports</h5>
             <input type="text" id="isoDocSearch" oninput="isoFilterDocs(this.value)" placeholder="Search doc no., title or clause..." class="form-control form-control-sm" style="width:230px;">
         </div>
-        <div class="d-flex" style="gap:6px;">
+        <div class="d-flex flex-wrap" style="gap:6px;">
+            <a href="<?php echo site_url('Iso/daily_shopfloor_entry'); ?>" target="_blank" rel="noopener" class="iso-btn" style="background:#16a34a; color:#fff; font-weight:800;">&#9889; Date-Wise All-Machine Daily Check &#8599;</a>
             <a href="<?php echo base_url('index.php/Iso/print_report/documents'); ?>" target="_blank" class="iso-btn iso-btn-print">🖨 Print Master List</a>
             <button type="button" class="iso-btn iso-btn-primary" onclick="loadPage('Iso/documents')">✏ Manage Docs / Rev</button>
         </div>
