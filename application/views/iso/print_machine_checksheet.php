@@ -18,15 +18,7 @@ $fmt_cell = function($st) {
     if ($st === 'OFF') return '<span style="color:#64748b;font-weight:700;">&mdash;</span>';
     return '';
 };
-$points = array(
-    'ट्यूब के अंदर की सफाई (हफ्ते में एक बार) व बाहर की सफाई रोज़ करना। (Inside tube weekly & outside daily cleaning.)',
-    'डाई की सेटिंग और डाई का वायर से एलाइनमेंट चेक करना। (Check die setting & wire alignment.)',
-    'हेड व ट्यूब पर अंदर लगे बुश चेक करना — बुश कटे नहीं होने चाहिए। (Check head & tube bushes for wear.)',
-    'बिजली के उपकरण जैसे सेंसर (रिंग/लूप सेंसर) और ऑटोमैटिक ब्रेक चेक करें। (Check sensors & auto brake.)',
-    'बेयरिंग एलाइनमेंट व उसकी स्थिति जांच लें। (Check bearing alignment & condition.)',
-    'क्लच प्लेट की जांच करना — बहुत ज्यादा टाइट या ढीली न हो। (Check clutch plate tension.)',
-    'मशीन की ट्यूब पर लगे बेयरिंग में ऑयल का लेवल चेक करना। (Check bearing oil level on tube.)',
-);
+$pts_list = (isset($active_points) && is_array($active_points) && !empty($active_points)) ? $active_points : array();
 ?>
 <!DOCTYPE html>
 <html lang="hi">
@@ -116,10 +108,21 @@ $points = array(
             </tr>
         </thead>
         <tbody>
-            <?php foreach ($points as $i => $pt): $pidx = $i + 1; ?>
+            <?php $sno = 1; foreach ($pts_list as $pt):
+                $pidx  = intval($pt['item_idx']);
+                $wtxt  = (string)($pt['work_text'] ?? ($pt['work'] ?? ''));
+                $phurl = trim((string)($pt['photo_url'] ?? ''));
+            ?>
             <tr>
-                <td rowspan="2" style="text-align:center;font-weight:800;"><?php echo $pidx; ?></td>
-                <td rowspan="2" style="padding-left:5px;font-weight:600;line-height:1.3;"><?php echo htmlspecialchars($pt); ?></td>
+                <td rowspan="2" style="text-align:center;font-weight:800;"><?php echo $sno++; ?></td>
+                <td rowspan="2" style="padding-left:5px;font-weight:600;line-height:1.3;">
+                    <div class="cp-work-wrap">
+                        <?php if ($phurl !== ''): ?>
+                            <img src="<?php echo htmlspecialchars($phurl); ?>" alt="Ref" class="cp-row-thumb" onclick="showCpPhotoZoom(this.src, <?php echo htmlspecialchars(json_encode($wtxt), ENT_QUOTES); ?>)">
+                        <?php endif; ?>
+                        <span><?php echo htmlspecialchars($wtxt); ?></span>
+                    </div>
+                </td>
                 <td style="text-align:center;font-weight:800;background:#f8fafc;">A</td>
                 <?php for ($d = 1; $d <= 31; $d++): ?><td class="day"><?php echo $fmt_cell($sd_marks[$pidx . '|A|' . $d] ?? ''); ?></td><?php endfor; ?>
             </tr>
@@ -141,6 +144,7 @@ $points = array(
     </div>
 </div>
 <?php endforeach; ?>
+<?php $this->load->view('iso/checksheet_points_modal', array('default_sheet_code' => $sheet_code ?? 'mc_check')); ?>
 <?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

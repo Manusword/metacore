@@ -406,7 +406,11 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                 </div>
                 <div class="sheet-sub"><?php echo htmlspecialchars($sec['subtitle']); ?></div>
             </div>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn" style="background:rgba(124,58,237,0.16); color:#7c3aed; border:1px solid rgba(124,58,237,0.45); padding:4px 10px; font-size:11.5px;"
+                        onclick="openCheckPointsModal('<?php echo htmlspecialchars($scode); ?>')">
+                    &#9881; Points / Photo (<?php echo count($sec['items']); ?>)
+                </button>
                 <button type="button" class="btn" style="background:var(--ok-bg); color:var(--ok-fg); border:1px solid var(--ok-bd); padding:4px 10px; font-size:11.5px;"
                         onclick="markSectionRunningOk('<?php echo htmlspecialchars($scode); ?>')">
                     &#10003; Mark This Sheet OK
@@ -469,38 +473,50 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                     <?php
                     $item_keys = array_keys($sec['items']);
                     $item_total = count($item_keys);
+                    $vis_sno = 1;
                     foreach ($item_keys as $pos_i => $idx):
                         $it = $sec['items'][$idx];
                         $prev_idx = ($pos_i > 0) ? intval($item_keys[$pos_i - 1]) : 0;
                         $next_idx = ($pos_i + 1 < $item_total) ? intval($item_keys[$pos_i + 1]) : 0;
                         $cat = $it['cat'] ?? '';
                         $tag = $it['tag'] ?? 'Daily';
+                        $phurl = trim((string)($it['photo_url'] ?? ''));
                         $cat_cls = ($cat === 'C') ? 'tag-c' : (($cat === 'L') ? 'tag-l' : (($cat === 'I') ? 'tag-i' : (($cat === 'T') ? 'tag-t' : '')));
+                        $cur_sno = $vis_sno++;
                     ?>
                     <tr>
                         <td class="col-sno" title="Click to mark entire row OK" onclick="markRowRunningOk('<?php echo htmlspecialchars($scode); ?>', <?php echo intval($idx); ?>)">
-                            <?php echo intval($idx); ?>
+                            <?php echo $cur_sno; ?>
                         </td>
                         <td class="col-work" title="Click to mark entire row OK" onclick="markRowRunningOk('<?php echo htmlspecialchars($scode); ?>', <?php echo intval($idx); ?>)">
-                            <?php if ($cat !== ''): ?><span class="tag-badge <?php echo $cat_cls; ?>"><?php echo htmlspecialchars($cat); ?></span><?php endif; ?>
-                            <?php if ($tag === 'Weekly'): ?><span class="tag-badge tag-wk">Weekly</span><?php endif; ?>
-                            <?php if ($tag === '15-Day'): ?><span class="tag-badge tag-15">15-Day</span><?php endif; ?>
-                            <?php echo htmlspecialchars($it['work']); ?>
+                            <div class="cp-work-wrap">
+                                <?php if ($phurl !== ''): ?>
+                                    <img src="<?php echo htmlspecialchars($phurl); ?>" alt="Ref" class="cp-row-thumb lg"
+                                         title="Click to enlarge reference photo"
+                                         onclick="event.stopPropagation(); showCpPhotoZoom(this.src, <?php echo htmlspecialchars(json_encode($it['work']), ENT_QUOTES); ?>);">
+                                <?php endif; ?>
+                                <div>
+                                    <?php if ($cat !== ''): ?><span class="tag-badge <?php echo $cat_cls; ?>"><?php echo htmlspecialchars($cat); ?></span><?php endif; ?>
+                                    <?php if ($tag === 'Weekly'): ?><span class="tag-badge tag-wk">Weekly</span><?php endif; ?>
+                                    <?php if ($tag === '15-Day' || $tag === '15 Days'): ?><span class="tag-badge tag-15">15-Day</span><?php endif; ?>
+                                    <?php echo htmlspecialchars($it['work']); ?>
+                                </div>
+                            </div>
                         </td>
                         <td class="col-row-act">
                             <?php if ($next_idx > 0): ?>
                                 <button type="button" class="mc-mini-btn cp-btn"
-                                        title="Copy Row #<?php echo intval($idx); ?> ONLY to Row #<?php echo $next_idx; ?> below (&darr;)"
+                                        title="Copy Row #<?php echo $cur_sno; ?> ONLY to next row below (&darr;)"
                                         onclick="copyRowToNext('<?php echo htmlspecialchars($scode); ?>', <?php echo intval($idx); ?>, <?php echo $next_idx; ?>)">&darr;</button>
                             <?php endif; ?>
                             <?php if ($prev_idx > 0): ?>
                                 <button type="button" class="mc-mini-btn cp-btn"
-                                        title="Copy above Row #<?php echo $prev_idx; ?> into this Row #<?php echo intval($idx); ?>"
+                                        title="Copy above row into this Row #<?php echo $cur_sno; ?>"
                                         onclick="copyRowToNext('<?php echo htmlspecialchars($scode); ?>', <?php echo $prev_idx; ?>, <?php echo intval($idx); ?>)">&#10697;</button>
                             <?php endif; ?>
                             <button type="button" class="mc-mini-btn undo-btn"
                                     id="row_undo_<?php echo htmlspecialchars($scode) . '_' . intval($idx); ?>"
-                                    title="Restore Row #<?php echo intval($idx); ?> back to its previous/original values"
+                                    title="Restore Row #<?php echo $cur_sno; ?> back to its previous/original values"
                                     onclick="restoreRowBackup('<?php echo htmlspecialchars($scode); ?>', <?php echo intval($idx); ?>)">&#8630;</button>
                         </td>
                         <?php foreach ($mcs as $mc):
@@ -1036,6 +1052,7 @@ document.addEventListener('DOMContentLoaded', function(){
     syncMachinePillsFromCells();
 });
 </script>
+<?php $this->load->view('iso/checksheet_points_modal', array('default_sheet_code' => '')); ?>
 <?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

@@ -24,24 +24,7 @@ $fmt_cell = function($st) {
     return '';
 };
 
-$clit_items = array(
-    array('C', 'Machine body, frame, bobbin cradle & floor cleaning (मशीन बॉडी व फर्श सफ़ाई)', 'Clean, no dust / wire scrap', 'Daily'),
-    array('C', 'Die box, ceramic/carbide guides & wire path cleaning (डाई बॉक्स व गाइड सफ़ाई)', 'Free of zinc dust / burr', 'Daily'),
-    array('C', 'Motor cooling fins, fan mesh & control panel exterior (मोटर फिन व पैनल सफ़ाई)', 'Clean, unobstructed airflow', 'Weekly'),
-    array('C', 'Safety guard glass, door tracks & sensor lens cleaning (सेफ़्टी गार्ड व सेंसर)', 'Clear visibility & smooth slide', 'Daily'),
-    array('L', 'Main gearbox oil level & oil condition check (गियरबॉक्स ऑयल लेवल जाँच)', 'Within sight-glass mark', 'Daily'),
-    array('L', 'Cradle / rotor bearings & trunnion greasing (बियरिंग ग्रीसिंग)', 'Proper grease, no dry run', 'Weekly'),
-    array('L', 'Take-up traverse screw, lead screw & guide rods oiling (ट्रैवर्स स्क्रू ऑयलिंग)', 'Smooth movement, light oil film', 'Daily'),
-    array('L', 'Chain / drive & pneumatic FRL lubricator oil level (चेन व FRL ऑयल लेवल)', 'FRL oil > 50%, chain lubricated', 'Daily'),
-    array('I', 'Emergency stop button, safety door interlock & brake (इमरजेंसी स्टॉप व ब्रेक)', 'Immediate stop on trigger', 'Daily'),
-    array('I', 'Abnormal noise, vibration or bearing/motor heating (शोर, वाइब्रेशन व हीटिंग)', 'Normal sound & temp (< 65°C)', 'Daily'),
-    array('I', 'Wire tensioner, pay-off brake pads & pulley grooves (टेंशनर व पुली ग्रूव)', 'No groove cut / wire slip', 'Daily'),
-    array('I', 'V-belts / timing belts tension, air pressure & oil leak (बेल्ट, एयर व लीकेज)', 'No crack, leak or belt slip', 'Weekly'),
-    array('T', 'Bobbin lock pins, pintles & spindle clamping nuts (बॉबिन लॉक पिन व नट)', 'Fully locked, zero play', 'Daily'),
-    array('T', 'Die holder bolts, closing die clamp & capstan bolts (डाई होल्डर व कैपस्टन बोल्ट)', 'Tight & properly aligned', 'Daily'),
-    array('T', 'Motor foundation bolts, gearbox base & guard bolts (फाउंडेशन व गार्ड बोल्ट)', 'No loose nut / bolt', 'Weekly'),
-    array('T', 'Electrical terminal box cover, earthing & cable glands (अर्थिंग व केबल ग्लैंड)', 'Secure & intact', 'Weekly'),
-);
+$pts_list = (isset($active_points) && is_array($active_points) && !empty($active_points)) ? $active_points : array();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -170,17 +153,26 @@ $clit_items = array(
             </tr>
         </thead>
         <tbody>
-            <?php $sr = 1; foreach ($clit_items as $it):
-                $idx_num = $sr;
-                $cat = $it[0];
-                $cls = ($cat === 'C') ? 'tag-c' : (($cat === 'L') ? 'tag-l' : (($cat === 'I') ? 'tag-i' : 'tag-t'));
+            <?php $sr = 1; foreach ($pts_list as $it):
+                $idx_num = intval($it['item_idx']);
+                $cat     = strtoupper(trim((string)($it['cat_tag'] ?: 'I')));
+                $cls     = ($cat === 'C') ? 'tag-c' : (($cat === 'L') ? 'tag-l' : (($cat === 'I') ? 'tag-i' : 'tag-t'));
+                $wtxt    = (string)($it['work_text'] ?? '');
+                $phurl   = trim((string)($it['photo_url'] ?? ''));
             ?>
             <tr>
                 <td><strong><?php echo $sr++; ?></strong></td>
-                <td><span class="<?php echo $cls; ?>"><?php echo $cat; ?></span></td>
-                <td class="left"><?php echo htmlspecialchars($it[1]); ?></td>
-                <td class="left" style="font-size:7.8px; color:#334155;"><?php echo htmlspecialchars($it[2]); ?></td>
-                <td style="font-weight:700; font-size:7.6px;"><?php echo htmlspecialchars($it[3]); ?></td>
+                <td><span class="<?php echo $cls; ?>"><?php echo htmlspecialchars($cat); ?></span></td>
+                <td class="left">
+                    <div class="cp-work-wrap">
+                        <?php if ($phurl !== ''): ?>
+                            <img src="<?php echo htmlspecialchars($phurl); ?>" alt="Ref" class="cp-row-thumb" onclick="showCpPhotoZoom(this.src, <?php echo htmlspecialchars(json_encode($wtxt), ENT_QUOTES); ?>)">
+                        <?php endif; ?>
+                        <span><?php echo htmlspecialchars($wtxt); ?></span>
+                    </div>
+                </td>
+                <td class="left" style="font-size:7.8px; color:#334155;"><?php echo htmlspecialchars((string)($it['std_method'] ?? '')); ?></td>
+                <td style="font-weight:700; font-size:7.6px;"><?php echo htmlspecialchars((string)($it['freq_tag'] ?: 'Daily')); ?></td>
                 <?php for ($d = 1; $d <= $days_in_month; $d++): ?>
                     <td class="day-cell"><?php echo $fmt_cell($sd_marks[$idx_num . '|' . $d] ?? ''); ?></td>
                 <?php endfor; ?>
@@ -212,6 +204,7 @@ $clit_items = array(
     </div>
 </div>
 <?php endforeach; ?>
+<?php $this->load->view('iso/checksheet_points_modal', array('default_sheet_code' => $sheet_code ?? 'clit')); ?>
 <?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>

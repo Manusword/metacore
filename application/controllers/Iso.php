@@ -1590,12 +1590,14 @@ class Iso extends CI_Controller
         }
 
         $data = array(
-            'company'     => $this->Isomodel->get_company_info(),
-            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-WR-02'),
-            'month'       => $month,
-            'mc_name'     => $mc_name,
-            'machines'    => $rw_mcs,
-            'sheet_pages' => $pages,
+            'company'       => $this->Isomodel->get_company_info(),
+            'doc'           => $this->Isomodel->get_doc_meta('MCI-PROD-WR-02'),
+            'month'         => $month,
+            'mc_name'       => $mc_name,
+            'machines'      => $rw_mcs,
+            'sheet_pages'   => $pages,
+            'sheet_code'    => 'general_5s',
+            'active_points' => $this->_get_sheet_points('general_5s', true),
         );
         $this->load->view('iso/print_rewinding_check', $data);
     }
@@ -1660,12 +1662,14 @@ class Iso extends CI_Controller
         $pages = $this->_build_monthly_sheet_pages('tpm', $month, $mc_name, $machines, $raw_get, false);
 
         $this->load->view('iso/print_tpm_sheet', array(
-            'company'     => $this->Isomodel->get_company_info(),
-            'doc'         => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
-            'machines'    => $machines,
-            'month'       => $month,
-            'mc_name'     => $mc_name,
-            'sheet_pages' => $pages,
+            'company'       => $this->Isomodel->get_company_info(),
+            'doc'           => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
+            'machines'      => $machines,
+            'month'         => $month,
+            'mc_name'       => $mc_name,
+            'sheet_pages'   => $pages,
+            'sheet_code'    => 'tpm',
+            'active_points' => $this->_get_sheet_points('tpm', true),
         ));
     }
 
@@ -2303,7 +2307,7 @@ class Iso extends CI_Controller
         ")->result_array();
     }
 
-    private function _get_daily_checksheet_definitions()
+    private function _default_checksheet_definitions()
     {
         return array(
             'mc_check' => array(
@@ -2313,14 +2317,16 @@ class Iso extends CI_Controller
                 'subtitle' => 'Shift A & Shift B • Syncs directly to Iso/qms_machine_checksheet',
                 'route'    => 'Iso/qms_machine_checksheet',
                 'color'    => '#0284c7',
+                'has_cat'  => false,
+                'has_std'  => false,
                 'items'    => array(
-                    1 => array('tag' => 'Daily',  'work' => 'ट्यूब के अंदर की सफाई (हफ्ते में एक बार) व बाहर की सफाई रोज़ करना (Tube inside weekly & outside daily cleaning)'),
-                    2 => array('tag' => 'Daily',  'work' => 'डाई की सेटिंग और डाई का वायर से एलाइनमेंट चेक करना (Die setting & wire alignment check)'),
-                    3 => array('tag' => 'Daily',  'work' => 'हेड व ट्यूब पर अंदर लगे बुश चेक करना — बुश कटे नहीं होने चाहिए (Check head & tube bushes for wear)'),
-                    4 => array('tag' => 'Daily',  'work' => 'सेंसर (रिंग/लूप सेंसर) और ऑटोमैटिक ब्रेक चेक करें (Check ring/loop sensors & automatic brake)'),
-                    5 => array('tag' => 'Daily',  'work' => 'बेयरिंग एलाइनमेंट व उसकी स्थिति जांच लें (Check bearing alignment & condition)'),
-                    6 => array('tag' => 'Daily',  'work' => 'क्लच प्लेट की जांच करना — बहुत ज्यादा टाइट या ढीली न हो (Check clutch plate tension)'),
-                    7 => array('tag' => 'Daily',  'work' => 'मशीन की ट्यूब पर लगे बेयरिंग में ऑयल का लेवल चेक करना (Check tube bearing oil level)'),
+                    1 => array('tag' => 'Daily', 'work' => 'ट्यूब के अंदर की सफाई (हफ्ते में एक बार) व बाहर की सफाई रोज़ करना। (Inside tube weekly & outside daily cleaning.)'),
+                    2 => array('tag' => 'Daily', 'work' => 'डाई की सेटिंग और डाई का वायर से एलाइनमेंट चेक करना। (Check die setting & wire alignment.)'),
+                    3 => array('tag' => 'Daily', 'work' => 'हेड व ट्यूब पर अंदर लगे बुश चेक करना — बुश कटे नहीं होने चाहिए। (Check head & tube bushes for wear.)'),
+                    4 => array('tag' => 'Daily', 'work' => 'बिजली के उपकरण जैसे सेंसर (रिंग/लूप सेंसर) और ऑटोमैटिक ब्रेक चेक करें। (Check sensors & auto brake.)'),
+                    5 => array('tag' => 'Daily', 'work' => 'बेयरिंग एलाइनमेंट व उसकी स्थिति जांच लें। (Check bearing alignment & condition.)'),
+                    6 => array('tag' => 'Daily', 'work' => 'क्लच प्लेट की जांच करना — बहुत ज्यादा टाइट या ढीली न हो। (Check clutch plate tension.)'),
+                    7 => array('tag' => 'Daily', 'work' => 'मशीन की ट्यूब पर लगे बेयरिंग में ऑयल का लेवल चेक करना। (Check bearing oil level on tube.)'),
                 ),
             ),
             'clit' => array(
@@ -2330,23 +2336,26 @@ class Iso extends CI_Controller
                 'subtitle' => 'Daily & Weekly C-L-I-T • Syncs directly to Iso/qms_clit_sheet',
                 'route'    => 'Iso/qms_clit_sheet',
                 'color'    => '#d97706',
+                'has_cat'  => true,
+                'cat_hint' => 'C / L / I / T',
+                'has_std'  => true,
                 'items'    => array(
-                    1  => array('cat' => 'C', 'tag' => 'Daily',  'work' => 'Machine body, frame, bobbin cradle & floor cleaning (मशीन बॉडी व फर्श सफ़ाई)'),
-                    2  => array('cat' => 'C', 'tag' => 'Daily',  'work' => 'Die box, ceramic/carbide guides & wire path cleaning (डाई बॉक्स व गाइड सफ़ाई)'),
-                    3  => array('cat' => 'C', 'tag' => 'Weekly', 'work' => 'Motor cooling fins, fan mesh & control panel exterior (मोटर फिन व पैनल सफ़ाई)'),
-                    4  => array('cat' => 'C', 'tag' => 'Daily',  'work' => 'Safety guard glass, door tracks & sensor lens cleaning (सेफ़्टी गार्ड व सेंसर)'),
-                    5  => array('cat' => 'L', 'tag' => 'Daily',  'work' => 'Main gearbox oil level & oil condition check (गियरबॉक्स ऑयल लेवल जाँच)'),
-                    6  => array('cat' => 'L', 'tag' => 'Weekly', 'work' => 'Cradle / rotor bearings & trunnion greasing (बियरिंग ग्रीसिंग)'),
-                    7  => array('cat' => 'L', 'tag' => 'Daily',  'work' => 'Take-up traverse screw, lead screw & guide rods oiling (ट्रैवर्स स्क्रू ऑयलिंग)'),
-                    8  => array('cat' => 'L', 'tag' => 'Daily',  'work' => 'Chain / drive & pneumatic FRL lubricator oil level (चेन व FRL ऑयल लेवल)'),
-                    9  => array('cat' => 'I', 'tag' => 'Daily',  'work' => 'Emergency stop button, safety door interlock & brake (इमरजेंसी स्टॉप व ब्रेक)'),
-                    10 => array('cat' => 'I', 'tag' => 'Daily',  'work' => 'Abnormal noise, vibration or bearing/motor heating < 65°C (शोर, वाइब्रेशन व हीटिंग)'),
-                    11 => array('cat' => 'I', 'tag' => 'Daily',  'work' => 'Wire tensioner, pay-off brake pads & pulley grooves (टेंशनर व पुली ग्रूव)'),
-                    12 => array('cat' => 'I', 'tag' => 'Weekly', 'work' => 'V-belts / timing belts tension, air pressure & oil leak (बेल्ट, एयर व लीकेज)'),
-                    13 => array('cat' => 'T', 'tag' => 'Daily',  'work' => 'Bobbin lock pins, pintles & spindle clamping nuts (बॉबिन लॉक पिन व नट)'),
-                    14 => array('cat' => 'T', 'tag' => 'Daily',  'work' => 'Die holder bolts, closing die clamp & capstan bolts (डाई होल्डर व कैपस्टन बोल्ट)'),
-                    15 => array('cat' => 'T', 'tag' => 'Weekly', 'work' => 'Motor foundation bolts, gearbox base & guard bolts (फाउंडेशन व गार्ड बोल्ट)'),
-                    16 => array('cat' => 'T', 'tag' => 'Weekly', 'work' => 'Electrical terminal box cover, earthing & cable glands (अर्थिंग व केबल ग्लैंड)'),
+                    1  => array('cat' => 'C', 'tag' => 'Daily',  'std' => 'Clean, no dust / wire scrap',     'work' => 'Machine body, frame, bobbin cradle & floor cleaning (मशीन बॉडी व फर्श सफ़ाई)'),
+                    2  => array('cat' => 'C', 'tag' => 'Daily',  'std' => 'Free of zinc dust / burr',        'work' => 'Die box, ceramic/carbide guides & wire path cleaning (डाई बॉक्स व गाइड सफ़ाई)'),
+                    3  => array('cat' => 'C', 'tag' => 'Weekly', 'std' => 'Clean, unobstructed airflow',     'work' => 'Motor cooling fins, fan mesh & control panel exterior (मोटर फिन व पैनल सफ़ाई)'),
+                    4  => array('cat' => 'C', 'tag' => 'Daily',  'std' => 'Clear visibility & smooth slide', 'work' => 'Safety guard glass, door tracks & sensor lens cleaning (सेफ़्टी गार्ड व सेंसर)'),
+                    5  => array('cat' => 'L', 'tag' => 'Daily',  'std' => 'Within sight-glass mark',         'work' => 'Main gearbox oil level & oil condition check (गियरबॉक्स ऑयल लेवल जाँच)'),
+                    6  => array('cat' => 'L', 'tag' => 'Weekly', 'std' => 'Proper grease, no dry run',       'work' => 'Cradle / rotor bearings & trunnion greasing (बियरिंग ग्रीसिंग)'),
+                    7  => array('cat' => 'L', 'tag' => 'Daily',  'std' => 'Smooth movement, light oil film', 'work' => 'Take-up traverse screw, lead screw & guide rods oiling (ट्रैवर्स स्क्रू ऑयलिंग)'),
+                    8  => array('cat' => 'L', 'tag' => 'Daily',  'std' => 'FRL oil > 50%, chain lubricated', 'work' => 'Chain / drive & pneumatic FRL lubricator oil level (चेन व FRL ऑयल लेवल)'),
+                    9  => array('cat' => 'I', 'tag' => 'Daily',  'std' => 'Immediate stop on trigger',       'work' => 'Emergency stop button, safety door interlock & brake (इमरजेंसी स्टॉप व ब्रेक)'),
+                    10 => array('cat' => 'I', 'tag' => 'Daily',  'std' => 'Normal sound & temp (< 65°C)',    'work' => 'Abnormal noise, vibration or bearing/motor heating (शोर, वाइब्रेशन व हीटिंग)'),
+                    11 => array('cat' => 'I', 'tag' => 'Daily',  'std' => 'No groove cut / wire slip',       'work' => 'Wire tensioner, pay-off brake pads & pulley grooves (टेंशनर व पुली ग्रूव)'),
+                    12 => array('cat' => 'I', 'tag' => 'Weekly', 'std' => 'No crack, leak or belt slip',     'work' => 'V-belts / timing belts tension, air pressure & oil leak (बेल्ट, एयर व लीकेज)'),
+                    13 => array('cat' => 'T', 'tag' => 'Daily',  'std' => 'Fully locked, zero play',         'work' => 'Bobbin lock pins, pintles & spindle clamping nuts (बॉबिन लॉक पिन व नट)'),
+                    14 => array('cat' => 'T', 'tag' => 'Daily',  'std' => 'Tight & properly aligned',        'work' => 'Die holder bolts, closing die clamp & capstan bolts (डाई होल्डर व कैपस्टन बोल्ट)'),
+                    15 => array('cat' => 'T', 'tag' => 'Weekly', 'std' => 'No loose nut / bolt',             'work' => 'Motor foundation bolts, gearbox base & guard bolts (फाउंडेशन व गार्ड बोल्ट)'),
+                    16 => array('cat' => 'T', 'tag' => 'Weekly', 'std' => 'Secure & intact',                 'work' => 'Electrical terminal box cover, earthing & cable glands (अर्थिंग व केबल ग्लैंड)'),
                 ),
             ),
             'line_audit' => array(
@@ -2356,6 +2365,8 @@ class Iso extends CI_Controller
                 'subtitle' => 'Process discipline & safety audit • Syncs directly to Iso/qms_daily_line_audit',
                 'route'    => 'Iso/qms_daily_line_audit',
                 'color'    => '#059669',
+                'has_cat'  => false,
+                'has_std'  => false,
                 'items'    => array(
                     1  => array('tag' => 'Daily', 'work' => 'कार्य करने की विधि मशीन पर है? (Work instruction available at machine?)'),
                     2  => array('tag' => 'Daily', 'work' => 'ऑपरेटर कार्यविधि अनुसार कार्य करता है? (Operator follows work instruction?)'),
@@ -2371,18 +2382,20 @@ class Iso extends CI_Controller
             ),
             'general_5s' => array(
                 'code'     => 'general_5s',
-                'doc_no'   => 'MCI-PROD-WR-02 / 5S',
+                'doc_no'   => 'MCI-PROD-WR-02',
                 'title'    => '4. Rewinding, Gauges, Tools & Shopfloor 5S / Safety Daily Check',
                 'subtitle' => 'Rewinding M/C auto-syncs to Iso/print_rewinding_check • Covers Micrometer/TTM/Compressor/Fire Safety',
                 'route'    => 'Iso/print_rewinding_check',
                 'color'    => '#7c3aed',
+                'has_cat'  => false,
+                'has_std'  => true,
                 'items'    => array(
-                    1 => array('tag' => 'Daily', 'work' => 'Traverse Mechanism & Spool Layer Winding Smoothness (ट्रैवर्स व लेयर वाइंडिंग जाँच)'),
-                    2 => array('tag' => 'Daily', 'work' => 'Killing Plate / Preformer Rollers Alignment & Surface (किलिंग प्लेट व रोलर स्थिति)'),
-                    3 => array('tag' => 'Daily', 'work' => 'Workstation 5S Cleaning & Scrap Wire Segregation Bin (मशीन 5S सफ़ाई व स्क्रैप बिन)'),
-                    4 => array('tag' => 'Daily', 'work' => 'Killing Roll / Guide Rollers Greasing & Smooth Rotation (किलिंग रोल व गाइड ग्रीसिंग)'),
-                    5 => array('tag' => 'Daily', 'work' => 'Measuring Tool / Micrometer Zero-Error, TTM Grip & Gauge Check (माइक्रोमीटर ज़ीरो व गेज जाँच)'),
-                    6 => array('tag' => 'Daily', 'work' => 'Air Line / Compressor Moisture Drain & Fire Extinguisher Clear Access (एयर ड्रेन व फायर सेफ़्टी)'),
+                    1 => array('tag' => 'Daily', 'std' => 'Smooth pitch, uniform layer winding', 'work' => 'Traverse Mechanism & Spool Layer Winding Smoothness (ट्रैवर्स मैकेनिज्म व स्पूल लेयर वाइंडिंग जाँच)'),
+                    2 => array('tag' => 'Daily', 'std' => 'No groove cut, proper wire killing',  'work' => 'Killing Plate / Preformer Rollers Alignment & Surface (किलिंग प्लेट व प्रीफ़ॉर्मर रोलर स्थिति)'),
+                    3 => array('tag' => 'Daily', 'std' => 'Clean machine & segregated scrap bin','work' => 'Machine Bed Cleaning & 5S Scrap Wire Bin (मशीन की सफ़ाई व 5S स्क्रैप वायर बिन)'),
+                    4 => array('tag' => 'Daily', 'std' => 'Proper grease, free smooth rotation', 'work' => 'Killing Roll & Guide Rollers Greasing / Rotation (किलिंग रोल व गाइड रोलर ग्रीसिंग)'),
+                    5 => array('tag' => 'Daily', 'std' => 'Zero reset verified before run',      'work' => 'Digital Length Counter & Micrometer Zero-Error Check (डिजिटल लेंथ काउंटर व माइक्रोमीटर ज़ीरो जाँच)'),
+                    6 => array('tag' => 'Daily', 'std' => 'Intact guard & instant brake stop',   'work' => 'Safety Guard, Tension Brake & Emergency Stop Switch (सेफ़्टी गार्ड, ब्रेक व इमरजेंसी स्टॉप जाँच)'),
                 ),
             ),
             'tpm' => array(
@@ -2393,20 +2406,314 @@ class Iso extends CI_Controller
                 'route'       => 'Iso/qms_tpm_sheet',
                 'color'       => '#be123c',
                 'collapsible' => true,
+                'has_cat'     => true,
+                'cat_hint'    => 'Brake / Drive / Process / Lubric. / Gear',
+                'has_std'     => true,
                 'items'       => array(
-                    1  => array('tag' => '15-Day', 'work' => 'Brake System — Brake Time Response (ब्रेक रुकने का समय)'),
-                    2  => array('tag' => '15-Day', 'work' => 'Brake System — Wire Break Auto-Stop System (वायर टूटने पर ऑटो-ब्रेक)'),
-                    3  => array('tag' => '15-Day', 'work' => 'Brake System — Solenoid Valve Operation (सोलनॉइड वाल्व जाँच)'),
-                    4  => array('tag' => '15-Day', 'work' => 'Brake System — Brake Shoe / Liner Wear (ब्रेक शू / लाइनर घिसावट)'),
-                    5  => array('tag' => '15-Day', 'work' => 'Clutch Pad Friction & Gap Check (क्लच पैड जाँच)'),
-                    6  => array('tag' => '15-Day', 'work' => 'V-Belts / Timing Belts Condition & Tension (बेल्ट स्थिति व टाइटनेस)'),
-                    7  => array('tag' => '15-Day', 'work' => 'Killing Roll Bearings & Groove Check (किलिंग रोल जाँच)'),
-                    8  => array('tag' => '15-Day', 'work' => 'Bush & Pulley Groove Wear Check (बुश व पुली ग्रूव जाँच)'),
-                    9  => array('tag' => '15-Day', 'work' => 'Ghula / Cradle Greasing & Lubrication (घुला / क्रेडल ग्रीसिंग)'),
-                    10 => array('tag' => '15-Day', 'work' => 'Lay Length Gear Setting & Backlash Check (गियर सेटिंग जाँच)'),
+                    1  => array('cat' => 'Brake',   'tag' => '15 Days', 'std' => 'Instant stop within safe limit', 'work' => 'Brake System — Brake Time Response (ब्रेक रुकने का समय)'),
+                    2  => array('cat' => 'Brake',   'tag' => '15 Days', 'std' => 'Sensor triggers immediate stop', 'work' => 'Brake System — Wire Break Auto-Stop System (वायर टूटने पर ऑटो-ब्रेक)'),
+                    3  => array('cat' => 'Brake',   'tag' => '15 Days', 'std' => 'Smooth actuation, zero air leak','work' => 'Brake System — Solenoid Valve Operation (सोलनॉइड वाल्व जाँच)'),
+                    4  => array('cat' => 'Brake',   'tag' => '15 Days', 'std' => 'Liner thickness OK, no oil',     'work' => 'Brake System — Brake Shoe / Liner Wear (ब्रेक शू / लाइनर घिसावट)'),
+                    5  => array('cat' => 'Drive',   'tag' => '15 Days', 'std' => 'No slip / burning smell',        'work' => 'Clutch Pad Friction & Gap Check (क्लच पैड स्थिति व गैप जाँच)'),
+                    6  => array('cat' => 'Drive',   'tag' => '15 Days', 'std' => 'Proper tension, zero cracks',    'work' => 'V-Belts / Timing Belts Condition & Tension (बेल्ट स्थिति व टाइटनेस)'),
+                    7  => array('cat' => 'Process', 'tag' => '15 Days', 'std' => 'Free rotation, no wire groove',  'work' => 'Killing Roll Bearings & Groove Check (किलिंग रोल बियरिंग व ग्रूव जाँच)'),
+                    8  => array('cat' => 'Process', 'tag' => '15 Days', 'std' => 'Zero cut mark / wobble',         'work' => 'Bush & Pulley Groove Wear Check (बुश व पुली ग्रूव घिसावट जाँच)'),
+                    9  => array('cat' => 'Lubric.', 'tag' => '15 Days', 'std' => 'All grease nipples serviced',    'work' => 'Ghula / Cradle Greasing & Lubrication (घुला / क्रेडल ग्रीसिंग)'),
+                    10 => array('cat' => 'Gear',    'tag' => '15 Days', 'std' => 'Tight mesh & proper lubrication','work' => 'Lay Length Gear Setting & Backlash Check (गियर सेटिंग व बैकलैश जाँच)'),
                 ),
             ),
         );
+    }
+
+    private function _ensure_checksheet_points_seeded($only_sheet = null)
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `iso_checksheet_points` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `company_id` INT(11) NOT NULL DEFAULT 1,
+                `sheet_code` VARCHAR(30) NOT NULL,
+                `item_idx` INT(11) NOT NULL DEFAULT 1,
+                `cat_tag` VARCHAR(30) NOT NULL DEFAULT '',
+                `work_text` VARCHAR(500) NOT NULL,
+                `std_method` VARCHAR(220) NOT NULL DEFAULT '',
+                `freq_tag` VARCHAR(30) NOT NULL DEFAULT 'Daily',
+                `photo_path` VARCHAR(255) NOT NULL DEFAULT '',
+                `sort_order` INT(11) NOT NULL DEFAULT 10,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                `updated_by` VARCHAR(100) NOT NULL DEFAULT '',
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_icp` (`company_id`, `sheet_code`, `item_idx`),
+                KEY `idx_icp_sheet` (`company_id`, `sheet_code`, `is_active`, `sort_order`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+
+        $cid  = $this->Isomodel->cid();
+        $defs = $this->_default_checksheet_definitions();
+        foreach ($defs as $scode => $sec) {
+            if ($only_sheet !== null && $only_sheet !== $scode) continue;
+            $cnt = intval($this->db->where('company_id', $cid)->where('sheet_code', $scode)->count_all_results('iso_checksheet_points'));
+            if ($cnt === 0 && !empty($sec['items'])) {
+                $batch = array();
+                foreach ($sec['items'] as $idx => $it) {
+                    $batch[] = array(
+                        'company_id' => $cid,
+                        'sheet_code' => $scode,
+                        'item_idx'   => intval($idx),
+                        'cat_tag'    => trim((string)($it['cat'] ?? '')),
+                        'work_text'  => trim((string)($it['work'] ?? '')),
+                        'std_method' => trim((string)($it['std'] ?? '')),
+                        'freq_tag'   => trim((string)($it['tag'] ?? 'Daily')),
+                        'photo_path' => '',
+                        'sort_order' => intval($idx) * 10,
+                        'is_active'  => 1,
+                        'updated_by' => 'System Seed',
+                    );
+                }
+                if (!empty($batch)) {
+                    $this->db->insert_batch('iso_checksheet_points', $batch);
+                }
+            }
+        }
+    }
+
+    private function _get_sheet_points($sheet_code, $only_active = true)
+    {
+        $this->_ensure_checksheet_points_seeded($sheet_code);
+        $cid = $this->Isomodel->cid();
+        $this->db->where('company_id', $cid)->where('sheet_code', $sheet_code);
+        if ($only_active) {
+            $this->db->where('is_active', 1);
+        }
+        $rows = $this->db->order_by('sort_order', 'ASC')->order_by('item_idx', 'ASC')->get('iso_checksheet_points')->result_array();
+        foreach ($rows as &$r) {
+            $p = trim((string)($r['photo_path'] ?? ''));
+            $r['photo_url'] = ($p !== '') ? base_url(ltrim($p, '/')) : '';
+            $r['cat']  = $r['cat_tag'];
+            $r['work'] = $r['work_text'];
+            $r['std']  = $r['std_method'];
+            $r['tag']  = $r['freq_tag'];
+        }
+        unset($r);
+        return $rows;
+    }
+
+    private function _get_daily_checksheet_definitions()
+    {
+        $this->_ensure_checksheet_points_seeded();
+        $defs = $this->_default_checksheet_definitions();
+        foreach ($defs as $scode => &$sec) {
+            $pts = $this->_get_sheet_points($scode, true);
+            $active_items = array();
+            foreach ($pts as $pt) {
+                $idx = intval($pt['item_idx']);
+                $active_items[$idx] = array(
+                    'id'         => intval($pt['id']),
+                    'item_idx'   => $idx,
+                    'cat'        => $pt['cat_tag'],
+                    'tag'        => $pt['freq_tag'] ?: 'Daily',
+                    'std'        => $pt['std_method'],
+                    'work'       => $pt['work_text'],
+                    'photo_path' => $pt['photo_path'],
+                    'photo_url'  => $pt['photo_url'],
+                );
+            }
+            $sec['items'] = $active_items;
+        }
+        unset($sec);
+        return $defs;
+    }
+
+    public function checksheet_points_list()
+    {
+        header('Content-Type: application/json');
+        $scode = trim((string)$this->input->get('sheet_code'));
+        $defs  = $this->_default_checksheet_definitions();
+        if (!isset($defs[$scode])) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid sheet code.'));
+            return;
+        }
+        $pts = $this->_get_sheet_points($scode, false);
+        echo json_encode(array(
+            'status' => 'success',
+            'meta'   => array(
+                'code'     => $scode,
+                'title'    => $defs[$scode]['title'],
+                'doc_no'   => $defs[$scode]['doc_no'],
+                'has_cat'  => !empty($defs[$scode]['has_cat']),
+                'cat_hint' => $defs[$scode]['cat_hint'] ?? '',
+                'has_std'  => !empty($defs[$scode]['has_std']),
+            ),
+            'points' => $pts,
+        ));
+    }
+
+    public function checksheet_point_save()
+    {
+        header('Content-Type: application/json');
+        $scode = trim((string)$this->input->post('sheet_code'));
+        $defs  = $this->_default_checksheet_definitions();
+        if (!isset($defs[$scode])) {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid checksheet code.'));
+            return;
+        }
+        $this->_ensure_checksheet_points_seeded($scode);
+        $cid       = $this->Isomodel->cid();
+        $id        = intval($this->input->post('id'));
+        $work_text = trim((string)$this->input->post('work_text'));
+        if ($work_text === '') {
+            echo json_encode(array('status' => 'error', 'message' => 'Check point work description is required.'));
+            return;
+        }
+
+        $cat_tag    = trim((string)$this->input->post('cat_tag'));
+        $std_method = trim((string)$this->input->post('std_method'));
+        $freq_tag   = trim((string)$this->input->post('freq_tag')) ?: 'Daily';
+        $sort_order = intval($this->input->post('sort_order'));
+        $is_active  = ($this->input->post('is_active') !== null) ? (intval($this->input->post('is_active')) ? 1 : 0) : 1;
+        $rem_photo  = intval($this->input->post('remove_photo')) === 1;
+
+        $existing = null;
+        if ($id > 0) {
+            $existing = $this->db->get_where('iso_checksheet_points', array('id' => $id, 'company_id' => $cid, 'sheet_code' => $scode))->row_array();
+            if (empty($existing)) {
+                echo json_encode(array('status' => 'error', 'message' => 'Check point not found.'));
+                return;
+            }
+        }
+
+        $photo_path = $existing ? trim((string)$existing['photo_path']) : '';
+        if ($rem_photo && $photo_path !== '') {
+            $abs_old = FCPATH . ltrim(str_replace(array('..', '\\'), array('', '/'), $photo_path), '/');
+            if (is_file($abs_old)) @unlink($abs_old);
+            $photo_path = '';
+        }
+
+        // Save compressed photo (from client Canvas compressed Base64 JPEG or raw multipart fallback)
+        $b64 = trim((string)$this->input->post('compressed_photo_b64'));
+        $img_bytes = '';
+        $ext = 'jpg';
+        if ($b64 !== '' && preg_match('/^data:image\/(jpeg|jpg|png|webp);base64,(.+)$/i', $b64, $m)) {
+            $ext = strtolower($m[1]) === 'png' ? 'png' : (strtolower($m[1]) === 'webp' ? 'webp' : 'jpg');
+            $dec = base64_decode($m[2]);
+            if ($dec !== false && strlen($dec) > 50 && strlen($dec) <= 3 * 1024 * 1024) {
+                $img_bytes = $dec;
+            }
+        } elseif (!empty($_FILES['photo']['tmp_name']) && is_uploaded_file($_FILES['photo']['tmp_name'])) {
+            $mime = @mime_content_type($_FILES['photo']['tmp_name']);
+            if (in_array($mime, array('image/jpeg', 'image/png', 'image/webp'), true)) {
+                $img_bytes = (string)@file_get_contents($_FILES['photo']['tmp_name']);
+                $ext = ($mime === 'image/png') ? 'png' : (($mime === 'image/webp') ? 'webp' : 'jpg');
+            }
+        }
+
+        if ($img_bytes !== '') {
+            // Optional extra server-side GD compression if GD is enabled on live host
+            if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
+                $im = @imagecreatefromstring($img_bytes);
+                if ($im !== false) {
+                    $w = imagesx($im);
+                    $h = imagesy($im);
+                    $max_d = 460;
+                    if ($w > $max_d || $h > $max_d) {
+                        $ratio = min($max_d / max(1, $w), $max_d / max(1, $h));
+                        $nw = max(1, (int)round($w * $ratio));
+                        $nh = max(1, (int)round($h * $ratio));
+                        $dst = imagecreatetruecolor($nw, $nh);
+                        $white = imagecolorallocate($dst, 255, 255, 255);
+                        imagefilledrectangle($dst, 0, 0, $nw, $nh, $white);
+                        imagecopyresampled($dst, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                        imagedestroy($im);
+                        $im = $dst;
+                    }
+                    ob_start();
+                    imagejpeg($im, null, 74);
+                    $gd_bytes = ob_get_clean();
+                    imagedestroy($im);
+                    if ($gd_bytes !== false && strlen($gd_bytes) > 50) {
+                        $img_bytes = $gd_bytes;
+                        $ext = 'jpg';
+                    }
+                }
+            }
+
+            $rel_dir = 'uploads/iso_checkpoints';
+            $abs_dir = FCPATH . $rel_dir;
+            if (!is_dir($abs_dir)) @mkdir($abs_dir, 0775, true);
+
+            if ($photo_path !== '') {
+                $abs_old2 = FCPATH . ltrim(str_replace(array('..', '\\'), array('', '/'), $photo_path), '/');
+                if (is_file($abs_old2)) @unlink($abs_old2);
+            }
+
+            $fname = 'cp_' . preg_replace('/[^a-z0-9_]/i', '', $scode) . '_' . date('YmdHis') . '_' . mt_rand(100, 999) . '.' . $ext;
+            if (@file_put_contents($abs_dir . '/' . $fname, $img_bytes) !== false) {
+                $photo_path = $rel_dir . '/' . $fname;
+            }
+        }
+
+        if ($existing) {
+            if ($sort_order <= 0) $sort_order = intval($existing['sort_order']);
+            $this->db->where('id', $id)->update('iso_checksheet_points', array(
+                'cat_tag'    => substr($cat_tag, 0, 28),
+                'work_text'  => substr($work_text, 0, 495),
+                'std_method' => substr($std_method, 0, 215),
+                'freq_tag'   => substr($freq_tag, 0, 28),
+                'photo_path' => $photo_path,
+                'sort_order' => $sort_order,
+                'is_active'  => $is_active,
+                'updated_by' => $this->actor(),
+            ));
+        } else {
+            $mx = $this->db->query("
+                SELECT COALESCE(MAX(item_idx), 0) AS max_idx, COALESCE(MAX(sort_order), 0) AS max_ord
+                FROM iso_checksheet_points
+                WHERE company_id = ? AND sheet_code = ?
+            ", array($cid, $scode))->row_array();
+            $next_idx = intval($mx['max_idx'] ?? 0) + 1;
+            if ($sort_order <= 0) $sort_order = intval($mx['max_ord'] ?? 0) + 10;
+
+            $this->db->insert('iso_checksheet_points', array(
+                'company_id' => $cid,
+                'sheet_code' => $scode,
+                'item_idx'   => $next_idx,
+                'cat_tag'    => substr($cat_tag, 0, 28),
+                'work_text'  => substr($work_text, 0, 495),
+                'std_method' => substr($std_method, 0, 215),
+                'freq_tag'   => substr($freq_tag, 0, 28),
+                'photo_path' => $photo_path,
+                'sort_order' => $sort_order,
+                'is_active'  => $is_active,
+                'updated_by' => $this->actor(),
+            ));
+            $id = intval($this->db->insert_id());
+        }
+
+        echo json_encode(array(
+            'status'  => 'success',
+            'id'      => $id,
+            'points'  => $this->_get_sheet_points($scode, false),
+            'message' => 'Check point saved successfully!',
+        ));
+    }
+
+    public function checksheet_point_toggle()
+    {
+        header('Content-Type: application/json');
+        $scode = trim((string)$this->input->post('sheet_code'));
+        $id    = intval($this->input->post('id'));
+        $act   = intval($this->input->post('is_active')) ? 1 : 0;
+        $cid   = $this->Isomodel->cid();
+        if ($id <= 0 || $scode === '') {
+            echo json_encode(array('status' => 'error', 'message' => 'Invalid point ID.'));
+            return;
+        }
+        $this->db->where('id', $id)->where('company_id', $cid)->where('sheet_code', $scode)
+                 ->update('iso_checksheet_points', array('is_active' => $act, 'updated_by' => $this->actor()));
+        echo json_encode(array(
+            'status' => 'success',
+            'points' => $this->_get_sheet_points($scode, false),
+        ));
     }
 
     private function _short_initial($name)
@@ -2777,12 +3084,14 @@ class Iso extends CI_Controller
         $mc_name  = trim((string)$raw_get);
         $pages    = $this->_build_monthly_sheet_pages('line_audit', $month, $mc_name, $machines, $raw_get, false);
         $this->load->view('iso/print_daily_line_audit', array(
-            'company'     => $this->Isomodel->get_company_info(),
-            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
-            'machines'    => $machines,
-            'month'       => $month,
-            'mc_name'     => $mc_name,
-            'sheet_pages' => $pages,
+            'company'       => $this->Isomodel->get_company_info(),
+            'doc'           => $this->Isomodel->get_doc_meta('MCI-PROD-LAC-01'),
+            'machines'      => $machines,
+            'month'         => $month,
+            'mc_name'       => $mc_name,
+            'sheet_pages'   => $pages,
+            'sheet_code'    => 'line_audit',
+            'active_points' => $this->_get_sheet_points('line_audit', true),
         ));
     }
 
@@ -2806,12 +3115,14 @@ class Iso extends CI_Controller
         $mc_name  = trim((string)$raw_get);
         $pages    = $this->_build_monthly_sheet_pages('mc_check', $month, $mc_name, $machines, $raw_get, true);
         $this->load->view('iso/print_machine_checksheet', array(
-            'company'     => $this->Isomodel->get_company_info(),
-            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
-            'machines'    => $machines,
-            'month'       => $month,
-            'mc_name'     => $mc_name,
-            'sheet_pages' => $pages,
+            'company'       => $this->Isomodel->get_company_info(),
+            'doc'           => $this->Isomodel->get_doc_meta('MCI-PROD-MC-04'),
+            'machines'      => $machines,
+            'month'         => $month,
+            'mc_name'       => $mc_name,
+            'sheet_pages'   => $pages,
+            'sheet_code'    => 'mc_check',
+            'active_points' => $this->_get_sheet_points('mc_check', true),
         ));
     }
 
@@ -2823,12 +3134,14 @@ class Iso extends CI_Controller
         $mc_name  = trim((string)$raw_get);
         $pages    = $this->_build_monthly_sheet_pages('clit', $month, $mc_name, $machines, $raw_get, false);
         $this->load->view('iso/print_clit_sheet', array(
-            'company'     => $this->Isomodel->get_company_info(),
-            'doc'         => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
-            'machines'    => $machines,
-            'month'       => $month,
-            'mc_name'     => $mc_name,
-            'sheet_pages' => $pages,
+            'company'       => $this->Isomodel->get_company_info(),
+            'doc'           => $this->Isomodel->get_doc_meta('MCI-MNT-CLIT-01'),
+            'machines'      => $machines,
+            'month'         => $month,
+            'mc_name'       => $mc_name,
+            'sheet_pages'   => $pages,
+            'sheet_code'    => 'clit',
+            'active_points' => $this->_get_sheet_points('clit', true),
         ));
     }
 

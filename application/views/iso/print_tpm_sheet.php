@@ -24,18 +24,7 @@ $fmt_cell = function($st) {
     return '';
 };
 
-$tpm_items = array(
-    array('Brake',   'Brake System — Brake Time Response (ब्रेक रुकने का समय)',                   'Instant stop within safe limit', '15 Days'),
-    array('Brake',   'Brake System — Wire Break Auto-Stop System (वायर टूटने पर ऑटो-ब्रेक)',    'Sensor triggers immediate stop', '15 Days'),
-    array('Brake',   'Brake System — Solenoid Valve Operation (सोलनॉइड वाल्व जाँच)',              'Smooth actuation, zero air leak', '15 Days'),
-    array('Brake',   'Brake System — Brake Shoe / Liner Wear (ब्रेक शू / लाइनर घिसावट)',          'Liner thickness OK, no oil',     '15 Days'),
-    array('Drive',   'Clutch Pad Friction & Gap Check (क्लच पैड स्थिति व गैप जाँच)',              'No slip / burning smell',        '15 Days'),
-    array('Drive',   'V-Belts / Timing Belts Condition & Tension (बेल्ट स्थिति व टाइटनेस)',       'Proper tension, zero cracks',    '15 Days'),
-    array('Process', 'Killing Roll Bearings & Groove Check (किलिंग रोल बियरिंग व ग्रूव जाँच)',   'Free rotation, no wire groove',  '15 Days'),
-    array('Process', 'Bush & Pulley Groove Wear Check (बुश व पुली ग्रूव घिसावट जाँच)',           'Zero cut mark / wobble',         '15 Days'),
-    array('Lubric.', 'Ghula / Cradle Greasing & Lubrication (घुला / क्रेडल ग्रीसिंग)',            'All grease nipples serviced',    '15 Days'),
-    array('Gear',    'Lay Length Gear Setting & Backlash Check (गियर सेटिंग व बैकलैश जाँच)',     'Tight mesh & proper lubrication','15 Days'),
-);
+$pts_list = (isset($active_points) && is_array($active_points) && !empty($active_points)) ? $active_points : array();
 ?>
 <!DOCTYPE html>
 <html lang="hi">
@@ -168,13 +157,24 @@ $tpm_items = array(
             </tr>
         </thead>
         <tbody>
-            <?php $sr = 1; foreach ($tpm_items as $it): $idx_num = $sr; ?>
+            <?php $sr = 1; foreach ($pts_list as $it):
+                $idx_num = intval($it['item_idx']);
+                $wtxt    = (string)($it['work_text'] ?? '');
+                $phurl   = trim((string)($it['photo_url'] ?? ''));
+            ?>
             <tr>
                 <td><strong><?php echo $sr++; ?></strong></td>
-                <td><span class="sys-tag"><?php echo htmlspecialchars($it[0]); ?></span></td>
-                <td class="left" style="font-weight:600;"><?php echo htmlspecialchars($it[1]); ?></td>
-                <td class="left" style="font-size:7.8px; color:#334155;"><?php echo htmlspecialchars($it[2]); ?></td>
-                <td style="font-weight:700; font-size:7.6px;"><?php echo htmlspecialchars($it[3]); ?></td>
+                <td><span class="sys-tag"><?php echo htmlspecialchars((string)($it['cat_tag'] ?: 'TPM')); ?></span></td>
+                <td class="left" style="font-weight:600;">
+                    <div class="cp-work-wrap">
+                        <?php if ($phurl !== ''): ?>
+                            <img src="<?php echo htmlspecialchars($phurl); ?>" alt="Ref" class="cp-row-thumb" onclick="showCpPhotoZoom(this.src, <?php echo htmlspecialchars(json_encode($wtxt), ENT_QUOTES); ?>)">
+                        <?php endif; ?>
+                        <span><?php echo htmlspecialchars($wtxt); ?></span>
+                    </div>
+                </td>
+                <td class="left" style="font-size:7.8px; color:#334155;"><?php echo htmlspecialchars((string)($it['std_method'] ?? '')); ?></td>
+                <td style="font-weight:700; font-size:7.6px;"><?php echo htmlspecialchars((string)($it['freq_tag'] ?: '15 Days')); ?></td>
                 <?php for ($d = 1; $d <= $days_in_month; $d++): $is_due_d = ($d === 1 || $d === 15); ?>
                     <td class="day-cell <?php echo $is_due_d ? 'due-col' : ''; ?>"><?php echo $fmt_cell($sd_marks[$idx_num . '|' . $d] ?? ''); ?></td>
                 <?php endfor; ?>
@@ -210,6 +210,7 @@ $tpm_items = array(
     </div>
 </div>
 <?php endforeach; ?>
+<?php $this->load->view('iso/checksheet_points_modal', array('default_sheet_code' => $sheet_code ?? 'tpm')); ?>
 <?php $this->load->view('main/print_zoom_bar'); ?>
 </body>
 </html>
