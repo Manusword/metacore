@@ -30,7 +30,7 @@ $def_scode = isset($default_sheet_code) ? trim((string)$default_sheet_code) : ''
     }
     .cp-modal-backdrop.open { display: flex; }
     .cp-modal-card {
-        width: 100%; max-width: 960px; max-height: 92vh; background: #ffffff; color: #0f172a;
+        width: 96vw; max-width: 1480px; max-height: 94vh; background: #ffffff; color: #0f172a;
         border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.45);
         display: flex; flex-direction: column; overflow: hidden; border: 1px solid #cbd5e1;
     }
@@ -139,7 +139,7 @@ $def_scode = isset($default_sheet_code) ? trim((string)$default_sheet_code) : ''
                         <input type="text" id="cp_work_text" class="cp-inp" placeholder="Enter check point work description..." required>
                     </div>
 
-                    <div id="cp_std_wrap" style="grid-column: span 4;">
+                    <div id="cp_std_wrap" style="grid-column: span 6;">
                         <label class="cp-lbl">Standard / Method (Optional)</label>
                         <input type="text" id="cp_std_method" class="cp-inp" placeholder="e.g. Clean, no oil leak / Visual">
                     </div>
@@ -191,14 +191,14 @@ $def_scode = isset($default_sheet_code) ? trim((string)$default_sheet_code) : ''
                 <table class="cp-list-tbl">
                     <thead>
                         <tr>
-                            <th style="width:42px; text-align:center;">#</th>
-                            <th style="width:52px; text-align:center;">Photo</th>
-                            <th id="cp_th_cat" style="width:65px; display:none;">Cat</th>
+                            <th style="width:50px; text-align:center;">#</th>
+                            <th style="width:64px; text-align:center;">Photo</th>
+                            <th id="cp_th_cat" style="width:85px; display:none; text-align:center;">Cat</th>
                             <th>Work / Check Point</th>
-                            <th style="width:150px;">Standard / Freq</th>
-                            <th style="width:55px; text-align:center;">Order</th>
-                            <th style="width:92px; text-align:center;">Status</th>
-                            <th style="width:68px; text-align:center;">Edit</th>
+                            <th style="width:240px;">Standard / Freq</th>
+                            <th style="width:68px; text-align:center;">Order</th>
+                            <th style="width:108px; text-align:center;">Status</th>
+                            <th style="width:82px; text-align:center;">Edit</th>
                         </tr>
                     </thead>
                     <tbody id="cpPointsTbody">
