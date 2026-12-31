@@ -1649,88 +1649,24 @@ class Iso extends CI_Controller
 
     public function qms_tpm_sheet()
     {
-        $this->_ensure_daily_machine_check_table();
-        $cid      = $this->Isomodel->cid();
         $machines = $this->_get_shopfloor_machines();
-        $raw_get  = $this->input->get('mc_no');
-        $mc_no    = trim((string)$raw_get);
         $month    = trim((string)$this->input->get('month'));
-        if ($month !== '' && !preg_match('/^\d{4}-\d{2}$/', $month)) $month = '';
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
 
-        if ($raw_get === null) {
-            $q_first = $this->db->query("
-                SELECT mc_name FROM iso_daily_machine_checks
-                WHERE company_id = ? AND sheet_code = 'tpm'
-                ORDER BY check_date DESC, mc_id ASC LIMIT 1
-            ", array($cid))->row_array();
-            $mc_no = !empty($q_first['mc_name']) ? $q_first['mc_name'] : '__blank__';
-        } elseif ($mc_no === '') {
-            $mc_no = '__blank__';
-        }
+        $raw_get = $this->input->get('mc_name');
+        if ($raw_get === null) $raw_get = $this->input->get('mc_no');
+        $mc_name = trim((string)$raw_get);
 
-        $params = array($cid);
-        $where  = " WHERE company_id = ? AND sheet_code = 'tpm' ";
-        if ($mc_no !== '__blank__' && strcasecmp($mc_no, 'ALL') !== 0) {
-            $where .= " AND mc_name = ? ";
-            $params[] = $mc_no;
-        }
-        if ($month !== '') {
-            $where .= " AND check_date LIKE ? ";
-            $params[] = $month . '-%';
-        }
+        $pages = $this->_build_monthly_sheet_pages('tpm', $month, $mc_name, $machines, $raw_get, false);
 
-        $by_mc_tpm = array();
-        if ($mc_no !== '__blank__') {
-            $raw = $this->db->query("
-                SELECT check_date, mc_name, item_idx, status_val, checked_by
-                FROM iso_daily_machine_checks
-                {$where}
-                ORDER BY check_date DESC, mc_id ASC, item_idx ASC
-            ", $params)->result_array();
-
-            foreach ($raw as $r) {
-                $mn  = trim((string)$r['mc_name']);
-                $dt  = $r['check_date'];
-                if (!isset($by_mc_tpm[$mn])) $by_mc_tpm[$mn] = array();
-                if (!isset($by_mc_tpm[$mn][$dt])) {
-                    $by_mc_tpm[$mn][$dt] = array(
-                        'check_date' => $dt,
-                        'mc_name'    => $mn,
-                        'checked_by' => $r['checked_by'],
-                        'items'      => array(),
-                    );
-                }
-                $by_mc_tpm[$mn][$dt]['items'][intval($r['item_idx'])] = $r['status_val'];
-            }
-        }
-
-        $pages = array();
-        if (strcasecmp($mc_no, 'ALL') === 0) {
-            foreach ($machines as $m) {
-                $mn = trim((string)$m['name']);
-                $pages[] = array(
-                    'mc_name' => $mn,
-                    'rows'    => isset($by_mc_tpm[$mn]) ? array_slice(array_values($by_mc_tpm[$mn]), 0, 20) : array(),
-                );
-            }
-        } elseif ($mc_no === '__blank__') {
-            $pages[] = array('mc_name' => '', 'rows' => array());
-        } else {
-            $pages[] = array(
-                'mc_name' => $mc_no,
-                'rows'    => isset($by_mc_tpm[$mc_no]) ? array_slice(array_values($by_mc_tpm[$mc_no]), 0, 20) : array(),
-            );
-        }
-
-        $data = array(
-            'company'   => $this->Isomodel->get_company_info(),
-            'doc'       => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
-            'machines'  => $machines,
-            'mc_no'     => $mc_no,
-            'month'     => $month,
-            'tpm_pages' => $pages,
-        );
-        $this->load->view('iso/print_tpm_sheet', $data);
+        $this->load->view('iso/print_tpm_sheet', array(
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-MNT-TPM-02'),
+            'machines'    => $machines,
+            'month'       => $month,
+            'mc_name'     => $mc_name,
+            'sheet_pages' => $pages,
+        ));
     }
 
     /* ================= 14. PLANNING, SETUP APPROVAL, DAILY PROD & REWINDING PROD ================= */
