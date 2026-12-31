@@ -178,12 +178,32 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
     }
     .mc-th-name { display: block; font-weight: 800; font-size: 11px; white-space: nowrap; }
     .mc-th-stage { display: block; font-size: 9.5px; color: var(--muted); font-weight: 600; white-space: nowrap; }
-    .mc-col-actions { display: inline-flex; gap: 3px; margin-top: 3px; }
+    .mc-col-actions { display: inline-flex; gap: 3px; margin-top: 3px; flex-wrap: wrap; justify-content: center; }
     .mc-mini-btn {
         border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
-        border-radius: 4px; font-size: 9.5px; font-weight: 800; padding: 1px 5px; cursor: pointer;
+        border-radius: 4px; font-size: 9.5px; font-weight: 800; padding: 1px 5px; cursor: pointer; line-height: 1.25;
     }
     .mc-mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .mc-mini-btn.cp-btn { color: var(--accent); border-color: rgba(2, 132, 199, 0.45); }
+    .mc-mini-btn.undo-btn {
+        display: none; background: #e0f2fe; color: #0369a1; border-color: #38bdf8; font-weight: 900;
+    }
+    html[data-theme="dark"] .mc-mini-btn.undo-btn {
+        background: rgba(56, 189, 248, 0.22); color: #7dd3fc; border-color: #38bdf8;
+    }
+    td.col-row-act {
+        width: 74px; min-width: 72px; text-align: center; white-space: nowrap;
+        background: var(--surface-2); padding: 3px 4px !important;
+    }
+    .pill-mini-act {
+        display: inline-flex; align-items: center; justify-content: center;
+        border-radius: 4px; padding: 0 5px; font-size: 10.5px; font-weight: 900;
+        border: 1px solid rgba(2,132,199,0.45); background: var(--surface); color: var(--accent);
+        margin-left: 2px; cursor: pointer; line-height: 1.35;
+    }
+    .pill-mini-act:hover { background: var(--accent); color: #fff; }
+    .pill-mini-act.undo { display: none; background: #fef3c7; color: #b45309; border-color: #f59e0b; }
+    html[data-theme="dark"] .pill-mini-act.undo { background: rgba(245,158,11,0.25); color: #fde68a; border-color: #fbbf24; }
 
     /* Ultra-Simple 1-Click Check Cell */
     td.chk-cell {
@@ -259,6 +279,9 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
             <button type="button" class="btn btn-all-ok" onclick="markAllRunningOk()" title="Marks all running machines OK in 1 click!">
                 &#9989; 1-Click: All Running M/Cs OK
             </button>
+            <button type="button" class="btn btn-nav" id="btn_global_undo" onclick="undoLastAction()" style="display:none; border-color:#38bdf8; color:#38bdf8;" title="Undo last copy/change (Ctrl+Z)">
+                &#8630; Undo
+            </button>
             <button type="button" class="btn btn-nav" onclick="clearAllCells()" title="Reset unsaved marks">
                 &#8634; Clear
             </button>
@@ -326,10 +349,23 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
             </div>
         </div>
         <div class="mc-pill-wrap">
-            <?php foreach ($mcs as $mc): $mid = intval($mc['mc_id']); ?>
+            <?php
+            $mc_total = count($mcs);
+            foreach ($mcs as $m_i => $mc):
+                $mid = intval($mc['mc_id']);
+                $nxt_mid = ($m_i + 1 < $mc_total) ? intval($mcs[$m_i + 1]['mc_id']) : 0;
+                $nxt_mname = ($m_i + 1 < $mc_total) ? $mcs[$m_i + 1]['name'] : '';
+            ?>
                 <div class="mc-pill" id="mcpill_<?php echo $mid; ?>" data-mc="<?php echo $mid; ?>" onclick="toggleMachineOff(<?php echo $mid; ?>)">
                     <span class="mc-dot">&#9679;</span>
                     <span><?php echo htmlspecialchars($mc['name']); ?></span>
+                    <?php if ($nxt_mid > 0): ?>
+                        <span class="pill-mini-act" title="Copy ALL sheets of <?php echo htmlspecialchars($mc['name']); ?> ONLY to <?php echo htmlspecialchars($nxt_mname); ?> &rarr;"
+                              onclick="event.stopPropagation(); copyAllSheetsColNext(<?php echo $mid; ?>, <?php echo $nxt_mid; ?>);">&rarr;</span>
+                    <?php endif; ?>
+                    <span class="pill-mini-act undo" id="mc_all_undo_<?php echo $mid; ?>"
+                          title="Restore original values of <?php echo htmlspecialchars($mc['name']); ?> across all sheets"
+                          onclick="event.stopPropagation(); restoreAllSheetsCol(<?php echo $mid; ?>);">&#8630;</span>
                 </div>
             <?php endforeach; ?>
         </div>
@@ -380,10 +416,17 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                 <thead>
                     <tr>
                         <th style="width:36px;">S.No</th>
-                        <th style="text-align:left; padding-left:8px; min-width:260px;">
-                            Work / Check Point <span style="font-weight:600; color:var(--muted);">(Click row to mark all running M/Cs OK)</span>
+                        <th style="text-align:left; padding-left:8px; min-width:250px;">
+                            Work / Check Point <span style="font-weight:600; color:var(--muted);">(Click row = All OK)</span>
                         </th>
-                        <?php foreach ($mcs as $mc): $mid = intval($mc['mc_id']); ?>
+                        <th style="width:74px;" title="Row Copy (↓ next row / ⧉ from above) &amp; Restore Original Row (↶)">Row Copy</th>
+                        <?php
+                        $mc_cnt_sec = count($mcs);
+                        foreach ($mcs as $m_idx => $mc):
+                            $mid = intval($mc['mc_id']);
+                            $nxt_mid_sec = ($m_idx + 1 < $mc_cnt_sec) ? intval($mcs[$m_idx + 1]['mc_id']) : 0;
+                            $nxt_mn_sec  = ($m_idx + 1 < $mc_cnt_sec) ? $mcs[$m_idx + 1]['name'] : '';
+                        ?>
                             <th>
                                 <span class="mc-th-name"><?php echo htmlspecialchars($mc['name']); ?></span>
                                 <?php if (!empty($mc['process_stage'])): ?>
@@ -392,13 +435,28 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                                 <div class="mc-col-actions">
                                     <button type="button" class="mc-mini-btn" title="Mark machine OK in this sheet" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'OK')">&#10003;</button>
                                     <button type="button" class="mc-mini-btn" title="Mark machine OFF in this sheet" onclick="setSectionMachine('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, 'OFF')">&mdash;</button>
+                                    <?php if ($nxt_mid_sec > 0): ?>
+                                        <button type="button" class="mc-mini-btn cp-btn"
+                                                title="Copy this column (<?php echo htmlspecialchars($mc['name']); ?>) ONLY to next column (<?php echo htmlspecialchars($nxt_mn_sec); ?>) &rarr;"
+                                                onclick="copyColToNext('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>, <?php echo $nxt_mid_sec; ?>)">&rarr;</button>
+                                    <?php endif; ?>
+                                    <button type="button" class="mc-mini-btn undo-btn"
+                                            id="col_undo_<?php echo htmlspecialchars($scode) . '_' . $mid; ?>"
+                                            title="Restore original values of <?php echo htmlspecialchars($mc['name']); ?> in this sheet"
+                                            onclick="restoreColBackup('<?php echo htmlspecialchars($scode); ?>', <?php echo $mid; ?>)">&#8630;</button>
                                 </div>
                             </th>
                         <?php endforeach; ?>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($sec['items'] as $idx => $it):
+                    <?php
+                    $item_keys = array_keys($sec['items']);
+                    $item_total = count($item_keys);
+                    foreach ($item_keys as $pos_i => $idx):
+                        $it = $sec['items'][$idx];
+                        $prev_idx = ($pos_i > 0) ? intval($item_keys[$pos_i - 1]) : 0;
+                        $next_idx = ($pos_i + 1 < $item_total) ? intval($item_keys[$pos_i + 1]) : 0;
                         $cat = $it['cat'] ?? '';
                         $tag = $it['tag'] ?? 'Daily';
                         $cat_cls = ($cat === 'C') ? 'tag-c' : (($cat === 'L') ? 'tag-l' : (($cat === 'I') ? 'tag-i' : (($cat === 'T') ? 'tag-t' : '')));
@@ -412,6 +470,22 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
                             <?php if ($tag === 'Weekly'): ?><span class="tag-badge tag-wk">Weekly</span><?php endif; ?>
                             <?php if ($tag === '15-Day'): ?><span class="tag-badge tag-15">15-Day</span><?php endif; ?>
                             <?php echo htmlspecialchars($it['work']); ?>
+                        </td>
+                        <td class="col-row-act">
+                            <?php if ($next_idx > 0): ?>
+                                <button type="button" class="mc-mini-btn cp-btn"
+                                        title="Copy Row #<?php echo intval($idx); ?> ONLY to Row #<?php echo $next_idx; ?> below (&darr;)"
+                                        onclick="copyRowToNext('<?php echo htmlspecialchars($scode); ?>', <?php echo intval($idx); ?>, <?php echo $next_idx; ?>)">&darr;</button>
+                            <?php endif; ?>
+                            <?php if ($prev_idx > 0): ?>
+                                <button type="button" class="mc-mini-btn cp-btn"
+                                        title="Copy above Row #<?php echo $prev_idx; ?> into this Row #<?php echo intval($idx); ?>"
+                                        onclick="copyRowToNext('<?php echo htmlspecialchars($scode); ?>', <?php echo $prev_idx; ?>, <?php echo intval($idx); ?>)">&#10697;</button>
+                            <?php endif; ?>
+                            <button type="button" class="mc-mini-btn undo-btn"
+                                    id="row_undo_<?php echo htmlspecialchars($scode) . '_' . intval($idx); ?>"
+                                    title="Restore Row #<?php echo intval($idx); ?> back to its previous/original values"
+                                    onclick="restoreRowBackup('<?php echo htmlspecialchars($scode); ?>', <?php echo intval($idx); ?>)">&#8630;</button>
                         </td>
                         <?php foreach ($mcs as $mc):
                             $mid = intval($mc['mc_id']);
@@ -468,12 +542,170 @@ var IS_TPM_DUE = <?php echo $is_tpm_due ? 'true' : 'false'; ?>;
 var IS_WEEKLY_DAY = <?php echo ($dow_num === 3 || $dow_num === 6) ? 'true' : 'false'; ?>; // Wed or Sat
 var OFF_MACHINES = {};
 
+// Per-row, per-column, per-machine-all-sheets, and global undo history stacks
+var ROW_BACKUPS = {};
+var COL_BACKUPS = {};
+var ALL_COL_BACKUPS = {};
+var UNDO_STACK = [];
+
+function captureCellsSnapshot(cellList) {
+    var snap = [];
+    for (var i = 0; i < cellList.length; i++) {
+        snap.push({
+            el: cellList[i],
+            st: cellList[i].getAttribute('data-st') || ''
+        });
+    }
+    return snap;
+}
+
+function pushGlobalUndo(cellList, label) {
+    if (!cellList || !cellList.length) return;
+    UNDO_STACK.push({ label: label || 'Action', snap: captureCellsSnapshot(cellList) });
+    if (UNDO_STACK.length > 40) UNDO_STACK.shift();
+    var btn = document.getElementById('btn_global_undo');
+    if (btn) {
+        btn.style.display = 'inline-flex';
+        btn.title = 'Undo: ' + (label || 'Last change') + ' (Ctrl+Z)';
+    }
+}
+
+function applySnapshot(snap) {
+    if (!snap) return;
+    for (var i = 0; i < snap.length; i++) {
+        renderCell(snap[i].el, snap[i].st);
+    }
+    syncMachinePillsFromCells();
+    markDirty();
+}
+
+function undoLastAction() {
+    if (!UNDO_STACK.length) return;
+    var last = UNDO_STACK.pop();
+    applySnapshot(last.snap);
+    var btn = document.getElementById('btn_global_undo');
+    if (btn) {
+        if (UNDO_STACK.length > 0) {
+            btn.title = 'Undo: ' + UNDO_STACK[UNDO_STACK.length - 1].label + ' (Ctrl+Z)';
+        } else {
+            btn.style.display = 'none';
+        }
+    }
+    showToast('↶ Restored previous values (' + last.label + ')', false);
+}
+
+// ---- ROW COPY (Single step: srcIdx -> dstIdx) & ROW RESTORE ----
+function saveRowBackup(scode, idx, cells) {
+    var k = scode + '|' + idx;
+    if (!ROW_BACKUPS[k]) ROW_BACKUPS[k] = [];
+    ROW_BACKUPS[k].push(captureCellsSnapshot(cells));
+    var ubtn = document.getElementById('row_undo_' + scode + '_' + idx);
+    if (ubtn) ubtn.style.display = 'inline-block';
+}
+
+function copyRowToNext(scode, srcIdx, dstIdx) {
+    var srcCells = document.querySelectorAll('td.chk-cell[data-sheet="' + scode + '"][data-idx="' + srcIdx + '"]');
+    var dstCells = document.querySelectorAll('td.chk-cell[data-sheet="' + scode + '"][data-idx="' + dstIdx + '"]');
+    if (!srcCells.length || srcCells.length !== dstCells.length) return;
+
+    saveRowBackup(scode, dstIdx, dstCells);
+    pushGlobalUndo(dstCells, 'Row #' + srcIdx + ' → Row #' + dstIdx);
+
+    for (var i = 0; i < srcCells.length; i++) {
+        renderCell(dstCells[i], srcCells[i].getAttribute('data-st') || '');
+    }
+    syncMachinePillsFromCells();
+    markDirty();
+    showToast('Copied Row #' + srcIdx + ' → Row #' + dstIdx + ' (Click ↶ on Row #' + dstIdx + ' to undo)', false);
+}
+
+function restoreRowBackup(scode, idx) {
+    var k = scode + '|' + idx;
+    if (!ROW_BACKUPS[k] || !ROW_BACKUPS[k].length) return;
+    var snap = ROW_BACKUPS[k].pop();
+    applySnapshot(snap);
+    if (!ROW_BACKUPS[k].length) {
+        var ubtn = document.getElementById('row_undo_' + scode + '_' + idx);
+        if (ubtn) ubtn.style.display = 'none';
+    }
+    showToast('↶ Row #' + idx + ' restored to original values!', false);
+}
+
+// ---- COLUMN COPY (Single step: srcMc -> dstMc within sheet) & COLUMN RESTORE ----
+function saveColBackup(scode, mcId, cells) {
+    var k = scode + '|' + mcId;
+    if (!COL_BACKUPS[k]) COL_BACKUPS[k] = [];
+    COL_BACKUPS[k].push(captureCellsSnapshot(cells));
+    var ubtn = document.getElementById('col_undo_' + scode + '_' + mcId);
+    if (ubtn) ubtn.style.display = 'inline-block';
+}
+
+function copyColToNext(scode, srcMcId, dstMcId) {
+    var srcCells = document.querySelectorAll('td.chk-cell[data-sheet="' + scode + '"][data-mc="' + srcMcId + '"]');
+    var dstCells = document.querySelectorAll('td.chk-cell[data-sheet="' + scode + '"][data-mc="' + dstMcId + '"]');
+    if (!srcCells.length || srcCells.length !== dstCells.length) return;
+
+    saveColBackup(scode, dstMcId, dstCells);
+    pushGlobalUndo(dstCells, 'Column copy in ' + scode);
+
+    for (var i = 0; i < srcCells.length; i++) {
+        renderCell(dstCells[i], srcCells[i].getAttribute('data-st') || '');
+    }
+    syncMachinePillsFromCells();
+    markDirty();
+    showToast('Copied machine column to next column (Click ↶ on column header to undo)', false);
+}
+
+function restoreColBackup(scode, mcId) {
+    var k = scode + '|' + mcId;
+    if (!COL_BACKUPS[k] || !COL_BACKUPS[k].length) return;
+    var snap = COL_BACKUPS[k].pop();
+    applySnapshot(snap);
+    if (!COL_BACKUPS[k].length) {
+        var ubtn = document.getElementById('col_undo_' + scode + '_' + mcId);
+        if (ubtn) ubtn.style.display = 'none';
+    }
+    showToast('↶ Machine column restored to original values!', false);
+}
+
+// ---- ALL-SHEETS MACHINE COLUMN COPY & RESTORE (Top Strip) ----
+function copyAllSheetsColNext(srcMcId, dstMcId) {
+    var srcCells = document.querySelectorAll('td.chk-cell[data-mc="' + srcMcId + '"]');
+    var dstCells = document.querySelectorAll('td.chk-cell[data-mc="' + dstMcId + '"]');
+    if (!srcCells.length || srcCells.length !== dstCells.length) return;
+
+    if (!ALL_COL_BACKUPS[dstMcId]) ALL_COL_BACKUPS[dstMcId] = [];
+    ALL_COL_BACKUPS[dstMcId].push(captureCellsSnapshot(dstCells));
+    var ubtn = document.getElementById('mc_all_undo_' + dstMcId);
+    if (ubtn) ubtn.style.display = 'inline-flex';
+    pushGlobalUndo(dstCells, 'All-sheets machine copy');
+
+    for (var i = 0; i < srcCells.length; i++) {
+        renderCell(dstCells[i], srcCells[i].getAttribute('data-st') || '');
+    }
+    syncMachinePillsFromCells();
+    markDirty();
+    showToast('Copied all sheets of machine to next machine! (Click ↶ on pill to undo)', false);
+}
+
+function restoreAllSheetsCol(mcId) {
+    if (!ALL_COL_BACKUPS[mcId] || !ALL_COL_BACKUPS[mcId].length) return;
+    var snap = ALL_COL_BACKUPS[mcId].pop();
+    applySnapshot(snap);
+    if (!ALL_COL_BACKUPS[mcId].length) {
+        var ubtn = document.getElementById('mc_all_undo_' + mcId);
+        if (ubtn) ubtn.style.display = 'none';
+    }
+    showToast('↶ Machine restored across all sheets!', false);
+}
+
 function renderCell(td, st) {
     td.setAttribute('data-st', st);
     td.textContent = (st === 'OK') ? '✓' : ((st === 'NG') ? '✗' : ((st === 'OFF') ? '—' : '·'));
 }
 
 function cycleCell(td) {
+    pushGlobalUndo([td], 'Single cell');
     var cur = td.getAttribute('data-st') || '';
     var nxt = (cur === '') ? 'OK' : ((cur === 'OK') ? 'NG' : ((cur === 'NG') ? 'OFF' : ''));
     renderCell(td, nxt);
@@ -536,6 +768,8 @@ function markSectionRunningOk(scode) {
 
 function markRowRunningOk(scode, idx) {
     var cells = document.querySelectorAll('td.chk-cell[data-sheet="' + scode + '"][data-idx="' + idx + '"]');
+    saveRowBackup(scode, idx, cells);
+    pushGlobalUndo(cells, 'Row #' + idx + ' quick toggle');
     var allAlreadyOk = true;
     for (var i = 0; i < cells.length; i++) {
         var mc = cells[i].getAttribute('data-mc');
@@ -554,6 +788,8 @@ function markRowRunningOk(scode, idx) {
 
 function setSectionMachine(scode, mcId, st) {
     var cells = document.querySelectorAll('td.chk-cell[data-sheet="' + scode + '"][data-mc="' + mcId + '"]');
+    saveColBackup(scode, mcId, cells);
+    pushGlobalUndo(cells, 'Machine column ' + st);
     for (var i = 0; i < cells.length; i++) {
         renderCell(cells[i], st);
     }
@@ -726,6 +962,16 @@ function toggleTheme() {
 
 window.addEventListener('beforeunload', function(e){
     if (IS_DIRTY) { e.preventDefault(); e.returnValue = ''; }
+});
+
+document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && e.key && e.key.toLowerCase() === 'z') {
+        var tag = (document.activeElement && document.activeElement.tagName) ? document.activeElement.tagName.toUpperCase() : '';
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+            e.preventDefault();
+            undoLastAction();
+        }
+    }
 });
 
 document.addEventListener('DOMContentLoaded', function(){
