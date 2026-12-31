@@ -333,7 +333,7 @@ $expand_tpm = ($is_tpm_due || $has_tpm_saved);
             <a class="btn-link-out" target="_blank" href="<?php echo site_url('Iso/qms_clit_sheet?month=' . urlencode($sel_month)); ?>">CLIT Sheet &#8599;</a>
             <a class="btn-link-out" target="_blank" href="<?php echo site_url('Iso/qms_daily_line_audit?month=' . urlencode($sel_month)); ?>">Daily Line Audit &#8599;</a>
             <a class="btn-link-out" target="_blank" href="<?php echo site_url('Iso/qms_tpm_sheet?month=' . urlencode($sel_month)); ?>">TPM Sheet &#8599;</a>
-            <a class="btn-link-out" target="_blank" href="<?php echo site_url('Iso/print_rewinding_check'); ?>">Rewinding &#8599;</a>
+            <a class="btn-link-out" target="_blank" href="<?php echo site_url('Iso/print_rewinding_check?month=' . urlencode($sel_month)); ?>">Rewinding &#8599;</a>
         </div>
     </div>
 </div>

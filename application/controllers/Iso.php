@@ -1495,13 +1495,107 @@ class Iso extends CI_Controller
 
     public function print_rewinding_check()
     {
-        $cid = $this->Isomodel->cid();
+        $this->_ensure_daily_machine_check_table();
+        $this->Isomodel->ensure_tables();
+        $cid   = $this->Isomodel->cid();
+        $month = trim((string)$this->input->get('month'));
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+
+        $all_mcs = $this->_get_shopfloor_machines();
+        $rw_mcs  = array();
+        foreach ($all_mcs as $m) {
+            $nm = strtolower((string)($m['name'] ?? ''));
+            $ps = strtolower((string)($m['process_stage'] ?? ''));
+            if (strpos($nm, 'rewind') !== false || strpos($nm, 'spool') !== false || strpos($ps, 'rewind') !== false || strpos($ps, 'bobbin') !== false) {
+                $rw_mcs[] = $m;
+            }
+        }
+        if (empty($rw_mcs)) $rw_mcs = $all_mcs;
+
+        $raw_mc  = $this->input->get('mc_name');
+        $mc_name = trim((string)$raw_mc);
+
+        $pages = $this->_build_monthly_sheet_pages('general_5s', $month, $mc_name, $rw_mcs, $raw_mc, false);
+
+        // Also overlay legacy/direct entries from iso_rewinding_checksheet onto Rewinding M/C page(s)
+        if ($mc_name !== '__blank__' && $this->db->table_exists('iso_rewinding_checksheet')) {
+            $legacy = $this->db->query("
+                SELECT DAY(check_date) AS d, check_date, traverse_ok, killing_plate, mc_cleaning, roll_greasing, checked_by, remarks
+                FROM iso_rewinding_checksheet
+                WHERE company_id = ? AND check_date LIKE ?
+                ORDER BY check_date ASC, id ASC
+            ", array($cid, $month . '-%'))->result_array();
+
+            if (!empty($legacy)) {
+                $map_st = function($v) {
+                    $u = strtoupper(trim((string)$v));
+                    if ($u === '' ) return '';
+                    if (strpos($u, 'NOT') !== false || strpos($u, 'NG') !== false || strpos($u, 'PEND') !== false || strpos($u, 'FAIL') !== false) return 'NG';
+                    if ($u === 'OFF') return 'OFF';
+                    return 'OK';
+                };
+                foreach ($pages as &$pg) {
+                    $pmn = strtolower(trim((string)($pg['mc_name'] ?? '')));
+                    // Apply direct rewinding form entries to Rewinding M/C (or single selected page)
+                    if ($pmn !== '' && count($pages) > 1 && strpos($pmn, 'rewind') === false) continue;
+                    foreach ($legacy as $lr) {
+                        $d = intval($lr['d']);
+                        $cols = array(
+                            1 => $map_st($lr['traverse_ok'] ?? ''),
+                            2 => $map_st($lr['killing_plate'] ?? ''),
+                            3 => $map_st($lr['mc_cleaning'] ?? ''),
+                            4 => $map_st($lr['roll_greasing'] ?? ''),
+                        );
+                        foreach ($cols as $idx => $st_v) {
+                            if ($st_v === '') continue;
+                            $k = $idx . '|' . $d;
+                            if (empty($pg['data']['marks'][$k])) {
+                                $pg['data']['marks'][$k] = $st_v;
+                            }
+                        }
+                        if (!empty($lr['checked_by']) && empty($pg['data']['op_init'][(string)$d])) {
+                            $pg['data']['op_init'][(string)$d] = $this->_short_initial($lr['checked_by']);
+                        }
+                        $rm = trim((string)($lr['remarks'] ?? ''));
+                        if ($rm !== '') {
+                            $lbl = date('d/m', strtotime($lr['check_date'])) . ': ' . $rm;
+                            if (!in_array($lbl, $pg['data']['remarks_arr'], true)) {
+                                $pg['data']['remarks_arr'][] = $lbl;
+                            }
+                        }
+                    }
+                }
+                unset($pg);
+
+                // If user opened directly without ?mc_name= and only iso_rewinding_checksheet had data, show Rewinding M/C instead of blank
+                if ($raw_mc === null && $mc_name === '__blank__' && !empty($rw_mcs)) {
+                    $def_rw = $rw_mcs[0]['name'];
+                    foreach ($rw_mcs as $rmc) {
+                        if (stripos($rmc['name'], 'rewind') !== false) { $def_rw = $rmc['name']; break; }
+                    }
+                    $mc_name = $def_rw;
+                    $pages = $this->_build_monthly_sheet_pages('general_5s', $month, $mc_name, $rw_mcs, $mc_name, false);
+                    foreach ($legacy as $lr) {
+                        $d = intval($lr['d']);
+                        $pages[0]['data']['marks']['1|' . $d] = $map_st($lr['traverse_ok'] ?? '');
+                        $pages[0]['data']['marks']['2|' . $d] = $map_st($lr['killing_plate'] ?? '');
+                        $pages[0]['data']['marks']['3|' . $d] = $map_st($lr['mc_cleaning'] ?? '');
+                        $pages[0]['data']['marks']['4|' . $d] = $map_st($lr['roll_greasing'] ?? '');
+                        if (!empty($lr['checked_by'])) {
+                            $pages[0]['data']['op_init'][(string)$d] = $this->_short_initial($lr['checked_by']);
+                        }
+                    }
+                }
+            }
+        }
+
         $data = array(
-            'company' => $this->Isomodel->get_company_info(),
-            'doc'     => $this->Isomodel->get_doc_meta('MCI-PROD-WR-02'),
-            'rows'    => $this->db->table_exists('iso_rewinding_checksheet')
-                ? $this->db->where('company_id', $cid)->order_by('check_date', 'DESC')->order_by('id', 'DESC')->limit(30)->get('iso_rewinding_checksheet')->result_array()
-                : array(),
+            'company'     => $this->Isomodel->get_company_info(),
+            'doc'         => $this->Isomodel->get_doc_meta('MCI-PROD-WR-02'),
+            'month'       => $month,
+            'mc_name'     => $mc_name,
+            'machines'    => $rw_mcs,
+            'sheet_pages' => $pages,
         );
         $this->load->view('iso/print_rewinding_check', $data);
     }
@@ -2343,8 +2437,8 @@ class Iso extends CI_Controller
                 'code'     => 'general_5s',
                 'doc_no'   => 'MCI-PROD-WR-02 / 5S',
                 'title'    => '4. Rewinding, Gauges, Tools & Shopfloor 5S / Safety Daily Check',
-                'subtitle' => 'Rewinding M/C auto-syncs to Iso/rewinding_checksheet • Covers Micrometer/TTM/Compressor/Fire Safety',
-                'route'    => 'Iso/rewinding_checksheet',
+                'subtitle' => 'Rewinding M/C auto-syncs to Iso/print_rewinding_check • Covers Micrometer/TTM/Compressor/Fire Safety',
+                'route'    => 'Iso/print_rewinding_check',
                 'color'    => '#7c3aed',
                 'items'    => array(
                     1 => array('tag' => 'Daily', 'work' => 'Traverse Mechanism & Spool Layer Winding Smoothness (ट्रैवर्स व लेयर वाइंडिंग जाँच)'),
