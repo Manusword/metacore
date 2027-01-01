@@ -220,10 +220,30 @@ class Governance extends CI_Controller
     public function capa_print($id = 0)
     {
         $cid = $this->Governancemodel->cid();
-        $c = $this->db->get_where('erp_capa_complaints', array('id' => intval($id), 'company_id' => $cid))->row_array();
-        if (empty($c)) { show_404(); return; }
+        $id = intval($id);
+        $c = array();
+        if ($id > 0) {
+            $c = $this->db->get_where('erp_capa_complaints', array('id' => $id, 'company_id' => $cid))->row_array();
+            if (empty($c)) { show_404(); return; }
+        }
         $company = $this->db->query("SELECT * FROM company WHERE company_id = ? LIMIT 1", array($cid))->row_array() ?: array();
-        $this->load->view('governance/capa_print', array('c' => $c, 'company' => $company));
+        $all_capas = $this->db->query("SELECT id, capa_no, complaint_date, customer_name, product_name, status FROM erp_capa_complaints WHERE company_id = ? ORDER BY id DESC LIMIT 50", array($cid))->result_array();
+        $whywhy = array();
+        if ($id > 0 && $this->db->table_exists('erp_why_why')) {
+            $whywhy = $this->db->get_where('erp_why_why', array('source_type' => 'capa', 'source_id' => $id, 'company_id' => $cid))->row_array() ?: array();
+        }
+        $fishbone = array();
+        if ($id > 0 && $this->db->table_exists('erp_fishbone')) {
+            $fishbone = $this->db->get_where('erp_fishbone', array('capa_id' => $id, 'company_id' => $cid))->row_array() ?: array();
+        }
+        $this->load->view('governance/capa_print', array(
+            'c'         => $c,
+            'company'   => $company,
+            'all_capas' => $all_capas,
+            'whywhy'    => $whywhy,
+            'fishbone'  => $fishbone,
+            'is_blank'  => ($id <= 0),
+        ));
     }
 
     /* ================= MODULE 12: BACKUP, COMPLIANCE LICENSES & GLOBAL AUDIT ================= */
