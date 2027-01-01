@@ -67,15 +67,16 @@ class Store extends CI_Controller {
 			<?php
 			//---------for lotno
 			$out = $this->Storemodel->get_all_lotno_list_with_product_id($product_id);
-			$i=1;
 			foreach($out as $c)
 			{
+				$l_qty = round(floatval($c['qty'] ?? 0), 2);
+				$l_pkg = round(floatval($c['pkg'] ?? 0), 2);
+				$l_grd = intval($c['product_grade_id'] ?? 0);
 				?>
-					<option <?php if($i!=1){echo "disabled";}?> value="<?php echo $c['lotno'];?>">
-						<?php echo $c['lotno'].' '.$c['sname'].' (Qty : '.$c['qty'].')';?>
+					<option value="<?php echo htmlspecialchars($c['lotno']);?>" data-qty="<?php echo $l_qty;?>" data-pkg="<?php echo $l_pkg;?>" data-grade="<?php echo $l_grd;?>">
+						<?php echo htmlspecialchars($c['lotno'] . (!empty($c['sname']) ? ' ' . $c['sname'] : '') . ' (Qty : ' . number_format($l_qty, 2) . ' Kg | Pkg : ' . $l_pkg . ')');?>
 					</option>
 				<?php
-				$i++;
 			}//foreach
 		}//product id
 	}//function close
@@ -139,19 +140,46 @@ class Store extends CI_Controller {
 		$total_pkg = !empty($tot_row['pkg']) ? round(floatval($tot_row['pkg']), 2) : 0;
 
 		$rows = $this->Storemodel->get_all_lotno_list_with_product_id($pid);
+		// Map tested RM Wire UTS (kgf/mm2) by lotno if Incoming RM QC exists
+		$uts_by_lot = array();
+		if ($this->db->table_exists('qc_rm_inspection') && $this->db->table_exists('qc_rm_inspection_coils')) {
+			$urows = $this->db->query("
+				SELECT COALESCE(NULLIF(TRIM(D.lotno),''), TRIM(Q.heat_no)) AS lot_key,
+				       AVG(CASE WHEN C.uts_kgf_mm2 > 0 THEN C.uts_kgf_mm2 END) AS avg_uts
+				FROM qc_rm_inspection Q
+				LEFT JOIN product_invoice_entry_details D ON D.details_id = Q.invoice_details_id
+				LEFT JOIN qc_rm_inspection_coils C ON C.rm_qc_id = Q.id AND LOWER(COALESCE(C.qc_decision,'pass')) != 'reject'
+				WHERE Q.product_id = ? AND Q.status = 'Active'
+				GROUP BY Q.id
+			", array($pid))->result_array();
+			foreach ($urows as $ur) {
+				$lk = strtolower(trim((string)($ur['lot_key'] ?? '')));
+				if ($lk !== '' && floatval($ur['avg_uts'] ?? 0) > 0) {
+					$uts_by_lot[$lk] = round(floatval($ur['avg_uts']), 1);
+				}
+			}
+		}
+
 		$lots = array();
 		$seen = array();
+		$default_grade_id = 0;
 		foreach ($rows as $r) {
 			$ln = trim((string)($r['lotno'] ?? ''));
+			$lgrd = intval($r['product_grade_id'] ?? 0);
+			if ($default_grade_id <= 0 && $lgrd > 0) $default_grade_id = $lgrd;
 			if ($ln !== '' && !isset($seen[strtolower($ln)])) {
 				$seen[strtolower($ln)] = true;
 				$lqty = round(floatval($r['qty'] ?? 0), 2);
 				$lpkg = round(floatval($r['pkg'] ?? 0), 2);
+				$uts_v = isset($uts_by_lot[strtolower($ln)]) ? $uts_by_lot[strtolower($ln)] : 0;
+				$uts_txt = $uts_v > 0 ? (' | UTS ' . $uts_v . ' kgf/mm²') : '';
 				$lots[] = array(
-					'lotno' => $ln,
-					'qty'   => $lqty,
-					'pkg'   => $lpkg,
-					'label' => $ln . ' — ' . number_format($lqty, 2) . ' Kg | ' . $lpkg . ' Coil/Pkg' . (!empty($r['sname']) ? ' (' . $r['sname'] . ')' : ''),
+					'lotno'    => $ln,
+					'qty'      => $lqty,
+					'pkg'      => $lpkg,
+					'grade_id' => $lgrd,
+					'uts_kgf'  => $uts_v,
+					'label'    => $ln . ' — ' . number_format($lqty, 2) . ' Kg | ' . $lpkg . ' Coil/Pkg' . $uts_txt . (!empty($r['sname']) ? ' (' . $r['sname'] . ')' : ''),
 				);
 			}
 		}
@@ -187,6 +215,7 @@ class Store extends CI_Controller {
 		echo json_encode(array(
 			'lots'        => $lots,
 			'default_lot' => !empty($lots[0]['lotno']) ? $lots[0]['lotno'] : '',
+			'grade_id'    => $default_grade_id,
 			'unit_id'     => $unit_id,
 			'total_qty'   => $total_qty,
 			'total_pkg'   => $total_pkg,

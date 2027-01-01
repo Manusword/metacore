@@ -747,6 +747,10 @@ $is_rm_initial = ($cur_issue_type === 'RM');
         if (lotVal && opt && opt.getAttribute('data-qty') !== null) {
             var q = parseFloat(opt.getAttribute('data-qty')) || 0;
             var p = parseFloat(opt.getAttribute('data-pkg')) || 0;
+            var g = opt.getAttribute('data-grade') || '';
+            if (g && parseInt(g, 10) > 0) {
+                $('#grade_' + id_no).val(g);
+            }
             $('#totalqty_' + id_no).val(q.toFixed(2));
             $('#availpkg_' + id_no).val(Number(p.toFixed(2)));
             checkRowStockState(id_no);
@@ -820,9 +824,18 @@ $is_rm_initial = ($cur_issue_type === 'RM');
     }
 
     function fun_auto_issue_product_uom(id_no, product_id) {
-        // UOM select + Lot dropdown + Stock are all fetched together in fun_issue_product_get_qty
+        // UOM select + Lot dropdown + Grade + Stock are all fetched together in fun_issue_product_get_qty
         fun_issue_product_get_qty('goods2_' + id_no);
         recalcIssueSummary();
+    }
+
+    // Override legacy home.php handlers so they never overwrite #lotno_ with legacy disabled options or #grade_ hidden input
+    function fun_auto_issue_product_lotno(id_no, product_id) {
+        // Handled cleanly inside fun_issue_product_get_qty via get_product_lotno_options_json
+    }
+
+    function fun_auto_issue_product_grade(id_no, product_id) {
+        // Handled cleanly inside fun_issue_product_get_qty via get_product_lotno_options_json
     }
 
     // Fetch UOM (from invoice entry / product master), Lot dropdown (with qty & coil/pkg), and live Avail. Qty & Avail. Pkg
@@ -834,17 +847,21 @@ $is_rm_initial = ($cur_issue_type === 'RM');
         var isRm = ($('#issue_type').val() === 'RM');
         var lotSel = $('#lotno_' + id_no);
         var uomSel = $('#uom_' + id_no);
+        var grdInp = $('#grade_' + id_no);
         var prevLot = lotSel.val() || lotSel.attr('data-saved-lot') || '';
 
         $.getJSON("<?php echo base_url() . 'index.php/Store/get_product_lotno_options_json'; ?>", { product_id: product_id }, function(res) {
             if (!res) return;
 
-            // 1. Auto-select UOM from unit table (invoice entry unit -> product unit)
+            // 1. Auto-select UOM from unit table (invoice entry unit -> product unit) & default grade
             if (uomSel.length && res.unit_id && parseInt(res.unit_id, 10) > 0) {
                 uomSel.val(String(res.unit_id));
             }
+            if (grdInp.length && res.grade_id && parseInt(res.grade_id, 10) > 0 && !grdInp.val()) {
+                grdInp.val(String(res.grade_id));
+            }
 
-            // 2. Populate Heat / Lot No. select box with qty & coil/pkg
+            // 2. Populate Heat / Lot No. select box with qty & coil/pkg (ALL active lots enabled!)
             if (lotSel.length) {
                 lotSel.empty();
                 lotSel.append($('<option></option>').attr('value', '').text('-- Select Lot --'));
@@ -855,6 +872,8 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                         .attr('value', it.lotno)
                         .attr('data-qty', it.qty)
                         .attr('data-pkg', it.pkg || 0)
+                        .attr('data-grade', it.grade_id || 0)
+                        .prop('disabled', false)
                         .text(it.label || it.lotno);
                     if (prevLot && it.lotno === prevLot) {
                         opt.prop('selected', true);
