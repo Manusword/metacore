@@ -377,10 +377,11 @@ class Whywhy extends CI_Controller
                 $mc_id = intval($p['mc_id'] ?? 0);
                 $bullets[] = "Red Bin #{$sid}: Defect '{$p['defect_category']}', Product '{$p['product_name']}', Rejected {$p['qty_kg']} Kg ({$p['spool_count']} spool), Disposition: {$p['disposition']}";
             }
-        } elseif ($st === 'capa' && $sid > 0 && $this->db->table_exists('erp_capa')) {
-            $p = $this->db->get_where('erp_capa', array('id' => $sid))->row_array();
+        } elseif ($st === 'capa' && $sid > 0 && $this->db->table_exists('erp_capa_complaints')) {
+            $p = $this->db->get_where('erp_capa_complaints', array('id' => $sid))->row_array();
             if (!empty($p)) {
-                $bullets[] = "Customer CAPA #{$sid}: Severity '{$p['severity']}', Defect '{$p['defect_desc']}', Status '{$p['status']}'";
+                $def_txt = trim((string)($p['d2_problem_desc'] ?? '')) ?: trim((string)($p['defect_category'] ?? ''));
+                $bullets[] = "Customer CAPA #{$sid} ({$p['capa_no']}): Severity '{$p['severity']}', Defect '{$def_txt}', Status '{$p['status']}'";
             }
         }
 
@@ -441,10 +442,10 @@ class Whywhy extends CI_Controller
 
         // 6. Recent Spool QC & RM QC Fails (30d)
         if ($this->db->table_exists('qc_rm_inspection')) {
-            $rq = $this->db->query("SELECT COUNT(*) c FROM qc_rm_inspection WHERE inspection_date >= ? AND COALESCE(result,'') IN ('Fail','Reject','Rejected','Hold')", array($d30))->row_array();
+            $rq = $this->db->query("SELECT COUNT(*) c FROM qc_rm_inspection WHERE inspection_date >= ? AND (COALESCE(overall_status,'') IN ('Reject','Deviation','Partial') OR COALESCE(reject_coils,0) > 0 OR COALESCE(deviation_coils,0) > 0)", array($d30))->row_array();
             $rc = intval($rq['c'] ?? 0);
             $flags['qc_fails'] += $rc;
-            if ($rc > 0) $bullets[] = "Incoming RM QC (30d): {$rc} raw wire lot(s) had Fail/Hold status.";
+            if ($rc > 0) $bullets[] = "Incoming RM QC (30d): {$rc} raw wire lot(s) had Reject/Deviation status.";
         }
         if ($this->db->table_exists('erp_red_bin_logs')) {
             $rb = $this->db->query("SELECT COUNT(*) c, COALESCE(SUM(qty_kg),0) kg FROM erp_red_bin_logs WHERE company_id=? AND entry_date >= ?", array($cid, $d60))->row_array();

@@ -36,6 +36,19 @@ $batches = isset($batches) ? $batches : array();
         <div class="ks">Internal Fail / External Fail</div>
     </div>
 </div>
+<?php
+$inc_b_cnt = intval($sum['incomplete_batches'] ?? 0);
+$inc_s_cnt = intval($sum['incomplete_spools'] ?? 0);
+if ($inc_b_cnt > 0 || $inc_s_cnt > 0):
+?>
+<div style="margin-bottom:14px; padding:10px 14px; border-radius:10px; border:1px solid rgba(217,119,6,0.45); border-left:4px solid #d97706; background:var(--erp-amber-soft, rgba(245,158,11,0.12)); color:var(--erp-text-strong); font-size:12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+    <div>
+        <strong style="color:var(--erp-amber, #d97706);">&#9888; Incomplete QC Readings Detected:</strong>
+        <b><?php echo $inc_b_cnt; ?></b> Batch(es) / <b><?php echo $inc_s_cnt; ?></b> Spool(s) have missing Inspector, Breaking Load (TTM), Lay Length, or Length (m). Click <b>Edit Spools</b> to complete partial inspections.
+    </div>
+    <span class="qcr-b dev"><?php echo $inc_s_cnt; ?> Spool(s) Pending Full Data</span>
+</div>
+<?php endif; ?>
 
 <div class="qcr-card">
     <div class="qcr-tabs">
@@ -67,12 +80,32 @@ $batches = isset($batches) ? $batches : array();
                     foreach ($batches as $b) {
                         $cnames = array();
                         foreach ($b['plan_customers'] as $pc) $cnames[] = $pc['customer_name'];
+                        $b_inc = !empty($b['is_incomplete']);
                 ?>
-                    <tr>
+                    <tr<?php if ($b_inc) echo ' style="border-left:3px solid #d97706;"'; ?>>
                         <td><?php echo $bi++; ?></td>
                         <td>
                             <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($b['qc_batch_no']); ?></strong>
                             <div style="font-size:10.5px; color:var(--erp-text-muted);"><?php echo date('d M Y', strtotime($b['entry_date'])); ?> &bull; Shift <?php echo htmlspecialchars($b['shift']); ?></div>
+                            <div style="margin-top:3px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
+                                <?php if (!empty($b['inspector_name'])): ?>
+                                    <span style="font-size:10px; color:var(--erp-text-muted);">Insp: <b><?php echo htmlspecialchars($b['inspector_name']); ?></b></span>
+                                <?php else: ?>
+                                    <span class="qcr-b dev" title="QC Inspector name is missing">&#9888; Inspector Missing</span>
+                                <?php endif; ?>
+                                <?php if (intval($b['missing_bl_cnt'] ?? 0) > 0): ?>
+                                    <span class="qcr-b fail" title="Spools missing TTM Breaking Load">&#9888; BL Missing (<?php echo intval($b['missing_bl_cnt']); ?>)</span>
+                                <?php endif; ?>
+                                <?php if (intval($b['missing_lay_cnt'] ?? 0) > 0): ?>
+                                    <span class="qcr-b dev" title="Spools missing Lay Length">&#9888; Lay Missing (<?php echo intval($b['missing_lay_cnt']); ?>)</span>
+                                <?php endif; ?>
+                                <?php if (intval($b['missing_len_cnt'] ?? 0) > 0): ?>
+                                    <span class="qcr-b dev" title="Spools missing Length in meters">&#9888; Len Missing (<?php echo intval($b['missing_len_cnt']); ?>)</span>
+                                <?php endif; ?>
+                                <?php if (intval($b['missing_dia_cnt'] ?? 0) > 0): ?>
+                                    <span class="qcr-b fail" title="Spools missing Observed Diameter">&#9888; Dia Missing (<?php echo intval($b['missing_dia_cnt']); ?>)</span>
+                                <?php endif; ?>
+                            </div>
                         </td>
                         <td>
                             <strong><?php echo htmlspecialchars($b['mc_name']); ?></strong>
@@ -91,7 +124,13 @@ $batches = isset($batches) ? $batches : array();
                             <span class="qcr-b dev"><?php echo intval($b['dev']); ?> D</span>
                             <span class="qcr-b fail"><?php echo intval($b['fail']); ?> F</span>
                         </td>
-                        <td class="text-right" style="font-weight:800;"><?php echo number_format(floatval($b['avg_bl_kn']), 3); ?> kN</td>
+                        <td class="text-right" style="font-weight:800;">
+                            <?php if (floatval($b['avg_bl_kn']) > 0): ?>
+                                <?php echo number_format(floatval($b['avg_bl_kn']), 3); ?> kN
+                            <?php else: ?>
+                                <span class="qcr-b fail">&#9888; BL Pending</span>
+                            <?php endif; ?>
+                        </td>
                         <td class="text-center" style="white-space:nowrap;">
                             <a target="_blank" class="qcr-act" style="text-decoration:none; background:var(--erp-accent-soft); border-color:rgba(227,114,9,0.45); color:var(--erp-accent-text) !important;" href="<?php echo base_url() . 'index.php/Welcome/print_qc_stickers/' . intval($b['id']); ?>" title="Print 2x1 inch QR Stickers for all spools in this batch">Print Stickers (QR)</a>
                             <a target="_blank" class="qcr-act" style="text-decoration:none; border-color:rgba(99,102,241,0.45); color:#6366f1 !important;" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode((string)$b['qc_batch_no'])); ?>" title="Trace Batch -> RM Heat & Customer Dispatch">🔗 Trace</a>
@@ -137,20 +176,35 @@ $batches = isset($batches) ? $batches : array();
                         $int_ev = isset($c['int_eval']) ? $c['int_eval'] : array('status'=>'N/A','reasons'=>array());
                         $ext_list = isset($c['ext_comparisons']) ? $c['ext_comparisons'] : array();
                 ?>
-                    <tr>
+                    <tr<?php if (!empty($c['is_incomplete'])) echo ' style="border-left:3px solid #d97706;"'; ?>>
                         <td style="color:var(--erp-text-muted); font-weight:700;"><?php echo $i++; ?></td>
                         <td style="white-space:nowrap;">
                             <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($c['qc_batch_no']); ?></strong>
                             <div style="font-size:10.5px; color:var(--erp-text-muted);">
                                 <?php echo date('d M Y', strtotime($c['entry_date'])); ?> (S-<?php echo htmlspecialchars($c['shift']); ?>) &bull; <?php echo htmlspecialchars($c['mc_name']); ?>
                             </div>
+                            <div style="margin-top:2px;">
+                                <?php if (!empty($c['inspector_name'])): ?>
+                                    <span style="font-size:10px; color:var(--erp-text-muted);">Insp: <?php echo htmlspecialchars($c['inspector_name']); ?></span>
+                                <?php else: ?>
+                                    <span class="qcr-b dev">&#9888; Inspector Missing</span>
+                                <?php endif; ?>
+                            </div>
                         </td>
                         <td style="white-space:nowrap;">
                             <strong style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($c['coil_no']); ?></strong>
-                            <div style="font-size:10.5px; color:var(--erp-text-muted);">
-                                <?php if (floatval($c['coil_weight']) > 0) echo number_format(floatval($c['coil_weight']), 1) . ' Kg'; ?>
-                                <?php if (floatval(isset($c['length_mtr']) ? $c['length_mtr'] : 0) > 0) echo ' &bull; ' . number_format(floatval($c['length_mtr']), 0) . ' m'; ?>
-                                &bull; Jnt: <b><?php echo intval(isset($c['no_of_joints']) ? $c['no_of_joints'] : 0); ?></b>
+                            <div style="font-size:10.5px; color:var(--erp-text-muted); display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-top:2px;">
+                                <?php if (floatval($c['coil_weight']) > 0): ?>
+                                    <span><?php echo number_format(floatval($c['coil_weight']), 1); ?> Kg</span>
+                                <?php else: ?>
+                                    <span class="qcr-b fail">&#9888; Wt 0</span>
+                                <?php endif; ?>
+                                <?php if (floatval(isset($c['length_mtr']) ? $c['length_mtr'] : 0) > 0): ?>
+                                    <span>&bull; <?php echo number_format(floatval($c['length_mtr']), 0); ?> m</span>
+                                <?php else: ?>
+                                    <span class="qcr-b dev">&#9888; Len Missing</span>
+                                <?php endif; ?>
+                                <span>&bull; Jnt: <b><?php echo intval(isset($c['no_of_joints']) ? $c['no_of_joints'] : 0); ?></b></span>
                             </div>
                         </td>
                         <td>
@@ -161,25 +215,39 @@ $batches = isset($batches) ? $batches : array();
                             </div>
                         </td>
                         <td style="white-space:nowrap;">
-                            <strong><?php echo number_format(floatval($c['finish_size']), 3); ?> mm</strong>
-                            <div style="font-size:10.5px; color:var(--erp-text-muted);">
-                                <?php if (floatval($c['lay_length']) > 0) echo 'Lay: ' . number_format(floatval($c['lay_length']), 1) . ' mm'; else echo 'Surf: ' . htmlspecialchars($c['surface_check']); ?>
+                            <?php if (floatval($c['finish_size']) > 0): ?>
+                                <strong><?php echo number_format(floatval($c['finish_size']), 3); ?> mm</strong>
+                            <?php else: ?>
+                                <span class="qcr-b fail">&#9888; Dia Missing</span>
+                            <?php endif; ?>
+                            <div style="font-size:10.5px; color:var(--erp-text-muted); margin-top:2px;">
+                                <?php if (floatval($c['lay_length']) > 0): ?>
+                                    Lay: <?php echo number_format(floatval($c['lay_length']), 1); ?> mm
+                                <?php else: ?>
+                                    <span class="qcr-b dev">&#9888; Lay Missing</span>
+                                <?php endif; ?>
                             </div>
                         </td>
                         <td class="text-right" style="white-space:nowrap;">
-                            <strong style="color:var(--erp-text-strong);"><?php echo number_format(floatval($c['breaking_load_kn']), 3); ?> kN</strong>
-                            <div style="font-size:10.5px; color:var(--erp-text-muted);">
-                                <?php echo number_format(floatval($c['breaking_load']), 1); ?> kgf &bull; <b><?php echo number_format(floatval($c['uts']), 0); ?> MPa</b>
-                            </div>
+                            <?php if (floatval($c['breaking_load_kn']) > 0 || floatval($c['breaking_load']) > 0): ?>
+                                <strong style="color:var(--erp-text-strong);"><?php echo number_format(floatval($c['breaking_load_kn']), 3); ?> kN</strong>
+                                <div style="font-size:10.5px; color:var(--erp-text-muted);">
+                                    <?php echo number_format(floatval($c['breaking_load']), 1); ?> kgf &bull; <b><?php echo number_format(floatval($c['uts']), 0); ?> MPa</b>
+                                </div>
+                            <?php else: ?>
+                                <span class="qcr-b fail">&#9888; BL / TTM Missing</span>
+                            <?php endif; ?>
                         </td>
                         <td style="min-width:160px;">
-                            <?php if (!empty($int_sp)) { ?>
+                            <?php if (!empty($int_sp)) {
+                                $int_bcls = ($int_ev['status'] === 'Pass') ? 'pass' : (($int_ev['status'] === 'Pending') ? 'dev' : 'fail');
+                            ?>
                                 <div class="cmp-pill">
                                     <span>&ge;<?php echo number_format(floatval($int_sp['bl_min_kn']), 2); ?> kN | <?php echo number_format(floatval($int_sp['min_size']), 2) . '–' . number_format(floatval($int_sp['max_size']), 2); ?></span>
-                                    <span class="qcr-b <?php echo ($int_ev['status'] === 'Pass') ? 'pass' : 'fail'; ?>"><?php echo strtoupper($int_ev['status']); ?></span>
+                                    <span class="qcr-b <?php echo $int_bcls; ?>"><?php echo strtoupper($int_ev['status']); ?></span>
                                 </div>
                                 <?php if (!empty($int_ev['reasons'])) { ?>
-                                    <div style="font-size:10px; color:var(--erp-red); font-weight:700;"><?php echo htmlspecialchars(implode(', ', $int_ev['reasons'])); ?></div>
+                                    <div style="font-size:10px; color:<?php echo ($int_ev['status'] === 'Pending') ? 'var(--erp-amber)' : 'var(--erp-red)'; ?>; font-weight:700;"><?php echo htmlspecialchars(implode(', ', $int_ev['reasons'])); ?></div>
                                 <?php } ?>
                             <?php } else { ?>
                                 <span class="qcr-b na">No Internal Spec</span>
@@ -192,7 +260,7 @@ $batches = isset($batches) ? $batches : array();
                                 $es = $ec['spec'];
                                 $ev = $ec['eval'];
                                 $st = $ev['status'];
-                                $bcls = ($st === 'Pass') ? 'pass' : (($st === 'Fail') ? 'fail' : 'na');
+                                $bcls = ($st === 'Pass') ? 'pass' : (($st === 'Fail') ? 'fail' : (($st === 'Pending') ? 'dev' : 'na'));
                             ?>
                                 <div class="cmp-pill">
                                     <div>
@@ -204,7 +272,7 @@ $batches = isset($batches) ? $batches : array();
                                     <span class="qcr-b <?php echo $bcls; ?>"><?php echo ($st === 'N/A') ? 'NO SPEC' : strtoupper($st); ?></span>
                                 </div>
                                 <?php if (!empty($ev['reasons'])) { ?>
-                                    <div style="font-size:10px; color:var(--erp-red); font-weight:700; margin-bottom:2px;"><?php echo htmlspecialchars($ec['customer_name'] . ': ' . implode(', ', $ev['reasons'])); ?></div>
+                                    <div style="font-size:10px; color:<?php echo ($st === 'Pending') ? 'var(--erp-amber)' : 'var(--erp-red)'; ?>; font-weight:700; margin-bottom:2px;"><?php echo htmlspecialchars($ec['customer_name'] . ': ' . implode(', ', $ev['reasons'])); ?></div>
                                 <?php } ?>
                             <?php } } ?>
                         </td>

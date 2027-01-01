@@ -2,7 +2,7 @@
 $from_date_val = isset($from_date) ? $from_date : date('01-m-Y');
 $to_date_val = isset($to_date) ? $to_date : date('d-m-Y');
 $purposes = array('Production', 'Maintenance', 'General / Office', 'Tool Room', 'R&D / Sample', 'Packing / Dispatch', 'Other');
-$shifts = array('General', 'Shift A', 'Shift B', 'Shift C');
+$shifts = array('Shift A', 'Shift B');
 ?>
 
 <style>

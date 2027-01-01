@@ -161,7 +161,25 @@ $c_logo = !empty($comp['logo']) ? base_url($comp['logo']) : '';
             <h4>Purchase Order Summary</h4>
             <div class="meta-row"><span>PO Number &amp; Type:</span><strong><?php echo htmlspecialchars($po_no . ' (' . ($po['po_type'] ?: 'Standard') . ')'); ?></strong></div>
             <div class="meta-row"><span>PO Date / Validity:</span><strong><?php echo (!empty($po['po_date']) ? date('d-m-Y', strtotime($po['po_date'])) : '-') . ' / ' . (!empty($po['po_validity']) && $po['po_validity'] !== '0000-00-00' ? date('d-m-Y', strtotime($po['po_validity'])) : '-'); ?></strong></div>
-            <div class="meta-row"><span>PO Status:</span><strong><?php echo htmlspecialchars($stage_lbl); ?></strong></div>
+            <div class="meta-row">
+                <span>Expected Delivery:</span>
+                <strong>
+                    <?php if (!empty($po['expected_delivery_date']) && $po['expected_delivery_date'] !== '0000-00-00'): ?>
+                        <?php echo date('d-m-Y', strtotime($po['expected_delivery_date'])); ?>
+                    <?php else: ?>
+                        <span class="pill pill-pend">⚠ Delivery Date Missing</span>
+                    <?php endif; ?>
+                </strong>
+            </div>
+            <div class="meta-row">
+                <span>PO Status:</span>
+                <strong>
+                    <?php echo htmlspecialchars($stage_lbl); ?>
+                    <?php if ($po_stage === 4): ?>
+                        <span class="pill pill-pend" style="margin-left:4px;">⚠ Unsent to Supplier</span>
+                    <?php endif; ?>
+                </strong>
+            </div>
             <div class="meta-row"><span>PO Grand Value:</span><strong style="color:#15803d;">₹<?php echo ind_num(floatval($po['grandtotal'] ?? 0), 2); ?></strong></div>
         </div>
         <div class="meta-card">
@@ -327,14 +345,25 @@ $c_logo = !empty($comp['logo']) ? base_url($comp['logo']) : '';
                     <?php
                     $vm = array();
                     if (!empty($il['vehicle_no'])) $vm[] = 'Veh: ' . $il['vehicle_no'];
+                    if (!empty($il['lr_no'])) $vm[] = 'LR: ' . $il['lr_no'];
                     if (!empty($il['gate_pass_no'])) $vm[] = 'Gate: ' . $il['gate_pass_no'];
                     if (!empty($il['eway_bill_no'])) $vm[] = 'EWB: ' . $il['eway_bill_no'];
-                    echo !empty($vm) ? htmlspecialchars(implode(' | ', $vm)) : '-';
+                    if (!empty($il['int_weight_bridge'])) $vm[] = 'WB: ' . $il['int_weight_bridge'] . ' Kg';
+                    if (!empty($vm)) echo htmlspecialchars(implode(' | ', $vm));
+                    $vw = array();
+                    if (trim((string)($il['vehicle_no'] ?? '')) === '') $vw[] = '<span class="pill pill-pend">⚠ Veh Missing</span>';
+                    if (trim((string)($il['lr_no'] ?? '')) === '') $vw[] = '<span class="pill pill-pend">⚠ LR Missing</span>';
+                    if (!empty($vw)) echo '<div style="margin-top:2px;">' . implode(' ', $vw) . '</div>';
+                    elseif (empty($vm)) echo '-';
                     ?>
                 </td>
                 <td>
                     <strong><?php echo htmlspecialchars($il['pname']); ?></strong>
-                    <?php if ($lot_show !== ''): ?><div style="font-size:9px; color:#0369a1; font-weight:700;">Heat/Lot: <?php echo htmlspecialchars($lot_show); ?></div><?php endif; ?>
+                    <?php if ($lot_show !== '' && $lot_show !== '0'): ?>
+                        <div style="font-size:9px; color:#0369a1; font-weight:700;">Heat/Lot: <?php echo htmlspecialchars($lot_show); ?></div>
+                    <?php elseif ($is_rm_line): ?>
+                        <div style="margin-top:2px;"><span class="pill pill-rej">⚠ Lot/Heat Missing</span></div>
+                    <?php endif; ?>
                 </td>
                 <td class="num"><strong><?php echo ind_num(floatval($il['net']), 2); ?></strong> <?php echo htmlspecialchars($il['uname']); ?></td>
                 <td class="num" style="color:<?php echo $posted_show > 0 ? '#15803d' : '#b45309'; ?>; font-weight:800;"><?php echo ind_num($posted_show, 2); ?></td>

@@ -41,8 +41,16 @@ $q    = $q ?? '';
 .ins-b.ok       { background: var(--erp-green-soft); color: var(--erp-green); }
 .ins-b.due_soon { background: var(--erp-amber-soft); color: var(--erp-amber); }
 .ins-b.overdue  { background: var(--erp-red-soft);   color: var(--erp-red); }
-.ins-b.var      { background: rgba(2,132,199,0.14); color: #0284c7; }
-.ins-b.attr     { background: rgba(139,92,246,0.14); color: #7c3aed; }
+.ins-b.var      { background: rgba(2,132,199,0.18); color: #38bdf8; }
+.ins-b.attr     { background: rgba(139,92,246,0.20); color: #c4b5fd; }
+html[data-theme="light"] .ins-b.var  { background: #e0f2fe; color: #0369a1; }
+html[data-theme="light"] .ins-b.attr { background: #ede9fe; color: #6d28d9; }
+.ins-tbl tr.ins-row-ovd td  { background: rgba(239,68,68,0.07); }
+.ins-tbl tr.ins-row-ovd td:first-child { border-left: 3px solid #ef4444; }
+.ins-tbl tr.ins-row-warn td { background: rgba(245,158,11,0.06); }
+.ins-tbl tr.ins-row-warn td:first-child { border-left: 3px solid #f59e0b; }
+html[data-theme="light"] .ins-tbl tr.ins-row-ovd td  { background: #fef2f2; }
+html[data-theme="light"] .ins-tbl tr.ins-row-warn td { background: #fffbeb; }
 </style>
 
 <div class="main-content ins-wrap">
@@ -100,17 +108,31 @@ $q    = $q ?? '';
                 <tbody>
                     <?php if (empty($rows)): ?>
                         <tr><td colspan="8" class="text-center" style="padding:28px; color:var(--erp-text-muted);">No instruments added yet. Click <b>"+ Add Instrument"</b> to add your Micrometers, Vernier, UTM, Weighing Scales &amp; Gauges.</td></tr>
-                    <?php else: $sn = 1; foreach ($rows as $r):
+                    <?php else: $sn = 1; $today_ymd = date('Y-m-d'); foreach ($rows as $r):
                         $rt = $r['reading_type'] ?: 'Variable';
                         $m_st = $r['msa_state'] ?? 'none';
                         $c_st = $r['cal_state'] ?? 'ok';
+                        $cert_v = trim((string)($r['cert_no'] ?? ''));
+                        $no_cert = ($cert_v === '' || strtoupper($cert_v) === 'PENDING-UPDATE');
+                        $no_ser  = (trim((string)($r['serial_no'] ?? '')) === '');
+                        $cal_days = (!empty($r['due_date']) && $r['due_date'] !== '0000-00-00')
+                            ? (int)floor((strtotime($r['due_date']) - strtotime($today_ymd)) / 86400) : 999;
+                        $is_ovd_row = ($c_st === 'overdue' || $m_st === 'overdue');
+                        $is_warn_row = (!$is_ovd_row && ($c_st === 'due_soon' || $m_st === 'due_soon' || $no_cert || $no_ser));
+                        $tr_cls = $is_ovd_row ? 'ins-row-ovd' : ($is_warn_row ? 'ins-row-warn' : '');
                     ?>
-                        <tr>
+                        <tr class="<?php echo $tr_cls; ?>">
                             <td><?php echo $sn++; ?></td>
                             <td>
                                 <code style="font-weight:800; color:#e37209;"><?php echo htmlspecialchars($r['instrument_code']); ?></code>
                                 <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['instrument_name']); ?></div>
                                 <?php if (!empty($r['range_accuracy'])): ?><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['range_accuracy']); ?></small><?php endif; ?>
+                                <?php if ($no_cert || $no_ser): ?>
+                                    <div style="margin-top:3px;">
+                                        <?php if ($no_cert): ?><span class="ins-b due_soon">⚠ Cert Ref Missing</span><?php endif; ?>
+                                        <?php if ($no_ser): ?><span class="ins-b due_soon">⚠ Serial Blank</span><?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td><span class="ins-b <?php echo strcasecmp($rt, 'Attribute') === 0 ? 'attr' : 'var'; ?>"><?php echo htmlspecialchars($rt); ?></span></td>
                             <td>
@@ -120,8 +142,14 @@ $q    = $q ?? '';
                                 <?php endif; ?>
                             </td>
                             <td style="white-space:nowrap;">
-                                <span class="ins-b <?php echo $c_st; ?>"><?php echo !empty($r['due_date']) ? date('d-m-Y', strtotime($r['due_date'])) : '-'; ?></span>
-                                <div style="font-size:10px; color:var(--erp-text-muted);">Every <?php echo intval($r['frequency_months']); ?>m</div>
+                                <span class="ins-b <?php echo $c_st; ?>">
+                                    <?php echo !empty($r['due_date']) ? date('d-m-Y', strtotime($r['due_date'])) : '-'; ?>
+                                    <?php if ($c_st === 'overdue'): ?> (⚠ OVERDUE)<?php elseif ($c_st === 'due_soon'): ?> (⚠ <?php echo max(0, $cal_days); ?>d left)<?php endif; ?>
+                                </span>
+                                <div style="font-size:10px; color:var(--erp-text-muted);">
+                                    Every <?php echo intval($r['frequency_months']); ?>m
+                                    <?php if (!$no_cert): ?> &bull; <strong style="color:var(--erp-green);">Cert: <?php echo htmlspecialchars($cert_v); ?></strong><?php endif; ?>
+                                </div>
                             </td>
                             <td style="white-space:nowrap;">
                                 <?php if (!empty($r['next_msa_due_date']) && $r['next_msa_due_date'] !== '0000-00-00'): ?>
@@ -202,17 +230,21 @@ $q    = $q ?? '';
               <label style="font-size:11px;font-weight:700;">Last Cal Date</label>
               <input type="date" name="last_cal_date" id="if_lcal" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>">
             </div>
-            <div class="col-md-3 mb-2">
-              <label style="font-size:11px;font-weight:700;">Cal Frequency (Months)</label>
+            <div class="col-md-2 mb-2">
+              <label style="font-size:11px;font-weight:700;">Cal Freq (Months)</label>
               <input type="number" min="1" name="frequency_months" id="if_cfreq" class="form-control form-control-sm" value="12">
             </div>
             <div class="col-md-3 mb-2">
               <label style="font-size:11px;font-weight:700;">Next Cal Due Date</label>
               <input type="date" name="due_date" id="if_cdue" class="form-control form-control-sm">
             </div>
-            <div class="col-md-3 mb-2">
-              <label style="font-size:11px;font-weight:700;">Cal Agency / Cert No.</label>
+            <div class="col-md-2 mb-2">
+              <label style="font-size:11px;font-weight:700;">Cal Agency</label>
               <input type="text" name="cal_agency" id="if_agency" class="form-control form-control-sm" placeholder="NABL Lab">
+            </div>
+            <div class="col-md-2 mb-2">
+              <label style="font-size:11px;font-weight:700;">Cert Ref No.</label>
+              <input type="text" name="cert_no" id="if_cert" class="form-control form-control-sm" placeholder="NABL/2027/01">
             </div>
 
             <div class="col-md-4 mb-2">
@@ -351,6 +383,7 @@ function insOpenForm(r) {
         $('#if_cfreq').val(r.frequency_months || 12);
         $('#if_cdue').val((r.due_date && r.due_date !== '0000-00-00') ? r.due_date : '');
         $('#if_agency').val(r.cal_agency || '');
+        $('#if_cert').val((r.cert_no && r.cert_no !== 'PENDING-UPDATE') ? r.cert_no : '');
         $('#if_mfreq').val(typeof r.msa_freq_months !== 'undefined' ? r.msa_freq_months : 12);
         $('#if_lmsa').val((r.last_msa_date && r.last_msa_date !== '0000-00-00') ? r.last_msa_date : '');
         $('#if_mdue').val((r.next_msa_due_date && r.next_msa_due_date !== '0000-00-00') ? r.next_msa_due_date : '');

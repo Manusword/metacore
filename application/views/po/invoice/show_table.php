@@ -21,7 +21,9 @@
     $total_line_items = 0;
     $sum_pend_rm_qc_invs = 0;
     $sum_pend_rm_qc_qty  = 0.00;
+    $sum_incomplete_invs = 0;
     $inv_pend_qc_meta    = array();
+    $inv_gap_meta        = array();
 
     if (!empty($res2)) {
         foreach ($res2 as $row_k) {
@@ -36,13 +38,25 @@
             $sum_grand += isset($row_k['grandtotal']) ? floatval($row_k['grandtotal']) : 0;
             $iid = $row_k['product_invoice_entry_id'];
             $p_qc_q = 0.0; $p_qc_cnt = 0; $first_p_det = 0;
+            $miss_lot_cnt = 0; $has_rm_item_k = false;
+            $is_active_k = (($row_k['status'] ?? 'Active') === 'Active');
             if (isset($items_map[$iid])) {
                 $total_line_items += count($items_map[$iid]);
-                if (($row_k['status'] ?? 'Active') === 'Active') {
+                if ($is_active_k) {
                     foreach ($items_map[$iid] as $it_k) {
                         $did_k = intval($it_k['details_id'] ?? 0);
                         $pt_k  = strtoupper(trim((string)($it_k['product_type'] ?? '')));
                         $is_rm_k = (intval($it_k['qc_check'] ?? 0) === 1 || in_array($pt_k, array('RM', 'RAW MATERIAL'), true));
+                        if ($is_rm_k) {
+                            $has_rm_item_k = true;
+                            $lot_k = trim((string)($it_k['lotno'] ?? ''));
+                            if (($lot_k === '' || $lot_k === '0') && !empty($qc_by_det[$did_k]['heat_no'])) {
+                                $lot_k = trim((string)$qc_by_det[$did_k]['heat_no']);
+                            }
+                            if ($lot_k === '' || $lot_k === '0') {
+                                $miss_lot_cnt++;
+                            }
+                        }
                         if ($is_rm_k && empty($qc_by_det[$did_k])) {
                             $p_qc_q += floatval($it_k['net'] ?? 0);
                             $p_qc_cnt++;
@@ -50,6 +64,20 @@
                         }
                     }
                 }
+            }
+            $miss_veh_k = ($is_active_k && trim((string)($row_k['vehicle_no'] ?? '')) === '');
+            $miss_lr_k  = ($is_active_k && trim((string)($row_k['lr_no'] ?? '')) === '');
+            $miss_ewb_k = ($is_active_k && floatval($row_k['grandtotal'] ?? 0) >= 50000 && trim((string)($row_k['eway_bill_no'] ?? '')) === '');
+            $inv_gap_meta[$iid] = array(
+                'miss_lot_cnt' => $miss_lot_cnt,
+                'has_rm'       => $has_rm_item_k,
+                'miss_veh'     => $miss_veh_k,
+                'miss_lr'      => $miss_lr_k,
+                'miss_ewb'     => $miss_ewb_k,
+                'has_any_gap'  => ($miss_lot_cnt > 0 || $miss_veh_k || $miss_lr_k || $miss_ewb_k),
+            );
+            if ($miss_lot_cnt > 0 || $miss_veh_k || $miss_lr_k || $miss_ewb_k) {
+                $sum_incomplete_invs++;
             }
             $inv_pend_qc_meta[$iid] = array('qty' => $p_qc_q, 'cnt' => $p_qc_cnt, 'first_det' => $first_p_det);
             if ($p_qc_cnt > 0) {
@@ -197,13 +225,19 @@
     .inv-qc-pass { background: rgba(22,163,74,0.14); color: #15803d; }
     .inv-qc-dev  { background: rgba(217,119,6,0.16); color: #b45309; }
     .inv-qc-hold { background: rgba(227,114,9,0.15); color: #c25e00; }
+    .inv-gap-red { background: rgba(220,38,38,0.15); color: #b91c1c; border: 1px solid rgba(220,38,38,0.45); }
+    .inv-gap-amb { background: rgba(245,158,11,0.17); color: #b45309; border: 1px solid rgba(245,158,11,0.5); }
     .inv-row-qc-pend > td { background-color: rgba(245, 158, 11, 0.10) !important; }
     .inv-row-qc-pend > td:first-child { border-left: 4px solid #f59e0b !important; }
+    .inv-row-data-gap > td { background-color: rgba(239, 68, 68, 0.06) !important; }
+    .inv-row-data-gap > td:first-child { border-left: 4px solid #ef4444 !important; }
     html[data-theme="dark"] .inv-qc-ret  { color: #2dd4bf; }
     html[data-theme="dark"] .inv-qc-fail { color: #f87171; }
     html[data-theme="dark"] .inv-qc-pass { color: #4ade80; }
     html[data-theme="dark"] .inv-qc-dev  { color: #fbbf24; }
     html[data-theme="dark"] .inv-qc-hold { color: #fb923c; }
+    html[data-theme="dark"] .inv-gap-red { background: rgba(239,68,68,0.22); color: #fca5a5; border-color: rgba(248,113,113,0.55); }
+    html[data-theme="dark"] .inv-gap-amb { background: rgba(245,158,11,0.22); color: #fcd34d; border-color: rgba(251,191,36,0.55); }
     .inv-subtable tr.inv-item-matched td {
         background-color: rgba(227, 114, 9, 0.18) !important;
     }
@@ -231,6 +265,9 @@
             <?php echo $total_line_items; ?> line item<?php echo $total_line_items == 1 ? '' : 's'; ?>
             <?php if ($sum_pend_rm_qc_invs > 0): ?>
                 <br><span style="color:#d97706; font-weight:800;">⏳ <?php echo $sum_pend_rm_qc_invs; ?> Pending RM QC (<?php echo number_format($sum_pend_rm_qc_qty, 2); ?> Kg)</span>
+            <?php endif; ?>
+            <?php if ($sum_incomplete_invs > 0): ?>
+                <br><span style="color:#dc2626; font-weight:800;">⚠ <?php echo $sum_incomplete_invs; ?> Missing Lot / Veh / LR</span>
             <?php endif; ?>
         </div>
     </div>
@@ -338,8 +375,12 @@
                 $inv_ret_refs = !empty($inv_qc['return_refs']) ? $inv_qc['return_refs'] : '';
                 $inv_pqc_info = isset($inv_pend_qc_meta[$inv_id]) ? $inv_pend_qc_meta[$inv_id] : array('qty'=>0,'cnt'=>0,'first_det'=>0);
                 $has_pend_rm_qc = ($status === 'Active' && intval($inv_pqc_info['cnt']) > 0);
+                $inv_gaps = isset($inv_gap_meta[$inv_id]) ? $inv_gap_meta[$inv_id] : array('miss_lot_cnt'=>0,'has_rm'=>false,'miss_veh'=>false,'miss_lr'=>false,'miss_ewb'=>false,'has_any_gap'=>false);
+                $row_tr_cls = 'inv-main-row';
+                if ($has_pend_rm_qc) $row_tr_cls .= ' inv-row-qc-pend';
+                elseif (!empty($inv_gaps['miss_lot_cnt'])) $row_tr_cls .= ' inv-row-data-gap';
                 ?>
-                <tr class="inv-main-row <?php echo $has_pend_rm_qc ? 'inv-row-qc-pend' : ''; ?>">
+                <tr class="<?php echo $row_tr_cls; ?>">
                     <td class="text-center" style="color: var(--erp-text-muted);">
                         <div><?php echo $i; ?>.</div>
                         <span class="inv-pill <?php echo $status_cls; ?>" style="margin-top: 3px;"><?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
@@ -412,7 +453,22 @@
                         if (!empty($r['eway_bill_no'])) $meta[] = '<strong>EWB:</strong> '.htmlspecialchars($r['eway_bill_no'], ENT_QUOTES, 'UTF-8');
                         if (!empty($r['lr_no'])) $meta[] = '<strong>LR:</strong> '.htmlspecialchars($r['lr_no'], ENT_QUOTES, 'UTF-8');
                         if (!empty($r['transport_mode'])) $meta[] = '<strong>Mode:</strong> '.htmlspecialchars($r['transport_mode'], ENT_QUOTES, 'UTF-8');
-                        echo !empty($meta) ? implode('<br>', $meta) : '<span style="color:#777777;">-</span>';
+                        if (!empty($r['int_weight_bridge']) || !empty($r['ext_weight_bridge'])) {
+                            $wb_str = '<strong>WB:</strong> ' . (!empty($r['int_weight_bridge']) ? htmlspecialchars($r['int_weight_bridge'], ENT_QUOTES, 'UTF-8') : htmlspecialchars($r['ext_weight_bridge'], ENT_QUOTES, 'UTF-8')) . ' Kg';
+                            $meta[] = $wb_str;
+                        }
+                        if (!empty($meta)) {
+                            echo implode('<br>', $meta);
+                        }
+                        $t_warns = array();
+                        if (!empty($inv_gaps['miss_veh'])) $t_warns[] = '<span class="inv-qc-b inv-gap-amb" title="Vehicle Number not entered on this GRN">⚠ Veh Missing</span>';
+                        if (!empty($inv_gaps['miss_lr']))  $t_warns[] = '<span class="inv-qc-b inv-gap-amb" title="LR / Bilty Number not entered on this GRN">⚠ LR Missing</span>';
+                        if (!empty($inv_gaps['miss_ewb'])) $t_warns[] = '<span class="inv-qc-b inv-gap-red" title="Invoice >= ₹50,000 without E-Way Bill No.">⚠ EWB Missing</span>';
+                        if (!empty($t_warns)) {
+                            echo '<div style="' . (!empty($meta) ? 'margin-top:4px;' : '') . 'display:flex; flex-wrap:wrap; gap:2px;">' . implode('', $t_warns) . '</div>';
+                        } elseif (empty($meta)) {
+                            echo '<span style="color:var(--erp-text-muted);">-</span>';
+                        }
                         ?>
                     </td>
 
@@ -441,6 +497,11 @@
                                 <?php foreach ($rm_lots_row as $_rl): ?>
                                     <span class="inv-qc-b" style="background:rgba(14,165,233,0.14); color:#0284c7; border:1px solid rgba(14,165,233,0.35); font-family:monospace;" title="RM Heat / Lot No.">Lot: <?php echo htmlspecialchars($_rl, ENT_QUOTES, 'UTF-8'); ?></span>
                                 <?php endforeach; ?>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!empty($inv_gaps['miss_lot_cnt'])): ?>
+                            <div style="margin-top:4px;">
+                                <span class="inv-qc-b inv-gap-red" title="RM Coil received without Supplier Lot / Heat No. — breaks full coil-to-spool traceability!">⚠ Lot No. Missing<?php echo ($inv_gaps['miss_lot_cnt'] > 1) ? (' (' . intval($inv_gaps['miss_lot_cnt']) . ')') : ''; ?></span>
                             </div>
                         <?php endif; ?>
                     </td>
@@ -566,7 +627,7 @@
                                                 if ($it_is_rm && $it_lot !== '' && $it_lot !== '0') {
                                                     echo '<span class="inv-qc-b" style="background:rgba(14,165,233,0.14); color:#0284c7; border:1px solid rgba(14,165,233,0.35);">' . htmlspecialchars($it_lot, ENT_QUOTES, 'UTF-8') . '</span>';
                                                 } elseif ($it_is_rm) {
-                                                    echo '<span style="color:var(--erp-text-muted); font-size:0.74rem;">Pending</span>';
+                                                    echo '<span class="inv-qc-b inv-gap-red" title="Lot / Heat Number missing on RM invoice item">⚠ Lot Missing</span>';
                                                 } else {
                                                     echo '-';
                                                 }

@@ -20,7 +20,7 @@ body { font-family:'Segoe UI', Arial, sans-serif; color:#111; background:#fff; p
     <div class="hdr">
         <div>
             <h2 style="margin:0 0 4px;"><?php echo htmlspecialchars($company['full_name'] ?? 'METALCORE INDUSTRIES'); ?></h2>
-            <div><?php echo htmlspecialchars($company['address'] ?? ''); ?></div>
+            <div><?php echo htmlspecialchars($company['full_address'] ?? ($company['address'] ?? '')); ?></div>
         </div>
         <div style="text-align:right;">
             <div style="font-size:16px; font-weight:800;">8D CORRECTIVE &amp; PREVENTIVE ACTION (CAPA)</div>

@@ -30,9 +30,9 @@ foreach ($purchases as $p) {
     <div style="font-size:12px; color:var(--erp-text-muted); margin-bottom:14px;">1-Click NIC E-Way Bill JSON Export for Dispatches > ₹50,000, IRN/Ack Tracking & GSTR-2B Input Tax Credit Reconciliation</div>
 
     <div class="row mb-3">
-        <div class="col-md-4 mb-2"><div class="mc-kpi"><div class="k-lbl">Dispatch Bills Listed</div><div class="k-val"><?php echo count($dispatches); ?></div></div></div>
-        <div class="col-md-4 mb-2"><div class="mc-kpi"><div class="k-lbl">GSTR-2B Matched ITC (Est.)</div><div class="k-val" style="color:var(--erp-green);">₹<?php echo number_format($itc_matched, 0); ?></div></div></div>
-        <div class="col-md-4 mb-2"><div class="mc-kpi"><div class="k-lbl">Pending / Unmatched ITC</div><div class="k-val" style="color:var(--erp-amber);">₹<?php echo number_format($itc_pending, 0); ?></div></div></div>
+        <div class="col-md-4 mb-2"><div class="mc-kpi"><div class="k-lbl">Dispatch Bills Listed</div><div class="k-val"><?php echo ind_num(count($dispatches)); ?></div></div></div>
+        <div class="col-md-4 mb-2"><div class="mc-kpi"><div class="k-lbl">GSTR-2B Matched ITC (Est.)</div><div class="k-val" style="color:var(--erp-green);">₹<?php echo ind_num($itc_matched, 0); ?></div></div></div>
+        <div class="col-md-4 mb-2"><div class="mc-kpi"><div class="k-lbl">Pending / Unmatched ITC</div><div class="k-val" style="color:var(--erp-amber);">₹<?php echo ind_num($itc_pending, 0); ?></div></div></div>
     </div>
 
     <div class="mc-tabs">
@@ -55,8 +55,9 @@ foreach ($purchases as $p) {
                             <td><b><?php echo htmlspecialchars($d['dispatch_no']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($d['entry_date']); ?></small></td>
                             <td><b><?php echo htmlspecialchars($d['customer_name']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($d['customer_gst'] ?: 'URP'); ?></small></td>
                             <td>
-                                <b>₹<?php echo number_format($d['invoice_val'], 0); ?></b>
-                                <?php if ($req_ewb && empty($d['ewb_no'])): ?><br><span class="mc-badge amber">EWB Required</span><?php endif; ?>
+                                <b>₹<?php echo ind_num($d['invoice_val'], 0); ?></b>
+                                <?php if ($req_ewb && empty($d['ewb_no'])): ?><br><span class="mc-badge red">⚠ E-Way Bill Pending</span><?php endif; ?>
+                                <?php if (empty($veh)): ?><br><span class="mc-badge amber">⚠ Veh Missing</span><?php endif; ?>
                             </td>
                             <td><input type="text" class="mc-inp g-veh" style="width:105px;" value="<?php echo htmlspecialchars($veh); ?>" placeholder="Vehicle"> <input type="number" class="mc-inp g-dist" style="width:60px;" value="<?php echo intval($d['distance_km'] ?: 50); ?>" title="KM"></td>
                             <td><input type="text" class="mc-inp g-ewb" style="width:125px;" value="<?php echo htmlspecialchars($d['ewb_no'] ?? ''); ?>" placeholder="12-digit EWB"></td>
@@ -83,7 +84,7 @@ foreach ($purchases as $p) {
                         <tr>
                             <td><b><?php echo htmlspecialchars($p['invoice_no']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($p['invoice_date']); ?></small></td>
                             <td><b><?php echo htmlspecialchars($p['supplier_name']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($p['supplier_gst']); ?></small></td>
-                            <td><b>₹<?php echo number_format($p['grandtotal'], 2); ?></b></td>
+                            <td><b>₹<?php echo ind_num($p['grandtotal'], 2); ?></b></td>
                             <td><input type="text" class="mc-inp b-per" style="width:80px;" value="<?php echo htmlspecialchars($p['return_period']); ?>"></td>
                             <td>
                                 <select class="mc-inp b-st">

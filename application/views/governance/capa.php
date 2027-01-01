@@ -25,7 +25,7 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
             <h3 style="margin:0 0 3px; font-size:20px; font-weight:800; color:var(--erp-text-strong);">🎯 Customer Complaint &amp; ISO 8D / CAPA Tracker</h3>
             <div style="font-size:12px; color:var(--erp-text-muted);">Log OEM Customer Quality Complaints → Containment → 6M Fishbone &amp; 5-Why Root Cause → CAPA → Print 8D Report</div>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" style="font-weight:700; padding:6px 14px;" onclick="$('#capa_form')[0].reset(); $('#capaAddModal').modal('show');">+ New Complaint / 8D CAPA</button>
+        <button type="button" class="btn btn-sm btn-primary" style="font-weight:700; padding:6px 14px;" onclick="openNewCapaModal()">+ New Complaint / 8D CAPA</button>
     </div>
 
     <div class="row mb-3">
@@ -44,6 +44,8 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
             <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>
           </div>
           <form id="capa_form" onsubmit="return saveCapa(event)">
+            <input type="hidden" name="id" id="capa_edit_id" value="0">
+            <input type="hidden" name="capa_no" id="capa_edit_no" value="">
             <div class="modal-body" style="padding:14px 16px;">
               <div class="row">
                 <div class="col-md-3 mb-2">
@@ -109,18 +111,38 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
                         <tr><td colspan="8" style="text-align:center; padding:18px; color:var(--erp-text-muted);">Zero customer complaints recorded. Log any OEM quality issue above for ISO 8D traceability.</td></tr>
                     <?php else: foreach ($capas as $c):
                         $scls = $c['severity'] === 'Critical' ? 'red' : ($c['severity'] === 'Major' ? 'amber' : 'green');
+                        $is_open = ($c['status'] !== 'Closed');
+                        $miss_d3 = ($is_open && trim((string)($c['d3_containment'] ?? '')) === '');
+                        $miss_d4 = ($is_open && trim((string)($c['d4_root_cause'] ?? '')) === '');
+                        $miss_d5 = ($is_open && trim((string)($c['d5_corrective_action'] ?? '')) === '');
+                        $is_over = ($is_open && !empty($c['target_close_date']) && $c['target_close_date'] < date('Y-m-d'));
+                        $prob_lbl = trim((string)($c['d2_problem_desc'] ?? '')) ?: trim((string)($c['defect_category'] ?? ''));
                     ?>
-                        <tr>
+                        <tr<?php if ($miss_d4 || $miss_d5 || $is_over) echo ' style="border-left:3px solid #d97706;"'; ?>>
                             <td><b><?php echo htmlspecialchars($c['capa_no']); ?></b></td>
                             <td><?php echo htmlspecialchars($c['complaint_date']); ?></td>
                             <td><b><?php echo htmlspecialchars($c['customer_name']); ?></b><br><small><?php echo htmlspecialchars($c['product_name'] . ' ' . $c['grade_name']); ?><?php if (!empty($c['spool_batch_no'])): ?> • <b style="color:var(--erp-cyan);">Spool: <?php echo htmlspecialchars($c['spool_batch_no']); ?></b><?php endif; ?></small></td>
                             <td><?php echo htmlspecialchars($c['defect_category']); ?><br><span class="mc-badge <?php echo $scls; ?>"><?php echo htmlspecialchars($c['severity']); ?></span></td>
-                            <td style="max-width:240px;"><small><?php echo htmlspecialchars($c['d4_root_cause'] ?: $c['d2_problem_desc']); ?></small></td>
-                            <td><?php echo htmlspecialchars($c['target_close_date']); ?><br><small><?php echo htmlspecialchars($c['owner_name']); ?></small></td>
+                            <td style="max-width:260px;">
+                                <small><?php echo htmlspecialchars($c['d4_root_cause'] ?: ($c['d2_problem_desc'] ?: '—')); ?></small>
+                                <?php if ($miss_d3 || $miss_d4 || $miss_d5): ?>
+                                    <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
+                                        <?php if ($miss_d3): ?><span class="mc-badge amber">&#9888; D3 Containment Pending</span><?php endif; ?>
+                                        <?php if ($miss_d4): ?><span class="mc-badge red">&#9888; D4 Root Cause Missing</span><?php endif; ?>
+                                        <?php if ($miss_d5): ?><span class="mc-badge amber">&#9888; D5 Action Missing</span><?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </td>
+                            <td>
+                                <?php echo htmlspecialchars($c['target_close_date']); ?>
+                                <?php if ($is_over): ?><span class="mc-badge red">&#9888; Overdue</span><?php endif; ?>
+                                <br><small><?php echo htmlspecialchars($c['owner_name']); ?></small>
+                            </td>
                             <td><span class="mc-badge <?php echo $c['status'] === 'Closed' ? 'green' : 'amber'; ?>"><?php echo htmlspecialchars($c['status']); ?></span></td>
                             <td style="white-space:nowrap;">
-                                <button type="button" class="btn btn-xs btn-warning" onclick='openWhyWhyModal("capa", <?php echo intval($c["id"]); ?>, <?php echo json_encode($c["defect_desc"] ?? ""); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🔍 5-Why</button>
-                                <button type="button" class="btn btn-xs btn-outline-primary" onclick='openFishboneModal(<?php echo intval($c["id"]); ?>, <?php echo json_encode($c["defect_desc"] ?? ""); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🐟 Fishbone</button>
+                                <button type="button" class="btn btn-xs btn-secondary" onclick='openEditCapaModal(<?php echo htmlspecialchars(json_encode($c), ENT_QUOTES); ?>)'>✏ Edit</button>
+                                <button type="button" class="btn btn-xs btn-warning" onclick='openWhyWhyModal("capa", <?php echo intval($c["id"]); ?>, <?php echo json_encode($prob_lbl); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🔍 5-Why</button>
+                                <button type="button" class="btn btn-xs btn-outline-primary" onclick='openFishboneModal(<?php echo intval($c["id"]); ?>, <?php echo json_encode($prob_lbl); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🐟 Fishbone</button>
                                 <button type="button" class="btn btn-xs btn-info" onclick="openCapaTrace(<?php echo intval($c['id']); ?>, '', '', '', '')">🔍 Trace Prod &amp; QC</button>
                                 <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Governance/capa_print/' . $c['id']); ?>">🖨 8D PDF</a>
                                 <?php if ($c['status'] !== 'Closed'): ?>
@@ -150,6 +172,38 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
 </div>
 
 <script>
+function openNewCapaModal() {
+    $('#capa_form')[0].reset();
+    $('#capa_edit_id').val('0');
+    $('#capa_edit_no').val('');
+    $('#capa_cname').val('');
+    $('#capaAddModal .modal-title').text('+ Register Customer Complaint / 8D CAPA');
+    $('#capaAddModal').modal('show');
+}
+function openEditCapaModal(c) {
+    $('#capa_form')[0].reset();
+    $('#capa_edit_id').val(c.id || 0);
+    $('#capa_edit_no').val(c.capa_no || '');
+    $('#capa_form [name=customer_id]').val(c.customer_id || 0);
+    $('#capa_cname').val(c.customer_name || '');
+    $('#capa_form [name=product_name]').val(c.product_name || '');
+    $('#capa_grade').val(c.grade_name || '');
+    $('#capa_inv').val(c.invoice_no || '');
+    $('#capa_spool').val(c.spool_batch_no || '');
+    $('#capa_form [name=affected_qty_kg]').val(c.affected_qty_kg || 0);
+    $('#capa_form [name=severity]').val(c.severity || 'Major');
+    $('#capa_form [name=defect_category]').val(c.defect_category || 'Tensile / Breaking Load');
+    $('#capa_form [name=owner_name]').val(c.owner_name || 'QC Head');
+    $('#capa_form [name=target_close_date]').val(c.target_close_date || '');
+    $('#capa_form [name=status]').val(c.status || 'Open');
+    $('#capa_form [name=d2_problem_desc]').val(c.d2_problem_desc || '');
+    $('#capa_form [name=d3_containment]').val(c.d3_containment || '');
+    $('#capa_form [name=d4_root_cause]').val(c.d4_root_cause || '');
+    $('#capa_form [name=d5_corrective_action]').val(c.d5_corrective_action || '');
+    $('#capa_form [name=d6_preventive_action]').val(c.d6_preventive_action || '');
+    $('#capaAddModal .modal-title').text('✏ Edit 8D CAPA — ' + (c.capa_no || ('#' + c.id)));
+    $('#capaAddModal').modal('show');
+}
 function saveCapa(e) {
     e.preventDefault();
     $.post('<?php echo base_url("index.php/Governance/capa_save"); ?>', $('#capa_form').serialize(), function(r) {

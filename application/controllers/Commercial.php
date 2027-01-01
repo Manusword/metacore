@@ -867,7 +867,7 @@ class Commercial extends CI_Controller
         $to   = trim((string)$this->input->get('to_date')) ?: date('Y-m-d');
         $cid  = $this->Commercialmodel->cid();
         $comp = $this->db->get_where('company', array('company_id' => $cid))->row_array();
-        $gstin = trim((string)($comp['gst_no'] ?? '08AABCT4145M1Z3'));
+        $gstin = trim((string)($comp['gstno'] ?? ($comp['gst_no'] ?? '08EQPPS1250F1ZL')));
         $fp    = date('mY', strtotime($from));
 
         $b2b_map = array();

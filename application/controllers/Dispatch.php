@@ -35,7 +35,8 @@ class Dispatch extends CI_Controller {
 				<?php
 				foreach($out1 as $o)
 				{
-					?><option value="<?php echo $o['schedule_id'];?>"><?php echo $o['customer_po'];?></option><?php
+					$po_disp = trim((string)$o['customer_po']) !== '' ? $o['customer_po'] : ('Order #' . $o['schedule_id'] . ' (PO Blank)');
+					?><option value="<?php echo $o['schedule_id'];?>"><?php echo htmlspecialchars($po_disp);?></option><?php
 				}
 			}
 			else
@@ -377,6 +378,10 @@ class Dispatch extends CI_Controller {
 			ORDER BY CAST(COALESCE(NULLIF(size,''),'0') AS DECIMAL(10,2)) ASC, name ASC
 		")->result_array();
 
+		$company_id = intval($this->session->userdata('company_id')) ?: 1;
+		$this->load->model('Salesmodel');
+		$result['fg_cost_map'] = $this->Salesmodel->get_fg_margin_guard_map($company_id);
+
 		if(isset($_REQUEST['search1']))
 		{
 			$where = " AND B.status = 'Active' ";
@@ -478,15 +483,8 @@ class Dispatch extends CI_Controller {
 			$this->db->query("ALTER TABLE customer_schedule_details ADD COLUMN order_mtr DECIMAL(14,2) NOT NULL DEFAULT 0.00 AFTER order_qty");
 		}
 
-		if ($po_no === '') {
-			$so_prefix = 'SO-' . date('Ymd') . '-';
-			$cnt_row = $this->db->query("SELECT COUNT(*) AS cnt FROM customer_schedule WHERE customer_po LIKE ?", array($so_prefix . '%'))->row_array();
-			$seq = intval($cnt_row['cnt'] ?? 0) + 1;
-			while ($this->db->query("SELECT schedule_id FROM customer_schedule WHERE customer_po = ? LIMIT 1", array($so_prefix . str_pad($seq, 2, '0', STR_PAD_LEFT)))->num_rows() > 0) {
-				$seq++;
-			}
-			$po_no = $so_prefix . str_pad($seq, 2, '0', STR_PAD_LEFT);
-		}
+		// Preserve blank $po_no when user intentionally books a verbal/urgent order without Customer PO
+		// (UI provides explicit "⚡ Auto" button if user wants an auto SO-YYYYMMDD-XX reference).
 
 		//----------------------------------------------------------------------insert
 		if ($id <= 0)
@@ -2238,13 +2236,6 @@ class Dispatch extends CI_Controller {
 										$this->Mymodel->update('customer_schedule_details', array('send_qty' => "$rev_qty", 'send_amt' => "$rev_amt", 'stage' => "$rev_stage"), array('details_id' => "$prev_sdid"));
 									}
 								}
-								if (!empty($old_detail)) {
-									$old_sch = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($old_detail['customer_schedule_details_id']);
-									$old_grade_id = !empty($old_sch) ? $old_sch[0]['product_grade'] : 0;
-									$old_spool_coil = !empty($old_sch) ? $old_sch[0]['oil'] : '';
-									$this->Mymodel->adjust_dispatch_stock('ADD', $old_detail['product_id'], $old_grade_id, $old_spool_coil, $old_detail['qty'], $old_detail['package_no'], $user_email, $today);
-								}
-
 								// Apply updated row values
 								$out = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($row_gid);
 								if (empty($out)) continue;
@@ -2255,6 +2246,20 @@ class Dispatch extends CI_Controller {
 								$new_qty = round((float)$out[0]['send_qty'], 3) + round($row_net, 3);
 								$new_amt = round((float)$out[0]['send_amt'], 3) + round($row_amt, 3);
 								$stage = ($new_qty >= $order_qty) ? '1' : '0';
+								$new_pkg_i = (isset($package[$i]) && $package[$i] !== '') ? intval($package[$i]) : 0;
+
+								$same_stock_bucket = false;
+								$old_grade_id = 0;
+								$old_spool_coil = '';
+								if (!empty($old_detail)) {
+									$old_sch = $this->Dispatchmodel->get_customer_schedule_details_data_with_details_id($old_detail['customer_schedule_details_id']);
+									$old_grade_id = !empty($old_sch) ? $old_sch[0]['product_grade'] : 0;
+									$old_spool_coil = !empty($old_sch) ? $old_sch[0]['oil'] : '';
+									$same_stock_bucket = (intval($old_detail['product_id']) === intval($product_id) && intval($old_grade_id) === intval($out[0]['product_grade']));
+									if (!$same_stock_bucket) {
+										$this->Mymodel->adjust_dispatch_stock('ADD', $old_detail['product_id'], $old_grade_id, $old_spool_coil, $old_detail['qty'], $old_detail['package_no'], $user_email, $today);
+									}
+								}
 
 								$data2 = array(
 									'dispatch_id' => "$new_id",
@@ -2280,7 +2285,19 @@ class Dispatch extends CI_Controller {
 								if ($r_sp_ids !== '') $row_spool_map[$cur_dd_id] = $r_sp_ids;
 
 								$this->Mymodel->update('customer_schedule_details', array('send_qty' => "$new_qty", 'send_amt' => "$new_amt", 'stage' => "$stage"), array('details_id' => "$customer_schedule_details_id"));
-								$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $row_net, isset($package[$i]) ? $package[$i] : 0, $user_email, $today);
+								if ($same_stock_bucket && !empty($old_detail)) {
+									$diff_wt = round($row_net - floatval($old_detail['qty']), 2);
+									$diff_pk = $new_pkg_i - intval($old_detail['package_no']);
+									if (abs($diff_wt) >= 0.01 || $diff_pk !== 0) {
+										if ($diff_wt >= 0) {
+											$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $diff_wt, max(0, $diff_pk), $user_email, $today);
+										} else {
+											$this->Mymodel->adjust_dispatch_stock('ADD', $product_id, $out[0]['product_grade'], $out[0]['oil'], abs($diff_wt), max(0, -$diff_pk), $user_email, $today);
+										}
+									}
+								} else {
+									$this->Mymodel->adjust_dispatch_stock('SUB', $product_id, $out[0]['product_grade'], $out[0]['oil'], $row_net, $new_pkg_i, $user_email, $today);
+								}
 							}
 							else
 							{

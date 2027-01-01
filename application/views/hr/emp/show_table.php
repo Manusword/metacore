@@ -8,6 +8,11 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
         <div style="font-size:12px;color:var(--erp-text-muted,#64748b);margin-top:4px;">Try adjusting your filters or click "+ Add New Employee" to register staff.</div>
     </div>
 <?php else: ?>
+<style>
+#printed_table tbody tr.emp-row-gap td { background: rgba(245,158,11,0.08) !important; }
+#printed_table tbody tr.emp-row-gap td:first-child { border-left: 3px solid #f59e0b !important; }
+html[data-theme="light"] #printed_table tbody tr.emp-row-gap td { background: #fffbeb !important; }
+</style>
 <div style="overflow-x:auto;">
     <table class="table table-sm" id="printed_table">
         <thead>
@@ -38,8 +43,19 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
                 if (!empty($r['dob']) && $r['dob'] !== '0000-00-00') {
                     $current_age = $this->Base->get_age_years($r['dob']);
                 }
+                $emp_gaps = array();
+                if (intval($r['draft_entry'] ?? 0) === 1) $emp_gaps[] = array('cls' => 'el-p-amber', 'txt' => '⚠ Draft Profile');
+                if (trim((string)($r['mob'] ?? '')) === '') $emp_gaps[] = array('cls' => 'el-p-red', 'txt' => '⚠ Mobile Blank');
+                if (trim((string)($r['aadhar_no'] ?? '')) === '') $emp_gaps[] = array('cls' => 'el-p-red', 'txt' => '⚠ Aadhaar Missing');
+                if (trim((string)($r['bank_account_no'] ?? '')) === '') $emp_gaps[] = array('cls' => 'el-p-amber', 'txt' => '⚠ Bank A/c Missing');
+                if (trim((string)($r['pan_no'] ?? '')) === '') $emp_gaps[] = array('cls' => 'el-p-amber', 'txt' => '⚠ PAN Missing');
+                if (floatval($r['current_total_ctc'] ?? 0) <= 0) $emp_gaps[] = array('cls' => 'el-p-red', 'txt' => '⚠ CTC ₹0');
+                $cur_sh_u = strtoupper(trim((string)($r['current_shift'] ?? '')));
+                if (!in_array($cur_sh_u, array('A', 'B'), true)) {
+                    $emp_gaps[] = array('cls' => 'el-p-amber', 'txt' => '⚠ Shift: ' . ($cur_sh_u ?: 'Blank') . ' (Use A/B)');
+                }
             ?>
-            <tr>
+            <tr class="<?php echo !empty($emp_gaps) ? 'emp-row-gap' : ''; ?>">
                 <td style="text-align:center;font-weight:800;">
                     <?php echo $i; ?>
                     <?php if (($r['mater_roll'] ?? '') === 'Yes'): ?>
@@ -85,6 +101,13 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
                     <?php endif; ?>
                     <?php if (!empty($r['spouse_name'])): ?>
                         <div style="font-size:11px;"><strong>Spouse:</strong> <?php echo htmlspecialchars($r['spouse_name']); ?></div>
+                    <?php endif; ?>
+                    <?php if (!empty($emp_gaps)): ?>
+                        <div style="margin-top:3px;">
+                            <?php foreach ($emp_gaps as $eg): ?>
+                                <span class="el-pill <?php echo $eg['cls']; ?>"><?php echo htmlspecialchars($eg['txt']); ?></span>
+                            <?php endforeach; ?>
+                        </div>
                     <?php endif; ?>
                 </td>
                 <td style="white-space:nowrap;">
@@ -132,7 +155,7 @@ $rows = isset($res2) && is_array($res2) ? $res2 : array();
                     ?>
                 </td>
                 <td style="white-space:nowrap;">
-                    <div style="font-weight:900;font-size:13px;">₹<?php echo number_format(floatval($r['current_total_ctc'] ?? 0), 0); ?></div>
+                    <div style="font-weight:900;font-size:13px;">₹<?php echo ind_num(floatval($r['current_total_ctc'] ?? 0), 0); ?></div>
                     <div style="margin-top:2px;">
                         <span class="el-pill <?php echo ($r['pf_ded'] ?? '') === 'Yes' ? 'el-p-green' : 'el-p-neu'; ?>">PF: <?php echo htmlspecialchars($r['pf_ded'] ?: 'No'); ?></span>
                         <span class="el-pill <?php echo ($r['esic_ded'] ?? '') === 'Yes' ? 'el-p-blue' : 'el-p-neu'; ?>">ESI: <?php echo htmlspecialchars($r['esic_ded'] ?: 'No'); ?></span>

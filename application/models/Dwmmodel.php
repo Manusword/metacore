@@ -396,6 +396,10 @@ class Dwmmodel extends CI_Model
             $events[$dt][] = $ev;
         };
 
+        $today_ymd = date('Y-m-d');
+        $plus7_ymd = date('Y-m-d', strtotime('+7 days'));
+        $attention_items = array();
+
         // 1. DWM Weekly & Monthly scheduled tasks + completion logs
         $tasks = $this->get_all_tasks();
         $logs_raw = $this->db->query("
@@ -413,14 +417,18 @@ class Dwmmodel extends CI_Model
             if ($t['frequency'] === 'Monthly') {
                 $d = min(max(1, intval($t['due_day'] ?: 1)), $days_in_month);
                 $dt = $ym . '-' . str_pad((string)$d, 2, '0', STR_PAD_LEFT);
+                $is_done = !empty($done_map[intval($t['id']) . '|' . $ym]);
+                $is_ovd  = (!$is_done && $dt < $today_ymd);
                 $add($dt, array(
-                    'type'   => 'dwm_m',
-                    'title'  => $t['title'],
-                    'dept'   => $t['dept'],
-                    'route'  => $t['route'],
-                    'done'   => !empty($done_map[intval($t['id']) . '|' . $ym]),
-                    'badge'  => 'Monthly DWM',
+                    'type'    => 'dwm_m',
+                    'title'   => ($is_ovd ? '⚠ ' : '') . $t['title'],
+                    'dept'    => $t['dept'],
+                    'route'   => $t['route'] ?: 'Dwm/checklist',
+                    'done'    => $is_done,
+                    'overdue' => $is_ovd,
+                    'badge'   => $is_ovd ? 'Overdue DWM' : 'Monthly DWM',
                 ));
+                if ($is_ovd) $attention_items[] = array('date' => $dt, 'sev' => 'red', 'title' => 'Monthly DWM Overdue: ' . $t['title'], 'route' => $t['route'] ?: 'Dwm/checklist');
             } elseif ($t['frequency'] === 'Weekly') {
                 $target_dow = max(1, min(7, intval($t['due_day'] ?: 6)));
                 for ($d = 1; $d <= $days_in_month; $d++) {
@@ -428,23 +436,27 @@ class Dwmmodel extends CI_Model
                     $ts = strtotime($dt);
                     if (intval(date('N', $ts)) === $target_dow) {
                         $pk = date('o-\WW', $ts);
+                        $is_done = !empty($done_map[intval($t['id']) . '|' . $pk]);
+                        $is_ovd  = (!$is_done && $dt < $today_ymd);
                         $add($dt, array(
-                            'type'   => 'dwm_w',
-                            'title'  => $t['title'],
-                            'dept'   => $t['dept'],
-                            'route'  => $t['route'],
-                            'done'   => !empty($done_map[intval($t['id']) . '|' . $pk]),
-                            'badge'  => 'Weekly DWM',
+                            'type'    => 'dwm_w',
+                            'title'   => ($is_ovd ? '⚠ ' : '') . $t['title'],
+                            'dept'    => $t['dept'],
+                            'route'   => $t['route'] ?: 'Dwm/checklist',
+                            'done'    => $is_done,
+                            'overdue' => $is_ovd,
+                            'badge'   => $is_ovd ? 'Overdue DWM' : 'Weekly DWM',
                         ));
+                        if ($is_ovd) $attention_items[] = array('date' => $dt, 'sev' => 'red', 'title' => 'Weekly DWM Overdue: ' . $t['title'], 'route' => $t['route'] ?: 'Dwm/checklist');
                     }
                 }
             }
         }
 
-        // 2. MOM / Reminders
+        // 2. MOM / Reminders (highlights unclosed overdue or due-today tasks)
         if ($this->db->table_exists('mom')) {
             $moms = $this->db->query("
-                SELECT mom_id, title, department, target_date, status, entry_type
+                SELECT mom_id, title, department, target_date, status, entry_type, resp, action_taken
                 FROM mom
                 WHERE company_id = ? AND target_date BETWEEN ? AND ?
                   AND COALESCE(status,'') != 'Delete'
@@ -453,14 +465,48 @@ class Dwmmodel extends CI_Model
             ", array($cid, $first, $last))->result_array();
             foreach ($moms as $m) {
                 $st = strtolower(trim((string)$m['status']));
+                $is_done = in_array($st, array('completed', 'done', 'closed'), true);
+                $is_ovd  = (!$is_done && $m['target_date'] < $today_ymd);
+                $due_7d  = (!$is_done && !$is_ovd && $m['target_date'] <= $plus7_ymd);
+                $no_owner = (!$is_done && trim((string)($m['resp'] ?? '')) === '');
+                $lbl_pref = $is_ovd ? '⚠ OVERDUE: ' : ($due_7d ? '⏰ ' : '');
                 $add($m['target_date'], array(
-                    'type'   => 'reminder',
-                    'title'  => $m['title'],
-                    'dept'   => $m['department'] ?: $m['entry_type'],
-                    'route'  => 'Meeting/list_mom',
-                    'done'   => in_array($st, array('completed', 'done', 'closed'), true),
-                    'badge'  => $m['entry_type'] ?: 'Reminder',
+                    'type'     => 'reminder',
+                    'title'    => $lbl_pref . $m['title'] . ($no_owner ? ' [Owner Blank]' : ''),
+                    'dept'     => $m['department'] ?: $m['entry_type'],
+                    'route'    => 'Meeting/list_mom',
+                    'done'     => $is_done,
+                    'overdue'  => $is_ovd,
+                    'due_soon' => ($due_7d || $no_owner),
+                    'badge'    => $is_ovd ? 'Overdue MOM' : ($m['entry_type'] ?: 'Reminder'),
                 ));
+                if ($is_ovd || $due_7d) {
+                    $attention_items[] = array(
+                        'date'  => $m['target_date'],
+                        'sev'   => $is_ovd ? 'red' : 'amber',
+                        'title' => ($is_ovd ? 'Overdue MOM #' . $m['mom_id'] . ': ' : 'Upcoming MOM #' . $m['mom_id'] . ': ') . $m['title'],
+                        'route' => 'Meeting/list_mom',
+                    );
+                }
+            }
+            // Also surface carried-over overdue unclosed MOM tasks from prior months when viewing current/future month
+            if ($first >= substr($today_ymd, 0, 7) . '-01') {
+                $prior_ovd = $this->db->query("
+                    SELECT mom_id, title, target_date
+                    FROM mom
+                    WHERE company_id = ? AND target_date < ? AND target_date != '0000-00-00'
+                      AND LOWER(TRIM(COALESCE(status,''))) NOT IN ('completed','done','closed','delete')
+                      AND COALESCE(review,'') NOT LIKE '%[GP_ID:%'
+                    ORDER BY target_date ASC LIMIT 10
+                ", array($cid, $first))->result_array();
+                foreach ($prior_ovd as $po) {
+                    $attention_items[] = array(
+                        'date'  => $po['target_date'],
+                        'sev'   => 'red',
+                        'title' => 'Overdue Unclosed MOM #' . $po['mom_id'] . ': ' . $po['title'],
+                        'route' => 'Meeting/list_mom',
+                    );
+                }
             }
         }
 
@@ -514,34 +560,116 @@ class Dwmmodel extends CI_Model
             }
         }
 
-        // 3. Calibration & MSA Due Dates
+        // 3. Calibration & MSA Due Dates + PM Schedules + Compliance Licenses
         if ($this->db->table_exists('erp_calibrations')) {
             $cals = $this->db->query("
-                SELECT instrument_code, instrument_name, due_date, next_msa_due_date, reading_type
+                SELECT id, instrument_code, instrument_name, cert_no, due_date, next_msa_due_date, reading_type
                 FROM erp_calibrations
                 WHERE company_id = ? AND COALESCE(status,'Valid') != 'Inactive'
                   AND ((due_date BETWEEN ? AND ?) OR (next_msa_due_date BETWEEN ? AND ?))
             ", array($cid, $first, $last, $first, $last))->result_array();
             foreach ($cals as $c) {
+                $no_cert = (trim((string)($c['cert_no'] ?? '')) === '' || strtoupper(trim((string)$c['cert_no'])) === 'PENDING-UPDATE');
                 if (!empty($c['due_date']) && $c['due_date'] >= $first && $c['due_date'] <= $last) {
+                    $is_ovd = ($c['due_date'] < $today_ymd);
+                    $due_7d = (!$is_ovd && $c['due_date'] <= $plus7_ymd);
                     $add($c['due_date'], array(
-                        'type'  => 'cal',
-                        'title' => 'Calibration Due: ' . $c['instrument_name'] . ' (' . $c['instrument_code'] . ')',
-                        'dept'  => 'QC / ISO',
-                        'route' => 'Iso/calibration',
-                        'done'  => false,
-                        'badge' => 'Calibration',
+                        'type'     => 'cal',
+                        'title'    => ($is_ovd ? '⚠ CAL OVERDUE: ' : ($due_7d ? '⚠ Cal Due Soon: ' : 'Calibration Due: ')) . $c['instrument_name'] . ' (' . $c['instrument_code'] . ')' . ($no_cert ? ' [No Cert]' : ''),
+                        'dept'     => 'QC / Maint',
+                        'route'    => 'Maintenance/instruments',
+                        'done'     => false,
+                        'overdue'  => $is_ovd,
+                        'due_soon' => ($due_7d || $no_cert),
+                        'badge'    => $is_ovd ? 'Cal Overdue' : ($due_7d ? 'Cal Due ≤7d' : 'Calibration'),
                     ));
+                    if ($is_ovd || $due_7d) {
+                        $attention_items[] = array(
+                            'date'  => $c['due_date'],
+                            'sev'   => $is_ovd ? 'red' : 'amber',
+                            'title' => ($is_ovd ? 'Calibration Overdue: ' : 'Calibration Due ≤7d: ') . $c['instrument_name'] . ' (' . $c['instrument_code'] . ')' . ($no_cert ? ' — Cert Ref Missing' : ''),
+                            'route' => 'Maintenance/instruments',
+                        );
+                    }
                 }
                 if (!empty($c['next_msa_due_date']) && $c['next_msa_due_date'] >= $first && $c['next_msa_due_date'] <= $last) {
+                    $is_ovd = ($c['next_msa_due_date'] < $today_ymd);
+                    $due_7d = (!$is_ovd && $c['next_msa_due_date'] <= $plus7_ymd);
                     $add($c['next_msa_due_date'], array(
-                        'type'  => 'cal',
-                        'title' => 'MSA (' . ($c['reading_type'] ?: 'Variable') . ') Due: ' . $c['instrument_name'],
-                        'dept'  => 'QC / ISO',
-                        'route' => 'Iso/calibration',
-                        'done'  => false,
-                        'badge' => 'MSA Due',
+                        'type'     => 'cal',
+                        'title'    => ($is_ovd ? '⚠ MSA OVERDUE: ' : 'MSA (' . ($c['reading_type'] ?: 'Variable') . ') Due: ') . $c['instrument_name'],
+                        'dept'     => 'QC / Maint',
+                        'route'    => 'Maintenance/instruments',
+                        'done'     => false,
+                        'overdue'  => $is_ovd,
+                        'due_soon' => $due_7d,
+                        'badge'    => $is_ovd ? 'MSA Overdue' : 'MSA Due',
                     ));
+                }
+            }
+        }
+
+        if ($this->db->table_exists('erp_pm_schedules')) {
+            $pms = $this->db->query("
+                SELECT id, machine_name, task_title, next_due_date
+                FROM erp_pm_schedules
+                WHERE company_id = ? AND COALESCE(status,'Active') = 'Active'
+                  AND next_due_date BETWEEN ? AND ?
+            ", array($cid, $first, $last))->result_array();
+            foreach ($pms as $pm) {
+                $is_ovd = ($pm['next_due_date'] < $today_ymd);
+                $due_7d = (!$is_ovd && $pm['next_due_date'] <= $plus7_ymd);
+                $add($pm['next_due_date'], array(
+                    'type'     => 'reminder',
+                    'layer'    => 'reminder',
+                    'title'    => ($is_ovd ? '⚠ PM OVERDUE: ' : '🔧 PM Due: ') . $pm['machine_name'] . ' — ' . $pm['task_title'],
+                    'dept'     => 'Maintenance PM',
+                    'route'    => 'Plantops/pm_calibration',
+                    'done'     => false,
+                    'overdue'  => $is_ovd,
+                    'due_soon' => $due_7d,
+                    'badge'    => $is_ovd ? 'PM Overdue' : 'PM Schedule',
+                ));
+                if ($is_ovd || $due_7d) {
+                    $attention_items[] = array(
+                        'date'  => $pm['next_due_date'],
+                        'sev'   => $is_ovd ? 'red' : 'amber',
+                        'title' => ($is_ovd ? 'PM Overdue: ' : 'PM Due ≤7d: ') . $pm['machine_name'] . ' (' . $pm['task_title'] . ')',
+                        'route' => 'Plantops/pm_calibration',
+                    );
+                }
+            }
+        }
+
+        if ($this->db->table_exists('erp_compliance_licenses')) {
+            $lics = $this->db->query("
+                SELECT id, license_name, license_no, expiry_date, status
+                FROM erp_compliance_licenses
+                WHERE company_id = ? AND COALESCE(status,'Active') != 'Inactive'
+                  AND expiry_date BETWEEN ? AND ?
+            ", array($cid, $first, $last))->result_array();
+            foreach ($lics as $lc) {
+                $is_ovd = ($lc['expiry_date'] < $today_ymd);
+                $due_7d = (!$is_ovd && $lc['expiry_date'] <= $plus7_ymd);
+                $no_ref = (trim((string)($lc['license_no'] ?? '')) === '');
+                $add($lc['expiry_date'], array(
+                    'type'     => 'cal',
+                    'layer'    => 'reminder',
+                    'title'    => ($is_ovd ? '⚠ LICENSE EXPIRED: ' : '📜 License Expiry: ') . $lc['license_name'] . ($no_ref ? ' [Ref Missing]' : ' (' . $lc['license_no'] . ')'),
+                    'dept'     => 'Compliance',
+                    'route'    => 'Governance/system_hub',
+                    'done'     => false,
+                    'overdue'  => $is_ovd,
+                    'due_soon' => ($due_7d || $no_ref),
+                    'badge'    => $is_ovd ? 'Expired' : ($due_7d ? 'Expiring ≤7d' : 'Compliance'),
+                ));
+                if ($is_ovd || $due_7d || $no_ref) {
+                    $attention_items[] = array(
+                        'date'  => $lc['expiry_date'],
+                        'sev'   => $is_ovd ? 'red' : 'amber',
+                        'title' => ($is_ovd ? 'License Expired: ' : 'License Due Soon: ') . $lc['license_name'] . ($no_ref ? ' — License/Cert Ref Missing' : ''),
+                        'route' => 'Governance/system_hub',
+                    );
                 }
             }
         }
@@ -614,7 +742,7 @@ class Dwmmodel extends CI_Model
                 $add($p['dt'], array(
                     'type'  => 'purchase',
                     'layer' => 'purchase',
-                    'title' => 'Purchase: ₹' . $fmt_in($amt, 0) . ' (' . $cnt . ' Inv)',
+                    'title' => 'Purchase: Rs ' . $fmt_in($amt, 0) . ' (' . $cnt . ' Inv)',
                     'dept'  => 'Purchase',
                     'route' => 'Po/invoice_list',
                     'done'  => false,
@@ -641,7 +769,7 @@ class Dwmmodel extends CI_Model
                 $add($s['dt'], array(
                     'type'  => 'sale',
                     'layer' => 'sale',
-                    'title' => 'Sale: ₹' . $fmt_in($amt, 0) . ' (' . $cnt . ' Inv)',
+                    'title' => 'Sale: Rs ' . $fmt_in($amt, 0) . ' (' . $cnt . ' Inv)',
                     'dept'  => 'Dispatch',
                     'route' => 'Dispatch/dispatch_list',
                     'done'  => false,
@@ -715,11 +843,12 @@ class Dwmmodel extends CI_Model
             }
         }
 
-        // 9. Breakdowns (maint_problem)
+        // 9. Breakdowns (maint_problem — highlights open/unresolved breakdowns!)
         if ($this->db->table_exists('maint_problem')) {
             $bds = $this->db->query("
                 SELECT COALESCE(NULLIF(break_down_date,'0000-00-00'), entry_date) AS dt,
                        COUNT(*) AS cnt,
+                       SUM(CASE WHEN COALESCE(active,'') IN ('Pending','Under Process','Waiting for Spare') THEN 1 ELSE 0 END) AS open_cnt,
                        SUM(COALESCE(breakdown_total_time_in_min, 0)) AS mins
                 FROM maint_problem
                 WHERE company_id = ? AND COALESCE(active,'') != 'Canceled'
@@ -727,20 +856,30 @@ class Dwmmodel extends CI_Model
                 GROUP BY dt
             ", array($cid, $first, $last))->result_array();
             foreach ($bds as $b) {
-                $cnt  = intval($b['cnt']);
-                $mins = intval($b['mins']);
-                $d    = intval(substr($b['dt'], 8, 2));
+                $cnt      = intval($b['cnt']);
+                $open_cnt = intval($b['open_cnt']);
+                $mins     = intval($b['mins']);
+                $d        = intval(substr($b['dt'], 8, 2));
                 if ($d >= 1 && $d <= $days_in_month) $s_breakdown[$d] = $cnt;
                 $add($b['dt'], array(
-                    'type'  => 'breakdown',
-                    'layer' => 'breakdown',
-                    'title' => 'Breakdown: ' . $cnt . ($mins > 0 ? ' (' . round($mins / 60, 1) . 'h)' : ''),
-                    'dept'  => 'Maintenance',
-                    'route' => 'Maintenance/list_breakdown',
-                    'done'  => false,
-                    'badge' => 'Breakdown',
-                    'val'   => $cnt,
+                    'type'    => 'breakdown',
+                    'layer'   => 'breakdown',
+                    'title'   => ($open_cnt > 0 ? '⚠ OPEN BD (' . $open_cnt . '/' . $cnt . ')' : 'Breakdown: ' . $cnt) . ($mins > 0 ? ' (' . round($mins / 60, 1) . 'h)' : ''),
+                    'dept'    => 'Maintenance',
+                    'route'   => 'Maintenance/list_breakdown',
+                    'done'    => ($open_cnt === 0),
+                    'overdue' => ($open_cnt > 0),
+                    'badge'   => ($open_cnt > 0 ? 'Open Breakdown' : 'Resolved BD'),
+                    'val'     => $cnt,
                 ));
+                if ($open_cnt > 0) {
+                    $attention_items[] = array(
+                        'date'  => $b['dt'],
+                        'sev'   => 'red',
+                        'title' => $open_cnt . ' Open Machine Breakdown(s) reported on ' . date('d-m-Y', strtotime($b['dt'])),
+                        'route' => 'Maintenance/list_breakdown',
+                    );
+                }
             }
         }
 
@@ -798,13 +937,14 @@ class Dwmmodel extends CI_Model
             'month_label'   => date('F Y', strtotime($first)),
             'first_dow'     => intval(date('N', strtotime($first))), // 1=Mon..7=Sun
             'days_in_month' => $days_in_month,
-            'today'         => date('Y-m-d'),
+            'today'         => $today_ymd,
             'daily_cnt'     => $daily_cnt,
+            'attention'     => $attention_items,
             'events'        => $events,
             'chart_labels'  => $labels,
             'series'        => array(
-                'purchase'   => $calc_stats($s_purchase,   '₹',     'Purchase',    '#2563eb'),
-                'sale'       => $calc_stats($s_sale,       '₹',     'Sale',        '#10b981'),
+                'purchase'   => $calc_stats($s_purchase,   'Rs',    'Purchase',    '#2563eb'),
+                'sale'       => $calc_stats($s_sale,       'Rs',    'Sale',        '#10b981'),
                 'production' => $calc_stats($s_production, 'Kg',    'Production',  '#e37209'),
                 'scrap'      => $calc_stats($s_scrap,      'Kg',    'Scrap',       '#f59e0b'),
                 'breakdown'  => $calc_stats($s_breakdown,  'BD',    'Breakdown',   '#ef4444'),

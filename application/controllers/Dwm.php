@@ -7,11 +7,28 @@ class Dwm extends CI_Controller
     {
         parent::__construct();
         if (!$this->session->userdata('login_emp_id')) {
-            header('Content-Type: application/json');
-            echo json_encode(array('ok' => false, 'error' => 'Not logged in'));
-            exit;
+            if ($this->input->is_ajax_request()) {
+                header('Content-Type: application/json');
+                echo json_encode(array('ok' => false, 'error' => 'Not logged in'));
+                exit;
+            }
+            redirect('welcome/');
         }
         $this->load->model('Dwmmodel');
+    }
+
+    public function index()
+    {
+        $this->checklist();
+    }
+
+    public function checklist()
+    {
+        $today = trim((string)$this->input->get('date'));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $today)) $today = date('Y-m-d');
+        $data['checklist'] = $this->Dwmmodel->get_today_checklist($today);
+        $data['all_tasks'] = $this->Dwmmodel->get_all_tasks();
+        $this->load->view('dwm/checklist', $data);
     }
 
     public function summary()

@@ -175,6 +175,10 @@ class Gatepassmodel extends CI_Model
             $rs = $filters['return_status'];
             if ($rs === 'Overdue') {
                 $where[] = "GP.pass_type = 'RGP' AND GP.status = 'Active' AND GP.return_status IN ('Out - Pending Return','Partial Returned') AND GP.expected_return_date IS NOT NULL AND GP.expected_return_date < CURDATE()";
+            } elseif ($rs === 'Due Today') {
+                $where[] = "GP.pass_type = 'RGP' AND GP.status = 'Active' AND GP.return_status IN ('Out - Pending Return','Partial Returned') AND GP.expected_return_date = CURDATE()";
+            } elseif ($rs === 'Incomplete') {
+                $where[] = "GP.status = 'Active' AND ((TRIM(COALESCE(GP.vehicle_no,'')) = '' AND COALESCE(GP.transport_mode,'') != 'Hand Carry / Staff') OR TRIM(COALESCE(GP.requested_by,'')) = '' OR (COALESCE(GP.total_approx_value,0) >= 50000 AND TRIM(COALESCE(GP.eway_bill_no,'')) = ''))";
             } elseif ($rs === 'Open RGP') {
                 $where[] = "GP.pass_type = 'RGP' AND GP.status = 'Active' AND GP.return_status IN ('Out - Pending Return','Partial Returned')";
             } else {
@@ -244,16 +248,18 @@ class Gatepassmodel extends CI_Model
         $today = date('Y-m-d');
         $today_ts = strtotime($today);
         $sum = array(
-            'total_all'        => count($rows),
-            'total_rgp'        => 0,
-            'total_nrgp'       => 0,
-            'rgp_out_cnt'      => 0,
-            'rgp_overdue_cnt'  => 0,
-            'rgp_partial_cnt'  => 0,
-            'rgp_returned_cnt' => 0,
-            'outside_qty'      => 0.0,
-            'outside_val'      => 0.0,
-            'nrgp_val'         => 0.0,
+            'total_all'         => count($rows),
+            'total_rgp'         => 0,
+            'total_nrgp'        => 0,
+            'rgp_out_cnt'       => 0,
+            'rgp_overdue_cnt'   => 0,
+            'rgp_due_today_cnt' => 0,
+            'rgp_partial_cnt'   => 0,
+            'rgp_returned_cnt'  => 0,
+            'incomplete_cnt'    => 0,
+            'outside_qty'       => 0.0,
+            'outside_val'       => 0.0,
+            'nrgp_val'          => 0.0,
         );
 
         foreach ($rows as &$r) {
@@ -262,17 +268,34 @@ class Gatepassmodel extends CI_Model
             $r['returns'] = isset($rets_by_gp[$gid]) ? $rets_by_gp[$gid] : array();
             $r['pending_qty'] = max(0, round(floatval($r['total_qty']) - floatval($r['total_returned_qty']), 2));
             $is_open = ($r['pass_type'] === 'RGP' && $r['status'] === 'Active' && in_array($r['return_status'], array('Out - Pending Return', 'Partial Returned'), true));
-            $r['is_overdue'] = ($is_open && !empty($r['expected_return_date']) && $r['expected_return_date'] < $today);
-            $r['days_out']   = !empty($r['pass_date']) ? max(0, (int)floor(($today_ts - strtotime($r['pass_date'])) / 86400)) : 0;
+            $r['is_overdue']   = ($is_open && !empty($r['expected_return_date']) && $r['expected_return_date'] !== '0000-00-00' && $r['expected_return_date'] < $today);
+            $r['is_due_today'] = ($is_open && !empty($r['expected_return_date']) && $r['expected_return_date'] === $today);
+            $r['days_out']     = !empty($r['pass_date']) ? max(0, (int)floor(($today_ts - strtotime($r['pass_date'])) / 86400)) : 0;
             $r['overdue_days'] = $r['is_overdue'] ? max(1, (int)floor(($today_ts - strtotime($r['expected_return_date'])) / 86400)) : 0;
 
+            $warns = array();
+            if ($r['status'] === 'Active') {
+                if (trim((string)($r['vehicle_no'] ?? '')) === '' && trim((string)($r['transport_mode'] ?? '')) !== 'Hand Carry / Staff') {
+                    $warns[] = 'Vehicle No. Missing';
+                }
+                if (trim((string)($r['requested_by'] ?? '')) === '') {
+                    $warns[] = 'Requester Missing';
+                }
+                if (floatval($r['total_approx_value'] ?? 0) >= 50000 && trim((string)($r['eway_bill_no'] ?? '')) === '') {
+                    $warns[] = 'E-Way Bill Pending (≥₹50k)';
+                }
+            }
+            $r['missing_warnings'] = $warns;
+
             if ($r['status'] !== 'Active') continue;
+            if (!empty($warns)) $sum['incomplete_cnt']++;
             if ($r['pass_type'] === 'RGP') {
                 $sum['total_rgp']++;
                 if ($r['return_status'] === 'Out - Pending Return') $sum['rgp_out_cnt']++;
                 elseif ($r['return_status'] === 'Partial Returned') $sum['rgp_partial_cnt']++;
                 elseif ($r['return_status'] === 'Returned') $sum['rgp_returned_cnt']++;
                 if ($r['is_overdue']) $sum['rgp_overdue_cnt']++;
+                if ($r['is_due_today']) $sum['rgp_due_today_cnt']++;
                 if ($is_open) {
                     $sum['outside_qty'] += $r['pending_qty'];
                     $ratio = floatval($r['total_qty']) > 0 ? ($r['pending_qty'] / floatval($r['total_qty'])) : 1;

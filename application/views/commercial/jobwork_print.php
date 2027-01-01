@@ -21,8 +21,8 @@ th { background:#fff; font-weight:700; }
     <div class="hdr">
         <div>
             <h2 style="margin:0 0 4px;"><?php echo htmlspecialchars($company['full_name'] ?? 'METALCORE INDUSTRIES'); ?></h2>
-            <div><?php echo htmlspecialchars($company['address'] ?? ''); ?></div>
-            <div><b>GSTIN:</b> <?php echo htmlspecialchars($company['gstno'] ?? ''); ?></div>
+            <div><?php echo nl2br(htmlspecialchars(!empty($company['full_address']) ? $company['full_address'] : ($company['address'] ?? ''))); ?></div>
+            <div><b>GSTIN:</b> <?php echo htmlspecialchars(!empty($company['gstno']) ? $company['gstno'] : ($company['gst_no'] ?? '')); ?></div>
         </div>
         <div style="text-align:right;">
             <div style="font-size:16px; font-weight:800;">DELIVERY CHALLAN (JOB WORK - RULE 55 / ITC-04)</div>
@@ -39,9 +39,9 @@ th { background:#fff; font-weight:700; }
             <tr>
                 <td><b><?php echo htmlspecialchars($jw['material_desc']); ?></b></td>
                 <td><?php echo htmlspecialchars($jw['grade_name']); ?></td>
-                <td><b><?php echo number_format($jw['issued_qty_kg'], 2); ?></b></td>
+                <td><b><?php echo ind_num($jw['issued_qty_kg'], 2); ?></b></td>
                 <td><?php echo $jw['allowed_loss_pct']; ?>%</td>
-                <td>₹<?php echo number_format($jw['rate_per_kg'], 2); ?></td>
+                <td>₹<?php echo ind_num($jw['rate_per_kg'], 2); ?></td>
                 <td><?php echo htmlspecialchars($jw['remarks']); ?></td>
             </tr>
         </tbody>

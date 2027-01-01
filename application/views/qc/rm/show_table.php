@@ -25,6 +25,12 @@
         <div class="v" style="color:#e37209;"><?php echo number_format(floatval($summary['store_qty']), 2); ?> Kg</div>
         <div class="s">Pass + Deviation live in Store</div>
     </div>
+    <?php $inc_rm_cnt = intval($summary['incomplete_batches'] ?? 0); ?>
+    <div class="rmrep-kpi" style="border-left:4px solid <?php echo $inc_rm_cnt > 0 ? '#d97706' : '#16a34a'; ?>;">
+        <div class="k">Data Completeness</div>
+        <div class="v" style="color:<?php echo $inc_rm_cnt > 0 ? '#d97706' : '#16a34a'; ?>;"><?php echo $inc_rm_cnt > 0 ? ($inc_rm_cnt . ' Incomplete') : '100% Complete'; ?></div>
+        <div class="s"><?php echo $inc_rm_cnt > 0 ? 'Missing TC No / Chem / BL' : 'All TC & coil readings entered'; ?></div>
+    </div>
 </div>
 
 <?php if (empty($batches)): ?>
@@ -41,15 +47,32 @@
         $ccls = ($cs === 'Pass') ? 'rmrep-b-pass' : (($cs === 'Deviation') ? 'rmrep-b-dev' : 'rmrep-b-rej');
         $insp_dt = (!empty($b['inspection_date']) && $b['inspection_date'] !== '0000-00-00') ? date('d M Y', strtotime($b['inspection_date'])) : '-';
         $inv_dt  = (!empty($b['invoice_date']) && $b['invoice_date'] !== '0000-00-00') ? date('d M Y', strtotime($b['invoice_date'])) : '';
+        $is_inc  = !empty($b['is_incomplete']);
+        $miss_tc = !empty($b['missing_tc']);
+        $miss_ht = !empty($b['missing_heat']);
+        $miss_in = !empty($b['missing_inspector']);
+        $miss_ch = !empty($b['missing_chem']);
+        $miss_ch_f = !empty($b['missing_chem_fields']) ? implode('/', $b['missing_chem_fields']) : '';
+        $m_bl_c  = intval($b['coils_missing_bl'] ?? 0);
+        $m_dia_c = intval($b['coils_missing_dia'] ?? 0);
+        $m_zn_c  = intval($b['coils_missing_zinc'] ?? 0);
+        $m_tr_c  = intval($b['coils_missing_torsion'] ?? 0);
     ?>
-    <div class="rmrep-batch">
+    <div class="rmrep-batch <?php echo $is_inc ? 'rmrep-batch-inc' : ''; ?>">
         <div class="rmrep-batch-hd">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                 <span style="font-size:14px;font-weight:900;color:var(--erp-text-strong,#0f172a);"><?php echo htmlspecialchars($b['rm_qc_no']); ?></span>
                 <span class="rmrep-badge <?php echo $bcls; ?>"><?php echo htmlspecialchars($ov); ?></span>
-                <span class="rmrep-badge <?php echo $ccls; ?>">TC Chem: <?php echo htmlspecialchars($cs); ?></span>
+                <span class="rmrep-badge <?php echo $miss_ch ? 'rmrep-b-warn' : $ccls; ?>">TC Chem: <?php echo $miss_ch ? ('Incomplete (' . htmlspecialchars($miss_ch_f) . ')') : htmlspecialchars($cs); ?></span>
                 <span class="rmrep-badge rmrep-b-neu"><?php echo htmlspecialchars($b['material_type'] . ($b['grade_name'] ? ' • ' . $b['grade_name'] : '')); ?></span>
                 <span style="font-size:13px;font-weight:800;color:#e37209;"><?php echo htmlspecialchars($b['product_name']); ?></span>
+                <?php if ($miss_tc): ?><span class="rmrep-badge rmrep-b-miss" title="Supplier Mill Test Certificate number is missing">&#9888; TC No Missing</span><?php endif; ?>
+                <?php if ($miss_ht): ?><span class="rmrep-badge rmrep-b-miss" title="Heat / Lot number is missing">&#9888; Heat No Missing</span><?php endif; ?>
+                <?php if ($miss_ch): ?><span class="rmrep-badge rmrep-b-warn" title="Observed TC chemical composition values missing">&#9888; Chem Missing (<?php echo htmlspecialchars($miss_ch_f); ?>)</span><?php endif; ?>
+                <?php if ($miss_in): ?><span class="rmrep-badge rmrep-b-warn" title="QC Inspector name was left blank">&#9888; Inspector Missing</span><?php endif; ?>
+                <?php if ($m_bl_c > 0): ?><span class="rmrep-badge rmrep-b-miss" title="Coils saved without Breaking Load / UTS readings">&#9888; <?php echo $m_bl_c; ?> Coil(s) BL/UTS Pending</span><?php endif; ?>
+                <?php if ($m_dia_c > 0): ?><span class="rmrep-badge rmrep-b-miss">&#9888; <?php echo $m_dia_c; ?> Coil(s) Dia Missing</span><?php endif; ?>
+                <?php if ($m_zn_c > 0): ?><span class="rmrep-badge rmrep-b-warn">&#9888; <?php echo $m_zn_c; ?> Coil(s) Zinc Pending</span><?php endif; ?>
             </div>
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
                 <span style="font-size:12px;font-weight:700;color:var(--erp-text-muted,#475569);">
@@ -66,21 +89,21 @@
         </div>
 
         <!-- Batch Meta + Chemical TC Strip -->
-        <div style="padding:9px 16px;border-bottom:1px solid var(--erp-border,#e2e8f0);font-size:12px;display:flex;flex-wrap:wrap;gap:14px;color:var(--erp-text-muted,#475569);">
+        <div style="padding:9px 16px;border-bottom:1px solid var(--erp-border,#e2e8f0);font-size:12px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;color:var(--erp-text-muted,#475569);">
             <span><strong>Supplier:</strong> <?php echo htmlspecialchars($b['supplier_name']); ?></span>
             <span><strong>Invoice:</strong> <?php echo htmlspecialchars($b['invoice_no']); ?><?php echo $inv_dt ? ' (' . $inv_dt . ')' : ''; ?></span>
-            <span><strong>Inspected:</strong> <?php echo $insp_dt; ?><?php echo !empty($b['inspector_name']) ? ' by ' . htmlspecialchars($b['inspector_name']) : ''; ?></span>
-            <?php if (!empty($b['tc_no'])): ?><span><strong>TC No:</strong> <?php echo htmlspecialchars($b['tc_no']); ?></span><?php endif; ?>
-            <?php if (!empty($b['heat_no'])): ?><span><strong>Heat No:</strong> <?php echo htmlspecialchars($b['heat_no']); ?></span><?php endif; ?>
+            <span><strong>Inspected:</strong> <?php echo $insp_dt; ?> <?php if (!empty($b['inspector_name'])): ?>by <strong><?php echo htmlspecialchars($b['inspector_name']); ?></strong><?php else: ?><span class="rmrep-badge rmrep-b-warn">&#9888; No Inspector</span><?php endif; ?></span>
+            <span><strong>TC No:</strong> <?php if (!empty($b['tc_no'])): ?><?php echo htmlspecialchars($b['tc_no']); ?><?php else: ?><span class="rmrep-badge rmrep-b-miss">&#9888; Missing</span><?php endif; ?></span>
+            <span><strong>Heat No:</strong> <?php if (!empty($b['heat_no'])): ?><?php echo htmlspecialchars($b['heat_no']); ?><?php else: ?><span class="rmrep-badge rmrep-b-miss">&#9888; Missing</span><?php endif; ?></span>
             <span><strong>Chemical Obs:</strong>
-                C: <?php echo ($b['c_obs'] !== null) ? $b['c_obs'] : '-'; ?>% &bull;
-                Mn: <?php echo ($b['mn_obs'] !== null) ? $b['mn_obs'] : '-'; ?>% &bull;
-                Si: <?php echo ($b['si_obs'] !== null) ? $b['si_obs'] : '-'; ?>% &bull;
-                P: <?php echo ($b['p_obs'] !== null) ? $b['p_obs'] : '-'; ?>% &bull;
-                S: <?php echo ($b['s_obs'] !== null) ? $b['s_obs'] : '-'; ?>%
+                C: <?php echo ($b['c_obs'] !== null && $b['c_obs'] !== '') ? $b['c_obs'] . '%' : '<span class="rmrep-badge rmrep-b-warn">Missing</span>'; ?> &bull;
+                Mn: <?php echo ($b['mn_obs'] !== null && $b['mn_obs'] !== '') ? $b['mn_obs'] . '%' : '<span class="rmrep-badge rmrep-b-warn">Missing</span>'; ?> &bull;
+                Si: <?php echo ($b['si_obs'] !== null && $b['si_obs'] !== '') ? $b['si_obs'] . '%' : '<span class="rmrep-badge rmrep-b-warn">Missing</span>'; ?> &bull;
+                P: <?php echo ($b['p_obs'] !== null && $b['p_obs'] !== '') ? $b['p_obs'] . '%' : '-'; ?> &bull;
+                S: <?php echo ($b['s_obs'] !== null && $b['s_obs'] !== '') ? $b['s_obs'] . '%' : '-'; ?>
                 <?php if ($b['material_type'] === 'SS'): ?>
-                    &bull; Cr: <?php echo ($b['cr_obs'] !== null) ? $b['cr_obs'] : '-'; ?>%
-                    &bull; Ni: <?php echo ($b['ni_obs'] !== null) ? $b['ni_obs'] : '-'; ?>%
+                    &bull; Cr: <?php echo ($b['cr_obs'] !== null && $b['cr_obs'] !== '') ? $b['cr_obs'] . '%' : '<span class="rmrep-badge rmrep-b-warn">Missing</span>'; ?>
+                    &bull; Ni: <?php echo ($b['ni_obs'] !== null && $b['ni_obs'] !== '') ? $b['ni_obs'] . '%' : '<span class="rmrep-badge rmrep-b-warn">Missing</span>'; ?>
                 <?php endif; ?>
             </span>
         </div>
@@ -112,14 +135,14 @@
                     ?>
                     <tr>
                         <td style="font-weight:800;"><?php echo htmlspecialchars($c['coil_no']); ?></td>
-                        <td><?php echo htmlspecialchars($c['heat_no'] ?: '-'); ?></td>
+                        <td><?php echo !empty($c['heat_no']) ? htmlspecialchars($c['heat_no']) : (!empty($b['heat_no']) ? htmlspecialchars($b['heat_no']) : '<span class="rmrep-badge rmrep-b-warn">&#9888; No Heat</span>'); ?></td>
                         <td style="font-weight:700;"><?php echo number_format(floatval($c['coil_weight']), 2); ?></td>
-                        <td><?php echo floatval($c['obs_dia']) > 0 ? number_format(floatval($c['obs_dia']), 3) : '-'; ?></td>
-                        <td><?php echo floatval($c['breaking_load_kgf']) > 0 ? number_format(floatval($c['breaking_load_kgf']), 2) : '-'; ?></td>
-                        <td><?php echo floatval($c['uts_kgf_mm2']) > 0 ? (number_format(floatval($c['uts_kgf_mm2']), 1) . ' / ' . number_format(floatval($c['uts_mpa']), 0)) : '-'; ?></td>
-                        <td><?php echo intval($c['torsion_turns']) > 0 ? intval($c['torsion_turns']) : '-'; ?></td>
+                        <td><?php echo floatval($c['obs_dia']) > 0 ? number_format(floatval($c['obs_dia']), 3) : '<span class="rmrep-badge rmrep-b-miss">&#9888; Dia Missing</span>'; ?></td>
+                        <td><?php echo floatval($c['breaking_load_kgf']) > 0 ? number_format(floatval($c['breaking_load_kgf']), 2) : '<span class="rmrep-badge rmrep-b-miss">&#9888; BL Missing</span>'; ?></td>
+                        <td><?php echo floatval($c['uts_kgf_mm2']) > 0 ? (number_format(floatval($c['uts_kgf_mm2']), 1) . ' / ' . number_format(floatval($c['uts_mpa']), 0)) : '<span class="rmrep-badge rmrep-b-miss">&#9888; UTS Missing</span>'; ?></td>
+                        <td><?php echo intval($c['torsion_turns']) > 0 ? intval($c['torsion_turns']) : '<span class="rmrep-badge rmrep-b-warn">&#9888; Pending</span>'; ?></td>
                         <td><?php echo floatval($c['ra_per']) > 0 ? number_format(floatval($c['ra_per']), 1) . '%' : '-'; ?></td>
-                        <td><?php echo floatval($c['zinc_coating']) > 0 ? number_format(floatval($c['zinc_coating']), 1) : ($b['material_type'] === 'SS' ? 'N/A' : '-'); ?></td>
+                        <td><?php echo floatval($c['zinc_coating']) > 0 ? number_format(floatval($c['zinc_coating']), 1) : ($b['material_type'] === 'SS' ? 'N/A' : '<span class="rmrep-badge rmrep-b-warn">&#9888; Zn Pending</span>'); ?></td>
                         <td><?php echo intval($c['bend_test']) > 0 ? intval($c['bend_test']) : '-'; ?></td>
                         <td><?php echo htmlspecialchars($c['surface']); ?><?php echo ($c['wrap_test'] && $c['wrap_test'] !== 'N/A') ? ' (' . htmlspecialchars($c['wrap_test']) . ')' : ''; ?></td>
                         <td>

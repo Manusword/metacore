@@ -81,7 +81,7 @@ $mc_cnt = intval($mc_count ?? 18);
                         <td><strong><?php echo htmlspecialchars($r['vendor_name']); ?></strong><?php if (!empty($r['contact_person'])) echo '<br><small class="text-muted">'.htmlspecialchars($r['contact_person']).'</small>'; ?></td>
                         <td><?php echo date('d-m-Y', strtotime($r['start_date'])); ?> → <strong><?php echo date('d-m-Y', strtotime($r['end_date'])); ?></strong><br><small class="text-<?php echo $sc; ?>"><?php echo $days_left < 0 ? 'Expired' : $days_left . ' days left'; ?></small></td>
                         <td><?php echo htmlspecialchars($r['machines_covered'] ?: '-'); ?></td>
-                        <td class="text-right"><strong>₹<?php echo number_format($r['annual_amount'], 0); ?></strong><br><small class="text-muted">₹<?php echo number_format($r['monthly_amount'], 0); ?>/mo</small></td>
+                        <td class="text-right"><strong>₹<?php echo ind_num($r['annual_amount'], 0); ?></strong><br><small class="text-muted">₹<?php echo ind_num($r['monthly_amount'], 0); ?>/mo</small></td>
                         <td class="text-center"><?php echo !empty($r['mom_id']) ? '<span class="badge badge-info">MOM ✓</span>' : '—'; ?></td>
                         <td class="text-center"><span class="badge badge-<?php echo $sc; ?>"><?php echo htmlspecialchars($r['status']); ?></span></td>
                         <td class="text-center" style="white-space:nowrap;">

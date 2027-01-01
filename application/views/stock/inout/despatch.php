@@ -35,22 +35,12 @@
                                                 <label >Despatch To</label>
                                                 <select class="form-control select2"    id="out_to">
                                                       <option  <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']==''){echo "selected";}}?>  value="">Select</option>
-
-                                                      <option  <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=='Party'){echo "selected";}}?>  value="Party">Party</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="WD"){ echo "selected"; }}?> >WD</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="Wet"){ echo "selected"; }}?> >Wet</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="Mini"){ echo "selected"; }}?> >Mini</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="GI"){ echo "selected"; }}?> >GI</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="Rope"){ echo "selected"; }}?> >Rope</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="Party"){ echo "selected"; }}?> >Party</option>
-
-                                                      <option <?php if(isset($res2[0]['out_to'])){if($res2[0]['out_to']=="Other"){ echo "selected"; }}?> >Other</option>
+                                                      <option <?php if(isset($res2[0]['out_to']) && $res2[0]['out_to']=="Dispatch"){ echo "selected"; }?> value="Dispatch">Customer Dispatch</option>
+                                                      <option <?php if(isset($res2[0]['out_to']) && $res2[0]['out_to']=="Party"){ echo "selected"; }?> value="Party">Party</option>
+                                                      <option <?php if(isset($res2[0]['out_to']) && $res2[0]['out_to']=="Stranding"){ echo "selected"; }?> value="Stranding">Stranding</option>
+                                                      <option <?php if(isset($res2[0]['out_to']) && $res2[0]['out_to']=="Rope Closing"){ echo "selected"; }?> value="Rope Closing">Rope Closing</option>
+                                                      <option <?php if(isset($res2[0]['out_to']) && $res2[0]['out_to']=="Rewinding / Packing"){ echo "selected"; }?> value="Rewinding / Packing">Rewinding / Packing</option>
+                                                      <option <?php if(isset($res2[0]['out_to']) && $res2[0]['out_to']=="Other"){ echo "selected"; }?> value="Other">Other</option>
                                                 </select>
                                           </div> 
 

@@ -2,11 +2,15 @@
 $is_dc = ($mode === 'dc');
 $doc_title = $is_dc ? 'DELIVERY CHALLAN (NON-FINANCIAL)' : 'PACKING LIST (WEIGHT & SPOOL DETAILS)';
 $comp_name = !empty($company['full_name']) ? $company['full_name'] : 'MetalCore Industries';
-$comp_addr = trim(implode(', ', array_filter(array($company['address'] ?? '', $company['city'] ?? '', $company['state'] ?? ''))));
-$comp_gst  = $company['gst_no'] ?? '';
+$comp_addr = !empty($company['full_address'])
+    ? trim((string)$company['full_address'])
+    : trim(implode(', ', array_filter(array($company['address'] ?? '', $company['city'] ?? '', $company['state'] ?? ''))));
+$comp_gst  = !empty($company['gstno']) ? $company['gstno'] : ($company['gst_no'] ?? '');
 $inv_no    = !empty($hdr['dispatch_no']) ? $hdr['dispatch_no'] : ('#' . $hdr['dispatch_id']);
 $inv_dt    = !empty($hdr['entry_date']) ? date('d-m-Y', strtotime($hdr['entry_date'])) : date('d-m-Y');
 $c_addr    = trim(implode(', ', array_filter(array($hdr['customer_address'] ?? '', $hdr['customer_city'] ?? '', $hdr['customer_state'] ?? ''))));
+$grand_amt = floatval($hdr['grandtotal2'] ?? ($hdr['grandtotal'] ?? 0));
+$need_ewb  = ($grand_amt >= 50000 && (empty($hdr['isexport']) || $hdr['isexport'] !== 'Yes') && empty($hdr['eway_bill_no']));
 ?>
 <!DOCTYPE html>
 <html>
@@ -68,9 +72,9 @@ td { padding:7px 8px; border:1px solid #cbd5e1; }
         </div>
         <div class="box">
             <div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Transport &amp; Dispatch Details</div>
-            <div><b>Vehicle No:</b> <?php echo htmlspecialchars(!empty($hdr['vehicle_no']) ? strtoupper($hdr['vehicle_no']) : '—'); ?></div>
-            <div><b>LR / GR No:</b> <?php echo htmlspecialchars(!empty($hdr['lr_no']) ? $hdr['lr_no'] : '—'); ?></div>
-            <div><b>E-Way Bill No:</b> <?php echo htmlspecialchars(!empty($hdr['eway_bill_no']) ? $hdr['eway_bill_no'] : '—'); ?></div>
+            <div<?php echo empty($hdr['vehicle_no']) ? ' data-pv-sec="DC" data-pv-warn="Vehicle No is missing on this dispatch"' : ''; ?>><b>Vehicle No:</b> <?php echo !empty($hdr['vehicle_no']) ? htmlspecialchars(strtoupper($hdr['vehicle_no'])) : '<span style="color:#b45309;font-weight:700;">⚠ Vehicle Missing</span>'; ?></div>
+            <div<?php echo empty($hdr['lr_no']) ? ' data-pv-sec="DC" data-pv-warn="LR / GR No is missing on this dispatch"' : ''; ?>><b>LR / GR No:</b> <?php echo !empty($hdr['lr_no']) ? htmlspecialchars($hdr['lr_no']) : '<span style="color:#b45309;font-weight:700;">⚠ LR Missing</span>'; ?></div>
+            <div<?php echo $need_ewb ? ' data-pv-sec="DC" data-pv-err="E-Way Bill No pending (Invoice >= Rs 50,000)"' : ''; ?>><b>E-Way Bill No:</b> <?php echo !empty($hdr['eway_bill_no']) ? htmlspecialchars($hdr['eway_bill_no']) : ($need_ewb ? '<span style="color:#dc2626;font-weight:800;">⚠ E-Way Bill Pending (&ge; ₹50,000)</span>' : '—'); ?></div>
             <div><b>Document Type:</b> <?php echo $is_dc ? 'Without Rate (Delivery Copy)' : 'Detailed Weight & Packing Slip'; ?></div>
         </div>
     </div>
@@ -102,19 +106,19 @@ td { padding:7px 8px; border:1px solid #cbd5e1; }
                 <td class="tc"><?php echo htmlspecialchars($it['grade_name'] ?: '—'); ?></td>
                 <td class="tc"><?php echo htmlspecialchars($it['hsn'] ?: '7312'); ?></td>
                 <td class="tc"><?php echo ($pk > 0 ? $pk . ' ' : '') . htmlspecialchars($it['packing_type'] ?: 'Wooden Reel'); ?></td>
-                <td class="tr"><b><?php echo number_format($nw, 2); ?></b></td>
-                <td class="tr"><?php echo number_format($gw, 2); ?></td>
-                <td><small><?php echo htmlspecialchars($it['spool_nos'] ?: ($it['spool_batch_no'] ?: '—')); ?></small></td>
+                <td class="tr"><b><?php echo ind_num($nw, 2); ?></b></td>
+                <td class="tr"><?php echo ind_num($gw, 2); ?></td>
+                <td<?php echo (empty($it['spool_nos']) && empty($it['spool_batch_no'])) ? ' data-pv-sec="DC" data-pv-warn="No QC Spool / Lot linked on item ' . htmlspecialchars($it['product_name']) . '"' : ''; ?>><small><?php echo (!empty($it['spool_nos']) || !empty($it['spool_batch_no'])) ? htmlspecialchars($it['spool_nos'] ?: $it['spool_batch_no']) : '<span style="color:#b45309;font-weight:700;">⚠ No Spool Linked</span>'; ?></small></td>
             </tr>
             <?php endforeach; ?>
         </tbody>
         <tfoot>
             <tr style="background:#f8fafc;font-weight:800;">
                 <td colspan="4" class="tr">TOTAL</td>
-                <td class="tc"><?php echo $tot_pkg; ?> Pkgs</td>
-                <td class="tr"><?php echo number_format($tot_net, 2); ?> Kg</td>
-                <td class="tr"><?php echo number_format($tot_grs, 2); ?> Kg</td>
-                <td>Tare: <?php echo number_format(max(0, $tot_grs - $tot_net), 2); ?> Kg</td>
+                <td class="tc"><?php echo ind_num($tot_pkg); ?> Pkgs</td>
+                <td class="tr"><?php echo ind_num($tot_net, 2); ?> Kg</td>
+                <td class="tr"><?php echo ind_num($tot_grs, 2); ?> Kg</td>
+                <td>Tare: <?php echo ind_num(max(0, $tot_grs - $tot_net), 2); ?> Kg</td>
             </tr>
         </tfoot>
     </table>

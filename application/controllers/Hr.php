@@ -608,7 +608,10 @@ class Hr extends CI_Controller {
 		$result['state']=$this->Base->get_all_state();
 		$result['dept']=$this->Base->get_hr_dept();
 		$result['role']=$this->Base->get_all_dept_role();
-		$result['shifts']=$this->Base->get_all_active_shifts();
+		$all_sh = $this->Base->get_all_active_shifts();
+		$result['shifts'] = array_values(array_filter(is_array($all_sh) ? $all_sh : array(), function($s) {
+			return in_array(strtoupper(trim((string)($s['shift_code'] ?? ''))), array('A', 'B'), true);
+		})) ?: $all_sh;
 		$result['company_role']=$this->Base->get_all_contractor_code();
 		if(strlen($this->uri->segment(3))>0)
 		{
@@ -1359,7 +1362,10 @@ class Hr extends CI_Controller {
 	{
 		$company_id = intval($this->session->userdata('company_id')) ?: 1;
 		$result['dept'] = $this->Base->get_hr_dept();
-		$result['shifts'] = $this->Base->get_all_active_shifts();
+		$all_sh = $this->Base->get_all_active_shifts();
+		$result['shifts'] = array_values(array_filter(is_array($all_sh) ? $all_sh : array(), function($s) {
+			return in_array(strtoupper(trim((string)($s['shift_code'] ?? ''))), array('A', 'B'), true);
+		})) ?: $all_sh;
 		$result['employees'] = $this->db->query("
 			SELECT E.id, E.emp_code, E.bio_code, E.first_name, E.last_name, E.company_role,
 			       E.working_hr, E.shift_status, E.current_shift, E.get_overtime, E.restday,
@@ -1835,8 +1841,10 @@ class Hr extends CI_Controller {
 			if (empty($att[$d]) || empty($att[$d])) continue;
 
 			$date   = date('Y-m-d', strtotime("$year-$month-$d"));
-			$in_dt  = "$date {$in[$d]}";
-			$out_dt = "$date {$out[$d]}";
+			$in_t   = isset($in[$d]) ? trim((string)$in[$d]) : '';
+			$out_t  = isset($out[$d]) ? trim((string)$out[$d]) : '';
+			$in_dt  = ($in_t !== '' && $in_t !== '00:00') ? "$date $in_t" : '';
+			$out_dt = ($out_t !== '' && $out_t !== '00:00') ? "$date $out_t" : '';
 
 
 			$att_monthly_id = $this->Base->processAttendanceCore([
@@ -1937,34 +1945,25 @@ class Hr extends CI_Controller {
 	public function attendance_entry_manual()
 	{
 		$this->Company->checkPermission2("Hr/attendance_entry_manual");
-		$result['company_role']=$this->Base->get_all_contractor_code();
-		//search
-		if(isset($_REQUEST['search']))
-		{
-			if(isset($_REQUEST['type_search'])){$type_search=$_REQUEST['type_search'];}else{$type_search='';}
-			if(isset($_REQUEST['year_search'])){$year_search=$_REQUEST['year_search'];}else{$year_search='';}
-			if(isset($_REQUEST['month_search'])){$month_search=$_REQUEST['month_search'];}else{$month_search='';}
-			if(isset($_REQUEST['day_search'])){$day_search=$_REQUEST['day_search'];}else{$day_search='';}
+		$result['company_role'] = $this->Base->get_all_contractor_code();
+		$def_type = !empty($result['company_role'][0]['name']) ? $result['company_role'][0]['name'] : 'Metalcore';
 
-			$result['type']=$type_search;
-			$result['year']=$year_search;
-			$result['month']=$month_search;
-			$result['day_search']=$day_search;
+		$type_search  = !empty($_REQUEST['type_search']) ? trim((string)$_REQUEST['type_search']) : $def_type;
+		$year_search  = !empty($_REQUEST['year_search']) ? intval($_REQUEST['year_search']) : intval(date('Y'));
+		$month_search = !empty($_REQUEST['month_search']) ? intval($_REQUEST['month_search']) : intval(date('n'));
+		$day_search   = isset($_REQUEST['day_search']) ? trim((string)$_REQUEST['day_search']) : '';
 
-			//getting month details like total days, total sunday 
-			$result['res2']=$this->Hrmodel->get_atten_details_ym($year_search,$month_search);
-			if(strlen($type_search)>1)
-			{
-				//emp list
-				$result['emp']=$this->Hrmodel->get_all_emp_list_for_attendane_type_salary_reports($type_search,$year_search,$month_search);
-			}
-		}//search
-		else
-		{
-			$result['emp']=array();
-		}
-		
-		$this->load->view('hr/attendance/page1_monthly_report',$result);
+		$result['type']       = $type_search;
+		$result['year']       = $year_search;
+		$result['month']      = $month_search;
+		$result['day_search'] = $day_search;
+
+		$result['res2'] = $this->Hrmodel->get_atten_details_ym($year_search, $month_search);
+		$result['emp']  = (strlen($type_search) > 1)
+			? $this->Hrmodel->get_all_emp_list_for_attendane_type_salary_reports($type_search, $year_search, $month_search)
+			: array();
+
+		$this->load->view('hr/attendance/page1_monthly_report', $result);
 	}//function close
 
 	//salary amount report
@@ -2388,7 +2387,10 @@ class Hr extends CI_Controller {
 	{
 		$result['dept']   = $this->Base->get_hr_dept();
 		$result['con']    = $this->Base->get_all_contractor_code();
-		$result['shifts'] = $this->Base->get_all_active_shifts();
+		$all_sh = $this->Base->get_all_active_shifts();
+		$result['shifts'] = array_values(array_filter(is_array($all_sh) ? $all_sh : array(), function($s) {
+			return in_array(strtoupper(trim((string)($s['shift_code'] ?? ''))), array('A', 'B'), true);
+		})) ?: $all_sh;
 
 		$built = $this->_build_punch_reports2_query($_REQUEST);
 		$result['search_date1'] = $built['date1_ymd'];

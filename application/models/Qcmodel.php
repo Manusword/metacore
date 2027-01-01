@@ -575,9 +575,12 @@ class Qcmodel extends CI_Model
 
         $min_d = floatval(isset($spec_row['min_size']) ? $spec_row['min_size'] : 0);
         $max_d = floatval(isset($spec_row['max_size']) ? $spec_row['max_size'] : 0);
+        $pending_reasons = array();
         if ($dia > 0) {
             if ($min_d > 0 && $dia < $min_d) $reasons[] = 'Dia<' . number_format($min_d, 3);
             if ($max_d > 0 && $dia > $max_d) $reasons[] = 'Dia>' . number_format($max_d, 3);
+        } elseif ($min_d > 0 || $max_d > 0) {
+            $pending_reasons[] = 'Dia Pending';
         }
 
         $min_bl = floatval(isset($spec_row['bl_min_kn']) ? $spec_row['bl_min_kn'] : 0);
@@ -586,6 +589,8 @@ class Qcmodel extends CI_Model
             $reasons[] = 'BL<' . number_format($min_bl, 3) . 'kN';
         } elseif ($uts > 0 && $min_uts > 0 && $uts < $min_uts) {
             $reasons[] = 'UTS<' . number_format($min_uts, 0);
+        } elseif ($bl_kn <= 0 && $uts <= 0 && ($min_bl > 0 || $min_uts > 0)) {
+            $pending_reasons[] = 'BL/TTM Pending';
         }
 
         $lay_min = floatval(isset($spec_row['lay_length_min']) ? $spec_row['lay_length_min'] : 0);
@@ -593,6 +598,8 @@ class Qcmodel extends CI_Model
         if ($lay > 0) {
             if ($lay_min > 0 && $lay < $lay_min) $reasons[] = 'Lay<' . number_format($lay_min, 1);
             if ($lay_max > 0 && $lay > $lay_max) $reasons[] = 'Lay>' . number_format($lay_max, 1);
+        } elseif ($lay_min > 0 || $lay_max > 0) {
+            $pending_reasons[] = 'Lay Pending';
         }
 
         $zn_min = floatval(isset($spec_row['zinc_coating_min']) ? $spec_row['zinc_coating_min'] : 0);
@@ -603,7 +610,13 @@ class Qcmodel extends CI_Model
             $reasons[] = 'Surf:' . $surf;
         }
 
-        return array('status' => empty($reasons) ? 'Pass' : 'Fail', 'reasons' => $reasons);
+        if (!empty($reasons)) {
+            return array('status' => 'Fail', 'reasons' => $reasons);
+        }
+        if (!empty($pending_reasons)) {
+            return array('status' => 'Pending', 'reasons' => $pending_reasons);
+        }
+        return array('status' => 'Pass', 'reasons' => array());
     }
 
     public function generate_qc_batch_no()
@@ -682,7 +695,7 @@ class Qcmodel extends CI_Model
         $spec_cache = array();
         $plan_cust_cache = array();
 
-        $summary = array('batches' => array(), 'total_coils' => 0, 'pass' => 0, 'deviation' => 0, 'fail' => 0, 'int_fail' => 0, 'ext_fail' => 0, 'total_wt' => 0.0);
+        $summary = array('batches' => array(), 'total_coils' => 0, 'pass' => 0, 'deviation' => 0, 'fail' => 0, 'int_fail' => 0, 'ext_fail' => 0, 'total_wt' => 0.0, 'incomplete_batches' => 0, 'incomplete_spools' => 0);
         $batches_map = array();
 
         foreach ($coils as &$c) {
@@ -693,6 +706,16 @@ class Qcmodel extends CI_Model
             if ($c['qc_decision'] === 'Pass') $summary['pass']++;
             elseif ($c['qc_decision'] === 'Deviation') $summary['deviation']++;
             else $summary['fail']++;
+
+            $c['missing_inspector'] = (trim((string)($c['inspector_name'] ?? '')) === '');
+            $c['missing_wt']        = (floatval($c['coil_weight'] ?? 0) <= 0);
+            $c['missing_len']       = (floatval($c['length_mtr'] ?? 0) <= 0);
+            $c['missing_dia']       = (floatval($c['finish_size'] ?? 0) <= 0);
+            $c['missing_lay']       = (floatval($c['lay_length'] ?? 0) <= 0);
+            $c['missing_bl']        = (floatval($c['breaking_load_kn'] ?? 0) <= 0 && floatval($c['breaking_load'] ?? 0) <= 0);
+            $c['missing_zinc']      = (strtoupper(trim((string)($c['material_type'] ?? 'GI'))) !== 'SS' && floatval($c['zinc_coating'] ?? 0) <= 0);
+            $c['is_incomplete']     = ($c['missing_inspector'] || $c['missing_wt'] || $c['missing_len'] || $c['missing_dia'] || $c['missing_lay'] || $c['missing_bl']);
+            if ($c['is_incomplete']) $summary['incomplete_spools']++;
 
             // Resolve Plan Customers
             $plid = intval($c['plan_id']);
@@ -748,12 +771,23 @@ class Qcmodel extends CI_Model
                     'shift' => $c['shift'], 'mc_name' => $c['mc_name'], 'plan_code' => $c['plan_code'],
                     'prod_entry_id' => intval($c['prod_entry_id']), 'product_name' => $c['product_name'],
                     'grade_name' => $c['grade_name'], 'construction' => $c['construction'], 'material_type' => $c['material_type'],
+                    'inspector_name' => trim((string)($c['inspector_name'] ?? '')),
+                    'missing_inspector' => $c['missing_inspector'],
+                    'missing_wt_cnt' => 0, 'missing_len_cnt' => 0, 'missing_dia_cnt' => 0,
+                    'missing_lay_cnt' => 0, 'missing_bl_cnt' => 0, 'missing_zinc_cnt' => 0,
+                    'is_incomplete' => false,
                     'plan_customers' => $pl_custs, 'total' => 0, 'pass' => 0, 'dev' => 0, 'fail' => 0, 'wt' => 0.0,
                     'avg_bl_kn' => 0.0, 'bl_sum' => 0.0, 'bl_cnt' => 0
                 );
             }
             $batches_map[$lid]['total']++;
             $batches_map[$lid]['wt'] += floatval($c['coil_weight']);
+            if ($c['missing_wt'])   $batches_map[$lid]['missing_wt_cnt']++;
+            if ($c['missing_len'])  $batches_map[$lid]['missing_len_cnt']++;
+            if ($c['missing_dia'])  $batches_map[$lid]['missing_dia_cnt']++;
+            if ($c['missing_lay'])  $batches_map[$lid]['missing_lay_cnt']++;
+            if ($c['missing_bl'])   $batches_map[$lid]['missing_bl_cnt']++;
+            if ($c['missing_zinc']) $batches_map[$lid]['missing_zinc_cnt']++;
             if ($c['qc_decision'] === 'Pass') $batches_map[$lid]['pass']++;
             elseif ($c['qc_decision'] === 'Deviation') $batches_map[$lid]['dev']++;
             else $batches_map[$lid]['fail']++;
@@ -766,6 +800,8 @@ class Qcmodel extends CI_Model
 
         foreach ($batches_map as &$bm) {
             $bm['avg_bl_kn'] = ($bm['bl_cnt'] > 0) ? round($bm['bl_sum'] / $bm['bl_cnt'], 3) : 0;
+            $bm['is_incomplete'] = ($bm['missing_inspector'] || $bm['missing_wt_cnt'] > 0 || $bm['missing_len_cnt'] > 0 || $bm['missing_dia_cnt'] > 0 || $bm['missing_lay_cnt'] > 0 || $bm['missing_bl_cnt'] > 0);
+            if ($bm['is_incomplete']) $summary['incomplete_batches']++;
         }
         unset($bm);
 
@@ -949,6 +985,9 @@ class Qcmodel extends CI_Model
         if (empty($db_spec) && $gid > 0 && $dia > 0) {
             $db_spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND product_grade = ? AND ABS(size - ?) < 0.01 AND status = 'Active' LIMIT 1", array($gid, $dia))->row_array();
         }
+        if (empty($db_spec) && $dia > 0) {
+            $db_spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_type IN ('RM','Raw Material') AND UPPER(TRIM(material_type)) = ? AND ABS(size - ?) < 0.01 AND status = 'Active' LIMIT 1", array($mat, $dia))->row_array();
+        }
         if (!empty($db_spec)) {
             $spec_source = 'Master Spec ' . $db_spec['spec_code'] . ' (Internal)';
             if ($sup_id > 0) {
@@ -957,7 +996,7 @@ class Qcmodel extends CI_Model
                     $spec_source = 'Master Spec ' . $db_spec['spec_code'] . ' + Supplier Override (' . ($db_ext['supplier_name'] ?: ('#' . $sup_id)) . ')';
                 }
             }
-            // Merge DB Master RM Spec into preset (converting UTS MPa -> kgf/mm2 automatically)
+            // Merge DB Master RM Spec into preset (converting UTS MPa -> kgf/mm2 only when > 500; <= 500 is already kgf/mm2)
             $use = !empty($db_ext) ? $db_ext : $db_spec;
             if (floatval($use['min_size']) > 0) $preset['dia_min'] = floatval($use['min_size']);
             if (floatval($use['max_size']) > 0) $preset['dia_max'] = floatval($use['max_size']);
@@ -970,8 +1009,8 @@ class Qcmodel extends CI_Model
             } elseif (floatval($db_spec['ovality_size_max'] ?? 0) > 0) {
                 $preset['ovality_max'] = floatval($db_spec['ovality_size_max']);
             }
-            if (floatval($use['uts_min']) > 0)  $preset['uts_min'] = round(floatval($use['uts_min']) / 9.80665, 1);
-            if (floatval($use['uts_max']) > 0)  $preset['uts_max'] = round(floatval($use['uts_max']) / 9.80665, 1);
+            if (floatval($use['uts_min']) > 0)  $preset['uts_min'] = (floatval($use['uts_min']) > 500) ? round(floatval($use['uts_min']) / 9.80665, 1) : round(floatval($use['uts_min']), 1);
+            if (floatval($use['uts_max']) > 0)  $preset['uts_max'] = (floatval($use['uts_max']) > 500) ? round(floatval($use['uts_max']) / 9.80665, 1) : round(floatval($use['uts_max']), 1);
             if (intval($use['torsion_min']) > 0) $preset['torsion'] = intval($use['torsion_min']);
             if (floatval($use['ra_min']) > 0)    $preset['ra']      = floatval($use['ra_min']);
             if (floatval($use['zinc_coating_min']) > 0 || $mat === 'SS') $preset['zinc'] = ($mat === 'SS') ? 0 : floatval($use['zinc_coating_min']);
@@ -1209,9 +1248,43 @@ class Qcmodel extends CI_Model
             }
         }
 
-        $sum = array('batches'=>count($batches),'pass_qty'=>0.0,'dev_qty'=>0.0,'rej_qty'=>0.0,'store_qty'=>0.0,'dev_coils'=>0,'rej_coils'=>0);
+        $sum = array('batches'=>count($batches),'pass_qty'=>0.0,'dev_qty'=>0.0,'rej_qty'=>0.0,'store_qty'=>0.0,'dev_coils'=>0,'rej_coils'=>0,'incomplete_batches'=>0);
         foreach ($batches as &$b) {
             $b['coils'] = isset($coils_by_batch[intval($b['id'])]) ? $coils_by_batch[intval($b['id'])] : array();
+            $is_ss = (strtoupper(trim((string)($b['material_type'] ?? 'GI'))) === 'SS');
+            $b['missing_tc']        = (trim((string)($b['tc_no'] ?? '')) === '');
+            $b['missing_heat']      = (trim((string)($b['heat_no'] ?? '')) === '');
+            $b['missing_inspector'] = (trim((string)($b['inspector_name'] ?? '')) === '');
+            $miss_chem_arr = array();
+            if ($b['c_obs'] === null || $b['c_obs'] === '')   $miss_chem_arr[] = 'C';
+            if ($b['mn_obs'] === null || $b['mn_obs'] === '') $miss_chem_arr[] = 'Mn';
+            if ($b['si_obs'] === null || $b['si_obs'] === '') $miss_chem_arr[] = 'Si';
+            if ($is_ss) {
+                if ($b['cr_obs'] === null || $b['cr_obs'] === '') $miss_chem_arr[] = 'Cr';
+                if ($b['ni_obs'] === null || $b['ni_obs'] === '') $miss_chem_arr[] = 'Ni';
+            }
+            $b['missing_chem_fields'] = $miss_chem_arr;
+            $b['missing_chem']        = !empty($miss_chem_arr);
+
+            $m_dia = 0; $m_bl = 0; $m_tor = 0; $m_zn = 0;
+            foreach ($b['coils'] as &$cl) {
+                $cl['missing_dia']     = (floatval($cl['obs_dia'] ?? 0) <= 0);
+                $cl['missing_bl_uts']  = (floatval($cl['breaking_load_kgf'] ?? 0) <= 0 && floatval($cl['uts_kgf_mm2'] ?? 0) <= 0);
+                $cl['missing_torsion'] = (intval($cl['torsion_turns'] ?? 0) <= 0);
+                $cl['missing_zinc']    = (!$is_ss && floatval($cl['zinc_coating'] ?? 0) <= 0);
+                if ($cl['missing_dia'])     $m_dia++;
+                if ($cl['missing_bl_uts'])  $m_bl++;
+                if ($cl['missing_torsion']) $m_tor++;
+                if ($cl['missing_zinc'])    $m_zn++;
+            }
+            unset($cl);
+            $b['coils_missing_dia']     = $m_dia;
+            $b['coils_missing_bl']      = $m_bl;
+            $b['coils_missing_torsion'] = $m_tor;
+            $b['coils_missing_zinc']    = $m_zn;
+            $b['is_incomplete'] = ($b['missing_tc'] || $b['missing_heat'] || $b['missing_inspector'] || $b['missing_chem'] || $m_dia > 0 || $m_bl > 0);
+            if ($b['is_incomplete']) $sum['incomplete_batches']++;
+
             $sum['pass_qty']  += floatval($b['pass_qty']);
             $sum['dev_qty']   += floatval($b['deviation_qty']);
             $sum['rej_qty']   += floatval($b['reject_qty']);

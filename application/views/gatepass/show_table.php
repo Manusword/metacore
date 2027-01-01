@@ -2,6 +2,8 @@
 $sum = isset($summary) ? $summary : array();
 $open_cnt = intval($sum['rgp_out_cnt'] ?? 0) + intval($sum['rgp_partial_cnt'] ?? 0);
 $over_cnt = intval($sum['rgp_overdue_cnt'] ?? 0);
+$due_today_cnt = intval($sum['rgp_due_today_cnt'] ?? 0);
+$inc_cnt = intval($sum['incomplete_cnt'] ?? 0);
 $fmt_dt = function($d) { return (!empty($d) && $d !== '0000-00-00') ? date('d M Y', strtotime($d)) : '-'; };
 $today_ymd = date('Y-m-d');
 ?>
@@ -10,8 +12,11 @@ $today_ymd = date('Y-m-d');
 .gpr-row-overdue td:first-child { border-left: 4px solid #dc2626 !important; }
 .gpr-row-duetoday td { background: rgba(245, 158, 11, 0.11) !important; }
 .gpr-row-duetoday td:first-child { border-left: 4px solid #f59e0b !important; }
+.gpr-row-incomplete td { background: rgba(234, 88, 12, 0.07) !important; }
+.gpr-row-incomplete td:first-child { border-left: 4px solid #ea580c !important; }
 html[data-theme="dark"] .gpr-row-overdue td { background: rgba(220, 38, 38, 0.16) !important; }
 html[data-theme="dark"] .gpr-row-duetoday td { background: rgba(245, 158, 11, 0.18) !important; }
+html[data-theme="dark"] .gpr-row-incomplete td { background: rgba(234, 88, 12, 0.14) !important; }
 .gpr-b-today { background: rgba(245, 158, 11, 0.22); color: #b45309; border: 1px solid rgba(245, 158, 11, 0.5); }
 html[data-theme="dark"] .gpr-b-today { color: #fbbf24; }
 .gpr-due-pill {
@@ -24,6 +29,15 @@ html[data-theme="dark"] .gpr-b-today { color: #fbbf24; }
 html[data-theme="dark"] .gpr-due-pill.over  { background: rgba(220,38,38,0.28); color: #fca5a5; }
 html[data-theme="dark"] .gpr-due-pill.today { background: rgba(245,158,11,0.28); color: #fde68a; }
 html[data-theme="dark"] .gpr-due-pill.ok    { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+.gpr-warn-chip {
+    display: inline-flex; align-items: center; gap: 3px;
+    margin-top: 3px; margin-right: 3px; padding: 2px 6px; border-radius: 5px;
+    font-size: 10px; font-weight: 800; line-height: 1.25; white-space: nowrap;
+    background: #fef3c7; color: #b45309; border: 1px solid #f59e0b;
+}
+.gpr-warn-chip.red { background: #fee2e2; color: #b91c1c; border-color: #ef4444; }
+html[data-theme="dark"] .gpr-warn-chip { background: rgba(245,158,11,0.26); color: #fde68a; border-color: rgba(251,191,36,0.55); }
+html[data-theme="dark"] .gpr-warn-chip.red { background: rgba(220,38,38,0.28); color: #fca5a5; border-color: rgba(248,113,113,0.6); }
 </style>
 <div class="gpr-kpis">
     <div class="gpr-kpi" style="border-left:4px solid #e37209;">
@@ -32,9 +46,11 @@ html[data-theme="dark"] .gpr-due-pill.ok    { background: rgba(56,189,248,0.18);
         <div class="s"><?php echo number_format(floatval($sum['outside_qty'] ?? 0), 2); ?> Pending Qty • <?php echo intval($sum['rgp_partial_cnt'] ?? 0); ?> Partial</div>
     </div>
     <div class="gpr-kpi" style="border-left:4px solid #dc2626;">
-        <div class="k">Overdue RGP (Past Due Date)</div>
-        <div class="v" style="color:<?php echo $over_cnt > 0 ? '#dc2626' : '#16a34a'; ?>;"><?php echo $over_cnt; ?></div>
-        <div class="s">Immediate follow-up required</div>
+        <div class="k">Overdue / Due-Today RGP</div>
+        <div class="v" style="color:<?php echo $over_cnt > 0 ? '#dc2626' : ($due_today_cnt > 0 ? '#d97706' : '#16a34a'); ?>;">
+            <?php echo $over_cnt; ?><?php if ($due_today_cnt > 0): ?> <span style="font-size:13px;color:#d97706;">(+<?php echo $due_today_cnt; ?> Today)</span><?php endif; ?>
+        </div>
+        <div class="s"><?php echo $inc_cnt > 0 ? ('&#9888; ' . $inc_cnt . ' Pass(es) missing Veh/Req/EWB') : 'Immediate follow-up required'; ?></div>
     </div>
     <div class="gpr-kpi" style="border-left:4px solid #d97706;">
         <div class="k">Est. Value Outside Factory</div>
@@ -83,8 +99,14 @@ html[data-theme="dark"] .gpr-due-pill.ok    { background: rgba(56,189,248,0.18);
                         $is_due_today = ($is_open && $exp_raw !== '' && $exp_raw === $today_ymd);
                         $is_overdue   = ($is_open && (!empty($r['is_overdue']) || ($exp_raw !== '' && $exp_raw < $today_ymd)));
                         $rs = $r['return_status'];
+                        $miss_warns = (!empty($r['missing_warnings']) && is_array($r['missing_warnings'])) ? $r['missing_warnings'] : array();
+                        if (empty($miss_warns) && !$is_canc) {
+                            if (trim((string)($r['vehicle_no'] ?? '')) === '' && trim((string)($r['transport_mode'] ?? '')) !== 'Hand Carry / Staff') $miss_warns[] = 'Vehicle No. Missing';
+                            if (trim((string)($r['requested_by'] ?? '')) === '') $miss_warns[] = 'Requester Missing';
+                            if (floatval($r['total_approx_value'] ?? 0) >= 50000 && trim((string)($r['eway_bill_no'] ?? '')) === '') $miss_warns[] = 'E-Way Bill Pending (≥₹50k)';
+                        }
                         $bcls = $is_canc ? 'gpr-b-canc' : ($rs === 'Returned' ? 'gpr-b-ret' : ($is_overdue ? 'gpr-b-over' : ($is_due_today ? 'gpr-b-today' : ($is_rgp ? 'gpr-b-out' : 'gpr-b-nrgp'))));
-                        $row_cls = $is_overdue ? 'gpr-row-overdue' : ($is_due_today ? 'gpr-row-duetoday' : '');
+                        $row_cls = $is_overdue ? 'gpr-row-overdue' : ($is_due_today ? 'gpr-row-duetoday' : (!empty($miss_warns) ? 'gpr-row-incomplete' : ''));
                     ?>
                     <tr class="<?php echo $row_cls; ?>" style="<?php echo $is_canc ? 'opacity:0.55;' : ''; ?>">
                         <td style="white-space:nowrap;">
@@ -109,7 +131,14 @@ html[data-theme="dark"] .gpr-due-pill.ok    { background: rgba(56,189,248,0.18);
                                 </div>
                             <?php endif; ?>
                             <?php if (!empty($r['vehicle_no'])): ?>
-                                <div style="font-size:10.5px;color:var(--erp-text-muted);">Veh: <?php echo htmlspecialchars($r['vehicle_no']); ?></div>
+                                <div style="font-size:10.5px;color:var(--erp-text-muted);margin-top:2px;">Veh: <strong><?php echo htmlspecialchars($r['vehicle_no']); ?></strong><?php echo !empty($r['transport_mode']) ? (' (' . htmlspecialchars($r['transport_mode']) . ')') : ''; ?></div>
+                            <?php endif; ?>
+                            <?php if (!empty($miss_warns)): ?>
+                                <div style="display:flex;flex-wrap:wrap;max-width:215px;white-space:normal;">
+                                    <?php foreach ($miss_warns as $mw): ?>
+                                        <span class="gpr-warn-chip <?php echo stripos($mw, 'E-Way') !== false ? 'red' : ''; ?>">&#9888; <?php echo htmlspecialchars($mw); ?></span>
+                                    <?php endforeach; ?>
+                                </div>
                             <?php endif; ?>
                         </td>
                         <td>

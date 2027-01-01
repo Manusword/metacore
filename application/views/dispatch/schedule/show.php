@@ -111,7 +111,7 @@
     <!-- Orders Table Container -->
     <div class="sch-card">
         <div id="table_show">
-            <?php $this->load->view('dispatch/schedule/show_table', array('res2' => $res2, 'demand_data' => isset($demand_data) ? $demand_data : array())); ?>
+            <?php $this->load->view('dispatch/schedule/show_table', array('res2' => $res2, 'demand_data' => isset($demand_data) ? $demand_data : array(), 'fg_cost_map' => isset($fg_cost_map) ? $fg_cost_map : array(), 'lean_data' => isset($lean_data) ? $lean_data : array())); ?>
         </div>
     </div>
 </div>

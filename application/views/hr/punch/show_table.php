@@ -7,6 +7,7 @@ $totPres   = 0;
 $totAbs    = 0;
 $totRest   = 0;
 $totLate   = 0;
+$totGaps   = 0;
 $totOtHrs  = 0.0;
 
 foreach ($rows as $r) {
@@ -17,6 +18,11 @@ foreach ($rows as $r) {
 
     if (($r['in_status'] ?? '') === 'L' && (int)($r['in_min_late_early'] ?? 0) > 5) {
         $totLate++;
+    }
+    $hasIn  = (!empty($r['in_time']) && strpos((string)$r['in_time'], '0000-00-00') !== 0);
+    $hasOut = (!empty($r['out_time']) && strpos((string)$r['out_time'], '0000-00-00') !== 0);
+    if (($hasIn && !$hasOut) || (in_array($d, ['P', 'HA'], true) && (!$hasIn || !$hasOut))) {
+        $totGaps++;
     }
     $totOtHrs += (float)($r['ot_hours'] ?? 0);
 }
@@ -64,6 +70,10 @@ $rangeText = !empty($date_range_label)
     <div class="hr-kpi-box blue">
         <span class="k-lbl">Total OT Hours</span>
         <span class="k-val"><?= number_format($totOtHrs, 1) ?> h</span>
+    </div>
+    <div class="hr-kpi-box <?= $totGaps > 0 ? 'red' : 'green' ?>">
+        <span class="k-lbl">Incomplete Punches</span>
+        <span class="k-val"><?= $totGaps ?></span>
     </div>
 </div>
 
@@ -130,8 +140,6 @@ $rangeText = !empty($date_range_label)
                 }
                 if ($initials === '') $initials = 'EM';
 
-                $isSevere = ((int)($r['in_min_late_early'] ?? 0) > 180 || (int)($r['out_min_late_early'] ?? 0) > 180);
-
                 $duty = strtoupper(trim((string)($r['duty_type'] ?? '')));
                 $dutyCls = 'blue';
                 if ($duty === 'P') $dutyCls = 'green';
@@ -139,18 +147,24 @@ $rangeText = !empty($date_range_label)
                 elseif ($duty === 'HA' || $duty === 'HL') $dutyCls = 'amber';
                 elseif (in_array($duty, ['R', 'H', 'CL', 'SL', 'EL', 'OL'], true)) $dutyCls = 'purple';
 
+                $missingOut = ($inTime !== '' && $outTime === '');
+                $missingInOut = (in_array($duty, ['P', 'HA'], true) && $inTime === '' && $outTime === '');
+                $shCodeU = strtoupper(trim((string)($r['shift'] ?? '')));
+                $nonStdShift = ($shCodeU !== '' && !in_array($shCodeU, ['A', 'B'], true));
+                $isSevere = ((int)($r['in_min_late_early'] ?? 0) > 180 || (int)($r['out_min_late_early'] ?? 0) > 180 || $missingOut || $missingInOut);
+
                 $inSrc = $inTime !== ''
                     ? ($inTimeMc !== '' ? '<span class="hr-pill blue">Machine</span>' : '<span class="hr-pill muted">Manual</span>')
-                    : '<span class="hr-sub-txt">—</span>';
+                    : ($missingInOut ? '<span class="hr-pill amber">⚠ Time Blank</span>' : '<span class="hr-sub-txt">—</span>');
 
                 $outSrc = $outTime !== ''
                     ? ($outTimeMc !== '' ? '<span class="hr-pill blue">Machine</span>' : '<span class="hr-pill muted">Manual</span>')
-                    : '<span class="hr-sub-txt">—</span>';
+                    : ($missingOut ? '<span class="hr-pill red">⚠ Out Missing</span>' : '<span class="hr-sub-txt">—</span>');
 
                 $inMin = (int)($r['in_min_late_early'] ?? 0);
                 $inSt  = $r['in_status'] ?? '';
                 if ($inTime === '') {
-                    $inBadge = '<span class="hr-sub-txt">—</span>';
+                    $inBadge = $missingInOut ? '<span class="hr-pill amber">⚠ In Blank</span>' : '<span class="hr-sub-txt">—</span>';
                 } elseif ($inSt === 'L' && $inMin > 5) {
                     $inBadge = '<span class="hr-pill red">' . $inMin . 'm Late</span>';
                 } elseif ($inSt === 'E' && $inMin > 0) {
@@ -162,7 +176,9 @@ $rangeText = !empty($date_range_label)
                 $outMin = (int)($r['out_min_late_early'] ?? 0);
                 $outSt  = $r['out_status'] ?? '';
                 if ($outTime === '') {
-                    $outBadge = '<span class="hr-sub-txt">—</span>';
+                    $outBadge = $missingOut
+                        ? '<span class="hr-pill red">⚠ Out Punch Missing</span>'
+                        : ($missingInOut ? '<span class="hr-pill amber">⚠ Out Blank</span>' : '<span class="hr-sub-txt">—</span>');
                 } elseif ($outSt === 'E' && $outMin > 5) {
                     $outBadge = '<span class="hr-pill red">' . $outMin . 'm Early</span>';
                 } elseif ($outSt === 'L' && $outMin > 0) {
@@ -201,7 +217,8 @@ $rangeText = !empty($date_range_label)
                     <span class="hr-sub-txt"><?= htmlspecialchars($r['plant'] ?? '—') ?></span>
                 </td>
                 <td style="white-space:nowrap;">
-                    <strong><?= htmlspecialchars($r['shift'] ?? '—') ?></strong>
+                    <strong>Shift <?= htmlspecialchars($r['shift'] ?? '—') ?></strong>
+                    <?php if ($nonStdShift): ?><span class="hr-pill amber">⚠ Non-A/B</span><?php endif; ?>
                     <?php if (!empty($r['shift_name'])): ?>
                         <span class="hr-sub-txt"><?= htmlspecialchars($r['shift_name']) ?> • <?= htmlspecialchars($r['working_hr'] ?? '') ?>h</span>
                     <?php else: ?>

@@ -1,5 +1,11 @@
 <?php
 $rows = (isset($res2) && is_array($res2)) ? $res2 : array();
+$fg_cost_map = (isset($fg_cost_map) && is_array($fg_cost_map)) ? $fg_cost_map : array();
+if (empty($fg_cost_map)) {
+    $CI_sch =& get_instance();
+    $CI_sch->load->model('Salesmodel');
+    $fg_cost_map = $CI_sch->Salesmodel->get_fg_margin_guard_map(intval($CI_sch->session->userdata('company_id')) ?: 1);
+}
 $queue_by_det = array();
 if (!empty($demand_data['customer_queue'])) {
     foreach ($demand_data['customer_queue'] as $q) {
@@ -66,6 +72,10 @@ $kpi_unplanned_kg = 0.0;
 $kpi_ready_kg = 0.0;
 $kpi_total_amt = 0.0;
 $today_ymd = date('Y-m-d');
+$gap_po_blank_set = array();
+$gap_low_margin_cnt = 0;
+$gap_loss_rate_cnt = 0;
+$gap_rate_blank_cnt = 0;
 
 $prod_grade_summary = array();
 $customer_summary = array();
@@ -103,6 +113,19 @@ foreach ($rows as $r) {
     $kpi_pending_kg += $pend;
     $kpi_total_amt += $amt;
     if ($pend > 0 && $prio === 'Urgent') $kpi_urgent++;
+
+    $raw_po_chk = trim((string)($r['customer_po'] ?? ''));
+    if ($raw_po_chk === '' || preg_match('/^SO-\d{8}/i', $raw_po_chk)) {
+        $gap_po_blank_set[intval($r['schedule_id'])] = true;
+    }
+    $r_rate_v = floatval($r['rate'] ?? 0);
+    $r_mfg_v  = isset($fg_cost_map[$pid]['mfg_cost_kg']) ? floatval($fg_cost_map[$pid]['mfg_cost_kg']) : 0.0;
+    if ($r_rate_v <= 0) {
+        $gap_rate_blank_cnt++;
+    } elseif ($r_mfg_v > 0) {
+        if ($r_rate_v < $r_mfg_v) $gap_loss_rate_cnt++;
+        elseif ((($r_rate_v - $r_mfg_v) / $r_rate_v) * 100.0 < 10.0) $gap_low_margin_cnt++;
+    }
 
     $qinfo = isset($queue_by_det[$did]) ? $queue_by_det[$did] : array();
     $fstat = isset($qinfo['flow_status']) ? $qinfo['flow_status'] : ($pend <= 0 ? 'Dispatched' : 'Unplanned');
@@ -243,6 +266,7 @@ foreach ($rows as $r) {
     if (!isset($customer_po_tree[$cid]['pos'][$po_uid])) {
         $customer_po_tree[$cid]['pos'][$po_uid] = array(
             'schedule_id'      => $sch_id_v,
+            'raw_po_no'        => $po_no_lbl,
             'po_no'            => $po_no_lbl !== '' ? $po_no_lbl : ('SCH-' . $sch_id_v),
             'po_date'          => !empty($r['customer_po_date']) ? $r['customer_po_date'] : '',
             'earliest_due'     => !empty($r['to_date']) ? $r['to_date'] : '',
@@ -429,18 +453,41 @@ ksort($grade_summary);
     .scht-pct-high { background: rgba(34,197,94,0.18); color: var(--erp-green); border: 1px solid rgba(34,197,94,0.45); }
     .scht-pct-mid  { background: rgba(245,158,11,0.18); color: var(--erp-amber); border: 1px solid rgba(245,158,11,0.45); }
     .scht-pct-low  { background: rgba(239,68,68,0.18); color: var(--erp-red); border: 1px solid rgba(239,68,68,0.45); }
+    .scht-warn-badge {
+        display: inline-flex; align-items: center; gap: 3px;
+        padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 800;
+        line-height: 1.3; white-space: nowrap;
+    }
+    .scht-warn-red {
+        background: rgba(239, 68, 68, 0.15); color: var(--erp-red, #dc2626);
+        border: 1px solid rgba(239, 68, 68, 0.48);
+    }
+    .scht-warn-amber {
+        background: rgba(245, 158, 11, 0.16); color: var(--erp-amber, #d97706);
+        border: 1px solid rgba(245, 158, 11, 0.50);
+    }
+    .scht-warn-green {
+        background: rgba(34, 197, 94, 0.14); color: var(--erp-green, #16a34a);
+        border: 1px solid rgba(34, 197, 94, 0.42);
+    }
+    .scht-gap-banner {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 9px 14px; margin-bottom: 12px; border-radius: 9px;
+        background: rgba(245, 158, 11, 0.11); border: 1px solid rgba(245, 158, 11, 0.42);
+        border-left: 4px solid #e37209; font-size: 12px; color: var(--erp-text-strong);
+    }
 </style>
 
 <!-- KPI Summary Strip -->
 <div class="scht-kpis">
     <div class="scht-kpi cyan">
         <div class="scht-kpi-lbl">Total Order Qty</div>
-        <div class="scht-kpi-val"><?php echo number_format($kpi_order_kg, 1); ?> <small>Kg</small></div>
+        <div class="scht-kpi-val"><?php echo ind_num($kpi_order_kg, 1); ?> <small>Kg</small></div>
         <div class="scht-kpi-sub"><?php echo $total_po_count; ?> POs &bull; <?php echo $kpi_orders; ?> Lines &bull; <?php echo count($customer_summary); ?> Customers</div>
     </div>
     <div class="scht-kpi green">
         <div class="scht-kpi-lbl">Total Supplied (%)</div>
-        <div class="scht-kpi-val" style="color:var(--erp-green);"><?php echo $overall_supply_pct; ?>% <small style="font-size:12px; color:var(--erp-text-muted);">(<?php echo number_format($kpi_sent_kg, 1); ?> Kg)</small></div>
+        <div class="scht-kpi-val" style="color:var(--erp-green);"><?php echo $overall_supply_pct; ?>% <small style="font-size:12px; color:var(--erp-text-muted);">(<?php echo ind_num($kpi_sent_kg, 1); ?> Kg)</small></div>
         <div style="margin-top:5px;">
             <div style="width:100%; height:7px; background:var(--erp-surface-3); border-radius:999px; overflow:hidden;">
                 <div style="width:<?php echo $overall_supply_pct; ?>%; height:100%; background:linear-gradient(90deg, #e37209, #22c55e); border-radius:999px;"></div>
@@ -449,7 +496,7 @@ ksort($grade_summary);
     </div>
     <div class="scht-kpi">
         <div class="scht-kpi-lbl">Pending Balance</div>
-        <div class="scht-kpi-val" style="color:var(--erp-accent-text);"><?php echo number_format($kpi_pending_kg, 1); ?> <small>Kg</small></div>
+        <div class="scht-kpi-val" style="color:var(--erp-accent-text);"><?php echo ind_num($kpi_pending_kg, 1); ?> <small>Kg</small></div>
         <div class="scht-kpi-sub">Remaining: <b><?php echo round(max(0, 100 - $overall_supply_pct), 1); ?>%</b> &bull; <?php echo $kpi_urgent; ?> Urgent</div>
     </div>
     <div class="scht-kpi red">
@@ -458,14 +505,27 @@ ksort($grade_summary);
             <span style="color:var(--erp-green);"><?php echo $kpi_planned_lines; ?> Planned</span> /
             <span style="color:var(--erp-red);"><?php echo $kpi_unplanned_lines; ?> Unplanned</span>
         </div>
-        <div class="scht-kpi-sub">FG Ready: <b style="color:var(--erp-green);"><?php echo number_format($kpi_ready_kg, 1); ?> Kg</b></div>
+        <div class="scht-kpi-sub">FG Ready: <b style="color:var(--erp-green);"><?php echo ind_num($kpi_ready_kg, 1); ?> Kg</b></div>
     </div>
     <div class="scht-kpi amber">
         <div class="scht-kpi-lbl">Total Order Value</div>
-        <div class="scht-kpi-val">₹<?php echo number_format($kpi_total_amt, 0); ?></div>
+        <div class="scht-kpi-val">₹<?php echo ind_num($kpi_total_amt, 0); ?></div>
         <div class="scht-kpi-sub"><?php echo count($prod_grade_summary); ?> Product+Grade combos</div>
     </div>
 </div>
+
+<?php $gap_po_blank_cnt = count($gap_po_blank_set); if ($gap_po_blank_cnt > 0 || $gap_loss_rate_cnt > 0 || $gap_low_margin_cnt > 0 || $gap_rate_blank_cnt > 0) { ?>
+<div class="scht-gap-banner">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
+        <strong>⚠ Order Book Completeness &amp; Margin Guard Alert:</strong>
+        <?php if ($gap_po_blank_cnt > 0) { ?><span class="scht-warn-badge scht-warn-red">⚠ PO No Blank / Pending: <?php echo $gap_po_blank_cnt; ?> Order(s)</span><?php } ?>
+        <?php if ($gap_loss_rate_cnt > 0) { ?><span class="scht-warn-badge scht-warn-red">⚠ Below Mfg Cost (LOSS): <?php echo $gap_loss_rate_cnt; ?> Line(s)</span><?php } ?>
+        <?php if ($gap_low_margin_cnt > 0) { ?><span class="scht-warn-badge scht-warn-amber">⚠ Low Margin (&lt;10%): <?php echo $gap_low_margin_cnt; ?> Line(s)</span><?php } ?>
+        <?php if ($gap_rate_blank_cnt > 0) { ?><span class="scht-warn-badge scht-warn-red">⚠ Rate Blank (₹0): <?php echo $gap_rate_blank_cnt; ?> Line(s)</span><?php } ?>
+    </div>
+    <span style="font-size:11px; color:var(--erp-text-muted);">Click <b>✏ Edit PO</b> on flagged orders to update Customer PO No. or review commercial rate.</span>
+</div>
+<?php } ?>
 
 <!-- Visual Supply Analytics Charts (Total PO % Donut + PO-Wise Supply Bar Chart) -->
 <?php if (!empty($rows)) { ?>
@@ -540,9 +600,9 @@ ksort($grade_summary);
                     <?php } ?>
                 </div>
                 <div class="d-flex align-items-center flex-wrap" style="gap:14px; font-size:12px;">
-                    <div>Order: <b style="color:var(--erp-text-strong);"><?php echo number_format($cnode['order_qty'], 2); ?> Kg</b></div>
-                    <div>Sent: <b style="color:var(--erp-green);"><?php echo number_format($cnode['send_qty'], 2); ?> Kg</b></div>
-                    <div>Pending: <b style="color:<?php echo ($cnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($cnode['rem_qty'], 2); ?> Kg</b></div>
+                    <div>Order: <b style="color:var(--erp-text-strong);"><?php echo ind_num($cnode['order_qty'], 2); ?> Kg</b></div>
+                    <div>Sent: <b style="color:var(--erp-green);"><?php echo ind_num($cnode['send_qty'], 2); ?> Kg</b></div>
+                    <div>Pending: <b style="color:<?php echo ($cnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo ind_num($cnode['rem_qty'], 2); ?> Kg</b></div>
                     <div class="d-flex align-items-center" style="gap:6px;">
                         <div class="scht-bar-bg" style="width:90px; height:8px;"><div class="scht-bar-fill" style="width:<?php echo $c_pct; ?>%;"></div></div>
                         <span class="scht-pct-pill <?php echo $c_pcls; ?>"><?php echo $c_pct; ?>%</span>
@@ -556,18 +616,23 @@ ksort($grade_summary);
                 $po_dt_s = (!empty($pnode['po_date']) && $pnode['po_date'] !== '0000-00-00') ? date('d M Y', strtotime($pnode['po_date'])) : '-';
                 $po_due_s = (!empty($pnode['earliest_due']) && $pnode['earliest_due'] !== '0000-00-00') ? date('d M Y', strtotime($pnode['earliest_due'])) : '-';
             ?>
-            <div class="scht-po-card">
+            <div class="scht-po-card" style="<?php echo ($pnode['raw_po_no'] === '') ? 'border-left:3.5px solid #ef4444;' : ''; ?>">
                 <div class="scht-po-hdr">
                     <div>
-                        <span style="font-family:monospace; font-size:13.5px; font-weight:800; color:#e37209;">📄 PO #<?php echo htmlspecialchars($pnode['po_no']); ?></span>
+                        <span style="font-family:monospace; font-size:13.5px; font-weight:800; color:#e37209;">📄 <?php echo ($pnode['raw_po_no'] !== '') ? ('PO #' . htmlspecialchars($pnode['po_no'])) : ('Order #' . intval($pnode['schedule_id'])); ?></span>
+                        <?php if ($pnode['raw_po_no'] === '') { ?>
+                            <span class="scht-warn-badge scht-warn-red" style="margin-left:6px;" title="Customer PO No. was left blank — click Edit PO to attach Customer PO">⚠ PO No Blank</span>
+                        <?php } elseif (preg_match('/^SO-\d{8}/i', $pnode['raw_po_no'])) { ?>
+                            <span class="scht-warn-badge scht-warn-amber" style="margin-left:6px;" title="Booked on temporary internal SO number — attach formal Customer PO when received">⚠ Temp SO (PO Pending)</span>
+                        <?php } ?>
                         <span style="font-size:11.5px; color:var(--erp-text-muted); margin-left:8px;">
                             Date: <b><?php echo $po_dt_s; ?></b> &bull; Due: <b><?php echo $po_due_s; ?></b> &bull; <?php echo count($pnode['items']); ?> Item<?php echo (count($pnode['items']) > 1 ? 's' : ''); ?>
                         </span>
                     </div>
                     <div class="d-flex align-items-center flex-wrap" style="gap:10px; font-size:11.5px;">
-                        <span>Ord: <b><?php echo number_format($pnode['order_qty'], 1); ?></b></span>
-                        <span style="color:var(--erp-green);">Sent: <b><?php echo number_format($pnode['send_qty'], 1); ?></b></span>
-                        <span style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">Rem: <b><?php echo number_format($pnode['rem_qty'], 1); ?></b></span>
+                        <span>Ord: <b><?php echo ind_num($pnode['order_qty'], 1); ?></b></span>
+                        <span style="color:var(--erp-green);">Sent: <b><?php echo ind_num($pnode['send_qty'], 1); ?></b></span>
+                        <span style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">Rem: <b><?php echo ind_num($pnode['rem_qty'], 1); ?></b></span>
                         <div class="d-flex align-items-center" style="gap:5px;">
                             <div class="scht-bar-bg" style="width:100px; height:8px;"><div class="scht-bar-fill" style="width:<?php echo $po_pct; ?>%;"></div></div>
                             <span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>%</span>
@@ -590,6 +655,7 @@ ksort($grade_summary);
                                 <th class="text-center" style="width:36px;">#</th>
                                 <th>Rope / Strand Product</th>
                                 <th class="text-center">Grade</th>
+                                <th class="text-right">Rate &amp; Margin</th>
                                 <th class="text-center">Due Date</th>
                                 <th class="text-right">Order (Kg)</th>
                                 <th class="text-right">Dispatched (Kg)</th>
@@ -635,13 +701,35 @@ ksort($grade_summary);
                                     <?php } ?>
                                 </td>
                                 <td class="text-center"><span class="scht-mat-ss"><?php echo htmlspecialchars($it['grade_name'] ?: '-'); ?></span></td>
+                                <?php
+                                    $it_pid_m = intval($it['product_id']);
+                                    $it_rt_m  = floatval($it['rate'] ?? 0);
+                                    $it_mfg_m = isset($fg_cost_map[$it_pid_m]['mfg_cost_kg']) ? floatval($fg_cost_map[$it_pid_m]['mfg_cost_kg']) : 0.0;
+                                    $it_mg_html = '';
+                                    if ($it_rt_m <= 0) {
+                                        $it_mg_html = '<span class="scht-warn-badge scht-warn-red">⚠ Rate Blank</span>';
+                                    } elseif ($it_mfg_m > 0) {
+                                        $it_mpct = round((($it_rt_m - $it_mfg_m) / $it_rt_m) * 100.0, 1);
+                                        if ($it_rt_m < $it_mfg_m) {
+                                            $it_mg_html = '<span class="scht-warn-badge scht-warn-red" title="Mfg Cost: ₹' . ind_num($it_mfg_m, 2) . '/Kg">⚠ LOSS ' . $it_mpct . '%</span>';
+                                        } elseif ($it_mpct < 10.0) {
+                                            $it_mg_html = '<span class="scht-warn-badge scht-warn-amber" title="Mfg Cost: ₹' . ind_num($it_mfg_m, 2) . '/Kg">⚠ Low Margin +' . $it_mpct . '%</span>';
+                                        } else {
+                                            $it_mg_html = '<span class="scht-warn-badge scht-warn-green" title="Mfg Cost: ₹' . ind_num($it_mfg_m, 2) . '/Kg">+' . $it_mpct . '%</span>';
+                                        }
+                                    }
+                                ?>
+                                <td class="text-right" style="white-space:nowrap;">
+                                    <div style="font-weight:700; color:var(--erp-text-strong);">₹<?php echo ind_num($it_rt_m, 2); ?></div>
+                                    <?php if ($it_mg_html !== '') echo '<div style="margin-top:2px;">' . $it_mg_html . '</div>'; ?>
+                                </td>
                                 <td class="text-center" style="white-space:nowrap;">
                                     <span style="font-weight:700; color:<?php echo $i_over ? 'var(--erp-red)' : 'var(--erp-text-strong)'; ?>;"><?php echo $i_due; ?></span>
                                     <?php if ($i_over) echo '<div style="font-size:9.5px;color:var(--erp-red);font-weight:800;">OVERDUE</div>'; ?>
                                 </td>
-                                <td class="text-right font-weight-bold"><?php echo number_format($io, 2); ?><?php if ($io_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($io_m) . ' mtr</div>'; ?></td>
-                                <td class="text-right font-weight-bold" style="color:var(--erp-green) !important;"><?php echo number_format($is, 2); ?><?php if ($is_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($is_m) . ' mtr</div>'; ?></td>
-                                <td class="text-right font-weight-bold" style="color:<?php echo ($ir > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($ir, 2); ?><?php if ($ir_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($ir_m) . ' mtr</div>'; ?></td>
+                                <td class="text-right font-weight-bold"><?php echo ind_num($io, 2); ?><?php if ($io_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($io_m) . ' mtr</div>'; ?></td>
+                                <td class="text-right font-weight-bold" style="color:var(--erp-green) !important;"><?php echo ind_num($is, 2); ?><?php if ($is_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($is_m) . ' mtr</div>'; ?></td>
+                                <td class="text-right font-weight-bold" style="color:<?php echo ($ir > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo ind_num($ir, 2); ?><?php if ($ir_m > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($ir_m) . ' mtr</div>'; ?></td>
                                 <td class="text-center" style="white-space:nowrap;">
                                     <div class="scht-bar-bg" style="width:76px; height:7px;"><div class="scht-bar-fill" style="width:<?php echo $ipct; ?>%;"></div></div>
                                     <span class="scht-pct-pill <?php echo $ipcls; ?>" style="margin-left:4px; padding:1px 6px; font-size:10.5px;"><?php echo $ipct; ?>%</span>
@@ -654,10 +742,10 @@ ksort($grade_summary);
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colspan="4" class="text-right">PO #<?php echo htmlspecialchars($pnode['po_no']); ?> Total:</td>
-                                <td class="text-right"><?php echo number_format($pnode['order_qty'], 2); ?><?php if ($po_ord_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($po_ord_mtr) . ' mtr</div>'; ?></td>
-                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($pnode['send_qty'], 2); ?><?php if ($po_snd_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($po_snd_mtr) . ' mtr</div>'; ?></td>
-                                <td class="text-right" style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo number_format($pnode['rem_qty'], 2); ?><?php if ($po_rem_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format($po_rem_mtr) . ' mtr</div>'; ?></td>
+                                <td colspan="5" class="text-right"><?php echo ($pnode['raw_po_no'] !== '') ? ('PO #' . htmlspecialchars($pnode['po_no'])) : ('Order #' . intval($pnode['schedule_id'])); ?> Total:</td>
+                                <td class="text-right"><?php echo ind_num($pnode['order_qty'], 2); ?><?php if ($po_ord_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($po_ord_mtr) . ' mtr</div>'; ?></td>
+                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo ind_num($pnode['send_qty'], 2); ?><?php if ($po_snd_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($po_snd_mtr) . ' mtr</div>'; ?></td>
+                                <td class="text-right" style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo ind_num($pnode['rem_qty'], 2); ?><?php if ($po_rem_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($po_rem_mtr) . ' mtr</div>'; ?></td>
                                 <td class="text-center"><span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>% Supplied</span></td>
                                 <td></td>
                             </tr>
@@ -719,7 +807,7 @@ ksort($grade_summary);
                                 <div style="margin-top:3px;">
                                     <button type="button" class="scht-des-pill"
                                             onclick="openProductDesignModal(<?php echo intval($pg_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($pg_des['design_code'] . ' • ' . $pg['pname'])); ?>')">
-                                        🌳 <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> • <?php echo intval($pg_des['total_wires']); ?>w • <?php echo number_format((float)$pg_des['calc_wt_per_mtr_gm'], 2); ?> g/m)
+                                        🌳 <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> • <?php echo intval($pg_des['total_wires']); ?>w • <?php echo ind_num((float)$pg_des['calc_wt_per_mtr_gm'], 2); ?> g/m)
                                     </button>
                                 </div>
                             <?php } ?>
@@ -742,25 +830,25 @@ ksort($grade_summary);
                             $pg_wt_gm = !empty($pg_des) ? floatval($pg_des['calc_wt_per_mtr_gm'] ?? 0) : 0;
                             $pg_mtr = function($kg) use ($pg_wt_gm) {
                                 if ($pg_wt_gm <= 0 || floatval($kg) <= 0) return '';
-                                return '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . number_format((floatval($kg) * 1000.0) / $pg_wt_gm) . ' mtr</div>';
+                                return '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num((floatval($kg) * 1000.0) / $pg_wt_gm) . ' mtr</div>';
                             };
                         ?>
-                        <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($pg['order_qty'], 2); ?><?php echo $pg_mtr($pg['order_qty']); ?></td>
-                        <td class="text-right" style="color:var(--erp-green); font-weight:600;"><?php echo number_format($pg['send_qty'], 2); ?><?php echo $pg_mtr($pg['send_qty']); ?></td>
+                        <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo ind_num($pg['order_qty'], 2); ?><?php echo $pg_mtr($pg['order_qty']); ?></td>
+                        <td class="text-right" style="color:var(--erp-green); font-weight:600;"><?php echo ind_num($pg['send_qty'], 2); ?><?php echo $pg_mtr($pg['send_qty']); ?></td>
                         <td class="text-right" style="font-weight:800; color:<?php echo ($pg['rem_qty'] > 0) ? 'var(--erp-accent-text)' : 'var(--erp-green)'; ?>;">
-                            <?php echo number_format($pg['rem_qty'], 2); ?><?php echo $pg_mtr($pg['rem_qty']); ?>
+                            <?php echo ind_num($pg['rem_qty'], 2); ?><?php echo $pg_mtr($pg['rem_qty']); ?>
                         </td>
-                        <td class="text-right" style="color:var(--erp-green); font-weight:700;"><?php echo number_format($pg['fg_stock'], 2); ?><?php echo $pg_mtr($pg['fg_stock']); ?></td>
+                        <td class="text-right" style="color:var(--erp-green); font-weight:700;"><?php echo ind_num($pg['fg_stock'], 2); ?><?php echo $pg_mtr($pg['fg_stock']); ?></td>
                         <td class="text-right" style="color:var(--erp-cyan); font-weight:700;">
-                            <?php echo number_format($pg['plan_rem'], 2); ?><?php echo $pg_mtr($pg['plan_rem']); ?>
+                            <?php echo ind_num($pg['plan_rem'], 2); ?><?php echo $pg_mtr($pg['plan_rem']); ?>
                             <?php if (!empty($pg['plan_codes'])) { ?>
                                 <div style="font-size:10px; color:var(--erp-text-muted); font-weight:500;"><?php echo htmlspecialchars(implode(', ', $pg['plan_codes'])); ?></div>
                             <?php } ?>
                         </td>
                         <td class="text-right" style="font-weight:800; color:<?php echo ($pg['net_shortage'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
-                            <?php echo ($pg['net_shortage'] > 0) ? (number_format($pg['net_shortage'], 2) . ' Kg' . $pg_mtr($pg['net_shortage'])) : 'Covered ✓'; ?>
+                            <?php echo ($pg['net_shortage'] > 0) ? (ind_num($pg['net_shortage'], 2) . ' Kg' . $pg_mtr($pg['net_shortage'])) : 'Covered ✓'; ?>
                         </td>
-                        <td class="text-right" style="font-weight:600;">₹<?php echo number_format($pg['amt'], 0); ?></td>
+                        <td class="text-right" style="font-weight:600;">₹<?php echo ind_num($pg['amt'], 0); ?></td>
                         <td class="text-center">
                             <?php if ($pg['net_shortage'] <= 0 && !empty($pg['plan_codes'])) { ?>
                                 <span class="scht-st scht-st-ready">✓ Planned</span>
@@ -777,13 +865,13 @@ ksort($grade_summary);
                 <tfoot>
                     <tr>
                         <td colspan="4" class="text-right" style="color:var(--erp-accent-text) !important;">GRAND TOTAL:</td>
-                        <td class="text-right"><?php echo number_format($pg_t_ord, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($pg_t_snd, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-accent-text) !important;"><?php echo number_format($pg_t_rem, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($pg_t_fg, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-cyan) !important;"><?php echo number_format($pg_t_pl, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-red) !important;"><?php echo number_format($pg_t_sh, 2); ?> Kg</td>
-                        <td class="text-right">₹<?php echo number_format($pg_t_amt, 0); ?></td>
+                        <td class="text-right"><?php echo ind_num($pg_t_ord, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-green) !important;"><?php echo ind_num($pg_t_snd, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-accent-text) !important;"><?php echo ind_num($pg_t_rem, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-green) !important;"><?php echo ind_num($pg_t_fg, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-cyan) !important;"><?php echo ind_num($pg_t_pl, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-red) !important;"><?php echo ind_num($pg_t_sh, 2); ?> Kg</td>
+                        <td class="text-right">₹<?php echo ind_num($pg_t_amt, 0); ?></td>
                         <td></td>
                     </tr>
                 </tfoot>
@@ -847,17 +935,17 @@ ksort($grade_summary);
                                 <span style="color:var(--erp-text-muted);">-</span>
                             <?php } ?>
                         </td>
-                        <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($cs['order_qty'], 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-green); font-weight:600;"><?php echo number_format($cs['send_qty'], 2); ?></td>
+                        <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo ind_num($cs['order_qty'], 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-green); font-weight:600;"><?php echo ind_num($cs['send_qty'], 2); ?></td>
                         <td class="text-right" style="font-weight:800; color:<?php echo ($cs['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;">
-                            <?php echo number_format($cs['rem_qty'], 2); ?>
+                            <?php echo ind_num($cs['rem_qty'], 2); ?>
                         </td>
                         <td class="text-center" style="white-space:nowrap;">
                             <div class="scht-bar-bg"><div class="scht-bar-fill" style="width:<?php echo $pct; ?>%;"></div></div>
                             <span style="font-size:11px; font-weight:700; margin-left:4px;"><?php echo $pct; ?>%</span>
                         </td>
-                        <td class="text-right" style="font-weight:600;">₹<?php echo number_format($cs['amt'], 0); ?></td>
-                        <td class="text-right" style="font-weight:700; color:var(--erp-accent-text);">₹<?php echo number_format($cs['pend_amt'], 0); ?></td>
+                        <td class="text-right" style="font-weight:600;">₹<?php echo ind_num($cs['amt'], 0); ?></td>
+                        <td class="text-right" style="font-weight:700; color:var(--erp-accent-text);">₹<?php echo ind_num($cs['pend_amt'], 0); ?></td>
                         <td style="white-space:nowrap;">
                             <?php echo !empty($cs['earliest_due']) ? date('d M Y', strtotime($cs['earliest_due'])) : '-'; ?>
                         </td>
@@ -873,12 +961,12 @@ ksort($grade_summary);
                 <tfoot>
                     <tr>
                         <td colspan="4" class="text-right" style="color:var(--erp-accent-text) !important;">GRAND TOTAL:</td>
-                        <td class="text-right"><?php echo number_format($cs_ord, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($cs_snd, 2); ?></td>
-                        <td class="text-right" style="color:var(--erp-red) !important;"><?php echo number_format($cs_rem, 2); ?></td>
+                        <td class="text-right"><?php echo ind_num($cs_ord, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-green) !important;"><?php echo ind_num($cs_snd, 2); ?></td>
+                        <td class="text-right" style="color:var(--erp-red) !important;"><?php echo ind_num($cs_rem, 2); ?></td>
                         <td></td>
-                        <td class="text-right">₹<?php echo number_format($cs_amt, 0); ?></td>
-                        <td class="text-right" style="color:var(--erp-accent-text) !important;">₹<?php echo number_format($cs_pamt, 0); ?></td>
+                        <td class="text-right">₹<?php echo ind_num($cs_amt, 0); ?></td>
+                        <td class="text-right" style="color:var(--erp-accent-text) !important;">₹<?php echo ind_num($cs_pamt, 0); ?></td>
                         <td colspan="2"></td>
                     </tr>
                 </tfoot>
@@ -954,7 +1042,15 @@ ksort($grade_summary);
                         <td>
                             <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['cname']); ?></div>
                             <div style="font-size:11px; color:var(--erp-text-muted);">
-                                PO: <b style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($r['customer_po']); ?></b>
+                                <?php $r_po_trim = trim((string)($r['customer_po'] ?? '')); ?>
+                                <?php if ($r_po_trim !== '') { ?>
+                                    PO: <b style="color:var(--erp-accent-text);"><?php echo htmlspecialchars($r_po_trim); ?></b>
+                                    <?php if (preg_match('/^SO-\d{8}/i', $r_po_trim)) { ?>
+                                        <span class="scht-warn-badge scht-warn-amber" style="margin-left:3px;">⚠ PO Pending</span>
+                                    <?php } ?>
+                                <?php } else { ?>
+                                    <span class="scht-warn-badge scht-warn-red">⚠ PO No Blank</span>
+                                <?php } ?>
                                 &bull; <?php echo !empty($r['customer_po_date']) ? date('d M', strtotime($r['customer_po_date'])) : '-'; ?>
                             </div>
                         </td>
@@ -962,8 +1058,23 @@ ksort($grade_summary);
                             <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['pname']); ?></div>
                             <div style="font-size:11px; color:var(--erp-cyan); font-weight:600;">
                                 Grade: <?php echo htmlspecialchars($r['grade_name'] ?: '-'); ?>
-                                <span style="color:var(--erp-text-muted); font-weight:400;"> &bull; <?php echo htmlspecialchars($r['packing_type']); ?></span>
+                                <span style="color:var(--erp-text-muted); font-weight:400;"> &bull; <?php echo htmlspecialchars($r['packing_type']); ?> &bull; Rate: <b>₹<?php echo ind_num(floatval($r['rate'] ?? 0), 2); ?>/Kg</b></span>
                             </div>
+                            <?php
+                                $ln_pid_m = intval($r['product_id']);
+                                $ln_rt_m  = floatval($r['rate'] ?? 0);
+                                $ln_mfg_m = isset($fg_cost_map[$ln_pid_m]['mfg_cost_kg']) ? floatval($fg_cost_map[$ln_pid_m]['mfg_cost_kg']) : 0.0;
+                                if ($ln_rt_m <= 0) {
+                                    echo '<div style="margin-top:3px;"><span class="scht-warn-badge scht-warn-red">⚠ Rate Blank</span></div>';
+                                } elseif ($ln_mfg_m > 0) {
+                                    $ln_mpct = round((($ln_rt_m - $ln_mfg_m) / $ln_rt_m) * 100.0, 1);
+                                    if ($ln_rt_m < $ln_mfg_m) {
+                                        echo '<div style="margin-top:3px;"><span class="scht-warn-badge scht-warn-red">⚠ LOSS Rate (' . $ln_mpct . '% vs Mfg ₹' . ind_num($ln_mfg_m, 2) . ')</span></div>';
+                                    } elseif ($ln_mpct < 10.0) {
+                                        echo '<div style="margin-top:3px;"><span class="scht-warn-badge scht-warn-amber">⚠ Low Margin (+' . $ln_mpct . '% vs Mfg ₹' . ind_num($ln_mfg_m, 2) . ')</span></div>';
+                                    }
+                                }
+                            ?>
                             <?php if (!empty($row_des)) { ?>
                                 <div style="margin-top:3px;">
                                     <button type="button" class="scht-des-pill"
@@ -986,12 +1097,12 @@ ksort($grade_summary);
                                 $line_sm = ($line_mtr > 0 && $ord > 0) ? ($line_mtr * ($sent / $ord)) : 0;
                                 $line_rm = ($line_mtr > 0) ? max(0, $line_mtr - $line_sm) : 0;
                             ?>
-                            <b><?php echo number_format($ord, 1); ?></b> /
-                            <span style="color:var(--erp-green);"><?php echo number_format($sent, 1); ?></span> /
-                            <b style="color:<?php echo ($pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo number_format($pend, 1); ?></b>
+                            <b><?php echo ind_num($ord, 1); ?></b> /
+                            <span style="color:var(--erp-green);"><?php echo ind_num($sent, 1); ?></span> /
+                            <b style="color:<?php echo ($pend > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?>;"><?php echo ind_num($pend, 1); ?></b>
                             <?php if ($line_mtr > 0): ?>
                                 <div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">
-                                    <?php echo number_format($line_mtr); ?> / <?php echo number_format($line_sm); ?> / <?php echo number_format($line_rm); ?> mtr
+                                    <?php echo ind_num($line_mtr); ?> / <?php echo ind_num($line_sm); ?> / <?php echo ind_num($line_rm); ?> mtr
                                 </div>
                             <?php endif; ?>
                             <div style="margin-top:3px;">
@@ -1009,7 +1120,7 @@ ksort($grade_summary);
                                 }
                                 ?>
                                 <div style="font-size:10.5px; color:var(--erp-cyan); font-weight:700; margin-top:3px;"><?php echo htmlspecialchars(implode(', ', $pcodes)); ?></div>
-                                <div style="font-size:10px; color:var(--erp-text-muted);">Order Allocated: <b><?php echo number_format($exp_alloc_qty, 1); ?> Kg</b></div>
+                                <div style="font-size:10px; color:var(--erp-text-muted);">Order Allocated: <b><?php echo ind_num($exp_alloc_qty, 1); ?> Kg</b></div>
                             <?php } else { ?>
                                 <span class="scht-st <?php echo $st_cls; ?>"><?php echo htmlspecialchars($fstat); ?></span>
                                 <?php if ($pend > 0 && !empty($open_pool)) {
@@ -1025,9 +1136,9 @@ ksort($grade_summary);
                             <?php if ($pend <= 0) { ?>
                                 <span style="color:var(--erp-green); font-weight:700;">Done</span>
                             <?php } elseif ($ready_alloc >= $pend) { ?>
-                                <span style="color:var(--erp-green); font-weight:700;">Ready: <?php echo number_format($ready_alloc, 1); ?> Kg</span>
+                                <span style="color:var(--erp-green); font-weight:700;">Ready: <?php echo ind_num($ready_alloc, 1); ?> Kg</span>
                             <?php } elseif ($ready_alloc > 0) { ?>
-                                <span style="color:var(--erp-amber); font-weight:700;">Partial: <?php echo number_format($ready_alloc, 1); ?> Kg</span>
+                                <span style="color:var(--erp-amber); font-weight:700;">Partial: <?php echo ind_num($ready_alloc, 1); ?> Kg</span>
                             <?php } else { ?>
                                 <span style="color:var(--erp-text-muted);">Waiting Prod.</span>
                             <?php } ?>
@@ -1084,20 +1195,20 @@ ksort($grade_summary);
                                 <td style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($gs['grade_name']); ?></td>
                                 <td class="text-center"><span class="<?php echo ($gs['mat_tag'] === 'SS') ? 'scht-mat-ss' : 'scht-mat-gi'; ?>"><?php echo $gs['mat_tag']; ?></span></td>
                                 <td class="text-center"><?php echo intval($gs['items']); ?></td>
-                                <td class="text-right" style="font-weight:700;"><?php echo number_format($gs['order_qty'], 2); ?></td>
-                                <td class="text-right" style="color:var(--erp-green);"><?php echo number_format($gs['send_qty'], 2); ?></td>
-                                <td class="text-right" style="font-weight:800; color:var(--erp-accent-text);"><?php echo number_format($gs['rem_qty'], 2); ?></td>
-                                <td class="text-right">₹<?php echo number_format($gs['amt'], 0); ?></td>
+                                <td class="text-right" style="font-weight:700;"><?php echo ind_num($gs['order_qty'], 2); ?></td>
+                                <td class="text-right" style="color:var(--erp-green);"><?php echo ind_num($gs['send_qty'], 2); ?></td>
+                                <td class="text-right" style="font-weight:800; color:var(--erp-accent-text);"><?php echo ind_num($gs['rem_qty'], 2); ?></td>
+                                <td class="text-right">₹<?php echo ind_num($gs['amt'], 0); ?></td>
                             </tr>
                         <?php } ?>
                         </tbody>
                         <tfoot>
                             <tr>
                                 <td colspan="3" class="text-right">TOTAL:</td>
-                                <td class="text-right"><?php echo number_format($g_ord, 2); ?></td>
-                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo number_format($g_snd, 2); ?></td>
-                                <td class="text-right" style="color:var(--erp-accent-text) !important;"><?php echo number_format($g_rem, 2); ?></td>
-                                <td class="text-right">₹<?php echo number_format($g_amt, 0); ?></td>
+                                <td class="text-right"><?php echo ind_num($g_ord, 2); ?></td>
+                                <td class="text-right" style="color:var(--erp-green) !important;"><?php echo ind_num($g_snd, 2); ?></td>
+                                <td class="text-right" style="color:var(--erp-accent-text) !important;"><?php echo ind_num($g_rem, 2); ?></td>
+                                <td class="text-right">₹<?php echo ind_num($g_amt, 0); ?></td>
                             </tr>
                         </tfoot>
                         <?php } ?>
@@ -1124,9 +1235,9 @@ ksort($grade_summary);
                             <tr>
                                 <td style="font-weight:800; color:<?php echo $pcol; ?>;"><?php echo $pname_k; ?></td>
                                 <td class="text-center"><?php echo intval($ps_v['cnt']); ?></td>
-                                <td class="text-right"><?php echo number_format($ps_v['order_qty'], 2); ?></td>
-                                <td class="text-right" style="font-weight:700; color:<?php echo $pcol; ?>;"><?php echo number_format($ps_v['rem_qty'], 2); ?></td>
-                                <td class="text-right">₹<?php echo number_format($ps_v['amt'], 0); ?></td>
+                                <td class="text-right"><?php echo ind_num($ps_v['order_qty'], 2); ?></td>
+                                <td class="text-right" style="font-weight:700; color:<?php echo $pcol; ?>;"><?php echo ind_num($ps_v['rem_qty'], 2); ?></td>
+                                <td class="text-right">₹<?php echo ind_num($ps_v['amt'], 0); ?></td>
                             </tr>
                         <?php } ?>
                     </tbody>

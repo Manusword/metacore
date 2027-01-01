@@ -197,7 +197,8 @@ class Pomodel extends CI_Model
         $has_rmqc = $this->db->table_exists('qc_rm_inspection');
 
         $sql = "
-            SELECT CAST(D.poid AS UNSIGNED) AS po_id,
+            SELECT PED.po_entry_id AS po_id,
+                   PED.po_entry_details_id,
                    D.details_id, D.product_invoice_entry_id AS invoice_id, D.invoice_no, D.invoice_date,
                    D.product_id, CAST(COALESCE(NULLIF(D.net,''),'0') AS DECIMAL(14,2)) AS inv_qty,
                    D.qc_check, D.lotno,
@@ -211,10 +212,11 @@ class Pomodel extends CI_Model
                    COALESCE(Q.reject_qty, 0) AS reject_qty" : "") . "
             FROM product_invoice_entry_details D
             INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            INNER JOIN po_entry_details PED ON PED.po_entry_details_id = CAST(COALESCE(NULLIF(D.poid,''),'0') AS UNSIGNED)
             LEFT JOIN product P ON P.product_id = D.product_id
             " . ($has_rmqc ? "LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND COALESCE(Q.status,'Active') = 'Active'" : "") . "
             WHERE COALESCE(I.status, 'Active') = 'Active'
-              AND CAST(COALESCE(NULLIF(D.poid,''),'0') AS UNSIGNED) IN ($in_list)
+              AND PED.po_entry_id IN ($in_list)
             ORDER BY D.details_id ASC
         ";
         $rows = $this->db->query($sql)->result_array();
@@ -335,7 +337,8 @@ class Pomodel extends CI_Model
 
         $inv_lines = $this->db->query("
             SELECT D.*, I.product_invoice_save_no, I.product_invoice_save_date, I.invoice_no AS hdr_inv_no,
-                   I.invoice_date AS hdr_inv_date, I.vehicle_no, I.eway_bill_no, I.gate_pass_no,
+                   I.invoice_date AS hdr_inv_date, I.vehicle_no, I.lr_no, I.transport_mode,
+                   I.eway_bill_no, I.gate_pass_no, I.ext_weight_bridge, I.int_weight_bridge, I.diff_weight_bridge,
                    I.grandtotal AS inv_grandtotal, I.status AS inv_status,
                    COALESCE(P.name, CONCAT('Product #', D.product_id)) AS pname,
                    COALESCE(P.product_type, '') AS product_type,
@@ -348,11 +351,12 @@ class Pomodel extends CI_Model
                    Q.reject_coils, Q.reject_qty, Q.posted_store_qty, Q.remarks AS qc_remarks" : "") . "
             FROM product_invoice_entry_details D
             INNER JOIN product_invoice_entry I ON I.product_invoice_entry_id = D.product_invoice_entry_id
+            INNER JOIN po_entry_details PED ON PED.po_entry_details_id = CAST(COALESCE(NULLIF(D.poid,''),'0') AS UNSIGNED)
             LEFT JOIN product P ON P.product_id = D.product_id
             LEFT JOIN unit U ON U.unit_id = D.unitname_id
             " . ($has_rmqc ? "LEFT JOIN qc_rm_inspection Q ON Q.invoice_details_id = D.details_id AND COALESCE(Q.status,'Active') = 'Active'" : "") . "
             WHERE COALESCE(I.status, 'Active') = 'Active'
-              AND CAST(COALESCE(NULLIF(D.poid,''),'0') AS UNSIGNED) = ?
+              AND PED.po_entry_id = ?
             ORDER BY I.invoice_date ASC, I.product_invoice_entry_id ASC, D.details_id ASC
         ", array($po_id))->result_array();
 

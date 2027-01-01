@@ -133,8 +133,8 @@ class Storemodel extends CI_Model
             }
             //check product is exits or not
             $res = $this->get_stock_product_lot_grade($product_id,$lotno,$grade);
-            if (empty($res) && $task === "SUB" && $lotno !== '') {
-                // If deducting with an explicit Heat/Lot tag against legacy blank-lot stock, match largest positive row for this product/grade
+            if (empty($res) && $lotno !== '' && ($task === "SUB" || ($task === "ADD" && stripos((string)$comment, 'Reversed') !== false))) {
+                // If deducting (or reversing a prior deduction) against legacy/fallback lot stock, match largest row for this product/grade
                 $fb_stock = $this->db->order_by('recive_stock_level', 'DESC')
                                      ->get_where('product_stock', array('product_id' => $product_id, 'product_grade_id' => $grade))
                                      ->row_array();
@@ -143,7 +143,7 @@ class Storemodel extends CI_Model
                                          ->get_where('product_stock', array('product_id' => $product_id))
                                          ->row_array();
                 }
-                if (!empty($fb_stock) && floatval($fb_stock['recive_stock_level']) > 0) {
+                if (!empty($fb_stock) && ($task === "ADD" || floatval($fb_stock['recive_stock_level']) > 0)) {
                     $lotno = $fb_stock['lotno'];
                     $grade = $fb_stock['product_grade_id'];
                     $res = array($fb_stock);
@@ -1151,6 +1151,7 @@ class Storemodel extends CI_Model
             no_of_coils INT(11) NOT NULL DEFAULT 0,
             weight DECIMAL(12,2) NOT NULL DEFAULT 0.00,
             unit INT(11) NOT NULL DEFAULT 1,
+            lot_no VARCHAR(100) NOT NULL DEFAULT '',
             remarks TEXT NULL,
             save_by VARCHAR(50) NOT NULL DEFAULT '',
             save_date DATETIME NULL DEFAULT NULL,
@@ -1174,7 +1175,8 @@ class Storemodel extends CI_Model
             'spec_label'      => "VARCHAR(255) NOT NULL DEFAULT '' AFTER product_id",
             'spool_coil'      => "VARCHAR(40) NOT NULL DEFAULT 'Coil' AFTER oil",
             'product_type_id' => "INT(11) NOT NULL DEFAULT 0 AFTER grade_id",
-            'remarks'         => "TEXT NULL AFTER unit",
+            'lot_no'          => "VARCHAR(100) NOT NULL DEFAULT '' AFTER unit",
+            'remarks'         => "TEXT NULL AFTER lot_no",
             'update_by'       => "VARCHAR(50) NOT NULL DEFAULT '' AFTER save_date",
             'update_date'     => "DATETIME NULL DEFAULT NULL AFTER update_by",
         );
@@ -1210,7 +1212,7 @@ class Storemodel extends CI_Model
         $this->ensure_stock_inout_table();
         $sql="
                     SELECT 
-                    A.stock_inout_id,A.inout,A.in_from,A.out_to,A.entry_date,A.stock_dept,A.size,A.dia,A.oil,A.grade_id,A.no_of_coils,A.weight,A.unit,
+                    A.stock_inout_id,A.inout,A.in_from,A.out_to,A.entry_date,A.stock_dept,A.spec_label,A.size,A.dia,A.oil,A.spool_coil,A.grade_id,A.no_of_coils,A.weight,A.unit,A.lot_no,A.remarks,A.save_date,
                     P.product_id,P.name as pname,P.size as psize,
                     G.name as gname,
                     U.name as uname

@@ -75,9 +75,10 @@ class Po extends CI_Controller {
 			
 			// 3. Last purchase from this supplier in product_invoice_entry_details
 			$this_sup_query = $this->db->query("
-				SELECT d.price as rate, d.discount as disc, d.net as qty, d.unitname_id, d.invoice_date as po_date, d.invoice_no as po_no, d.poid 
+				SELECT d.price as rate, d.discount as disc, d.net as qty, d.unitname_id, d.invoice_date as po_date, d.invoice_no as po_no, d.poid, COALESCE(ped.po_entry_id, 0) AS resolved_po_id
 				FROM product_invoice_entry_details AS d
 				INNER JOIN product_invoice_entry AS pie ON pie.product_invoice_entry_id = d.product_invoice_entry_id
+				LEFT JOIN po_entry_details AS ped ON ped.po_entry_details_id = CAST(COALESCE(NULLIF(d.poid,''),'0') AS UNSIGNED)
 				WHERE d.supplier_id = ? AND d.product_id = ? AND pie.status = 'Active' $date_filter_sql
 				ORDER BY d.details_id DESC LIMIT 1
 			", $this_sup_params);
@@ -85,9 +86,10 @@ class Po extends CI_Controller {
 			
 			// Last purchase from other suppliers in product_invoice_entry_details
 			$other_sup_query = $this->db->query("
-				SELECT d.price as rate, d.discount as disc, d.net as qty, d.unitname_id, d.invoice_date as po_date, d.invoice_no as po_no, d.poid, d.supplier_id 
+				SELECT d.price as rate, d.discount as disc, d.net as qty, d.unitname_id, d.invoice_date as po_date, d.invoice_no as po_no, d.poid, COALESCE(ped.po_entry_id, 0) AS resolved_po_id, d.supplier_id
 				FROM product_invoice_entry_details AS d
 				INNER JOIN product_invoice_entry AS pie ON pie.product_invoice_entry_id = d.product_invoice_entry_id
+				LEFT JOIN po_entry_details AS ped ON ped.po_entry_details_id = CAST(COALESCE(NULLIF(d.poid,''),'0') AS UNSIGNED)
 				WHERE d.supplier_id != ? AND d.product_id = ? AND pie.status = 'Active' $date_filter_sql
 				ORDER BY d.details_id DESC LIMIT 1
 			", $other_sup_params);
@@ -106,7 +108,7 @@ class Po extends CI_Controller {
 				$product_unit = !empty($this_sup_data[0]['unitname_id']) ? $this_sup_data[0]['unitname_id'] : $base_unit;
 				$rate_net = (float)$rate - ((float)$rate * (float)$rate_disc / 100);
 				
-				$poid = $this_sup_data[0]['poid'];
+				$poid = intval($this_sup_data[0]['resolved_po_id']);
 				$pcc_img_status = ($poid > 0) ? $this->Pomodel->get_pcc_image_details_with_id($poid) : 'NO';
 			} elseif (!empty($other_sup_data)) {
 				$rate = $other_sup_data[0]['rate'];
@@ -114,7 +116,7 @@ class Po extends CI_Controller {
 				$product_unit = !empty($other_sup_data[0]['unitname_id']) ? $other_sup_data[0]['unitname_id'] : $base_unit;
 				$rate_net = (float)$rate - ((float)$rate * (float)$rate_disc / 100);
 				
-				$poid = $other_sup_data[0]['poid'];
+				$poid = intval($other_sup_data[0]['resolved_po_id']);
 				$pcc_img_status = ($poid > 0) ? $this->Pomodel->get_pcc_image_details_with_id($poid) : 'NO';
 			} else {
 				$rate = ($base_purchase_rate > 0) ? $base_purchase_rate : '';

@@ -63,7 +63,7 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
         <div>
             <h3 class="dh-title">🩺 Factory Data Health &amp; Missing-Data Control Center</h3>
-            <div class="dh-sub">Production, Energy, Attendance, QC, Plan, Store, PO &amp; Maintenance — कहाँ डेटा मिसिंग है, कैसे भरना है, और 1-Click Fix। Last scan: <?php echo date('d-M-Y h:i A', strtotime($scan['scanned_at'])); ?></div>
+            <div class="dh-sub">Purchase/GRN, Store/Gate Pass, Production/BOM, RM &amp; FG QC/CAPA, Sales/Dispatch &amp; HR/Maintenance/DWM — कहाँ डेटा मिसिंग है, कैसे भरना है, और 1-Click Fix। Last scan: <?php echo date('d-M-Y h:i A', strtotime($scan['scanned_at'])); ?></div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-sm btn-primary" onclick="showPage('Datahealth/index')">🔄 Re-scan Now</button>
@@ -123,11 +123,24 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
     </div>
 
     <div class="dh-card">
-        <div style="margin-bottom:8px;">
-            <span class="dh-chip active" data-f="all" onclick="dhFilter('all', this)">All Checks (<?php echo count($groups); ?>)</span>
-            <span class="dh-chip" data-f="red" onclick="dhFilter('red', this)">🔴 Red only</span>
-            <span class="dh-chip" data-f="amber" onclick="dhFilter('amber', this)">🟠 Amber only</span>
-            <span class="dh-chip" data-f="ok" onclick="dhFilter('ok', this)">✅ Clean</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div>
+                <span class="dh-chip active" data-f="all" onclick="dhFilter('all', this)">All Checks (<?php echo count($groups); ?>)</span>
+                <span class="dh-chip" data-f="red" onclick="dhFilter('red', this)">🔴 Red only</span>
+                <span class="dh-chip" data-f="amber" onclick="dhFilter('amber', this)">🟠 Amber only</span>
+                <span class="dh-chip" data-f="ok" onclick="dhFilter('ok', this)">✅ Clean</span>
+            </div>
+            <div>
+                <select id="dh_dept_sel" class="form-control form-control-sm" style="min-width:210px; background:var(--erp-surface-2); color:var(--erp-text-strong); border-color:var(--erp-border); font-weight:600;" onchange="dhApplyFilters()">
+                    <option value="all">🏢 All 6 Departments / Modules</option>
+                    <option value="purchase">1. Purchase &amp; GRN</option>
+                    <option value="store">2. Store &amp; Gate Pass</option>
+                    <option value="production">3. Production &amp; BOM</option>
+                    <option value="qc">4. Quality Control &amp; ISO/CAPA</option>
+                    <option value="sales">5. Sales &amp; Dispatch</option>
+                    <option value="hrmaint">6. HR, Maintenance, Energy &amp; DWM</option>
+                </select>
+            </div>
         </div>
         <div style="overflow-x:auto;">
             <table class="dh-tbl">
@@ -147,8 +160,16 @@ foreach ($groups as $g) { if ($g['bad'] > 0) $modules[$g['module']] = true; }
                 <?php endif; ?>
                 <?php foreach ($groups as $i => $g):
                     $st = $g['bad'] === 0 ? 'ok' : $g['sev'];
+                    $mlow = strtolower((string)$g['module']);
+                    $dept_tag = 'hrmaint';
+                    if (strpos($mlow, 'purchase') !== false || strpos($mlow, 'po') !== false || strpos($mlow, 'grn') !== false) $dept_tag = 'purchase';
+                    elseif (strpos($mlow, 'store') !== false || strpos($mlow, 'gate pass') !== false) $dept_tag = 'store';
+                    elseif (strpos($mlow, 'Sales') !== false || strpos($mlow, 'sales') !== false || strpos($mlow, 'dispatch') !== false) $dept_tag = 'sales';
+                    elseif (strpos($mlow, 'qc') !== false || strpos($mlow, 'capa') !== false) {
+                        $dept_tag = (strpos($mlow, 'production') !== false) ? 'production' : 'qc';
+                    } elseif (strpos($mlow, 'production') !== false || strpos($mlow, 'design') !== false || strpos($mlow, 'bom') !== false) $dept_tag = 'production';
                 ?>
-                    <tr class="dh-grp <?php echo $st; ?>" data-sev="<?php echo $st; ?>" onclick="$('#dh_det_<?php echo $i; ?>').toggle()">
+                    <tr class="dh-grp <?php echo $st; ?>" data-sev="<?php echo $st; ?>" data-dept="<?php echo $dept_tag; ?>" onclick="$('#dh_det_<?php echo $i; ?>').toggle()">
                         <td class="dh-mod"><?php echo htmlspecialchars($g['module']); ?></td>
                         <td><b style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($g['what']); ?></b></td>
                         <td class="text-center">
@@ -235,13 +256,22 @@ function dhMsg(ok, text) {
     var m = $('#dh_msg');
     m.removeClass('ok err').addClass(ok ? 'ok' : 'err').text(text).show();
 }
+var dhCurSev = 'all';
 function dhFilter(f, el) {
+    dhCurSev = f;
     $('.dh-chip').removeClass('active'); $(el).addClass('active');
+    dhApplyFilters();
+}
+function dhApplyFilters() {
+    var d = $('#dh_dept_sel').val() || 'all';
+    $('.dh-tbl tr.dh-det').hide();
     $('.dh-tbl tr.dh-grp').each(function () {
         var s = $(this).data('sev');
-        $(this).toggle(f === 'all' || s === f);
+        var dept = $(this).data('dept');
+        var okSev = (dhCurSev === 'all' || s === dhCurSev);
+        var okDept = (d === 'all' || dept === d);
+        $(this).toggle(okSev && okDept);
     });
-    if (f !== 'all') $('.dh-tbl tr.dh-det').hide();
 }
 function dhRun(rule) {
     var label = rule === 'all' ? 'सभी Safe Auto-Fill नियम' : 'यह Auto-Fill नियम';

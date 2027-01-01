@@ -262,7 +262,12 @@ $top_rs_val  = !empty($by_reason) ? reset($by_reason) : 0;
                     <td><?php echo htmlspecialchars($rr['op_name'] ?: $rr['operator_id'] ?: '—'); ?></td>
                     <td class="text-right"><?php echo number_format($outk, 2); ?></td>
                     <td class="text-right" style="font-weight:800; color:var(--erp-red);"><?php echo number_format($sck, 2); ?> Kg</td>
-                    <td class="text-right" style="font-weight:700;"><?php echo number_format($spct, 2); ?>%</td>
+                    <td class="text-right" style="font-weight:700; white-space:nowrap;">
+                        <?php echo number_format($spct, 2); ?>%
+                        <?php if ($spct > 5): ?>
+                            <span class="scl-pill yard" style="margin-left:4px;">&#9888; High Scrap</span>
+                        <?php endif; ?>
+                    </td>
                     <td class="text-center">
                         <a href="<?php echo base_url('index.php/Welcome/home?Production/rope_pro_add/' . (int)$rr['entry_id']); ?>" class="scl-act edit">✏ Edit Run</a>
                     </td>

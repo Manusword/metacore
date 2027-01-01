@@ -551,7 +551,8 @@ class Qc extends CI_Controller
 		$spec_id       = intval($this->input->post('spec_id'));
 		$customer_id   = intval($this->input->post('customer_id'));
 		$entry_date    = trim((string)$this->input->post('entry_date')) ?: date('Y-m-d');
-		$shift         = trim((string)$this->input->post('shift')) ?: 'A';
+		$sh_clean      = strtoupper(trim(preg_replace('/^shift\s*/i', '', (string)$this->input->post('shift'))));
+		$shift         = ($sh_clean === 'B') ? 'B' : 'A';
 		$mc_no         = intval($this->input->post('mc_no'));
 		$product_id    = intval($this->input->post('product_id'));
 		$product_grade = intval($this->input->post('product_grade'));
@@ -865,6 +866,11 @@ class Qc extends CI_Controller
 	} //function close
 
 	public function test1_save()
+	{
+		$this->log_test_save();
+	}
+
+	public function save_long_test()
 	{
 		$this->log_test_save();
 	}

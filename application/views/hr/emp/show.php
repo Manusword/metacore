@@ -3,13 +3,22 @@ $rows_init = isset($res2) && is_array($res2) ? $res2 : array();
 $units_list = $this->Base->get_all_contractor_code();
 
 $k_total = count($rows_init);
-$k_active = 0; $k_mr = 0; $k_pf = 0; $k_esi = 0; $k_ctc = 0.0;
+$k_active = 0; $k_mr = 0; $k_pf = 0; $k_esi = 0; $k_ctc = 0.0; $k_gaps = 0;
 foreach ($rows_init as $er) {
     if (($er['active'] ?? '') === 'Active') $k_active++;
     if (($er['mater_roll'] ?? '') === 'Yes') $k_mr++;
     if (($er['pf_ded'] ?? '') === 'Yes') $k_pf++;
     if (($er['esic_ded'] ?? '') === 'Yes') $k_esi++;
     $k_ctc += floatval($er['current_total_ctc'] ?? 0);
+    $sh_c = strtoupper(trim((string)($er['current_shift'] ?? '')));
+    if (intval($er['draft_entry'] ?? 0) === 1
+        || trim((string)($er['aadhar_no'] ?? '')) === ''
+        || trim((string)($er['bank_account_no'] ?? '')) === ''
+        || trim((string)($er['mob'] ?? '')) === ''
+        || floatval($er['current_total_ctc'] ?? 0) <= 0
+        || !in_array($sh_c, array('A', 'B'), true)) {
+        $k_gaps++;
+    }
 }
 
 $report_tabs = array(
@@ -152,8 +161,13 @@ html[data-theme="dark"] .el-p-blue  { color: #93c5fd; }
         </div>
         <div class="el-kpi" style="border-left:4px solid #d97706;">
             <div class="k">Monthly CTC Sum</div>
-            <div class="v">₹<?php echo number_format($k_ctc, 0); ?></div>
+            <div class="v">₹<?php echo ind_num($k_ctc, 0); ?></div>
             <div class="s">Current listed employees</div>
+        </div>
+        <div class="el-kpi" style="border-left:4px solid <?php echo $k_gaps > 0 ? '#dc2626' : '#16a34a'; ?>;">
+            <div class="k">Incomplete KYC / Profile</div>
+            <div class="v" style="color:<?php echo $k_gaps > 0 ? '#dc2626' : '#16a34a'; ?>;"><?php echo ind_num($k_gaps); ?></div>
+            <div class="s"><?php echo $k_gaps > 0 ? '⚠ Highlighted in list' : 'All KYC & Shift A/B complete'; ?></div>
         </div>
     </div>
 

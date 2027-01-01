@@ -67,7 +67,7 @@
                                     <option value="">-- Select FG Product --</option>
                                     <?php foreach ($fg_products as $p): ?>
                                         <option value="<?php echo $p['product_id']; ?>" data-name="<?php echo htmlspecialchars($p['name']); ?>" data-rate="<?php echo $p['sales_rate']; ?>">
-                                            <?php echo htmlspecialchars($p['name']); ?> (Rate: ₹<?php echo number_format($p['sales_rate'], 2); ?>)
+                                            <?php echo htmlspecialchars($p['name']); ?> (Rate: ₹<?php echo ind_num($p['sales_rate'], 2); ?>)
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
@@ -202,13 +202,13 @@
                                 <td><b><?php echo htmlspecialchars($c['costing_no']); ?></b></td>
                                 <td><?php echo htmlspecialchars($c['costing_date']); ?></td>
                                 <td><b><?php echo htmlspecialchars($c['product_name']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($c['grade_name'] . ' ' . $c['construction']); ?></small></td>
-                                <td>₹<?php echo number_format($c['rm_cost_per_kg'], 2); ?></td>
-                                <td>₹<?php echo number_format($c['scrap_cost_per_kg'], 2); ?> <small>(<?php echo $c['scrap_loss_pct']; ?>%)</small></td>
-                                <td>₹<?php echo number_format($c['power_cost_per_kg'], 2); ?></td>
-                                <td>₹<?php echo number_format($c['labour_cost_per_kg'] + $c['packing_reel_per_kg'] + $c['overhead_per_kg'], 2); ?></td>
-                                <td><b style="color:var(--erp-cyan);">₹<?php echo number_format($c['total_mfg_cost_per_kg'], 2); ?></b></td>
-                                <td><b style="color:var(--erp-accent-text);">₹<?php echo number_format($c['suggested_sale_rate'], 2); ?></b></td>
-                                <td>₹<?php echo number_format($c['actual_sale_rate'], 2); ?></td>
+                                <td>₹<?php echo ind_num($c['rm_cost_per_kg'], 2); ?></td>
+                                <td>₹<?php echo ind_num($c['scrap_cost_per_kg'], 2); ?> <small>(<?php echo $c['scrap_loss_pct']; ?>%)</small></td>
+                                <td>₹<?php echo ind_num($c['power_cost_per_kg'], 2); ?></td>
+                                <td>₹<?php echo ind_num($c['labour_cost_per_kg'] + $c['packing_reel_per_kg'] + $c['overhead_per_kg'], 2); ?></td>
+                                <td><b style="color:var(--erp-cyan);">₹<?php echo ind_num($c['total_mfg_cost_per_kg'], 2); ?></b></td>
+                                <td><b style="color:var(--erp-accent-text);">₹<?php echo ind_num($c['suggested_sale_rate'], 2); ?></b></td>
+                                <td>₹<?php echo ind_num($c['actual_sale_rate'], 2); ?></td>
                                 <td><button type="button" class="btn btn-xs btn-outline-danger" onclick="delCosting(<?php echo $c['id']; ?>)">Del</button></td>
                             </tr>
                         <?php endforeach; endif; ?>

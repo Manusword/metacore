@@ -18,12 +18,25 @@ if (!empty($prod_ids) && $this->db->table_exists('qc_log_test')) {
     }
 }
 $pending_fg_qc_cnt = 0;
+$cnt_no_plan = 0;
+$cnt_no_rpm_eff = 0;
+$cnt_no_lot = 0;
+$cnt_hi_scrap = 0;
+$cnt_no_down_reason = 0;
 foreach ($rows as $rr) {
     $st_tmp = !empty($rr['stock_target']) ? $rr['stock_target'] : 'FG';
     if ($st_tmp === 'FG' && empty($qc_done_map[intval($rr['entry_id'] ?? 0)])) {
         $pending_fg_qc_cnt++;
     }
+    if (intval($rr['plan_id'] ?? 0) <= 0) $cnt_no_plan++;
+    if (floatval($rr['mc_speed'] ?? 0) <= 0 || floatval($rr['wt_mt'] ?? 0) <= 0 || floatval($rr['eff_per'] ?? 0) <= 0) $cnt_no_rpm_eff++;
+    if (trim((string)($rr['rm_heat_nos'] ?? '')) === '') $cnt_no_lot++;
+    $rr_kg  = floatval($rr['total_qty'] ?? 0);
+    $rr_scr = floatval($rr['scrap_qty'] ?? 0);
+    if (($rr_kg + $rr_scr) > 0 && (($rr_scr / ($rr_kg + $rr_scr)) * 100) > 5) $cnt_hi_scrap++;
+    if (floatval($rr['down_time'] ?? 0) > 0 && trim((string)($rr['down_reason'] ?? '')) === '') $cnt_no_down_reason++;
 }
+$total_gap_flags = $cnt_no_plan + $cnt_no_rpm_eff + $cnt_no_lot + $cnt_hi_scrap + $cnt_no_down_reason;
 
 $tot_kg = 0; $tot_fg_kg = 0; $tot_wip_kg = 0;
 $tot_mtrs = 0; $tot_tgt_mtrs = 0;
@@ -153,15 +166,45 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
         border: 1px solid rgba(14,165,233,0.35);
     }
     html[data-theme="dark"] .prt-lot-pill { color: #7dd3fc; }
+    .prt-warn-badge {
+        display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 5px;
+        font-size: 10px; font-weight: 800; line-height: 1.25; white-space: nowrap;
+    }
+    .prt-warn-red {
+        background: #fee2e2; color: #b91c1c; border: 1px solid #f87171;
+    }
+    html[data-theme="dark"] .prt-warn-red {
+        background: rgba(239, 68, 68, 0.24); color: #fecaca; border-color: rgba(248, 113, 113, 0.58);
+    }
+    .prt-warn-amber {
+        background: #fef3c7; color: #b45309; border: 1px solid #fbbf24;
+    }
+    html[data-theme="dark"] .prt-warn-amber {
+        background: rgba(245, 158, 11, 0.24); color: #fde68a; border-color: rgba(251, 191, 36, 0.58);
+    }
 </style>
 
 <?php if ($pending_fg_qc_cnt > 0): ?>
-<div style="margin-bottom:12px; padding:9px 14px; border-radius:9px; border:1px solid #ef4444; background:rgba(239,68,68,0.12); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-    <div style="font-size:12.5px; font-weight:800; color:#dc2626;">
+<div style="margin-bottom:10px; padding:9px 14px; border-radius:9px; border:1px solid #ef4444; background:rgba(239,68,68,0.12); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+    <div style="font-size:12.5px; font-weight:800; color:var(--erp-red);">
         &#128308; <?php echo $pending_fg_qc_cnt; ?> FG Production Run(s) Pending Spool QC Inspection
         <span style="font-weight:600; color:var(--erp-text); margin-left:6px;">(Click <b>⏳ QC Pending</b> on any highlighted row to complete Spool QC)</span>
     </div>
     <a href="<?php echo base_url('index.php/Welcome/home?Qc/long_test_add'); ?>" class="prt-qcpend-btn">Open Spool QC Entry &rarr;</a>
+</div>
+<?php endif; ?>
+
+<?php if ($total_gap_flags > 0): ?>
+<div style="margin-bottom:12px; padding:9px 14px; border-radius:9px; border:1px solid rgba(245,158,11,0.55); background:rgba(245,158,11,0.10); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; font-size:12px;">
+        <strong style="color:var(--erp-text-strong); margin-right:4px;">&#9888; Incomplete Entry Highlights:</strong>
+        <?php if ($cnt_no_plan > 0): ?><span class="prt-warn-badge prt-warn-red">&#9888; No Plan: <?php echo $cnt_no_plan; ?></span><?php endif; ?>
+        <?php if ($cnt_no_rpm_eff > 0): ?><span class="prt-warn-badge prt-warn-amber">&#9888; RPM/Eff Missing: <?php echo $cnt_no_rpm_eff; ?></span><?php endif; ?>
+        <?php if ($cnt_no_lot > 0): ?><span class="prt-warn-badge prt-warn-amber">&#9888; Lot Missing: <?php echo $cnt_no_lot; ?></span><?php endif; ?>
+        <?php if ($cnt_hi_scrap > 0): ?><span class="prt-warn-badge prt-warn-red">&#9888; High Scrap (&gt;5%): <?php echo $cnt_hi_scrap; ?></span><?php endif; ?>
+        <?php if ($cnt_no_down_reason > 0): ?><span class="prt-warn-badge prt-warn-red">&#9888; Downtime Reason Missing: <?php echo $cnt_no_down_reason; ?></span><?php endif; ?>
+    </div>
+    <a href="<?php echo base_url('index.php/Welcome/home?Datahealth/index'); ?>" class="prt-act-edit" style="padding:3px 10px;">Open Data Health &rarr;</a>
 </div>
 <?php endif; ?>
 
@@ -245,8 +288,13 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                         $r_scr = floatval($r['scrap_qty'] ?? 0);
                         $r_rpm = floatval($r['mc_speed'] ?? 0);
                         $r_plan_id = intval($r['plan_id'] ?? 0);
+                        $r_lot_str = trim((string)($r['rm_heat_nos'] ?? ''));
+                        $r_down_hrs = floatval($r['down_time'] ?? 0);
+                        $r_down_rsn = trim((string)($r['down_reason'] ?? ''));
                         $flag_plan = ($r_plan_id <= 0);
                         $flag_rpm  = ($r_rpm <= 0 || $r_wt <= 0);
+                        $flag_lot  = ($r_lot_str === '');
+                        $flag_down_reason = ($r_down_hrs > 0 && $r_down_rsn === '');
                         $flag_out  = false; $out_msg = '';
                         if ($r_mtr > 0 && $r_kg > 0 && $r_wt > 0) {
                             $exp_kg = ($r_mtr * $r_wt) / 1000.0;
@@ -282,38 +330,56 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                 </div>
                                 <?php if (!empty($r['mc_stage'])) { ?><div class="prt-muted"><?php echo htmlspecialchars($r['mc_stage']); ?></div><?php } ?>
                             </td>
-                            <td<?php if ($flag_plan) echo ' class="prt-flag-red" title="No Production Plan linked — please verify"'; ?>>
+                            <td<?php if ($flag_plan) echo ' class="prt-flag-red" title="No Production Plan linked (plan_id = 0) — click Edit to link Plan"'; ?>>
                                 <?php if (!empty($r['plan_code'])) { ?>
                                     <div style="font-weight:700; color: var(--erp-cyan);"><?php echo htmlspecialchars($r['plan_code']); ?></div>
+                                <?php } elseif ($r_plan_id > 0) { ?>
+                                    <div style="font-weight:700; color: var(--erp-cyan);">P<?php echo $r_plan_id; ?></div>
                                 <?php } else { ?>
-                                    <div class="prt-muted">Direct</div>
+                                    <div><span class="prt-warn-badge prt-warn-red">&#9888; No Plan</span></div>
+                                    <div class="prt-muted" style="margin-top:2px;">Direct Entry</div>
                                 <?php } ?>
                                 <?php if (!empty($r['customer_name'])) { ?><div class="prt-muted"><?php echo htmlspecialchars($r['customer_name']); ?></div><?php } ?>
                             </td>
-                            <td>
+                            <td<?php if ($flag_lot) echo ' class="prt-flag-red" title="RM Wire Heat / Lot No. missing — click Edit to assign RM Lot"'; ?>>
                                 <div style="font-weight:600; color: var(--erp-text-strong);"><?php echo htmlspecialchars($spec); ?></div>
                                 <div class="prt-muted">
                                     Op: <b style="color: var(--erp-text-label);"><?php echo htmlspecialchars(!empty($r['operation']) ? $r['operation'] : 'Finish'); ?></b>
-                                    <?php if (!empty($r['input_wire_dia'])) echo ' | Wire: ' . htmlspecialchars($r['input_wire_dia']) . ' mm'; ?>
+                                    <?php if (!empty($r['input_wire_dia'])) echo ' | Wire: ' . htmlspecialchars($r['input_wire_dia']) . (is_numeric($r['input_wire_dia']) ? ' mm' : ''); ?>
                                 </div>
-                                <?php if (!empty($r['rm_heat_nos'])): ?>
-                                    <div><span class="prt-lot-pill">Lot/Heat: <?php echo htmlspecialchars($r['rm_heat_nos']); ?></span></div>
+                                <?php if (!$flag_lot): ?>
+                                    <div><span class="prt-lot-pill">Lot/Heat: <?php echo htmlspecialchars($r_lot_str); ?></span></div>
+                                <?php else: ?>
+                                    <div style="margin-top:3px;"><span class="prt-warn-badge prt-warn-amber">&#9888; Lot Missing</span></div>
                                 <?php endif; ?>
                             </td>
-                            <td class="prt-muted<?php if ($flag_rpm) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_rpm) echo ' title="Missing RPM or WT/Mtr — please verify"'; ?>>
-                                <?php if (floatval($r['mc_speed']) > 0 || floatval($r['pitch']) > 0) { ?>
+                            <td class="prt-muted<?php if ($flag_rpm) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_rpm) echo ' title="Missing RPM or WT/Mtr — causes 0% efficiency"'; ?>>
+                                <?php if ($r_rpm > 0) { ?>
                                     <div><?php echo floatval($r['mc_speed']); ?> RPM / P:<?php echo floatval($r['pitch']); ?></div>
                                     <div>LS: <?php echo floatval($r['line_speed']); ?> m/m | <?php echo floatval($r['wt_mt']); ?>g</div>
-                                <?php } else { echo '-'; } ?>
+                                    <?php if ($r_wt <= 0): ?>
+                                        <div style="margin-top:2px;"><span class="prt-warn-badge prt-warn-amber">&#9888; WT/m Missing</span></div>
+                                    <?php endif; ?>
+                                <?php } else { ?>
+                                    <div><span class="prt-warn-badge prt-warn-amber">&#9888; RPM/Eff Missing</span></div>
+                                    <?php if (floatval($r['pitch']) > 0 || $r_wt > 0): ?>
+                                        <div style="margin-top:2px;">P:<?php echo floatval($r['pitch']); ?> | <?php echo $r_wt; ?>g</div>
+                                    <?php endif; ?>
+                                <?php } ?>
                             </td>
                             <td>
                                 <div style="font-weight:600; color: var(--erp-text);"><?php echo htmlspecialchars($op_disp); ?></div>
                                 <?php if ($hl_disp !== '') { ?><div class="prt-muted">Hlp: <?php echo htmlspecialchars($hl_disp); ?></div><?php } ?>
                             </td>
-                            <td class="text-right" style="white-space:nowrap;">
+                            <td class="text-right<?php if ($flag_down_reason) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_down_reason) echo ' title="Downtime > 0 logged without Downtime Reason — click Edit to add root cause"'; ?>>
                                 <div style="font-weight:600;"><?php echo number_format(floatval($r['total_machine_runing_hrs']), 1); ?> h</div>
-                                <?php if (floatval($r['down_time']) > 0) { ?>
-                                    <div style="color: var(--erp-red); font-size:10px;">-<?php echo number_format(floatval($r['down_time']), 1); ?>h <?php echo htmlspecialchars($r['down_type']); ?></div>
+                                <?php if ($r_down_hrs > 0) { ?>
+                                    <div style="color: var(--erp-red); font-size:10px; font-weight:700;">-<?php echo number_format($r_down_hrs, 1); ?>h <?php echo htmlspecialchars($r['down_type']); ?></div>
+                                    <?php if ($flag_down_reason): ?>
+                                        <div style="margin-top:2px;"><span class="prt-warn-badge prt-warn-red">&#9888; Reason Missing</span></div>
+                                    <?php else: ?>
+                                        <div class="prt-muted" style="font-size:10px; max-width:140px; white-space:normal; margin-left:auto;" title="<?php echo htmlspecialchars($r_down_rsn); ?>"><?php echo htmlspecialchars($r_down_rsn); ?></div>
+                                    <?php endif; ?>
                                 <?php } ?>
                             </td>
                             <td class="text-right prt-muted"><?php echo floatval($r['target_mtrs']) > 0 ? number_format(floatval($r['target_mtrs']), 0) : '-'; ?></td>
@@ -323,19 +389,30 @@ $scrap_pct = ($tot_kg > 0) ? round(($tot_scrap / ($tot_kg + $tot_scrap)) * 100, 
                                     <div class="prt-muted"><?php echo number_format(floatval($r['qty_in_meter']), 0); ?> Mtrs</div>
                                 <?php } ?>
                             </td>
-                            <td class="text-center<?php if ($flag_eff) echo ' prt-flag-red'; ?>"<?php if ($flag_eff) echo ' title="Efficiency abnormal (' . round($ef, 1) . '%) — please verify"'; ?>>
+                            <td class="text-center<?php if ($flag_eff) echo ' prt-flag-red'; ?>"<?php if ($flag_eff) echo ' title="Efficiency abnormal (' . round($ef, 1) . '%) — please verify RPM, Pitch &amp; Shift Hours"'; ?>>
                                 <?php if ($ef > 0) { ?>
                                     <span class="prt-pill <?php echo $ef_cls; ?>"><?php echo number_format($ef, 1); ?>%</span>
-                                <?php } else { echo '<span class="prt-muted">-</span>'; } ?>
-                            </td>
-                            <td class="text-right<?php if ($flag_scrap) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_scrap) echo ' title="High scrap: ' . round($scr_pct_row, 1) . '% — please verify"'; ?>>
-                                <div><?php echo intval($r['no_of_spools']); ?> Spools</div>
-                                <?php if (floatval($r['scrap_qty']) > 0) { ?>
-                                    <div style="color: var(--erp-red); font-size:10.5px;">Scrap: <?php echo number_format(floatval($r['scrap_qty']), 1); ?> Kg<?php if ($flag_scrap) echo ' (' . round($scr_pct_row, 1) . '%)'; ?></div>
+                                    <?php if ($ef < 45 || $ef > 115): ?>
+                                        <div style="margin-top:2px;"><span class="prt-warn-badge prt-warn-amber">&#9888; Check Eff</span></div>
+                                    <?php endif; ?>
+                                <?php } else { ?>
+                                    <span class="prt-warn-badge prt-warn-red">&#9888; RPM/Eff Missing</span>
                                 <?php } ?>
                             </td>
-                            <td class="text-center">
+                            <td class="text-right<?php if ($flag_scrap) echo ' prt-flag-red'; ?>" style="white-space:nowrap;"<?php if ($flag_scrap) echo ' title="High scrap: ' . round($scr_pct_row, 1) . '% (>5% limit) — verify root cause"'; ?>>
+                                <div><?php echo intval($r['no_of_spools']); ?> Spools</div>
+                                <?php if (floatval($r['scrap_qty']) > 0) { ?>
+                                    <div style="color: var(--erp-red); font-size:10.5px;">Scrap: <?php echo number_format(floatval($r['scrap_qty']), 1); ?> Kg<?php if (!$flag_scrap) echo ' (' . round($scr_pct_row, 1) . '%)'; ?></div>
+                                    <?php if ($flag_scrap): ?>
+                                        <div style="margin-top:2px;"><span class="prt-warn-badge prt-warn-red">&#9888; High Scrap (<?php echo round($scr_pct_row, 1); ?>%)</span></div>
+                                    <?php endif; ?>
+                                <?php } ?>
+                            </td>
+                            <td class="text-center" style="white-space:nowrap;">
                                 <span class="prt-pill <?php echo ($st === 'FG') ? 'prt-fg' : 'prt-wip'; ?>"><?php echo htmlspecialchars($st); ?></span>
+                                <?php if ($is_qc_pend): ?>
+                                    <div style="margin-top:3px;"><span class="prt-warn-badge prt-warn-red" title="FG Spool QC Inspection Pending">&#9203; QC Pending</span></div>
+                                <?php endif; ?>
                             </td>
                             <td class="text-center" style="white-space:nowrap;">
                                 <?php if (!empty($qc_rec)): ?>

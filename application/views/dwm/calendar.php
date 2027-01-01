@@ -98,6 +98,26 @@ html[data-theme="light"] .fcal-chip.breakdown  { background: #fee2e2; color: #b9
 html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f766e; border: 1px solid #5eead4; }
 
 .fcal-chip.done       { opacity: 0.6; text-decoration: line-through; }
+.fcal-chip.ovd-alert  { background: rgba(239,68,68,0.34) !important; color: #fecaca !important; border: 1px solid rgba(248,113,113,0.75) !important; font-weight: 800; }
+.fcal-chip.due-warn   { background: rgba(245,158,11,0.30) !important; color: #fde68a !important; border: 1px solid rgba(251,191,36,0.65) !important; font-weight: 800; }
+html[data-theme="light"] .fcal-chip.ovd-alert { background: #fee2e2 !important; color: #991b1b !important; border: 1px solid #f87171 !important; }
+html[data-theme="light"] .fcal-chip.due-warn  { background: #fef3c7 !important; color: #92400e !important; border: 1px solid #fbbf24 !important; }
+.fcal-cell.has-ovd    { border-color: rgba(239,68,68,0.65); background: rgba(239,68,68,0.06); }
+.fcal-cell.has-warn   { border-color: rgba(245,158,11,0.55); }
+.fcal-attn-bar {
+    display: none; flex-wrap: wrap; align-items: center; gap: 6px;
+    background: rgba(239,68,68,0.10); border: 1px solid rgba(239,68,68,0.40); border-left: 4px solid #ef4444;
+    border-radius: 10px; padding: 8px 12px; margin-bottom: 12px;
+}
+html[data-theme="light"] .fcal-attn-bar { background: #fef2f2; border-color: #fca5a5; }
+.fcal-attn-pill {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+    font-size: 11px; font-weight: 800; cursor: pointer; text-decoration: none !important;
+}
+.fcal-attn-pill.red   { background: rgba(239,68,68,0.22); color: #fecaca; border: 1px solid rgba(248,113,113,0.55); }
+.fcal-attn-pill.amber { background: rgba(245,158,11,0.22); color: #fde68a; border: 1px solid rgba(251,191,36,0.55); }
+html[data-theme="light"] .fcal-attn-pill.red   { background: #fee2e2; color: #991b1b; border-color: #f87171; }
+html[data-theme="light"] .fcal-attn-pill.amber { background: #fef3c7; color: #92400e; border-color: #fbbf24; }
 
 .fcal-side-title { font-size: 13.5px; font-weight: 800; color: var(--erp-text-strong); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
 .fcal-ev-row {
@@ -140,9 +160,9 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
     <div class="fcal-filters">
         <span style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-text-muted); margin-right:4px;">Show Layers:</span>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="dwm" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#7c3aed;"></i> DWM</label>
-        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="reminder" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#0284c7;"></i> Reminders / Cal / Dispatch</label>
-        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="purchase" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#2563eb;"></i> Purchase (₹)</label>
-        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="sale" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#10b981;"></i> Sale (₹)</label>
+        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="reminder" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#0284c7;"></i> Reminders / Cal / PM / License</label>
+        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="purchase" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#2563eb;"></i> Purchase (Rs)</label>
+        <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="sale" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#10b981;"></i> Sale (Rs)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="production" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#e37209;"></i> Production (Kg)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="scrap" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#f59e0b;"></i> Scrap (Kg)</label>
         <label class="fcal-chk"><input type="checkbox" class="fcal-layer-cb" value="breakdown" checked onchange="fcalApplyFilters()"><i class="fcal-dot" style="background:#ef4444;"></i> Breakdown</label>
@@ -150,9 +170,13 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
         <div style="display:inline-flex; gap:4px; margin-left:4px;">
             <button type="button" class="btn btn-xs btn-outline-primary" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="fcalToggleAll(true)">Check All</button>
             <button type="button" class="btn btn-xs btn-outline-secondary" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="fcalToggleAll(false)">Uncheck All</button>
+            <button type="button" class="btn btn-xs btn-outline-warning" style="font-size:10.5px; padding:2px 8px; border-radius:999px; font-weight:700;" onclick="if(typeof showPage==='function'){showPage('Dwm/checklist');}">☑ DWM Checklist</button>
         </div>
         <span id="fcalDailyInfo" style="margin-left:auto; font-size:11px; color:var(--erp-text-muted); font-weight:700;"></span>
     </div>
+
+    <!-- Live Overdue / Upcoming 7-Day Attention Banner -->
+    <div id="fcalAttentionBar" class="fcal-attn-bar"></div>
 
     <div class="fcal-layout">
         <div class="fcal-card">
@@ -198,7 +222,7 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
             </div>
             <div style="display:flex; gap:5px; flex-wrap:wrap;" id="fcalChartModeBtns">
                 <button type="button" class="btn btn-xs btn-primary fcal-cm" data-mode="auto" onclick="fcalSetChartMode('auto', this)">All Checked</button>
-                <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="rs" onclick="fcalSetChartMode('rs', this)">₹ Purchase vs Sale</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="rs" onclick="fcalSetChartMode('rs', this)">Rs Purchase vs Sale</button>
                 <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="kg" onclick="fcalSetChartMode('kg', this)">Kg Production vs Scrap</button>
                 <button type="button" class="btn btn-xs btn-outline-secondary fcal-cm" data-mode="cnt" onclick="fcalSetChartMode('cnt', this)">Breakdown, RGP/NRGP &amp; DWM</button>
             </div>
@@ -219,10 +243,27 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
 
     function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
-    function fmtInd(n, unit) {
+    function fmtIndNum(n, dec) {
         var num = Number(n || 0);
-        var s = num.toLocaleString('en-IN', { maximumFractionDigits: (unit === '₹' || unit === 'BD' || unit === 'Tasks' || unit === 'GP') ? 0 : 1 });
-        if (unit === '₹') return '₹' + s;
+        var neg = num < 0 ? '-' : '';
+        var fixed = Math.abs(num).toFixed(dec || 0);
+        var parts = fixed.split('.');
+        var intPart = parts[0];
+        if (intPart.length > 3) {
+            var last3 = intPart.slice(-3);
+            var rest = intPart.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+            intPart = rest + ',' + last3;
+        }
+        var out = (parts.length > 1 && dec > 0) ? (intPart + '.' + parts[1].replace(/0+$/, '')) : intPart;
+        if (out.slice(-1) === '.') out = out.slice(0, -1);
+        return neg + out;
+    }
+
+    function fmtInd(n, unit) {
+        var isCurr = (unit === 'Rs' || unit === '₹');
+        var dec = (isCurr || unit === 'BD' || unit === 'Tasks' || unit === 'GP') ? 0 : 1;
+        var s = fmtIndNum(n, dec);
+        if (isCurr) return 'Rs ' + s;
         return s + (unit ? ' ' + unit : '');
     }
 
@@ -277,10 +318,23 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
 
     window.fcalApplyFilters = function() {
         if (!curData) return;
+        renderAttention(curData);
         renderGrid(curData);
         selectDay(selDate);
         renderAnalytics(curData);
     };
+
+    function renderAttention(res) {
+        var attn = res.attention || [];
+        var $bar = jQuery('#fcalAttentionBar');
+        if (!attn.length) { $bar.hide().empty(); return; }
+        var h = '<strong style="font-size:11.5px; color:#ef4444; margin-right:4px;">⚠ Action Needed (' + attn.length + '):</strong>';
+        attn.slice(0, 8).forEach(function(a) {
+            h += '<span class="fcal-attn-pill ' + (a.sev === 'red' ? 'red' : 'amber') + '" onclick="fcalSelectDay(\'' + esc(a.date) + '\')" title="Click to inspect ' + esc(a.date) + '">'
+               + esc(a.title) + ' (' + esc(a.date.slice(8,10) + '/' + a.date.slice(5,7)) + ')</span>';
+        });
+        $bar.html(h).css('display', 'flex');
+    }
 
     window.fcalToggleAll = function(state) {
         jQuery('.fcal-layer-cb').prop('checked', !!state);
@@ -303,12 +357,18 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
             var ds = res.ym + '-' + (d < 10 ? '0' + d : d);
             var raw = (res.events && res.events[ds]) ? res.events[ds] : [];
             var evs = filterEvents(raw, active);
-            var cls = 'fcal-cell' + (ds === res.today ? ' today' : '') + (ds === selDate ? ' selected' : '');
+            var hasOvd = false, hasWarn = false;
+            for (var m = 0; m < evs.length; m++) {
+                if (evs[m].overdue) hasOvd = true;
+                else if (evs[m].due_soon) hasWarn = true;
+            }
+            var cls = 'fcal-cell' + (ds === res.today ? ' today' : '') + (ds === selDate ? ' selected' : '') + (hasOvd ? ' has-ovd' : (hasWarn ? ' has-warn' : ''));
             h += '<div class="' + cls + '" data-dt="' + ds + '" onclick="fcalSelectDay(\'' + ds + '\')">';
-            h += '  <div class="fcal-daynum"><span>' + d + '</span>' + (evs.length ? '<span style="font-size:9.5px;color:var(--erp-text-muted);">' + evs.length + '</span>' : '') + '</div>';
+            h += '  <div class="fcal-daynum"><span>' + d + (hasOvd ? ' <span style="color:#ef4444;font-size:10px;" title="Overdue / Open Breakdown">⚠</span>' : '') + '</span>' + (evs.length ? '<span style="font-size:9.5px;color:var(--erp-text-muted);">' + evs.length + '</span>' : '') + '</div>';
             for (var k = 0; k < Math.min(3, evs.length); k++) {
                 var e = evs[k];
-                h += '<div class="fcal-chip ' + esc(e.type) + (e.done ? ' done' : '') + '" title="' + esc(e.title) + '">' + esc(e.title) + '</div>';
+                var xCls = e.overdue ? ' ovd-alert' : (e.due_soon ? ' due-warn' : '');
+                h += '<div class="fcal-chip ' + esc(e.type) + (e.done ? ' done' : '') + xCls + '" title="' + esc(e.title) + '">' + esc(e.title) + '</div>';
             }
             if (evs.length > 3) {
                 h += '<div style="font-size:9.5px;font-weight:700;color:#e37209;">+' + (evs.length - 3) + ' more</div>';
@@ -337,10 +397,12 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
         }
         var h = '';
         evs.forEach(function(e) {
-            h += '<div class="fcal-ev-row">';
+            var bStyle = e.overdue ? 'border-left:3px solid #ef4444;' : (e.due_soon ? 'border-left:3px solid #f59e0b;' : '');
+            var xCls = e.overdue ? ' ovd-alert' : (e.due_soon ? ' due-warn' : '');
+            h += '<div class="fcal-ev-row" style="' + bStyle + '">';
             h += '  <div style="min-width:0;flex:1;">';
             h += '    <div style="font-weight:700;color:var(--erp-text-strong);' + (e.done ? 'text-decoration:line-through;opacity:.6;' : '') + '">' + esc(e.title) + '</div>';
-            h += '    <div style="font-size:10px;color:var(--erp-text-muted);margin-top:2px;"><span class="fcal-chip ' + esc(e.type) + '" style="display:inline-block;">' + esc(e.badge) + '</span> &nbsp;' + esc(e.dept) + (e.done ? ' • ✔ Done' : '') + '</div>';
+            h += '    <div style="font-size:10px;color:var(--erp-text-muted);margin-top:2px;"><span class="fcal-chip ' + esc(e.type) + xCls + '" style="display:inline-block;">' + esc(e.badge) + '</span> &nbsp;' + esc(e.dept) + (e.done ? ' • ✔ Done' : '') + '</div>';
             h += '  </div>';
             if (e.route) {
                 h += '<a href="javascript:void(0)" onclick="if(typeof showPage===\'function\'){showPage(\'' + esc(e.route) + '\');}" style="font-size:10.5px;font-weight:700;color:#e37209;white-space:nowrap;">Open &rarr;</a>';
@@ -416,7 +478,7 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
             colors: colorsArr,
             series: seriesArr,
             xaxis: { categories: res.chart_labels || [], title: { text: 'Day of ' + (res.month_label || 'Month') } },
-            yaxis: { labels: { formatter: function(v){ return Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 1 }); } } },
+            yaxis: { labels: { formatter: function(v){ return fmtIndNum(v, 1); } } },
             plotOptions: { bar: { borderRadius: 3, columnWidth: '65%' } },
             dataLabels: { enabled: false },
             grid: { borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)' },
@@ -427,9 +489,9 @@ html[data-theme="light"] .fcal-chip.gatepass   { background: #ccfbf1; color: #0f
                 y: {
                     formatter: function(v, opts) {
                         var sName = (opts && opts.w && opts.w.globals && opts.w.globals.seriesNames && opts.w.globals.seriesNames[opts.seriesIndex]) || '';
-                        var isRs = sName.indexOf('₹') !== -1;
-                        var s = Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: isRs ? 0 : 1 });
-                        return isRs ? ('₹' + s) : s;
+                        var isRs = (sName.indexOf('(Rs)') !== -1 || sName.indexOf('₹') !== -1);
+                        var s = fmtIndNum(v, isRs ? 0 : 1);
+                        return isRs ? ('Rs ' + s) : s;
                     }
                 }
             }

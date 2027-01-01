@@ -30,7 +30,7 @@ class Maintenancemodel extends CI_Model
     //breakdown data with dept id 
     public function get_breakdown_nos($dept,$status,$from_date,$to_date)
 	{
-        if($dept = "All")
+        if($dept == "All" || $dept === '')
         {
             $sql="  SELECT count(maint_problem_id) as nos FROM maint_problem WHERE entry_date between '$from_date' and '$to_date' and active='$status' ";
         }
@@ -345,6 +345,7 @@ class Maintenancemodel extends CI_Model
 
     public function get_breakdwon_machine_wise($data)
     {
+        if (empty($data)) return;
         $dates = array_column($data, 'entry_date');
         sort($dates);
         $fdate_search = $dates[0];
@@ -421,6 +422,7 @@ class Maintenancemodel extends CI_Model
 
     public function get_breakdwon_problem_wise($data)
 	{
+        if (empty($data)) return;
         $dates = array_column($data, 'entry_date');
         sort($dates);
         $fdate_search = $dates[0];

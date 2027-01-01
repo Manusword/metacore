@@ -1,8 +1,11 @@
 <?php 
 
-$type_search = $_REQUEST['type_search'];
-$year_search = $_REQUEST['year_search'];
-$month_search = $_REQUEST['month_search'];
+$type_search  = !empty($type) ? $type : ($_REQUEST['type_search'] ?? 'Metalcore');
+$year_search  = !empty($year) ? intval($year) : (!empty($_REQUEST['year_search']) ? intval($_REQUEST['year_search']) : intval(date('Y')));
+$month_search = !empty($month) ? intval($month) : (!empty($_REQUEST['month_search']) ? intval($_REQUEST['month_search']) : intval(date('n')));
+$year  = $year_search;
+$month = $month_search;
+
 $name = $this->Base->get_details_contractor_with_id($type_search);
 if(!empty($name))
 {
@@ -14,7 +17,7 @@ if(!empty($name))
 }
 else
 {
-	$company_full_name = "";
+	$company_full_name = $type_search;
 	$company_address = "";
 	$company_gst = "";
 	$company_pf_code = "";
@@ -25,32 +28,32 @@ else
 if(isset($_REQUEST['attendance_time'])){$attendance_time = $_REQUEST['attendance_time'];}else{$attendance_time = "NO";}
 if(isset($_REQUEST['canteenShow'])){$canteenShow = $_REQUEST['canteenShow'];}else{$canteenShow = "NO";}
 
-	//----------------------------------getting Sunday
-	function getSundays($y, $m,$day)
-	{
-		return new DatePeriod(
-			new DateTime("first $day of $y-$m"),
-			DateInterval::createFromDateString("next $day"),
-			new DateTime("last day of $y-$m 23:59:59")
-		);
-	}
-	
-	function getSundays2($y, $m,$day)
-	{
-		foreach (getSundays($y, $m,$day) as $sunday) {
-			$no_of_sunday_array2= $sunday->format("d,\n");
-			$no_of_sunday_array[] = "$no_of_sunday_array2";
-		}
-		
-		return $no_of_sunday_array;
-	}
-	//----------------------------------getting Sunday
-	//---------------Getting no of sunday
-	$no_of_sunday_array = getSundays2($year, $month,'sunday');
-	$no_of_sunday=count($no_of_sunday_array);
+	if (!function_exists('getSundays2')) {
+		function getSundays2($y, $m, $day)
+		{
+			$y = intval($y) ?: intval(date('Y'));
+			$m = max(1, min(12, intval($m) ?: intval(date('n'))));
+			$target_dow = 0; // Sunday default (date('w'): 0=Sun..6=Sat)
+			$map = array('sun'=>0,'sunday'=>0,'mon'=>1,'monday'=>1,'tue'=>2,'tuesday'=>2,'wed'=>3,'wednesday'=>3,'thu'=>4,'thursday'=>4,'fri'=>5,'friday'=>5,'sat'=>6,'saturday'=>6);
+			$dk = strtolower(trim((string)$day));
+			if (isset($map[$dk])) $target_dow = $map[$dk];
 
-	
-	$fdate = $this->Base->change_date_ymd("$year_search-$month_search-01");
+			$days_in_m = cal_days_in_month(CAL_GREGORIAN, $m, $y);
+			$out = array();
+			for ($d = 1; $d <= $days_in_m; $d++) {
+				if (intval(date('w', mktime(0, 0, 0, $m, $d, $y))) === $target_dow) {
+					$out[] = $d;
+				}
+			}
+			return $out;
+		}
+	}
+	//---------------Getting no of sunday
+	$no_of_sunday_array = getSundays2($year, $month, 'sunday');
+	$no_of_sunday = count($no_of_sunday_array);
+
+	$ym_pad = sprintf('%04d-%02d-01', $year_search, $month_search);
+	$fdate = $this->Base->change_date_ymd($ym_pad);
 	$tdate = $this->Base->get_last_full_date_of_month_ymd($month_search,$year_search);
 
 ?>
@@ -104,7 +107,30 @@ if(isset($_REQUEST['canteenShow'])){$canteenShow = $_REQUEST['canteenShow'];}els
 		</style>
 	</head>
 
-<body style="font-size:11px;" >
+<body style="font-size:11px; background:var(--erp-surface,#fff); color:var(--erp-text-strong,#0f172a);" >
+<div class="print_hide" style="padding:10px 14px; margin-bottom:10px; background:var(--erp-surface-2,#f8fafc); border-bottom:1px solid var(--erp-border,#cbd5e1); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+	<form method="get" action="<?php echo base_url('index.php/Hr/attendance_entry_manual'); ?>" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0;">
+		<strong style="font-size:13px;">📅 Monthly Attendance &amp; OT Register:</strong>
+		<select name="type_search" style="height:30px; padding:2px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+			<?php foreach (($company_role ?? array()) as $cr): ?>
+				<option value="<?php echo htmlspecialchars($cr['name']); ?>" <?php echo ($type_search === $cr['name']) ? 'selected' : ''; ?>><?php echo htmlspecialchars($cr['name']); ?></option>
+			<?php endforeach; ?>
+		</select>
+		<select name="year_search" style="height:30px; padding:2px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+			<?php for ($yy = 2025; $yy <= 2030; $yy++): ?>
+				<option value="<?php echo $yy; ?>" <?php echo ($year_search === $yy) ? 'selected' : ''; ?>><?php echo $yy; ?></option>
+			<?php endfor; ?>
+		</select>
+		<select name="month_search" style="height:30px; padding:2px 8px; border-radius:6px; border:1px solid #cbd5e1;">
+			<?php for ($mm = 1; $mm <= 12; $mm++): ?>
+				<option value="<?php echo $mm; ?>" <?php echo ($month_search === $mm) ? 'selected' : ''; ?>><?php echo date('M', mktime(0,0,0,$mm,1)); ?></option>
+			<?php endfor; ?>
+		</select>
+		<input type="hidden" name="search" value="Search">
+		<button type="submit" style="height:30px; padding:0 12px; border-radius:6px; border:none; background:#e37209; color:#fff; font-weight:700; cursor:pointer;">Load Register</button>
+	</form>
+	<div style="font-size:11.5px;">Click any day cell to quick-edit attendance &amp; OT &bull; <span style="background:#fef3c7;color:#92400e;padding:2px 7px;border-radius:99px;font-weight:800;border:1px solid #fbbf24;">⚠ Unmarked Days</span> highlighted automatically</div>
+</div>
 <div class="table-responsive">
 
 <?php 
@@ -342,17 +368,28 @@ if(!empty($emp))
 			if(isset($out[0]['total_ot'])){ $total_ot = round($out[0]['total_ot']);}else{$total_ot = '';}
 			
 			
-			$fullname =  $e['first_name'].' '.$e['last_name'];
+			$fullname = trim(($e['first_name'] ?? '') . ' ' . ($e['last_name'] ?? ''));
 			$link4 = "?type_search=$type_search&year_search=$year_search&month_search=$month_search&pay_code=$pay_code2&search=Search ";
+			$max_chk_day = ($year_search == intval(date('Y')) && $month_search == intval(date('n')))
+				? intval(date('j'))
+				: (($year_search < intval(date('Y')) || ($year_search == intval(date('Y')) && $month_search < intval(date('n')))) ? $no_of_days_in_month : 0);
+			$unmarked_cnt = 0;
+			for ($ud = 1; $ud <= $max_chk_day; $ud++) {
+				$d_val = isset($out[0]['d' . $ud]) ? trim((string)$out[0]['d' . $ud]) : '';
+				if ($d_val === '' && !in_array($ud, $no_of_restday_array)) {
+					$unmarked_cnt++;
+				}
+			}
 			?>
             
-            <tr >
+            <tr style="<?php echo $unmarked_cnt > 0 ? 'background:rgba(245,158,11,0.10);' : ''; ?>">
             	<td  width="10px;"><?php echo $i;?></td>
             	<td  width="250px;">
 					 <a  target="_blank"  href="<?php echo base_url().'index.php/Welcome/home?';?>Hr/profile/<?php echo $pay_code;?>">
-						<?php echo $fullname;?>
+						<?php echo htmlspecialchars($fullname);?>
 					</a>	
-					<span class="badge bg-info" style="color:white"><?php echo $newStatus;?></span>
+					<?php if ($newStatus !== ''): ?><span class="badge bg-info" style="color:white"><?php echo $newStatus;?></span><?php endif; ?>
+					<?php if ($unmarked_cnt > 0): ?><span class="print_hide" style="display:inline-block;margin-left:4px;padding:1px 6px;border-radius:99px;font-size:10px;font-weight:800;background:#fef3c7;color:#92400e;border:1px solid #fbbf24;">⚠ <?php echo $unmarked_cnt; ?>d Unmarked</span><?php endif; ?>
 				</td>
             	<td  width="100px;">
 					<a target="_blank" href="<?php echo base_url();?>index.php/Hr/salary_slip_print_1<?php echo $link4;?>" ><?php echo $pay_code;?></a>
@@ -851,8 +888,8 @@ if(!empty($emp))
 </div>
 <script>
 
-	let year_search = <?php echo $year_search;?>;
-	let month_search = <?php echo $month_search;?>;
+	let year_search = <?php echo intval($year_search);?>;
+	let month_search = <?php echo intval($month_search);?>;
 
 	function fun_get_popup_data(id){
 		let data = id.split("~");

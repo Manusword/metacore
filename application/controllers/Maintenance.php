@@ -455,7 +455,7 @@ class Maintenance extends CI_Controller {
 		if ($resp === 'Save' && ($comp_date === '' || $comp_date === '0000-00-00')) {
 			try {
 				$this->load->model('Digestmodel');
-				$mc_row = $this->db->select('name')->get_where('machine_list', array('machine_id' => $mc_no))->row_array();
+				$mc_row = $this->db->select('name')->get_where('machine_list', array('mc_id' => $mc_no))->row_array();
 				$mc_lbl = !empty($mc_row['name']) ? $mc_row['name'] : ('Machine #' . $mc_no);
 				$this->Digestmodel->send_instant_alert(
 					"Machine Breakdown Reported",
@@ -1213,7 +1213,7 @@ class Maintenance extends CI_Controller {
 		$user_email=$this->session->userdata('login_emp_id');
 		
 		if(isset($_REQUEST['reminder_id'])){$reminder_id=$_REQUEST['reminder_id'];}else{$reminder_id='';}
-		if(isset($_REQUEST['event_date'])){$event_date = $this->Base->change_date_ymd($_REQUEST['event_date']);}else{$entry_date=date('Y-m-d');}
+		if(isset($_REQUEST['event_date']) && trim((string)$_REQUEST['event_date']) !== ''){$event_date = $this->Base->change_date_ymd($_REQUEST['event_date']);}else{$event_date=date('Y-m-d');}
 		if(isset($_REQUEST['task'])){$task=$_REQUEST['task'];}else{$task='';}
 		if(isset($_REQUEST['repeat_status'])){$repeat_status=$_REQUEST['repeat_status'];}else{$repeat_status='';}
 		if(isset($_REQUEST['dept'])){$dept=$_REQUEST['dept'];}else{$dept='';}
@@ -1330,7 +1330,8 @@ class Maintenance extends CI_Controller {
 			return;
 		}
 		$this->load->model('Instrumentmodel');
-		echo json_encode($this->Instrumentmodel->log_msa_or_cal($this->input->post(null, true)));
+		$post_data = array_merge(array('grr_pct' => '', 'kappa_val' => ''), (array)$this->input->post(null, true));
+		echo json_encode($this->Instrumentmodel->log_msa_or_cal($post_data));
 	}
 
 	public function instrument_history($id = 0)

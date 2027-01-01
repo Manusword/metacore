@@ -525,15 +525,19 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                 <table class="kv-tbl">
                     <tr><td class="k">Transport Mode</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['transport_mode']) ? $inv['transport_mode'] : 'Road'); ?><?php if (!empty($inv['freight_type'])) echo ' (' . htmlspecialchars($inv['freight_type']) . ')'; ?></td></tr>
                     <tr><td class="k">Transporter</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['transporter_name']) ? $inv['transporter_name'] : '-'); ?></td></tr>
-                    <tr><td class="k">Vehicle No.</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['vehicle_no']) ? strtoupper($inv['vehicle_no']) : '-'); ?></td></tr>
+                    <tr<?php echo empty($inv['vehicle_no']) ? ' data-pv-sec="INVOICE" data-pv-warn="Vehicle No is blank on invoice"' : ''; ?>><td class="k">Vehicle No.</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['vehicle_no']) ? strtoupper($inv['vehicle_no']) : '-'); ?></td></tr>
                     <?php if (!empty($inv['driver_name']) || !empty($inv['driver_phone'])) { ?>
                     <tr><td class="k">Driver Details</td><td class="v">: <?php echo htmlspecialchars(trim((isset($inv['driver_name']) ? $inv['driver_name'] : '') . (!empty($inv['driver_phone']) ? ' (' . $inv['driver_phone'] . ')' : ''))); ?></td></tr>
                     <?php } ?>
                     <?php if (!empty($inv['lr_no']) || $lr_date_disp !== '') { ?>
                     <tr><td class="k">LR / GR No. &amp; Date</td><td class="v">: <?php echo htmlspecialchars(trim((isset($inv['lr_no']) ? $inv['lr_no'] : '-') . ($lr_date_disp ? ' dt. ' . $lr_date_disp : ''))); ?></td></tr>
+                    <?php } else { ?>
+                    <tr data-pv-sec="INVOICE" data-pv-warn="LR / GR No is blank on invoice"><td class="k">LR / GR No.</td><td class="v">: -</td></tr>
                     <?php } ?>
                     <?php if (!empty($inv['eway_bill_no'])) { ?>
                     <tr><td class="k">E-Way Bill No.</td><td class="v">: <?php echo htmlspecialchars($inv['eway_bill_no']); ?></td></tr>
+                    <?php } elseif ($grand_val >= 50000 && (empty($inv['isexport']) || $inv['isexport'] !== 'Yes')) { ?>
+                    <tr data-pv-sec="INVOICE" data-pv-err="E-Way Bill No is pending (Grand Total >= Rs 50,000)"><td class="k">E-Way Bill No.</td><td class="v">: Pending (&ge; ₹50,000)</td></tr>
                     <?php } ?>
                     <tr><td class="k">Place of Supply</td><td class="v">: <?php echo htmlspecialchars(!empty($inv['place_of_supply']) ? $inv['place_of_supply'] : $ship_st['name']); ?></td></tr>
                 </table>
@@ -632,13 +636,13 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                     </td>
                     <td class="c"<?php echo empty($d['hsn']) ? ' data-pv-sec="INVOICE" data-pv-warn="HSN code missing (defaulted to 7312)"' : ''; ?>><?php echo htmlspecialchars(!empty($d['hsn']) ? $d['hsn'] : '7312'); ?></td>
                     <td class="c"><?php echo ($pkg_v > 0 ? $pkg_v . ' ' : '') . htmlspecialchars($pack_txt); ?></td>
-                    <td class="r" style="font-weight:700;"<?php echo ($net_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Dispatch quantity is 0 or negative"' : ''; ?>><?php echo number_format($net_v, 2); ?></td>
+                    <td class="r" style="font-weight:700;"<?php echo ($net_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Dispatch quantity is 0 or negative"' : ''; ?>><?php echo ind_num($net_v, 2); ?></td>
                     <?php if ($has_gross_wt) { ?>
-                    <td class="r"><?php echo $grs_v > 0 ? number_format($grs_v, 2) : '-'; ?></td>
+                    <td class="r"><?php echo $grs_v > 0 ? ind_num($grs_v, 2) : '-'; ?></td>
                     <?php } ?>
                     <td class="c"><?php echo htmlspecialchars(!empty($d['unit_name']) ? $d['unit_name'] : 'Kgs'); ?></td>
-                    <td class="r"<?php echo ($rt_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Item rate is 0.00"' : ''; ?>><?php echo number_format($rt_v, 2); ?></td>
-                    <td class="r" style="font-weight:700;"<?php echo ($amt_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Line amount is 0.00"' : ''; ?>><?php echo number_format($amt_v, 2); ?></td>
+                    <td class="r"<?php echo ($rt_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Item rate is 0.00"' : ''; ?>><?php echo ind_num($rt_v, 2); ?></td>
+                    <td class="r" style="font-weight:700;"<?php echo ($amt_v <= 0) ? ' data-pv-sec="INVOICE" data-pv-err="Line amount is 0.00"' : ''; ?>><?php echo ind_num($amt_v, 2); ?></td>
                 </tr>
                 <?php } ?>
 
@@ -658,14 +662,14 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
 
                 <tr class="tot-row">
                     <td colspan="3" class="r">Total</td>
-                    <td class="c"><?php echo number_format($tot_pkgs); ?> Pkg(s)</td>
-                    <td class="r"><?php echo number_format($tot_net, 2); ?></td>
+                    <td class="c"><?php echo ind_num($tot_pkgs); ?> Pkg(s)</td>
+                    <td class="r"><?php echo ind_num($tot_net, 2); ?></td>
                     <?php if ($has_gross_wt) { ?>
-                    <td class="r"><?php echo number_format($tot_gross, 2); ?></td>
+                    <td class="r"><?php echo ind_num($tot_gross, 2); ?></td>
                     <?php } ?>
                     <td class="c">Kgs</td>
                     <td></td>
-                    <td class="r">₹<?php echo number_format($tot_line_amt, 2); ?></td>
+                    <td class="r">₹<?php echo ind_num($tot_line_amt, 2); ?></td>
                 </tr>
             </tbody>
         </table>
@@ -702,78 +706,78 @@ $base_print_url = base_url() . 'index.php/Welcome/print_dispatch/' . intval(isse
                     <?php if ($disc_val > 0 || $ffc_amt > 0 || $lab_amt > 0 || $amort_val > 0 || $tod_val > 0) { ?>
                     <tr>
                         <td>Items Sub-Total</td>
-                        <td class="r">₹<?php echo number_format($sub_before_dis, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($sub_before_dis, 2); ?></td>
                     </tr>
                     <?php } ?>
                     <?php if ($disc_val > 0) { ?>
                     <tr>
                         <td>Discount <?php echo $disc_per > 0 ? '(' . $disc_per . '%)' : ''; ?></td>
-                        <td class="r">- ₹<?php echo number_format($disc_val, 2); ?></td>
+                        <td class="r">- ₹<?php echo ind_num($disc_val, 2); ?></td>
                     </tr>
                     <?php } ?>
                     <?php if ($tod_val > 0) { ?>
                     <tr>
                         <td>TOD Charge</td>
-                        <td class="r">- ₹<?php echo number_format($tod_val, 2); ?></td>
+                        <td class="r">- ₹<?php echo ind_num($tod_val, 2); ?></td>
                     </tr>
                     <?php } ?>
                     <?php if ($amort_val > 0) { ?>
                     <tr>
                         <td>Amortisation Cost</td>
-                        <td class="r">+ ₹<?php echo number_format($amort_val, 2); ?></td>
+                        <td class="r">+ ₹<?php echo ind_num($amort_val, 2); ?></td>
                     </tr>
                     <?php } ?>
                     <?php if ($ffc_amt > 0) { ?>
                     <tr>
                         <td>Freight / Forwarding</td>
-                        <td class="r">+ ₹<?php echo number_format($ffc_amt, 2); ?></td>
+                        <td class="r">+ ₹<?php echo ind_num($ffc_amt, 2); ?></td>
                     </tr>
                     <?php } ?>
                     <?php if ($lab_amt > 0) { ?>
                     <tr>
                         <td>Packing / Labour Charges</td>
-                        <td class="r">+ ₹<?php echo number_format($lab_amt, 2); ?></td>
+                        <td class="r">+ ₹<?php echo ind_num($lab_amt, 2); ?></td>
                     </tr>
                     <?php } ?>
 
                     <tr class="taxable-row">
                         <td>Taxable Value</td>
-                        <td class="r">₹<?php echo number_format($taxable, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($taxable, 2); ?></td>
                     </tr>
 
                     <?php if ($igst_val > 0) { ?>
                     <tr>
                         <td>IGST @ <?php echo $igst_per; ?>%</td>
-                        <td class="r">₹<?php echo number_format($igst_val, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($igst_val, 2); ?></td>
                     </tr>
                     <?php } else { ?>
                     <tr>
                         <td>CGST @ <?php echo $cgst_per; ?>%</td>
-                        <td class="r">₹<?php echo number_format($cgst_val, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($cgst_val, 2); ?></td>
                     </tr>
                     <tr>
                         <td>SGST @ <?php echo $sgst_per; ?>%</td>
-                        <td class="r">₹<?php echo number_format($sgst_val, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($sgst_val, 2); ?></td>
                     </tr>
                     <?php } ?>
 
                     <?php if ($roundoff != 0) { ?>
                     <tr>
                         <td>Round Off</td>
-                        <td class="r"><?php echo ($roundoff > 0 ? '+' : '') . number_format($roundoff, 2); ?></td>
+                        <td class="r"><?php echo ($roundoff > 0 ? '+' : '') . ind_num($roundoff, 2); ?></td>
                     </tr>
                     <?php } ?>
 
                     <?php if ($tcs_val > 0) { ?>
                     <tr>
                         <td>TCS @ <?php echo $tcs_per; ?>%</td>
-                        <td class="r">₹<?php echo number_format($tcs_val, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($tcs_val, 2); ?></td>
                     </tr>
                     <?php } ?>
 
                     <tr class="grand-row">
                         <td>GRAND TOTAL</td>
-                        <td class="r">₹<?php echo number_format($grand_val, 2); ?></td>
+                        <td class="r">₹<?php echo ind_num($grand_val, 2); ?></td>
                     </tr>
                 </table>
             </div>

@@ -12,6 +12,10 @@ $kpi_reels = 0;
 $kpi_taxable = 0.0;
 $kpi_gst_tcs = 0.0;
 $kpi_grand = 0.0;
+$gap_ewb_cnt = 0;
+$gap_lr_veh_cnt = 0;
+$gap_spool_cnt = 0;
+$gap_any_bills = 0;
 
 foreach ($rows as $r) {
     $did = intval($r['dispatch_id']);
@@ -22,10 +26,13 @@ foreach ($rows as $r) {
     }
     $kpi_active_bills++;
     $items = isset($dmap[$did]) ? $dmap[$did] : array();
+    $row_missing_spool = empty($items);
     foreach ($items as $it) {
         $kpi_net_kg += floatval($it['qty']);
         $kpi_gross_kg += floatval(isset($it['gross_weight']) ? $it['gross_weight'] : 0);
         $kpi_reels += intval($it['package_no']);
+        $has_sp = (trim((string)($it['spool_nos'] ?? '')) !== '' || trim((string)($it['spool_ids'] ?? '')) !== '' || trim((string)($it['spool_batch_no'] ?? '')) !== '');
+        if (!$has_sp) $row_missing_spool = true;
     }
     $kpi_taxable += floatval($r['total']);
     $gst_row = floatval(isset($r['cgst_val']) ? $r['cgst_val'] : 0)
@@ -33,9 +40,40 @@ foreach ($rows as $r) {
              + floatval(isset($r['igst_val']) ? $r['igst_val'] : 0)
              + floatval(isset($r['tds_val']) ? $r['tds_val'] : 0);
     $kpi_gst_tcs += $gst_row;
+    $g_bill = floatval($r['grandtotal2']) > 0 ? floatval($r['grandtotal2']) : floatval($r['grandtotal'] ?? 0);
     $kpi_grand += floatval($r['grandtotal2']);
+
+    $miss_ewb_k = ($g_bill >= 50000 && (empty($r['isexport']) || $r['isexport'] !== 'Yes') && trim((string)($r['eway_bill_no'] ?? '')) === '');
+    $miss_lrv_k = (trim((string)($r['vehicle_no'] ?? '')) === '' || trim((string)($r['lr_no'] ?? '')) === '');
+    if ($miss_ewb_k) $gap_ewb_cnt++;
+    if ($miss_lrv_k) $gap_lr_veh_cnt++;
+    if ($row_missing_spool) $gap_spool_cnt++;
+    if ($miss_ewb_k || $miss_lrv_k || $row_missing_spool) $gap_any_bills++;
 }
 ?>
+<style>
+    .dl-warn-badge {
+        display: inline-flex; align-items: center; gap: 3px;
+        padding: 2px 7px; border-radius: 5px; font-size: 10px; font-weight: 800;
+        line-height: 1.3; white-space: nowrap; margin-top: 3px; margin-right: 3px;
+    }
+    .dl-warn-red {
+        background: rgba(239, 68, 68, 0.15); color: var(--erp-red, #dc2626);
+        border: 1px solid rgba(239, 68, 68, 0.48);
+    }
+    .dl-warn-amber {
+        background: rgba(245, 158, 11, 0.16); color: var(--erp-amber, #d97706);
+        border: 1px solid rgba(245, 158, 11, 0.50);
+    }
+    .dl-tbl tbody tr.dl-row-gap td:first-child { border-left: 3px solid #f59e0b !important; }
+    .dl-tbl tbody tr.dl-row-gap-crit td:first-child { border-left: 3px solid #ef4444 !important; }
+    .dl-gap-banner {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+        padding: 9px 14px; margin-bottom: 12px; border-radius: 9px;
+        background: rgba(245, 158, 11, 0.11); border: 1px solid rgba(245, 158, 11, 0.42);
+        border-left: 4px solid #e37209; font-size: 12px; color: var(--erp-text-strong);
+    }
+</style>
 
 <!-- Live KPI Summary Strip -->
 <div class="dl-kpi-grid">
@@ -69,6 +107,20 @@ foreach ($rows as $r) {
         <div class="dl-kpi-sub">Net billed receivable</div>
     </div>
 </div>
+
+<?php if ($gap_any_bills > 0) { ?>
+<div class="dl-gap-banner">
+    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+        <strong>⚠ Dispatch Data Completeness Alert (<?php echo $gap_any_bills; ?> Active Bill<?php echo $gap_any_bills > 1 ? 's' : ''; ?>):</strong>
+        <?php if ($gap_ewb_cnt > 0) { ?><span class="dl-warn-badge dl-warn-red" style="margin-top:0;">⚠ E-Way Bill Pending (&ge;₹50k): <?php echo $gap_ewb_cnt; ?></span><?php } ?>
+        <?php if ($gap_lr_veh_cnt > 0) { ?><span class="dl-warn-badge dl-warn-amber" style="margin-top:0;">⚠ LR/Veh Missing: <?php echo $gap_lr_veh_cnt; ?></span><?php } ?>
+        <?php if ($gap_spool_cnt > 0) { ?><span class="dl-warn-badge dl-warn-amber" style="margin-top:0;">⚠ No Spool Linked: <?php echo $gap_spool_cnt; ?></span><?php } ?>
+    </div>
+    <button type="button" class="dl-btn" id="dl_gap_flt_btn" style="padding:4px 11px; font-size:11px; border-color:#f59e0b;" onclick="toggleDlIncompleteOnly(this);">
+        ⚠ Show Incomplete Only (<?php echo $gap_any_bills; ?>)
+    </button>
+</div>
+<?php } ?>
 
 <!-- Dispatch Register Table Card -->
 <div class="dl-tbl-card">
@@ -115,10 +167,13 @@ foreach ($rows as $r) {
                         $items = isset($dmap[$did]) ? $dmap[$did] : array();
 
                         $row_net = 0.0; $row_gross = 0.0; $row_reels = 0;
+                        $row_no_spool = empty($items);
                         foreach ($items as $it) {
                             $row_net += floatval($it['qty']);
                             $row_gross += floatval(isset($it['gross_weight']) ? $it['gross_weight'] : 0);
                             $row_reels += intval($it['package_no']);
+                            $it_has_sp = (trim((string)($it['spool_nos'] ?? '')) !== '' || trim((string)($it['spool_ids'] ?? '')) !== '' || trim((string)($it['spool_batch_no'] ?? '')) !== '');
+                            if (!$it_has_sp) $row_no_spool = true;
                         }
                         $cgst_v = floatval(isset($r['cgst_val']) ? $r['cgst_val'] : 0);
                         $sgst_v = floatval(isset($r['sgst_val']) ? $r['sgst_val'] : 0);
@@ -127,16 +182,23 @@ foreach ($rows as $r) {
                         $tot_tax = $cgst_v + $sgst_v + $igst_v + $tcs_v;
 
                         $btype = !empty($r['type_of_bill']) ? $r['type_of_bill'] : 'Tax Invoice';
-                        $tr_name = !empty($r['transporter_name']) ? $r['transporter_name'] : '';
-                        $vno = !empty($r['vehicle_no']) ? $r['vehicle_no'] : '';
-                        $drv = !empty($r['driver_name']) ? $r['driver_name'] : '';
-                        $dph = !empty($r['driver_phone']) ? $r['driver_phone'] : '';
-                        $lr = !empty($r['lr_no']) ? $r['lr_no'] : '';
-                        $eway = !empty($r['eway_bill_no']) ? $r['eway_bill_no'] : '';
-                        $tc = !empty($r['tc_no']) ? $r['tc_no'] : '';
-                        $ftype = !empty($r['freight_type']) ? $r['freight_type'] : '';
+                        $tr_name = !empty($r['transporter_name']) ? trim((string)$r['transporter_name']) : '';
+                        $vno = !empty($r['vehicle_no']) ? trim((string)$r['vehicle_no']) : '';
+                        $drv = !empty($r['driver_name']) ? trim((string)$r['driver_name']) : '';
+                        $dph = !empty($r['driver_phone']) ? trim((string)$r['driver_phone']) : '';
+                        $lr = !empty($r['lr_no']) ? trim((string)$r['lr_no']) : '';
+                        $eway = !empty($r['eway_bill_no']) ? trim((string)$r['eway_bill_no']) : '';
+                        $tc = !empty($r['tc_no']) ? trim((string)$r['tc_no']) : '';
+                        $ftype = !empty($r['freight_type']) ? trim((string)$r['freight_type']) : '';
+                        $row_grand_chk = floatval($r['grandtotal2']) > 0 ? floatval($r['grandtotal2']) : floatval($r['grandtotal'] ?? 0);
+                        $need_ewb = (!$is_cancel && $row_grand_chk >= 50000 && (empty($r['isexport']) || $r['isexport'] !== 'Yes') && $eway === '');
+                        $miss_veh = (!$is_cancel && $vno === '');
+                        $miss_lr  = (!$is_cancel && $lr === '');
+                        $miss_sp  = (!$is_cancel && $row_no_spool);
+                        $has_any_gap = ($need_ewb || $miss_veh || $miss_lr || $miss_sp);
+                        $gap_row_cls = $need_ewb ? 'dl-row-gap-crit' : ($has_any_gap ? 'dl-row-gap' : '');
                 ?>
-                <tr class="dl-main-row <?php echo $is_cancel ? 'dl-row-cancel' : ''; ?>" data-did="<?php echo $did; ?>">
+                <tr class="dl-main-row <?php echo $is_cancel ? 'dl-row-cancel' : $gap_row_cls; ?>" data-did="<?php echo $did; ?>" data-has-gap="<?php echo $has_any_gap ? '1' : '0'; ?>">
                     <td style="color:var(--erp-text-muted); font-weight:700;"><?php echo $i; ?></td>
                     <td style="white-space:nowrap;">
                         <div style="font-size:13.5px; font-weight:800; color:var(--erp-accent-text);">
@@ -205,6 +267,22 @@ foreach ($rows as $r) {
                                 <?php if ($eway !== '') echo 'E-Way: ' . htmlspecialchars($eway); ?>
                             </div>
                         <?php } ?>
+                        <?php if (!$is_cancel && ($need_ewb || $miss_veh || $miss_lr)) { ?>
+                            <div style="margin-top:3px; display:flex; flex-wrap:wrap; gap:3px;">
+                                <?php if ($need_ewb) { ?>
+                                    <button type="button" class="dl-warn-badge dl-warn-red" style="cursor:pointer; margin:0;" onclick="openDlGstModal(<?php echo $did; ?>, '<?php echo htmlspecialchars($r['dispatch_no'], ENT_QUOTES); ?>', '<?php echo htmlspecialchars($vno, ENT_QUOTES); ?>', '');" title="Invoice &ge; ₹50,000 requires 12-digit E-Way Bill No — Click to enter">
+                                        ⚠ E-Way Bill Pending
+                                    </button>
+                                <?php } ?>
+                                <?php if ($miss_veh && $miss_lr) { ?>
+                                    <span class="dl-warn-badge dl-warn-amber" style="margin:0;" title="Vehicle No and Transport LR / GR No are missing">⚠ LR/Veh Missing</span>
+                                <?php } elseif ($miss_veh) { ?>
+                                    <span class="dl-warn-badge dl-warn-amber" style="margin:0;" title="Truck / Vehicle No is missing">⚠ Vehicle Missing</span>
+                                <?php } elseif ($miss_lr) { ?>
+                                    <span class="dl-warn-badge dl-warn-amber" style="margin:0;" title="Transport LR / GR No is missing">⚠ LR No Missing</span>
+                                <?php } ?>
+                            </div>
+                        <?php } ?>
                     </td>
                     <?php
                         $row_ret = isset($rmap[$did]) ? $rmap[$did] : null;
@@ -223,6 +301,11 @@ foreach ($rows as $r) {
                             <?php if ($row_gross > 0) echo 'Gross: ' . ind_num($row_gross, 1) . ' Kg &bull; '; ?>
                             <?php echo $row_reels; ?> Reel/Pkg
                         </div>
+                        <?php if ($miss_sp) { ?>
+                            <div style="margin-top:3px;">
+                                <span class="dl-warn-badge dl-warn-amber" style="margin:0;" title="No QC Spool linked on one or more items — Edit dispatch &amp; click Pick QC Spools">⚠ No Spool Linked</span>
+                            </div>
+                        <?php } ?>
                         <?php if ($ret_qty_v > 0) { ?>
                             <div style="margin-top:3px;">
                                 <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/sales_return_list'; ?>" style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;background:rgba(220,38,38,0.14);color:#dc2626;border:1px solid rgba(220,38,38,0.35);text-decoration:none;" title="<?php echo htmlspecialchars($row_ret['srn_nos']); ?>">
@@ -382,7 +465,7 @@ foreach ($rows as $r) {
                                                         echo '<a target="_blank" href="' . htmlspecialchars($sp_url) . '" style="display:inline-block;margin:1px 3px 1px 0;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:700;background:rgba(99,102,241,0.13);color:#6366f1;border:1px solid rgba(99,102,241,0.38);text-decoration:none;" title="Trace ' . htmlspecialchars($spt) . ' from FG back to RM Lot &amp; Optimizer">🔗 ' . htmlspecialchars($spt) . '</a>';
                                                     }
                                                 } else {
-                                                    echo '<span style="color:var(--erp-text-muted);">-</span>';
+                                                    echo !$is_cancel ? '<span class="dl-warn-badge dl-warn-amber" style="margin:0;">⚠ No Spool Linked</span>' : '<span style="color:var(--erp-text-muted);">-</span>';
                                                 }
                                                 ?>
                                             </td>
@@ -454,6 +537,25 @@ foreach ($rows as $r) {
     </div>
 </div>
 <script>
+var dlIncompleteOnlyActive = false;
+function toggleDlIncompleteOnly(btn) {
+    dlIncompleteOnlyActive = !dlIncompleteOnlyActive;
+    if (dlIncompleteOnlyActive) {
+        $(btn).css({ background: '#e37209', color: '#fff', borderColor: '#e37209' }).text('✓ Showing Incomplete Only (Show All)');
+        $('tr.dl-main-row').each(function() {
+            var did = $(this).data('did');
+            if (String($(this).attr('data-has-gap')) === '1') {
+                $(this).show();
+            } else {
+                $(this).hide();
+                $('#dl_sub_' + did).removeClass('open').hide();
+            }
+        });
+    } else {
+        $(btn).css({ background: '', color: '', borderColor: '#f59e0b' }).text('⚠ Show Incomplete Only');
+        $('tr.dl-main-row').show();
+    }
+}
 function openDlGstModal(did, bno, veh, ewb) {
     $('#dl_gst_did').val(did);
     $('#dl_gst_bno').text('#' + bno);

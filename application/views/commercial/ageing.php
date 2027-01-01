@@ -26,10 +26,10 @@ foreach ($ap as $r) { $ap_tot += floatval($r['total_billed']); }
     <div style="font-size:12px; color:var(--erp-text-muted); margin-bottom:14px;">Bucketed 0-30 / 31-60 / 61-90 / 90+ days ageing, per-customer credit limit & 1-click WhatsApp payment reminders</div>
 
     <div class="row mb-3">
-        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Total Customer Billed (AR)</div><div class="k-val" style="color:var(--erp-cyan);">₹<?php echo number_format($ar_tot, 0); ?></div></div></div>
-        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">AR Over 30 Days</div><div class="k-val" style="color:var(--erp-amber);">₹<?php echo number_format($ar_ov, 0); ?></div></div></div>
-        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Customers Over Credit Limit</div><div class="k-val" style="color:var(--erp-red);"><?php echo $over_lim; ?></div></div></div>
-        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Supplier Billed (AP)</div><div class="k-val" style="color:var(--erp-purple);">₹<?php echo number_format($ap_tot, 0); ?></div></div></div>
+        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Total Customer Billed (AR)</div><div class="k-val" style="color:var(--erp-cyan);">₹<?php echo ind_num($ar_tot, 0); ?></div></div></div>
+        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">AR Over 30 Days</div><div class="k-val" style="color:var(--erp-amber);">₹<?php echo ind_num($ar_ov, 0); ?></div></div></div>
+        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Customers Over Credit Limit</div><div class="k-val" style="color:var(--erp-red);"><?php echo ind_num($over_lim); ?></div></div></div>
+        <div class="col-md-3 mb-2"><div class="mc-kpi"><div class="k-lbl">Supplier Billed (AP)</div><div class="k-val" style="color:var(--erp-purple);">₹<?php echo ind_num($ap_tot, 0); ?></div></div></div>
     </div>
 
     <div class="mc-tabs">
@@ -49,13 +49,13 @@ foreach ($ap as $r) { $ap_tot += floatval($r['total_billed']); }
                     ?>
                         <tr>
                             <td><b><?php echo htmlspecialchars($r['customer_name']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['phone'] . ' • ' . $r['bill_cnt'] . ' bills'); ?></small></td>
-                            <td>₹<?php echo number_format($r['b0_30'], 0); ?></td>
-                            <td>₹<?php echo number_format($r['b31_60'], 0); ?></td>
-                            <td>₹<?php echo number_format($r['b61_90'], 0); ?></td>
-                            <td style="color:var(--erp-red); font-weight:700;">₹<?php echo number_format($r['b90_plus'], 0); ?></td>
-                            <td><b>₹<?php echo number_format($r['total_billed'], 0); ?></b></td>
+                            <td>₹<?php echo ind_num($r['b0_30'], 0); ?></td>
+                            <td>₹<?php echo ind_num($r['b31_60'], 0); ?></td>
+                            <td>₹<?php echo ind_num($r['b61_90'], 0); ?></td>
+                            <td style="color:var(--erp-red); font-weight:700;">₹<?php echo ind_num($r['b90_plus'], 0); ?></td>
+                            <td><b>₹<?php echo ind_num($r['total_billed'], 0); ?></b></td>
                             <td>
-                                Limit: <b>₹<?php echo number_format($r['credit_limit'], 0); ?></b> (<?php echo $r['credit_days']; ?>d)<br>
+                                Limit: <b>₹<?php echo ind_num($r['credit_limit'], 0); ?></b> (<?php echo $r['credit_days']; ?>d)<br>
                                 <span class="mc-badge <?php echo $cls; ?>"><?php echo $r['util_pct']; ?>% Used<?php echo $r['block_on_exceed'] ? ' • 🔒 Auto-Hold' : ''; ?></span>
                             </td>
                             <td style="white-space:nowrap;">
@@ -81,11 +81,11 @@ foreach ($ap as $r) { $ap_tot += floatval($r['total_billed']); }
                         <tr>
                             <td><b><?php echo htmlspecialchars($r['supplier_name']); ?></b><br><small style="color:var(--erp-text-muted);"><?php echo htmlspecialchars($r['gst_no']); ?></small></td>
                             <td><?php echo intval($r['inv_cnt']); ?></td>
-                            <td>₹<?php echo number_format($r['b0_30'], 0); ?></td>
-                            <td>₹<?php echo number_format($r['b31_60'], 0); ?></td>
-                            <td>₹<?php echo number_format($r['b61_90'], 0); ?></td>
-                            <td style="color:var(--erp-red); font-weight:700;">₹<?php echo number_format($r['b90_plus'], 0); ?></td>
-                            <td><b>₹<?php echo number_format($r['total_billed'], 0); ?></b></td>
+                            <td>₹<?php echo ind_num($r['b0_30'], 0); ?></td>
+                            <td>₹<?php echo ind_num($r['b31_60'], 0); ?></td>
+                            <td>₹<?php echo ind_num($r['b61_90'], 0); ?></td>
+                            <td style="color:var(--erp-red); font-weight:700;">₹<?php echo ind_num($r['b90_plus'], 0); ?></td>
+                            <td><b>₹<?php echo ind_num($r['total_billed'], 0); ?></b></td>
                         </tr>
                     <?php endforeach; endif; ?>
                 </tbody>

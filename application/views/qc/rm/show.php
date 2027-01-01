@@ -55,10 +55,15 @@ html[data-theme="dark"] .rmrep-btn-danger:hover { color: #fff !important; }
 .rmrep-b-rej  { background: rgba(220,38,38,0.14); color: #b91c1c; }
 .rmrep-b-part { background: rgba(227,114,9,0.15); color: #c25e00; }
 .rmrep-b-neu  { background: rgba(100,116,139,0.14); color: var(--erp-text-strong, #334155); }
+.rmrep-b-warn { background: rgba(217,119,6,0.16); color: #b45309; border: 1px solid rgba(217,119,6,0.38); }
+.rmrep-b-miss { background: rgba(220,38,38,0.15); color: #b91c1c; border: 1px solid rgba(220,38,38,0.38); }
+.rmrep-batch-inc { border-left: 4px solid #d97706 !important; }
 html[data-theme="dark"] .rmrep-b-pass { color: #4ade80; }
 html[data-theme="dark"] .rmrep-b-dev  { color: #fbbf24; }
 html[data-theme="dark"] .rmrep-b-rej  { color: #f87171; }
 html[data-theme="dark"] .rmrep-b-part { color: #fb923c; }
+html[data-theme="dark"] .rmrep-b-warn { background: rgba(245,158,11,0.22); color: #fcd34d; border-color: rgba(245,158,11,0.45); }
+html[data-theme="dark"] .rmrep-b-miss { background: rgba(239,68,68,0.22); color: #fca5a5; border-color: rgba(239,68,68,0.45); }
 
 .rmrep-tbl { width: 100%; border-collapse: collapse; font-size: 12px; }
 .rmrep-tbl th {

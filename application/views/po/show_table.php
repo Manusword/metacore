@@ -9,6 +9,7 @@
     $cnt_approved = 0;
     $cnt_sent = 0;
     $cnt_rejected = 0;
+    $cnt_unsent_or_missing_del = 0;
     $po_ids_for_items = array();
 
     if (!empty($res2)) {
@@ -20,6 +21,10 @@
             $sum_gst += isset($row_k['gstcharge']) ? floatval($row_k['gstcharge']) : 0;
             $sum_grand += isset($row_k['grandtotal']) ? floatval($row_k['grandtotal']) : 0;
             $st_k = isset($row_k['stage']) ? (int)$row_k['stage'] : 1;
+            $no_exp_k = (empty($row_k['expected_delivery_date']) || $row_k['expected_delivery_date'] === '0000-00-00');
+            if ($st_k === 4 || ($st_k !== 3 && $no_exp_k)) {
+                $cnt_unsent_or_missing_del++;
+            }
             if (in_array($st_k, array(1, 2, 11), true)) {
                 $cnt_pending++;
             } elseif ($st_k === 4) {
@@ -101,6 +106,29 @@
     }
     .po-report-table tbody tr.po-row-qc-pend > td:first-child {
         border-left: 4px solid #f59e0b !important;
+    }
+    .po-report-table tbody tr.po-row-unsent > td {
+        background-color: rgba(217, 119, 6, 0.08) !important;
+    }
+    .po-report-table tbody tr.po-row-unsent > td:first-child {
+        border-left: 4px solid #d97706 !important;
+    }
+    .po-warn-badge {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-size: 0.69rem !important;
+        font-weight: 800 !important;
+        line-height: 1.3;
+        white-space: nowrap;
+        background-color: rgba(245, 158, 11, 0.18);
+        color: #b45309 !important;
+        border: 1px solid #f59e0b;
+    }
+    html[data-theme="dark"] .po-warn-badge {
+        background-color: rgba(245, 158, 11, 0.22);
+        color: #fbbf24 !important;
+        border-color: rgba(251, 191, 36, 0.55);
     }
     .po-report-table tfoot td {
         background-color: var(--erp-surface-alt) !important;
@@ -257,6 +285,9 @@
             <span style="color: var(--erp-green);"><?php echo $cnt_approved; ?> Approved</span> &bull;
             <span style="color: var(--erp-cyan-bright);"><?php echo $cnt_sent; ?> Sent</span> &bull;
             <span style="color: var(--erp-red);"><?php echo $cnt_rejected; ?> Rejected</span>
+            <?php if ($cnt_unsent_or_missing_del > 0): ?>
+                <br><span style="color: #d97706; font-weight: 700;">⚠ <?php echo $cnt_unsent_or_missing_del; ?> Unsent / Missing Delivery Date</span>
+            <?php endif; ?>
         </div>
     </div>
     <div class="po-kpi-box" style="border-left-color: #38bdf8;">
@@ -329,10 +360,16 @@
                 $po_qinfo = isset($po_qc_by_po[$po_id]) ? $po_qc_by_po[$po_id] : null;
                 $po_pend_qc_qty = !empty($po_qinfo) ? floatval($po_qinfo['pending_qc_qty']) : 0.0;
                 $po_app_qc_qty  = !empty($po_qinfo) ? floatval($po_qinfo['approved_qty']) : 0.0;
+                $po_inv_qty     = !empty($po_qinfo) ? floatval($po_qinfo['invoiced_qty']) : 0.0;
                 $po_first_pqc_det = !empty($po_qinfo) ? intval($po_qinfo['first_pending_det_id']) : 0;
                 $po_has_pend_qc = ($po_pend_qc_qty > 0);
+                $is_missing_exp_del = ($po_stage !== 3 && (empty($r['expected_delivery_date']) || $r['expected_delivery_date'] === '0000-00-00'));
+                $is_unsent_approved = ($po_stage === 4);
+                $row_cls_arr = array();
+                if ($po_has_pend_qc) $row_cls_arr[] = 'po-row-qc-pend';
+                elseif ($is_unsent_approved) $row_cls_arr[] = 'po-row-unsent';
                 ?>
-                <tr class="<?php echo $po_has_pend_qc ? 'po-row-qc-pend' : ''; ?>" <?php if ($is_disabled) echo 'style="opacity: 0.75;" title="PO DISABLED"'; elseif ($po_has_pend_qc) echo 'title="Incoming RM QC Pending for ' . number_format($po_pend_qc_qty, 2) . ' Kg"'; ?>>
+                <tr class="<?php echo implode(' ', $row_cls_arr); ?>" <?php if ($is_disabled) echo 'style="opacity: 0.75;" title="PO DISABLED"'; elseif ($po_has_pend_qc) echo 'title="Incoming RM QC Pending for ' . number_format($po_pend_qc_qty, 2) . ' Kg"'; elseif ($is_unsent_approved) echo 'title="Approved PO not yet sent to supplier"'; ?>>
                     <td class="text-center" style="color: var(--erp-text-muted);">
                         <?php echo $i; ?>.
                         <?php if (isset($r['text_edited']) && $r['text_edited'] == 1): ?>
@@ -345,7 +382,9 @@
                             <small style="color: var(--erp-text-muted);">Valid: <?php echo $this->Base->change_date_dmy($r['po_validity']); ?></small>
                         <?php endif; ?>
                         <?php if (!empty($r['expected_delivery_date']) && $r['expected_delivery_date'] !== '0000-00-00'): ?>
-                            <br><small style="color: var(--erp-cyan-bright);">Del: <?php echo $this->Base->change_date_dmy($r['expected_delivery_date']); ?></small>
+                            <br><small style="color: var(--erp-cyan-bright); font-weight:600;">Del: <?php echo $this->Base->change_date_dmy($r['expected_delivery_date']); ?></small>
+                        <?php elseif ($is_missing_exp_del): ?>
+                            <div style="margin-top:3px;"><span class="po-warn-badge" title="Expected delivery date not filled on this PO">⚠ Exp. Delivery Missing</span></div>
                         <?php endif; ?>
                     </td>
                     <td style="white-space: nowrap;">
@@ -406,9 +445,26 @@
                     <!-- Unified Status Column -->
                     <td class="text-center">
                         <?php if (in_array($po_stage, array(1, 2, 11), true)): ?>
-                            <span class="po-status-pill po-status-wait">⏳ Pending</span>
+                            <span class="po-status-pill po-status-wait">⏳ Pending<?php echo ($po_stage === 2) ? ' (GM)' : (($po_stage === 1) ? ' (Dept)' : ''); ?></span>
                         <?php elseif ($po_stage === 4): ?>
                             <span class="po-status-pill po-status-approved">✅ Approved</span>
+                            <div style="margin-top:4px;">
+                                <span class="po-warn-badge" title="PO is Approved (Stage 4) but has not been sent/emailed to supplier yet">⚠ Unsent to Supplier</span>
+                            </div>
+                            <?php if ($rec_item > 0 || $po_inv_qty > 0):
+                                $rec_cls4 = ($tot_item > 0 && $rec_item >= $tot_item) ? 'po-status-done' : 'po-status-partial';
+                            ?>
+                                <div style="margin-top:4px;">
+                                    <span class="po-status-pill <?php echo $rec_cls4; ?>" style="font-size: 0.69rem !important; padding: 2px 6px !important; cursor:pointer;" onclick="togglePoListItems(<?php echo $po_id; ?>)">Rec: <?php echo $rec_item; ?>/<?php echo $tot_item; ?> ▾</span>
+                                </div>
+                            <?php endif; ?>
+                            <?php if ($po_has_pend_qc): ?>
+                                <div style="margin-top:4px;">
+                                    <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Qc/rm_qc_add/0/' . $po_first_pqc_det); ?>" class="po-status-pill po-status-wait" style="font-size: 0.68rem !important; padding: 2px 6px !important; text-decoration:none;" title="RM Invoice received at gate, waiting for Incoming RM QC approval">
+                                        ⏳ QC Pend: <?php echo number_format($po_pend_qc_qty, 2); ?>
+                                    </a>
+                                </div>
+                            <?php endif; ?>
                         <?php elseif ($po_stage >= 5): ?>
                             <span class="po-status-pill po-status-approved">✅ Approved</span>
                             <?php

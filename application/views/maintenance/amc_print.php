@@ -2,7 +2,7 @@
 $comp = isset($company) && is_array($company) ? $company : array();
 $comp_name = strtoupper(trim((string)($comp['full_name'] ?? ($comp['name'] ?? 'METALCORE INDUSTRIES'))));
 $comp_addr = trim((string)($comp['full_address'] ?? ($comp['address'] ?? '')));
-$comp_gst  = trim((string)($comp['gst_no'] ?? ''));
+$comp_gst  = trim((string)($comp['gstno'] ?? ($comp['gst_no'] ?? '')));
 $comp_logo = !empty($comp['logo_url']) ? $comp['logo_url'] : '';
 $all = isset($all) && is_array($all) ? $all : array();
 $a = isset($amc) && is_array($amc) ? $amc : null;
@@ -90,8 +90,8 @@ $a = isset($amc) && is_array($amc) ? $amc : null;
 
         <div class="sec-h">2. Commercial Terms</div>
         <table class="info">
-            <tr><td class="lbl">Total Annual Charges</td><td><strong>Rs. <?php echo number_format(floatval($a['annual_amount']), 2); ?>/-</strong> (Excl. GST if applicable)</td></tr>
-            <tr><td class="lbl">Monthly Installment</td><td><strong>Rs. <?php echo number_format(floatval($a['monthly_amount']), 2); ?>/-</strong> per month &nbsp;|&nbsp; Mode: <strong><?php echo htmlspecialchars($a['payment_mode']); ?></strong></td></tr>
+            <tr><td class="lbl">Total Annual Charges</td><td><strong>Rs. <?php echo ind_num(floatval($a['annual_amount']), 2); ?>/-</strong> (Excl. GST if applicable)</td></tr>
+            <tr><td class="lbl">Monthly Installment</td><td><strong>Rs. <?php echo ind_num(floatval($a['monthly_amount']), 2); ?>/-</strong> per month &nbsp;|&nbsp; Mode: <strong><?php echo htmlspecialchars($a['payment_mode']); ?></strong></td></tr>
         </table>
 
         <div class="sec-h">3. Scope of Maintenance (Karya ka Dayra)</div>

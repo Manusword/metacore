@@ -396,6 +396,9 @@ $stage_meta = array(
                         <td style="white-space: nowrap;">
                             <div style="font-family: monospace; color: #e37209; font-weight: 700; font-size: 0.94rem;">#<?php echo htmlspecialchars($po_no, ENT_QUOTES, 'UTF-8'); ?></div>
                             <span class="pst-pill <?php echo $st_cls; ?>" style="margin-top: 3px;"><?php echo $st_label; ?></span>
+                            <?php if ($po_stage === 4): ?>
+                                <br><span class="pst-pill pst-stage-warn" style="margin-top: 3px;" title="PO approved at stage 4, not yet sent to supplier">⚠ Unsent to Sup.</span>
+                            <?php endif; ?>
                             <?php if ($po_type !== ''): ?>
                                 <span class="pst-pill" style="background-color: var(--erp-surface-2); color: var(--erp-text-strong); border: 1px solid var(--erp-border-strong); margin-left:3px;"><?php echo htmlspecialchars($po_type, ENT_QUOTES, 'UTF-8'); ?></span>
                             <?php endif; ?>
@@ -416,6 +419,8 @@ $stage_meta = array(
                                 <br><small style="color: <?php echo $is_overdue ? '#f87171' : '#aaaaaa'; ?>; font-weight: <?php echo $is_overdue ? '700' : '400'; ?>;">
                                     Exp: <?php echo $this->Base->change_date_dmy($exp_del_raw); ?><?php echo $is_overdue ? ' (Overdue)' : ''; ?>
                                 </small>
+                            <?php elseif ($po_stage !== 3): ?>
+                                <br><span class="pst-pill pst-stage-warn" style="margin-top: 3px;">⚠ Exp. Del Missing</span>
                             <?php endif; ?>
                         </td>
 

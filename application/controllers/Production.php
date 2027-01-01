@@ -772,7 +772,7 @@ class Production extends CI_Controller {
 		$spools = intval($spools);
 		$product_id = intval($product_id);
 		$grade_id = $this->Storemodel->resolve_grade_id_from_product($product_id, $grade_id, $spec_label);
-		if ($qty_kg <= 0) return;
+		if ($qty_kg <= 0) return array('actual_kg' => 0.0, 'actual_spools' => 0);
 
 		$cat_id = 0;
 		$unit_id = 1;
@@ -809,11 +809,17 @@ class Production extends CI_Controller {
 		$delta_wt = ($action === 'ADD') ? $qty_kg : -$qty_kg;
 		$delta_sp = ($action === 'ADD') ? $spools : -$spools;
 		$uid = intval($this->session->userdata('login_emp_id'));
+		$actual_wt = 0.0;
+		$actual_sp = 0;
 
 		if (!empty($existing)) {
 			// Never allow WIP / FG stock weight or reels/coils to go below 0
-			$new_wt = max(0, round(floatval($existing['weight']) + $delta_wt, 2));
-			$new_sp = max(0, intval($existing['no_of_coils']) + $delta_sp);
+			$prev_wt = round(floatval($existing['weight']), 2);
+			$prev_sp = intval($existing['no_of_coils']);
+			$new_wt = max(0, round($prev_wt + $delta_wt, 2));
+			$new_sp = max(0, $prev_sp + $delta_sp);
+			$actual_wt = round(abs($new_wt - $prev_wt), 2);
+			$actual_sp = abs($new_sp - $prev_sp);
 			$upd = array(
 				'weight' => $new_wt,
 				'no_of_coils' => $new_sp,
@@ -827,6 +833,8 @@ class Production extends CI_Controller {
 			// Only insert new stock row on ADD (never create phantom 0-Kg rows on SUB!)
 			$init_wt = max(0, round($delta_wt, 2));
 			$init_sp = max(0, $delta_sp);
+			$actual_wt = $init_wt;
+			$actual_sp = $init_sp;
 			$this->db->insert('stock', array(
 				'product_id' => $product_id,
 				'spec_label' => $spec_label,
@@ -870,6 +878,8 @@ class Production extends CI_Controller {
 			'update_by' => 0,
 			'update_date' => '0000-00-00 00:00:00',
 		));
+
+		return array('actual_kg' => $actual_wt, 'actual_spools' => $actual_sp);
 	}
 
 	private function sync_plan_totals_from_entries($plan_id)
@@ -942,14 +952,17 @@ class Production extends CI_Controller {
 		if (is_array($bom_json) && !empty($bom_json)) {
 			foreach ($bom_json as $mv) {
 				$rev_act = (isset($mv['action']) && $mv['action'] === 'ADD') ? 'SUB' : 'ADD';
+				$rev_kg = array_key_exists('actual_kg', $mv) ? floatval($mv['actual_kg']) : floatval($mv['qty_kg'] ?? 0);
+				$rev_sp = array_key_exists('actual_spools', $mv) ? intval($mv['actual_spools']) : intval($mv['spools'] ?? 0);
+				if ($rev_kg <= 0 && $rev_sp <= 0) continue;
 				$this->adjust_rope_stock(
 					$rev_act,
 					intval($mv['product_id'] ?? 0),
 					(string)($mv['spec_label'] ?? ''),
 					(string)($mv['size'] ?? ''),
 					intval($mv['grade_id'] ?? 0),
-					floatval($mv['qty_kg'] ?? 0),
-					intval($mv['spools'] ?? 0),
+					$rev_kg,
+					$rev_sp,
 					(string)($mv['dept'] ?? 'WIP'),
 					(string)($mv['spool_coil'] ?? 'Reel'),
 					$edate,
@@ -1028,7 +1041,8 @@ class Production extends CI_Controller {
 		$entry_date_raw = trim((string)$this->input->post('entry_date'));
 		$entry_date = !empty($entry_date_raw) ? $this->Base->change_date_ymd($entry_date_raw) : date('Y-m-d');
 		$mc_no = intval($this->input->post('mc_no'));
-		$shift1 = trim((string)$this->input->post('shift1')) ?: 'A';
+		$shift_raw = strtoupper(trim((string)$this->input->post('shift1')));
+		$shift1 = (strpos($shift_raw, 'B') !== false) ? 'B' : 'A';
 		$operation = trim((string)$this->input->post('operation')) ?: 'Finish';
 		$item_category = trim((string)$this->input->post('item_category')) ?: 'Strand';
 		$size = trim((string)$this->input->post('size'));
@@ -1069,7 +1083,12 @@ class Production extends CI_Controller {
 		$down_type1 = trim((string)$this->input->post('down_type1'));
 		$down_reason1 = trim((string)$this->input->post('down_reason1'));
 		$remarks = trim((string)$this->input->post('remarks'));
+		$rm_heat_posted = ($this->input->post('rm_heat_nos') !== null);
 		$rm_heat_nos_in = trim((string)$this->input->post('rm_heat_nos'));
+		$allow_auto_heat = (!$rm_heat_posted || strtoupper($rm_heat_nos_in) === 'AUTO');
+		if (strtoupper($rm_heat_nos_in) === 'AUTO') {
+			$rm_heat_nos_in = '';
+		}
 		$stock_target = trim((string)$this->input->post('stock_target'));
 		$design_id = intval($this->input->post('design_id'));
 		$design_stage = intval($this->input->post('design_stage'));
@@ -1256,18 +1275,18 @@ class Production extends CI_Controller {
 							$rm_lbl = $resolved_rm['name'];
 						}
 						$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
-						$rm_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : $this->resolve_latest_rm_heat_for_product($rm_pid, $rm_gid);
+						$rm_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : ($allow_auto_heat ? $this->resolve_latest_rm_heat_for_product($rm_pid, $rm_gid) : '');
 						if ($rm_heat !== '' && !in_array($rm_heat, $collected_heats, true)) $collected_heats[] = $rm_heat;
-						$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$ly['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed on M/C #$mc_no Entry #$entry_id ($plan_code)" . ($rm_heat !== '' ? " [Heat: $rm_heat]" : ''));
-						$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $rm_heat);
+						$adj_sub = $this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$ly['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed on M/C #$mc_no Entry #$entry_id ($plan_code)" . ($rm_heat !== '' ? " [Heat: $rm_heat]" : ''));
+						$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'actual_kg' => floatval($adj_sub['actual_kg'] ?? 0), 'spools' => 0, 'actual_spools' => intval($adj_sub['actual_spools'] ?? 0), 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $rm_heat);
 					} else {
 						$sub_lbl = $ly['component_label'];
-						$this->adjust_rope_stock('SUB', 0, $sub_lbl, (string)$ly['wire_dia_mm'], $grade_id, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] Sub-Strand consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
-						$posted_moves[] = array('action' => 'SUB', 'product_id' => 0, 'spec_label' => $sub_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $grade_id, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => '');
+						$adj_sub = $this->adjust_rope_stock('SUB', 0, $sub_lbl, (string)$ly['wire_dia_mm'], $grade_id, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] Sub-Strand consumed on M/C #$mc_no Entry #$entry_id ($plan_code)");
+						$posted_moves[] = array('action' => 'SUB', 'product_id' => 0, 'spec_label' => $sub_lbl, 'size' => (string)$ly['wire_dia_mm'], 'grade_id' => $grade_id, 'qty_kg' => $ded_kg, 'actual_kg' => floatval($adj_sub['actual_kg'] ?? 0), 'spools' => 0, 'actual_spools' => intval($adj_sub['actual_spools'] ?? 0), 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => '');
 					}
 				}
-				// Even in STAGE_BY_STAGE mode, if rm_heat_nos was blank and only sub-strands were directly deducted, pull base RM wire heats from rm_breakdown!
-				if (empty($collected_heats) && !empty($design_exploded['rm_breakdown'])) {
+				// Even in STAGE_BY_STAGE mode, if auto-heat resolution is active and only sub-strands were directly deducted, pull base RM wire heats from rm_breakdown!
+				if ($allow_auto_heat && empty($collected_heats) && !empty($design_exploded['rm_breakdown'])) {
 					foreach ($design_exploded['rm_breakdown'] as $rm_b) {
 						$res_b = $this->Productdesignmodel->resolve_rm_product(intval($rm_b['rm_product_id']), $d_mat, $rm_b['wire_dia_mm'], $entry_grade_name, $rm_b['rm_name'], $grade_id);
 						$b_pid = !empty($res_b['product_id']) ? (int)$res_b['product_id'] : intval($rm_b['rm_product_id']);
@@ -1288,10 +1307,10 @@ class Production extends CI_Controller {
 						$rm_lbl = $resolved_rm['name'];
 					}
 					$rm_gid = $this->Storemodel->resolve_grade_id_from_product($rm_pid, $grade_id, $rm_lbl);
-					$rm_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : $this->resolve_latest_rm_heat_for_product($rm_pid, $rm_gid);
+					$rm_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : ($allow_auto_heat ? $this->resolve_latest_rm_heat_for_product($rm_pid, $rm_gid) : '');
 					if ($rm_heat !== '' && !in_array($rm_heat, $collected_heats, true)) $collected_heats[] = $rm_heat;
-					$this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$rm['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed (" . $rm['pct_share'] . "%) M/C #$mc_no Entry #$entry_id ($plan_code)" . ($rm_heat !== '' ? " [Heat: $rm_heat]" : ''));
-					$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$rm['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $rm_heat);
+					$adj_sub = $this->adjust_rope_stock('SUB', $rm_pid, $rm_lbl, (string)$rm['wire_dia_mm'], $rm_gid, $ded_kg, 0, 'WIP', 'Bobbin', $entry_date, "BOM [$d_code] RM consumed (" . $rm['pct_share'] . "%) M/C #$mc_no Entry #$entry_id ($plan_code)" . ($rm_heat !== '' ? " [Heat: $rm_heat]" : ''));
+					$posted_moves[] = array('action' => 'SUB', 'product_id' => $rm_pid, 'spec_label' => $rm_lbl, 'size' => (string)$rm['wire_dia_mm'], 'grade_id' => $rm_gid, 'qty_kg' => $ded_kg, 'actual_kg' => floatval($adj_sub['actual_kg'] ?? 0), 'spools' => 0, 'actual_spools' => intval($adj_sub['actual_spools'] ?? 0), 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $rm_heat);
 				}
 			}
 
@@ -1301,8 +1320,8 @@ class Production extends CI_Controller {
 			$add_lbl = $out_is_semi ? ($d_code . ' — ' . $d_hdr['design_name']) : $spec_label;
 			$add_dept = $out_is_semi ? 'WIP' : $stock_target;
 			$final_heat_str = substr(($rm_heat_nos_in !== '' ? $rm_heat_nos_in : implode(', ', $collected_heats)), 0, 255);
-			$this->adjust_rope_stock('ADD', $add_pid, $add_lbl, $size, $grade_id, $qty_in_kg, $no_of_spools, $add_dept, $spool_coil, $entry_date, "Produced [$d_code Stage {$d_hdr['stage_no']}] ($operation) Entry #$entry_id ($plan_code)");
-			$posted_moves[] = array('action' => 'ADD', 'product_id' => $add_pid, 'spec_label' => $add_lbl, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'spools' => $no_of_spools, 'dept' => $add_dept, 'spool_coil' => $spool_coil, 'heat_no' => $final_heat_str);
+			$adj_add = $this->adjust_rope_stock('ADD', $add_pid, $add_lbl, $size, $grade_id, $qty_in_kg, $no_of_spools, $add_dept, $spool_coil, $entry_date, "Produced [$d_code Stage {$d_hdr['stage_no']}] ($operation) Entry #$entry_id ($plan_code)");
+			$posted_moves[] = array('action' => 'ADD', 'product_id' => $add_pid, 'spec_label' => $add_lbl, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'actual_kg' => floatval($adj_add['actual_kg'] ?? 0), 'spools' => $no_of_spools, 'actual_spools' => intval($adj_add['actual_spools'] ?? 0), 'dept' => $add_dept, 'spool_coil' => $spool_coil, 'heat_no' => $final_heat_str);
 
 			$this->db->update('production_entry', array(
 				'bom_consumption_json' => json_encode($posted_moves),
@@ -1317,14 +1336,14 @@ class Production extends CI_Controller {
 			if ($wire_lbl === '') {
 				$wire_lbl = ($input_wire_dia !== '' ? (is_numeric($input_wire_dia) ? $input_wire_dia . ' mm Wire (' . $material_grade . ')' : $input_wire_dia) : 'Raw Wire (' . $material_grade . ')');
 			}
-			$fb_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : $this->resolve_latest_rm_heat_for_product($in_prod_id, $grade_id);
+			$fb_heat = ($rm_heat_nos_in !== '') ? $rm_heat_nos_in : ($allow_auto_heat ? $this->resolve_latest_rm_heat_for_product($in_prod_id, $grade_id) : '');
 			if ($fb_heat !== '' && !in_array($fb_heat, $collected_heats, true)) $collected_heats[] = $fb_heat;
 			$final_heat_str = substr(($rm_heat_nos_in !== '' ? $rm_heat_nos_in : implode(', ', $collected_heats)), 0, 255);
 
-			$this->adjust_rope_stock('SUB', $in_prod_id, $wire_lbl, $input_wire_dia, $grade_id, $consumed_wire_kg, 0, 'WIP', 'Bobbin', $entry_date, "Consumed on M/C #$mc_no Entry #$entry_id ($plan_code)" . ($fb_heat !== '' ? " [Heat: $fb_heat]" : ''));
-			$this->adjust_rope_stock('ADD', $out_prod_id, $spec_label, $size, $grade_id, $qty_in_kg, $no_of_spools, $stock_target, $spool_coil, $entry_date, "Produced ($operation) Entry #$entry_id ($plan_code)");
-			$posted_moves[] = array('action' => 'SUB', 'product_id' => $in_prod_id, 'spec_label' => $wire_lbl, 'size' => $input_wire_dia, 'grade_id' => $grade_id, 'qty_kg' => $consumed_wire_kg, 'spools' => 0, 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $fb_heat);
-			$posted_moves[] = array('action' => 'ADD', 'product_id' => $out_prod_id, 'spec_label' => $spec_label, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'spools' => $no_of_spools, 'dept' => $stock_target, 'spool_coil' => $spool_coil, 'heat_no' => $final_heat_str);
+			$adj_sub = $this->adjust_rope_stock('SUB', $in_prod_id, $wire_lbl, $input_wire_dia, $grade_id, $consumed_wire_kg, 0, 'WIP', 'Bobbin', $entry_date, "Consumed on M/C #$mc_no Entry #$entry_id ($plan_code)" . ($fb_heat !== '' ? " [Heat: $fb_heat]" : ''));
+			$adj_add = $this->adjust_rope_stock('ADD', $out_prod_id, $spec_label, $size, $grade_id, $qty_in_kg, $no_of_spools, $stock_target, $spool_coil, $entry_date, "Produced ($operation) Entry #$entry_id ($plan_code)");
+			$posted_moves[] = array('action' => 'SUB', 'product_id' => $in_prod_id, 'spec_label' => $wire_lbl, 'size' => $input_wire_dia, 'grade_id' => $grade_id, 'qty_kg' => $consumed_wire_kg, 'actual_kg' => floatval($adj_sub['actual_kg'] ?? 0), 'spools' => 0, 'actual_spools' => intval($adj_sub['actual_spools'] ?? 0), 'dept' => 'WIP', 'spool_coil' => 'Bobbin', 'heat_no' => $fb_heat);
+			$posted_moves[] = array('action' => 'ADD', 'product_id' => $out_prod_id, 'spec_label' => $spec_label, 'size' => $size, 'grade_id' => $grade_id, 'qty_kg' => $qty_in_kg, 'actual_kg' => floatval($adj_add['actual_kg'] ?? 0), 'spools' => $no_of_spools, 'actual_spools' => intval($adj_add['actual_spools'] ?? 0), 'dept' => $stock_target, 'spool_coil' => $spool_coil, 'heat_no' => $final_heat_str);
 			$this->db->update('production_entry', array(
 				'bom_consumption_json' => json_encode($posted_moves),
 				'rm_heat_nos'          => $final_heat_str,
