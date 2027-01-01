@@ -217,6 +217,44 @@ $is_rm_initial = ($cur_issue_type === 'RM');
         background-color: rgba(56, 189, 248, 0.1) !important;
     }
 
+    /* Highlighted Issue Qty * (Primary Issue Field) */
+    .iss-field-lbl.iss-lbl-issue {
+        color: #15803d !important;
+        font-weight: 800 !important;
+    }
+    html[data-theme="dark"] .iss-field-lbl.iss-lbl-issue {
+        color: #4ade80 !important;
+    }
+    .iss-wrap input.issueqty {
+        border: 2px solid #16a34a !important;
+        background-color: rgba(22, 163, 74, 0.09) !important;
+        color: #14532d !important;
+        font-weight: 800 !important;
+    }
+    .iss-wrap input.issueqty:focus {
+        border-color: #15803d !important;
+        box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.26) !important;
+    }
+    html[data-theme="dark"] .iss-wrap input.issueqty {
+        border-color: #22c55e !important;
+        background-color: rgba(34, 197, 94, 0.15) !important;
+        color: #86efac !important;
+    }
+    html[data-theme="dark"] .iss-wrap input.issueqty:focus {
+        border-color: #4ade80 !important;
+        box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.28) !important;
+    }
+    .iss-item-card.stock-exceed input.issueqty {
+        border-color: #dc2626 !important;
+        background-color: rgba(220, 38, 38, 0.12) !important;
+        color: #b91c1c !important;
+    }
+    html[data-theme="dark"] .iss-item-card.stock-exceed input.issueqty {
+        border-color: #f87171 !important;
+        background-color: rgba(220, 38, 38, 0.22) !important;
+        color: #fca5a5 !important;
+    }
+
     /* Redesigned KPI Summary Grid */
     .iss-kpi-grid {
         display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; margin-top: 12px;
@@ -464,7 +502,7 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                                 <input type="number" step="any" min="0" class="form-control reqqty" id="reqqty_<?php echo $k; ?>" placeholder="0" value="<?php echo htmlspecialchars($row_req_qty); ?>" />
                             </div>
                             <div>
-                                <label class="iss-field-lbl">Issue Qty *</label>
+                                <label class="iss-field-lbl iss-lbl-issue">Issue Qty *</label>
                                 <input type="number" step="any" min="0" class="form-control issueqty" id="issueqty_<?php echo $k; ?>" placeholder="0" value="<?php echo htmlspecialchars($w['issuequnt']); ?>" />
                             </div>
                             <div>
@@ -531,7 +569,7 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                             <input type="number" step="any" min="0" class="form-control reqqty" id="reqqty_101" placeholder="0" />
                         </div>
                         <div>
-                            <label class="iss-field-lbl">Issue Qty *</label>
+                            <label class="iss-field-lbl iss-lbl-issue">Issue Qty *</label>
                             <input type="number" step="any" min="0" class="form-control issueqty" id="issueqty_101" placeholder="0" />
                         </div>
                         <div>
@@ -599,7 +637,7 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                     <input type="number" step="any" min="0" class="form-control reqqty" id="reqqty_" placeholder="0" />
                 </div>
                 <div>
-                    <label class="iss-field-lbl">Issue Qty *</label>
+                    <label class="iss-field-lbl iss-lbl-issue">Issue Qty *</label>
                     <input type="number" step="any" min="0" class="form-control issueqty" id="issueqty_" placeholder="0" />
                 </div>
                 <div>
