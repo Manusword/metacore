@@ -127,4 +127,22 @@ class Traceability extends CI_Controller
             'chain'      => $chain,
         ));
     }
+
+    /**
+     * AJAX Repeat-Order & Shopfloor Recipe Advisor (used by Customer Order & Production Entry forms)
+     */
+    public function product_recipe_ajax()
+    {
+        header('Content-Type: application/json');
+        $fg_product_id = intval($this->input->get_post('product_id'));
+        $grade_id      = intval($this->input->get_post('grade_id'));
+        $customer_id   = intval($this->input->get_post('customer_id'));
+        $design_id     = intval($this->input->get_post('design_id'));
+
+        $advisor = $this->Traceabilitymodel->get_product_recipe_advisor($fg_product_id, $grade_id, $customer_id, $design_id);
+        echo json_encode(array(
+            'status'  => 'success',
+            'advisor' => $advisor,
+        ));
+    }
 }

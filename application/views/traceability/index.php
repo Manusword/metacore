@@ -137,6 +137,101 @@ html[data-theme="dark"] .tr-btn-fix-red { color: #f87171 !important; }
     color: #fff !important;
 }
 
+/* FG -> RM Genealogy & AI Optimizer Panels */
+.tr-gen-card {
+    background: var(--erp-surface);
+    border: 1.5px solid var(--erp-border-strong);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    box-shadow: var(--erp-shadow);
+}
+.tr-gen-card.opt-card {
+    border-color: rgba(16, 185, 129, 0.45);
+}
+.tr-gen-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--erp-border);
+}
+.tr-gen-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--erp-text-strong);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.tr-gen-sub {
+    font-size: 11.5px;
+    color: var(--erp-text-muted);
+    margin-top: 2px;
+}
+.tr-gen-boxes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(190px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
+}
+@media (max-width: 1024px) { .tr-gen-boxes { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 600px) { .tr-gen-boxes { grid-template-columns: 1fr; } }
+.tr-gen-box {
+    background: var(--erp-surface-alt);
+    border: 1px solid var(--erp-border);
+    border-radius: 9px;
+    padding: 9px 11px;
+}
+.tr-gen-box-lbl {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--erp-text-muted);
+}
+.tr-gen-box-val {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: var(--erp-text-strong);
+    margin-top: 2px;
+}
+.tr-gen-box-meta {
+    font-size: 11px;
+    color: var(--erp-text-muted);
+    margin-top: 3px;
+    line-height: 1.38;
+}
+.tr-opt-banner {
+    padding: 11px 13px;
+    border-radius: 9px;
+    background: rgba(16, 185, 129, 0.10);
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    color: var(--erp-text-strong);
+    font-size: 12.5px;
+    line-height: 1.48;
+    margin-bottom: 12px;
+}
+.tr-recipe-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 9px;
+    margin-top: 8px;
+}
+.tr-recipe-step {
+    background: var(--erp-surface-alt);
+    border: 1px solid var(--erp-border);
+    border-radius: 9px;
+    padding: 9px 11px;
+}
+.tr-recipe-step.st-upgrade_ready { border-left: 3.5px solid #10b981; }
+.tr-recipe-step.st-action { border-left: 3.5px solid #f59e0b; }
+.tr-recipe-step.st-guide, .tr-recipe-step.st-tip { border-left: 3.5px solid #6366f1; }
+
 /* Search Panel */
 .tr-search-card {
     background: var(--erp-surface);
@@ -1288,6 +1383,271 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
         return '';
     }
 
+    function trRenderGenealogyAndOptimizer(chain) {
+        if (!chain) return '';
+        var g = chain.fg_genealogy || null;
+        var opt = chain.optimization_advisor || null;
+        if (!g) return '';
+
+        var h = '';
+        var fgr = g.fg_result || {};
+        var fgs = g.fg_spec || {};
+        var verdCls = g.quality_verdict === 'below_spec' ? 'tr-badge-red'
+                    : (g.quality_verdict === 'borderline' || g.quality_verdict === 'untested' ? 'tr-badge-amber' : 'tr-badge-ok');
+
+        // CARD 1: FG -> RM Complete Genealogy & Result Scorecard
+        h += '<div class="tr-gen-card">';
+        h += '  <div class="tr-gen-hdr">';
+        h += '    <div>';
+        h += '      <h3 class="tr-gen-title">🧬 FG &rarr; RM पूरा हिसाब &amp; QC रिजल्ट (Sold Spool से Base RM Wire Lot तक)</h3>';
+        h += '      <div class="tr-gen-sub">यह माल किस बेस वायर और किस Lot No. से बना, किस मशीन/पिट्च पर चला, और FG टेस्ट रिजल्ट स्पेक के मुकाबले कैसा आया</div>';
+        h += '    </div>';
+        h += '    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">';
+        h += '      <span class="tr-badge ' + verdCls + '" style="font-size:11.5px; padding:4px 9px;">' + trEsc(g.quality_verdict_label) + '</span>';
+        if (g.qc_batch_id > 0) {
+            h += '  <button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Qc/long_test_add/' + parseInt(g.qc_batch_id, 10) + '\')">🧪 FG QC खोलें</button>';
+        }
+        if (g.prod_entry_id > 0) {
+            h += '  <button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Production/rope_pro_add/' + parseInt(g.prod_entry_id, 10) + '\')">⚙️ Production खोलें</button>';
+        }
+        h += '    </div>';
+        h += '  </div>';
+
+        // 4 Top Summary Boxes: Sold Spool/Bill | FG QC Result | Spec & Safety Margin | Shopfloor Run
+        h += '  <div class="tr-gen-boxes">';
+
+        // Box 1: Sold Spool & Dispatch
+        h += '    <div class="tr-gen-box">';
+        h += '      <div class="tr-gen-box-lbl">1. बेचा गया FG माल / Spool</div>';
+        h += '      <div class="tr-gen-box-val">' + trEsc(g.focus_spool_no ? ('Spool ' + g.focus_spool_no + ' (' + trIndNum(g.focus_spool_wt_kg, 1) + ' Kg)') : (g.fg_product_name || 'FG Batch')) + '</div>';
+        h += '      <div class="tr-gen-box-meta">'
+           + '<b>' + trEsc(g.fg_product_name || (g.size_mm + ' mm ' + g.construction + ' ' + g.material_type)) + '</b><br>'
+           + (g.sale_invoice_no ? ('Sale Inv: <b>' + trEsc(g.sale_invoice_no) + '</b> (' + trIndNum(g.sale_qty_kg, 1) + ' Kg' + (g.sale_rate > 0 ? ' @ ₹' + trIndNum(g.sale_rate, 0) + '/Kg' : '') + ')') : 'अभी FG स्टॉक / प्लान में')
+           + (g.customer_name ? ('<br>Customer: <b>' + trEsc(g.customer_name) + '</b>' + (g.customer_po ? ' (PO: ' + trEsc(g.customer_po) + ')' : '')) : '')
+           + '</div>';
+        h += '    </div>';
+
+        // Box 2: Achieved FG QC Result
+        h += '    <div class="tr-gen-box">';
+        h += '      <div class="tr-gen-box-lbl">2. FG QC टेस्ट रिजल्ट (' + trEsc(g.qc_batch_no || 'QC') + ')</div>';
+        if (parseFloat(fgr.obs_bl_kn || 0) > 0) {
+            h += '  <div class="tr-gen-box-val" style="color:var(--erp-accent-text);">BL: ' + parseFloat(fgr.obs_bl_kn).toFixed(3) + ' kN (' + trIndNum(fgr.obs_bl_kgf, 1) + ' kgf)</div>';
+            h += '  <div class="tr-gen-box-meta">'
+               + 'UTS: <b>' + trIndNum(fgr.obs_uts_mpa, 1) + ' MPa</b> · Dia: <b>' + parseFloat(fgr.obs_dia_mm || 0).toFixed(3) + ' mm</b> · Lay: <b>' + (parseFloat(fgr.obs_lay_mm || 0) > 0 ? (parseFloat(fgr.obs_lay_mm).toFixed(1) + ' mm') : '0 mm ⚠') + '</b>'
+               + (g.used_sibling_sample ? ('<br><span style="color:#d97706; font-weight:700;">ℹ️ ' + trEsc(g.focus_spool_no) + ' पर BL 0 था — उसी बैच के सैंपल स्पूल ' + trEsc(g.sample_spool_no) + ' की TTM रीडिंग ली गई है</span>') : '')
+               + '</div>';
+        } else {
+            h += '  <div class="tr-gen-box-val" style="color:#dc2626;">BL: 0.000 kN (रीडिंग बाकी)</div>';
+            h += '  <div class="tr-gen-box-meta">Dia: ' + parseFloat(fgr.obs_dia_mm || 0).toFixed(3) + ' mm · TTM Breaking Load और Lay भरना बाकी है</div>';
+        }
+        h += '    </div>';
+
+        // Box 3: Spec Benchmark & Safety Margin
+        h += '    <div class="tr-gen-box">';
+        h += '      <div class="tr-gen-box-lbl">3. मानक स्पेक (' + trEsc(fgs.spec_code || 'Spec') + ') से तुलना</div>';
+        if (parseFloat(fgs.bl_min_kn || 0) > 0) {
+            var mSign = parseFloat(g.bl_margin_kgf || 0) >= 0 ? '+' : '';
+            h += '  <div class="tr-gen-box-val">Min Req: ' + parseFloat(fgs.bl_min_kn).toFixed(3) + ' kN (' + trIndNum(fgs.bl_min_kgf, 1) + ' kgf)</div>';
+            h += '  <div class="tr-gen-box-meta">'
+               + 'मार्जिन: <b>' + mSign + trIndNum(g.bl_margin_kgf, 1) + ' kgf (' + mSign + parseFloat(g.bl_margin_pct || 0).toFixed(2) + '%)</b><br>'
+               + 'Dia: ' + parseFloat(fgs.dia_min || 0).toFixed(2) + '–' + parseFloat(fgs.dia_max || 0).toFixed(2) + ' · Lay: ' + parseFloat(fgs.lay_min || 0).toFixed(1) + '–' + parseFloat(fgs.lay_max || 0).toFixed(1) + ' mm'
+               + (parseFloat(fgs.ht_1770_bl_kn || 0) > 0 ? ('<br>1770 High-Tensile बेंचमार्क: <b>~' + parseFloat(fgs.ht_1770_bl_kn).toFixed(2) + ' kN (' + trIndNum(fgs.ht_1770_bl_kgf, 0) + ' kgf)</b>') : '')
+               + '</div>';
+        } else {
+            h += '  <div class="tr-gen-box-val">Spec Master लिंक करें</div>';
+            h += '  <div class="tr-gen-box-meta">Metallic Area: ' + parseFloat(g.metallic_area_mm2 || 0).toFixed(4) + ' mm²</div>';
+        }
+        h += '    </div>';
+
+        // Box 4: Machine & Process Run
+        h += '    <div class="tr-gen-box">';
+        h += '      <div class="tr-gen-box-lbl">4. मशीन और प्रोसेस पैरामीटर</div>';
+        h += '      <div class="tr-gen-box-val">' + trEsc(g.machine_name || 'Machine Run') + (g.bom_code ? (' · ' + trEsc(g.bom_code)) : '') + '</div>';
+        h += '      <div class="tr-gen-box-meta">'
+           + 'Set Pitch: <b>' + (g.set_pitch_mm > 0 ? (g.set_pitch_mm + ' mm') : '—') + '</b>'
+           + (parseFloat(fgr.obs_lay_mm || 0) > 0 && g.set_pitch_mm > 0 ? (' (Actual Lay: <b>' + parseFloat(fgr.obs_lay_mm).toFixed(1) + ' mm</b>)') : '')
+           + ' · RPM: <b>' + (g.set_rpm > 0 ? g.set_rpm : '0 ⚠') + '</b><br>'
+           + 'Output: <b>' + trIndNum(g.prod_qty_kg, 2) + ' Kg</b> (' + trIndNum(g.prod_qty_mtr, 0) + ' m) · Scrap: <b>' + trIndNum(g.prod_scrap_kg, 1) + ' Kg</b>'
+           + '</div>';
+        h += '    </div>';
+        h += '  </div>';
+
+        // BOM Layer-by-Layer Base RM Wire -> Lot No -> Supplier -> RM QC Wire UTS Table
+        var rmls = g.rm_layers || [];
+        if (rmls.length > 0) {
+            h += '<div class="tr-sub-heading">BOM बेस RM वायर का पूरा हिसाब (हर लेयर में कौन-सा RM Wire और कौन-सा Lot No. लगा)</div>';
+            h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
+               + '<th>BOM Base RM Wire</th><th>रोप में भूमिका (Wires &amp; Share)</th>'
+               + '<th class="tr-num">बैच खपत (Kg)</th>'
+               + (g.focus_spool_wt_kg > 0 ? ('<th class="tr-num">' + trEsc(g.focus_spool_no || 'Spool') + ' में लगा</th>') : '')
+               + '<th>इस्तेमाल हुआ Lot / Heat No.</th><th>Supplier &amp; GRN Bill</th>'
+               + '<th class="tr-num">RM Wire UTS (टेस्टेड)</th><th>Store Issue</th><th>Action</th>'
+               + '</tr></thead><tbody>';
+            for (var ri = 0; ri < rmls.length; ri++) {
+                var rl = rmls[ri];
+                h += '<tr class="' + (!rl.has_trace ? 'tr-row-flag-red' : '') + '">';
+                h += '<td><b>' + trEsc(rl.rm_product_name) + '</b><br><small style="color:var(--erp-text-muted);">Dia ' + parseFloat(rl.wire_dia_mm || 0).toFixed(3) + ' mm</small></td>';
+                h += '<td><b>' + parseInt(rl.wire_count || 0, 10) + ' Wires</b> (' + parseFloat(rl.share_pct || 0).toFixed(1) + '%)<br><small style="color:var(--erp-text-muted);">' + trEsc(rl.roles_label || 'Wire Layer') + '</small></td>';
+                h += '<td class="tr-num"><b>' + trIndNum(rl.batch_consumed_kg, 2) + ' Kg</b></td>';
+                if (g.focus_spool_wt_kg > 0) {
+                    h += '<td class="tr-num"><b>' + trIndNum(rl.spool_consumed_kg, 2) + ' Kg</b></td>';
+                }
+                if (rl.has_trace) {
+                    h += '<td><span class="tr-badge tr-badge-ok">✔ ' + trEsc(rl.lot_no || 'Linked') + '</span>'
+                       + (rl.rm_qc_no ? '<br><small style="color:var(--erp-text-muted);">' + trEsc(rl.rm_qc_no) + '</small>' : '') + '</td>';
+                    h += '<td><b>' + trEsc(rl.supplier_name || '—') + '</b>'
+                       + (rl.invoice_no ? '<br><small style="color:var(--erp-text-muted);">Bill: ' + trEsc(rl.invoice_no) + (rl.po_ref_no ? ' · PO: ' + trEsc(rl.po_ref_no) : '') + '</small>' : '') + '</td>';
+                    h += '<td class="tr-num">'
+                       + (parseFloat(rl.wire_uts_kgf_mm2 || 0) > 0
+                           ? ('<b>' + trIndNum(rl.wire_uts_kgf_mm2, 2) + ' kgf/mm²</b><br><small style="color:var(--erp-text-muted);">' + trIndNum(rl.wire_uts_mpa, 0) + ' MPa · BL ' + trIndNum(rl.wire_bl_kgf, 2) + ' kgf</small>')
+                           : '<span class="tr-badge tr-badge-amber">UTS 0</span>')
+                       + '</td>';
+                    h += '<td>' + (rl.issue_slip_no ? ('<span class="tr-badge">' + trEsc(rl.issue_slip_no) + '</span><br><small style="color:var(--erp-text-muted);">' + trIndNum(rl.issued_kg, 1) + ' Kg Issued</small>') : '<span class="tr-badge tr-badge-red">No Issue</span>') + '</td>';
+                    h += '<td>' + (rl.rm_qc_id > 0 ? '<button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Qc/rm_qc_add/' + parseInt(rl.rm_qc_id, 10) + '\')">RM QC</button>' : '') + '</td>';
+                } else {
+                    h += '<td colspan="4"><span class="tr-badge tr-badge-red">❌ Lot / Purchase GRN / RM QC / Store Issue गायब!</span> '
+                       + '<small style="color:var(--erp-text-muted);">इस बेस वायर (' + parseFloat(rl.share_pct || 0).toFixed(1) + '% हिस्सेदारी) की खरीद व इश्यू एंट्री अभी दर्ज नहीं है।</small></td>';
+                    h += '<td style="white-space:nowrap;">'
+                       + '<button type="button" class="tr-btn tr-btn-xs tr-btn-fix-red" onclick="trOpenRoute(\'Po/add_invoice2\')">+ GRN</button> '
+                       + '<button type="button" class="tr-btn tr-btn-xs" onclick="trOpenRoute(\'Store/issue_request\')">+ Issue</button>'
+                       + '</td>';
+                }
+                h += '</tr>';
+            }
+            h += '</tbody></table></div>';
+        }
+        h += '</div>';
+
+        // CARD 2: AI + Past History + Store RM Lot & Process Optimizer ("Kya Isse Bhi Behtar FG Spec Aa Sakta Hai?")
+        if (opt) {
+            h += '<div class="tr-gen-card opt-card">';
+            h += '  <div class="tr-gen-hdr">';
+            h += '    <div>';
+            h += '      <h3 class="tr-gen-title">🚀 क्या इससे भी बेहतर FG Spec आ सकता है? — AI, Past Experience &amp; Store RM Lot Advisor</h3>';
+            h += '      <div class="tr-gen-sub">स्टोर में मौजूद दूसरे RM Lots, पास्ट बैच हिस्ट्री और मशीन Lay Pitch सेटिंग के आधार पर अगली बार के लिए बेस्ट रेसिपी</div>';
+            h += '    </div>';
+            h += '    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">';
+            if (parseFloat(opt.empirical_spin_eff_pct || 0) > 0) {
+                h += '  <span class="tr-badge">Spinning Eff: ' + parseFloat(opt.empirical_spin_eff_pct).toFixed(1) + '% &rarr; Target ' + parseFloat(opt.optimized_spin_eff_pct).toFixed(1) + '%</span>';
+            }
+            if (parseFloat(opt.target_safe_bl_kn || 0) > 0) {
+                h += '  <span class="tr-badge tr-badge-ok">+10% Safe Target: ' + parseFloat(opt.target_safe_bl_kn).toFixed(2) + ' kN (' + trIndNum(opt.target_safe_bl_kgf, 0) + ' kgf)</span>';
+            }
+            h += '    </div>';
+            h += '  </div>';
+
+            // Headline Insight Answer
+            h += '  <div class="tr-opt-banner">💡 <b>सीधा निष्कर्ष (Root-Cause &amp; Upgrade Potential):</b> ' + trEsc(opt.headline) + '</div>';
+
+            // 2A. Live Store & RM QC Lot Comparison per BOM Wire (shows Lot 12 vs Lot 111!)
+            var wopts = opt.rm_wire_options || [];
+            var hasAnyLots = false;
+            for (var wi = 0; wi < wopts.length; wi++) {
+                if ((wopts[wi].lots || []).length > 0) { hasAnyLots = true; break; }
+            }
+            if (hasAnyLots) {
+                h += '<div class="tr-sub-heading">स्टोर और RM QC में उपलब्ध सभी Lots की तुलना (कौन-सा RM Lot कितना FG Breaking Load देगा)</div>';
+                h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
+                   + '<th>RM Wire</th><th>Lot / Heat No.</th><th>Supplier &amp; RM QC</th>'
+                   + '<th class="tr-num">Store Stock</th><th class="tr-num">WIP Stock</th>'
+                   + '<th class="tr-num">Wire UTS (टेस्टेड)</th>'
+                   + '<th class="tr-num">अनुमानित FG BL (Same Pitch)</th>'
+                   + '<th class="tr-num">अनुमानित FG BL (Opt Pitch ' + opt.rec_pitch_min_mm + '–' + opt.rec_pitch_max_mm + 'mm)</th>'
+                   + '<th>सुझाव</th>'
+                   + '</tr></thead><tbody>';
+                for (var wj = 0; wj < wopts.length; wj++) {
+                    var wo = wopts[wj];
+                    var lts = wo.lots || [];
+                    if (!lts.length) {
+                        h += '<tr class="tr-row-flag-red"><td><b>' + trEsc(wo.rm_product_name) + '</b> (' + parseFloat(wo.share_pct).toFixed(1) + '%)</td>'
+                           + '<td colspan="7"><span class="tr-badge tr-badge-red">स्टोर में कोई लॉट नहीं</span> बेहतर FG BL के लिए <b>' + opt.req_wire_uts_kgf_for_10pct + '+ kgf/mm²</b> टेन्साइल वाला वायर खरीदें।</td>'
+                           + '<td><button type="button" class="tr-btn tr-btn-xs tr-btn-fix-red" onclick="trOpenRoute(\'Po/add\')">+ RM PO</button></td></tr>';
+                        continue;
+                    }
+                    for (var li = 0; li < lts.length; li++) {
+                        var lt = lts[li];
+                        var isBetter = !lt.is_used_in_this_batch && parseFloat(lt.delta_uts_kgf || 0) > 0 && (parseFloat(lt.store_avail_kg || 0) + parseFloat(lt.wip_avail_kg || 0)) > 0;
+                        h += '<tr style="' + (isBetter ? 'background:rgba(16,185,129,0.08);' : '') + '">';
+                        h += '<td><b>' + trEsc(wo.rm_product_name) + '</b><br><small style="color:var(--erp-text-muted);">' + parseFloat(wo.share_pct).toFixed(1) + '% share</small></td>';
+                        h += '<td><b>' + trEsc(lt.lot_no) + '</b> '
+                           + (lt.is_used_in_this_batch ? '<span class="tr-badge">इस बैच में लगा</span>' : '')
+                           + (isBetter ? ' <span class="tr-badge tr-badge-ok">⭐ बेहतर विकल्प</span>' : '')
+                           + '</td>';
+                        h += '<td>' + trEsc(lt.supplier_name || '—') + (lt.rm_qc_no ? '<br><small style="color:var(--erp-text-muted);">' + trEsc(lt.rm_qc_no) + ' (' + lt.tested_coils + '/' + lt.total_coils + ' coil tested)</small>' : '') + '</td>';
+                        h += '<td class="tr-num"><b>' + trIndNum(lt.store_avail_kg, 1) + ' Kg</b></td>';
+                        h += '<td class="tr-num">' + trIndNum(lt.wip_avail_kg, 1) + ' Kg</td>';
+                        h += '<td class="tr-num"><b>' + (lt.avg_uts_kgf_mm2 > 0 ? (trIndNum(lt.avg_uts_kgf_mm2, 2) + ' kgf/mm²') : '—') + '</b>'
+                           + (lt.delta_uts_kgf != 0 ? ('<br><small style="font-weight:700; color:' + (lt.delta_uts_kgf > 0 ? '#16a34a' : '#dc2626') + ';">' + (lt.delta_uts_kgf > 0 ? '+' : '') + lt.delta_uts_kgf + ' kgf/mm²</small>') : '')
+                           + '</td>';
+                        h += '<td class="tr-num">' + (lt.pred_fg_bl_kn > 0 ? ('<b>' + parseFloat(lt.pred_fg_bl_kn).toFixed(3) + ' kN</b> (' + trIndNum(lt.pred_fg_bl_kgf, 1) + ' kgf)') : '—') + '</td>';
+                        h += '<td class="tr-num">' + (lt.pred_opt_fg_bl_kn > 0
+                                ? ('<b style="color:#16a34a;">' + parseFloat(lt.pred_opt_fg_bl_kn).toFixed(3) + ' kN (' + trIndNum(lt.pred_opt_fg_bl_kgf, 1) + ' kgf)</b>'
+                                   + (lt.gain_opt_fg_bl_kgf > 0 ? '<br><small style="color:#16a34a; font-weight:700;">+' + trIndNum(lt.gain_opt_fg_bl_kgf, 1) + ' kgf लाभ</small>' : ''))
+                                : '—') + '</td>';
+                        h += '<td>'
+                           + (isBetter
+                               ? '<button type="button" class="tr-btn tr-btn-xs tr-btn-accent" onclick="trOpenRoute(\'Store/issue_request\')">यह Lot Issue करें</button>'
+                               : (lt.is_used_in_this_batch ? '<small style="color:var(--erp-text-muted);">Current Baseline</small>' : '<small style="color:var(--erp-text-muted);">—</small>'))
+                           + '</td>';
+                        h += '</tr>';
+                    }
+                }
+                h += '</tbody></table></div>';
+            }
+
+            // 2B. Past Production & FG QC History Comparison
+            var hruns = opt.historical_runs || [];
+            if (hruns.length > 0) {
+                h += '<div class="tr-sub-heading" style="margin-top:12px;">पास्ट प्रोडक्शन व FG QC बैच हिस्ट्री (' + hruns.length + ' बैच — बेस्ट रिजल्ट सबसे ऊपर)</div>';
+                h += '<div class="tr-tbl-wrap"><table class="tr-tbl"><thead><tr>'
+                   + '<th>QC Batch &amp; Date</th><th>RM Lot / Heat</th><th>Machine</th><th class="tr-num">Set Pitch</th><th class="tr-num">Actual Lay</th><th class="tr-num">RPM</th>'
+                   + '<th class="tr-num">FG Break Load</th><th class="tr-num">FG UTS</th><th class="tr-num">Scrap %</th><th>तुलना</th>'
+                   + '</tr></thead><tbody>';
+                for (var hi = 0; hi < hruns.length; hi++) {
+                    var hr = hruns[hi];
+                    var isGold = opt.golden_run && hr.qc_batch_id === opt.golden_run.qc_batch_id;
+                    h += '<tr style="' + (isGold && !hr.is_current ? 'background:rgba(16,185,129,0.08);' : '') + '">';
+                    h += '<td><b>' + trEsc(hr.qc_batch_no) + '</b> · ' + trFmtDate(hr.date)
+                       + (hr.is_current ? ' <span class="tr-badge">Current</span>' : '')
+                       + (isGold ? ' <span class="tr-badge tr-badge-ok">🏆 Best Run</span>' : '')
+                       + '</td>';
+                    h += '<td><b>' + trEsc(hr.rm_heat_nos || '—') + '</b></td>';
+                    h += '<td>' + trEsc(hr.machine_name || '—') + '</td>';
+                    h += '<td class="tr-num">' + (hr.set_pitch_mm > 0 ? (hr.set_pitch_mm + ' mm') : '—') + '</td>';
+                    h += '<td class="tr-num">' + (hr.obs_lay_mm > 0 ? (hr.obs_lay_mm + ' mm') : '—') + '</td>';
+                    h += '<td class="tr-num">' + (hr.set_rpm > 0 ? hr.set_rpm : '0') + '</td>';
+                    h += '<td class="tr-num"><b>' + (hr.bl_kn > 0 ? (parseFloat(hr.bl_kn).toFixed(3) + ' kN (' + trIndNum(hr.bl_kgf, 1) + ' kgf)') : '0') + '</b></td>';
+                    h += '<td class="tr-num">' + (hr.uts_mpa > 0 ? (trIndNum(hr.uts_mpa, 1) + ' MPa') : '—') + '</td>';
+                    h += '<td class="tr-num">' + parseFloat(hr.scrap_pct || 0).toFixed(1) + '%</td>';
+                    h += '<td>' + (hr.is_current ? '<small style="color:var(--erp-text-muted);">यही बैच (Baseline)</small>'
+                        : (hr.delta_bl_kgf > 0 ? '<span class="tr-badge tr-badge-ok">+' + trIndNum(hr.delta_bl_kgf, 1) + ' kgf बेहतर</span>'
+                            : '<small style="color:var(--erp-text-muted);">' + trIndNum(hr.delta_bl_kgf, 1) + ' kgf</small>')) + '</td>';
+                    h += '</tr>';
+                }
+                h += '</tbody></table></div>';
+            }
+
+            // 2C. Next Repeat-Order Stage-Wise Recipe Card
+            var steps = opt.stage_recipe || [];
+            if (steps.length > 0) {
+                h += '<div class="tr-sub-heading" style="margin-top:14px;">📋 अगली बार सेम ऑर्डर आने पर स्टेज-वाइज़ रेसिपी (Next Repeat-Order Playbook)</div>';
+                h += '<div class="tr-recipe-grid">';
+                for (var si = 0; si < steps.length; si++) {
+                    var sr = steps[si];
+                    h += '<div class="tr-recipe-step st-' + trEsc(sr.status || 'guide') + '">'
+                       + '  <div style="font-size:12px; font-weight:800; color:var(--erp-text-strong);">' + trEsc(sr.stage) + '</div>'
+                       + '  <div style="font-size:11px; font-weight:700; color:#10b981; margin:3px 0 5px;">🎯 ' + trEsc(sr.target) + '</div>'
+                       + '  <div style="font-size:11.5px; color:var(--erp-text); line-height:1.42;">' + trEsc(sr.advice) + '</div>'
+                       + '</div>';
+                }
+                h += '</div>';
+            }
+            h += '</div>';
+        }
+
+        return h;
+    }
+
     function trRenderAll() {
         var root = document.getElementById('trResultsContainer');
         if (!root) return;
@@ -1387,6 +1747,9 @@ html[data-theme="dark"] .tr-badge-ai    { color: #a5b4fc; }
               + '    <div class="tr-kpi-sub">' + (redCount + ambCount === 0 ? 'एक भी लिंक गायब नहीं!' : 'नीचे 1-क्लिक में ठीक करें') + '</div>'
               + '  </div>';
         html += '</div>';
+
+        // Focused FG -> RM Complete Genealogy & Spec Scorecard + AI / Historical RM-Lot & Process Optimizer
+        html += trRenderGenealogyAndOptimizer(chain);
 
         // 8-Stage Visual Pipeline Map
         var stages = chain.stages || [];

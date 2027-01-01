@@ -276,6 +276,9 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
             <?php } ?>
         </div>
 
+        <!-- Live Past Experience & Recommended RM Lot / Process Recipe Advisor for Selected Order Item -->
+        <div id="ord_recipe_advisor_box" style="display:none; margin-top:10px; padding:11px 14px; border-radius:9px; background:var(--erp-surface-2); border:1px solid rgba(16,185,129,0.42);"></div>
+
         <div class="ord-summary">
             <button type="button" class="ord-add-btn" onclick="addOrdRow();">+ Add Rope / Strand Item</button>
             <div style="display:flex; flex-wrap:wrap; gap:20px; align-items:center;">
@@ -470,6 +473,61 @@ $existing_rows = (isset($res3) && is_array($res3) && count($res3) > 0) ? $res3 :
             $grd.val('');
         }
         recalcOrdRow(sel);
+        loadOrdProductRecipeAdvisor($sel.val(), $grd.val());
+    }
+
+    function loadOrdProductRecipeAdvisor(productId, gradeId) {
+        var pid = parseInt(productId, 10) || 0;
+        var $box = $('#ord_recipe_advisor_box');
+        if (pid <= 0) {
+            $box.hide().empty();
+            return;
+        }
+        var cid = parseInt($('#ord_customer').val(), 10) || 0;
+        var gid = parseInt(gradeId, 10) || 0;
+        jQuery.post("<?php echo base_url() . 'index.php/Traceability/product_recipe_ajax'; ?>", {
+            product_id: pid, grade_id: gid, customer_id: cid
+        }, function(res) {
+            if (!res || res.status !== 'success' || !res.advisor || !res.advisor.fg_genealogy) {
+                $box.hide().empty();
+                return;
+            }
+            var g = res.advisor.fg_genealogy;
+            var opt = res.advisor.optimization_advisor || {};
+            var fgr = g.fg_result || {};
+            var fgs = g.fg_spec || {};
+            var h = '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">'
+                  + '<span style="font-size:12px; font-weight:800; color:var(--erp-text-strong);">🧠 Past FG Result &amp; Best RM Lot / Process Recipe — ' + $('<div>').text(g.fg_product_name || '').html() + '</span>'
+                  + '<a target="_blank" href="<?php echo base_url() . "index.php/Welcome/home?Traceability/index?q="; ?>' + encodeURIComponent(g.focus_spool_no || g.fg_product_name || '') + '" style="font-size:11px; font-weight:700; color:var(--erp-cyan); text-decoration:none;">🔗 Open Full FG&rarr;RM Trace &rarr;</a>'
+                  + '</div>';
+            if (parseFloat(fgr.obs_bl_kn || 0) > 0) {
+                h += '<div style="font-size:11.5px; color:var(--erp-text); margin-bottom:5px;">'
+                   + '📌 <b>Last Achieved FG Result:</b> BL <b>' + parseFloat(fgr.obs_bl_kn).toFixed(3) + ' kN (' + Math.round(fgr.obs_bl_kgf) + ' kgf)</b> · UTS <b>' + parseFloat(fgr.obs_uts_mpa || 0).toFixed(0) + ' MPa</b>'
+                   + (parseFloat(fgs.bl_min_kn || 0) > 0 ? (' vs Spec Min <b>' + parseFloat(fgs.bl_min_kn).toFixed(3) + ' kN</b> (' + $('<div>').text(g.quality_verdict_label || '').html() + ')') : '')
+                   + '</div>';
+            }
+            if (opt.headline) {
+                h += '<div style="font-size:11.5px; padding:6px 10px; border-radius:6px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.32); color:var(--erp-text-strong);">💡 '
+                   + $('<div>').text(opt.headline).html() + '</div>';
+            }
+            var wopts = opt.rm_wire_options || [];
+            if (wopts.length) {
+                var parts = [];
+                wopts.forEach(function(w) {
+                    if (w.best_lot) {
+                        var av = (parseFloat(w.best_lot.store_avail_kg || 0) + parseFloat(w.best_lot.wip_avail_kg || 0)).toFixed(0);
+                        var lDisp = /^lot\b/i.test($.trim(w.best_lot.lot_no || '')) ? w.best_lot.lot_no : ('Lot ' + w.best_lot.lot_no);
+                        parts.push('<b>' + $('<div>').text(w.rm_product_name).html() + '</b>: Pick <b>' + $('<div>').text(lDisp).html() + '</b> (' + w.best_lot.avg_uts_kgf_mm2 + ' kgf/mm², ' + av + ' Kg avail)');
+                    } else {
+                        parts.push('<b style="color:#dc2626;">' + $('<div>').text(w.rm_product_name).html() + ': ⚠️ 0 Tested Lot in Store (Order ' + (opt.req_wire_uts_kgf_for_10pct || 185) + '+ kgf/mm² RM)</b>');
+                    }
+                });
+                h += '<div style="font-size:11px; color:var(--erp-text-muted); margin-top:6px;">🧵 <b>Recommended RM Base Wires:</b> ' + parts.join(' &nbsp;|&nbsp; ')
+                   + (opt.rec_pitch_min_mm ? (' &nbsp;|&nbsp; ⚙️ <b>Target Lay Pitch:</b> ' + opt.rec_pitch_min_mm + '–' + opt.rec_pitch_max_mm + ' mm') : '')
+                   + '</div>';
+            }
+            $box.html(h).show();
+        }, 'json');
     }
 
     function syncHeaderPriorityToRows() {

@@ -1114,7 +1114,14 @@ class Traceabilitymodel extends CI_Model
         $stage7 = $this->build_stage_7_production($ids, $in_sql, $emp_map);
         $stage8 = $this->build_stage_8_fg_qc_dispatch($ids, $in_sql, $stage1, $stage7);
 
+        // Audit per-BOM-RM-wire coverage across GRN, RM QC & Store Issue so multi-wire ropes (e.g. 0.370 + 0.325) never hide a missing RM wire!
+        $this->audit_bom_rm_coverage($bom_items, $stage2, $stage4, $stage5, $stage6, $stage7);
+
         $stages = array($stage1, $stage2, $stage3, $stage4, $stage5, $stage6, $stage7, $stage8);
+
+        // Build Focused FG -> RM Genealogy & Spec Scorecard + Historical / Live Store RM-Lot & Process Optimizer
+        $fg_genealogy = $this->build_fg_to_rm_genealogy($seed_type, $seed_id, $ids, $bom_items, $stages);
+        $optimization_advisor = $this->build_fg_optimization_advisor($fg_genealogy, $ids, $bom_items, $stages);
 
         // Compute Executive Summary & Mass Balance
         $connected_stages = 0;
@@ -1159,16 +1166,18 @@ class Traceabilitymodel extends CI_Model
         );
 
         return array(
-            'seed_type'        => $seed_type,
-            'seed_id'          => $seed_id,
-            'connected_stages' => $connected_stages,
-            'total_stages'     => 8,
-            'overall_status'   => $overall_status,
-            'overall_label'    => $overall_label,
-            'red_gaps'         => $red_gaps,
-            'amber_gaps'       => $amber_gaps,
-            'mass_balance'     => $mass_balance,
-            'stages'           => $stages,
+            'seed_type'            => $seed_type,
+            'seed_id'              => $seed_id,
+            'connected_stages'     => $connected_stages,
+            'total_stages'         => 8,
+            'overall_status'       => $overall_status,
+            'overall_label'        => $overall_label,
+            'red_gaps'             => $red_gaps,
+            'amber_gaps'           => $amber_gaps,
+            'mass_balance'         => $mass_balance,
+            'fg_genealogy'         => $fg_genealogy,
+            'optimization_advisor' => $optimization_advisor,
+            'stages'               => $stages,
         );
     }
 
@@ -2309,5 +2318,1187 @@ class Traceabilitymodel extends CI_Model
             return 'amber';
         }
         return 'ok';
+    }
+
+    /**
+     * Aggregate BOM base RM wires (handling multi-layer 7x7 / 1x19 / 3x9 ropes where 0.370 + 0.325 are both required)
+     */
+    private function summarize_bom_rm_wires($bom_items, $designs = array(), $prod_entries = array())
+    {
+        $by_rm = array();
+        $tot_gm = 0.0;
+        foreach ($designs as $ds) {
+            if (floatval($ds['calc_wt_per_mtr_gm'] ?? 0) > 0) {
+                $tot_gm = max($tot_gm, floatval($ds['calc_wt_per_mtr_gm']));
+            }
+        }
+        $sum_line_gm = 0.0;
+        foreach ($bom_items as $bi) {
+            $sum_line_gm += floatval($bi['line_wt_per_mtr_gm'] ?? 0);
+        }
+        if ($tot_gm <= 0) $tot_gm = $sum_line_gm > 0 ? $sum_line_gm : 1.0;
+
+        $mat_hint = !empty($designs[0]['material_type']) ? strtoupper(trim((string)$designs[0]['material_type'])) : '';
+        $grd_hint = !empty($designs[0]['grade_name']) ? trim((string)$designs[0]['grade_name']) : '';
+
+        foreach ($bom_items as $bi) {
+            $dia = floatval($bi['wire_dia_mm'] ?? 0);
+            $rm_pid = intval($bi['rm_product_id'] ?? 0);
+            $rm_name = trim((string)($bi['rm_product_name'] ?? ''));
+
+            // Resolve actual RM product by diameter + material/grade if BOM item left rm_product_id = 0
+            if ($rm_pid <= 0 && $dia > 0 && $this->has_table('product')) {
+                $conds = "product_type IN ('RM','Raw Material') AND status = 'Active' AND ABS(CAST(size AS DECIMAL(10,3)) - " . number_format($dia, 3, '.', '') . ") < 0.006";
+                if ($mat_hint !== '') {
+                    $conds .= " AND UPPER(name) LIKE '" . $this->db->escape_like_str($mat_hint) . "%'";
+                }
+                if ($grd_hint !== '') {
+                    $p_try = $this->db->query("SELECT product_id, name FROM product WHERE $conds AND UPPER(name) LIKE '%" . $this->db->escape_like_str(strtoupper($grd_hint)) . "%' LIMIT 1")->row_array();
+                    if (!empty($p_try['product_id'])) {
+                        $rm_pid = intval($p_try['product_id']);
+                        $rm_name = $p_try['name'];
+                    }
+                }
+                if ($rm_pid <= 0) {
+                    $p_try = $this->db->query("SELECT product_id, name FROM product WHERE $conds LIMIT 1")->row_array();
+                    if (!empty($p_try['product_id'])) {
+                        $rm_pid = intval($p_try['product_id']);
+                        $rm_name = $p_try['name'];
+                    }
+                }
+            }
+            if ($rm_name === '') {
+                $rm_name = trim($mat_hint . ' ' . number_format($dia, 3) . ($grd_hint !== '' ? ' ' . $grd_hint : ''));
+            }
+
+            $key = $rm_pid > 0 ? ('pid_' . $rm_pid) : ('dia_' . number_format($dia, 3, '.', ''));
+            if (!isset($by_rm[$key])) {
+                $by_rm[$key] = array(
+                    'rm_product_id'   => $rm_pid,
+                    'rm_product_name' => $rm_name,
+                    'wire_dia_mm'     => $dia,
+                    'wire_count'      => 0,
+                    'wt_per_mtr_gm'   => 0.0,
+                    'share_pct'       => 0.0,
+                    'roles'           => array(),
+                    'consumed_kg'     => 0.0,
+                );
+            }
+            $by_rm[$key]['wire_count'] += intval($bi['wire_qty'] ?? 0);
+            $by_rm[$key]['wt_per_mtr_gm'] += floatval($bi['line_wt_per_mtr_gm'] ?? 0);
+            $role = trim((string)($bi['layer_role'] ?? ''));
+            if ($role !== '' && !in_array($role, $by_rm[$key]['roles'], true)) {
+                $by_rm[$key]['roles'][] = $role;
+            }
+        }
+
+        // Also compute actual consumed Kg from production_entry.bom_consumption_json or total_qty * share_pct
+        $tot_prod_plus_scrap = 0.0;
+        $json_deducted_by_pid = array();
+        foreach ($prod_entries as $pe) {
+            $tot_prod_plus_scrap += floatval($pe['total_qty'] ?? 0) + floatval($pe['scrap_qty'] ?? 0);
+            $jraw = trim((string)($pe['bom_consumption_json'] ?? ''));
+            if ($jraw !== '') {
+                $jarr = json_decode($jraw, true);
+                if (is_array($jarr)) {
+                    foreach ($jarr as $jl) {
+                        $act = strtoupper((string)($jl['action'] ?? ''));
+                        $jpid = intval($jl['product_id'] ?? 0);
+                        if (in_array($act, array('OUT', 'SUBTRACT', 'CONSUME', 'DEDUCT'), true) && $jpid > 0) {
+                            $json_deducted_by_pid[$jpid] = ($json_deducted_by_pid[$jpid] ?? 0.0) + abs(floatval($jl['qty_kg'] ?? ($jl['weight'] ?? 0)));
+                        }
+                    }
+                }
+            }
+        }
+
+        foreach ($by_rm as &$rw) {
+            $rw['share_pct'] = $sum_line_gm > 0 ? round(($rw['wt_per_mtr_gm'] / $sum_line_gm) * 100, 2) : 0.0;
+            $pid = intval($rw['rm_product_id']);
+            if ($pid > 0 && isset($json_deducted_by_pid[$pid]) && $json_deducted_by_pid[$pid] > 0) {
+                $rw['consumed_kg'] = round($json_deducted_by_pid[$pid], 2);
+            } elseif ($tot_prod_plus_scrap > 0 && $rw['share_pct'] > 0) {
+                $rw['consumed_kg'] = round($tot_prod_plus_scrap * ($rw['share_pct'] / 100.0), 2);
+            }
+        }
+        unset($rw);
+
+        return array_values($by_rm);
+    }
+
+    /**
+     * Audit per-BOM-RM-component coverage across Stage 4 (GRN), Stage 5 (RM QC) & Stage 6 (Store Issue)
+     */
+    private function audit_bom_rm_coverage($bom_items, $stage2, &$stage4, &$stage5, &$stage6, $stage7)
+    {
+        if (empty($bom_items)) return;
+        $designs = $stage2['records']['designs'] ?? array();
+        $prods   = $stage7['records'] ?? array();
+        $rm_wires = $this->summarize_bom_rm_wires($bom_items, $designs, $prods);
+        if (empty($rm_wires)) return;
+
+        $grn_pids = array();
+        foreach (($stage4['records'] ?? array()) as $gr) {
+            $grn_pids[intval($gr['product_id'] ?? 0)] = true;
+        }
+        $rmqc_pids = array();
+        foreach (($stage5['records'] ?? array()) as $qr) {
+            $rmqc_pids[intval($qr['product_id'] ?? 0)] = true;
+        }
+        $iss_pids = array();
+        foreach (($stage6['records']['issues'] ?? array()) as $ir) {
+            if (floatval($ir['issuequnt'] ?? 0) > 0) {
+                $iss_pids[intval($ir['product_id'] ?? 0)] = true;
+            }
+        }
+
+        foreach ($rm_wires as $rw) {
+            $pid = intval($rw['rm_product_id']);
+            if ($pid <= 0) continue;
+            $wname = $rw['rm_product_name'];
+            $wcnt  = intval($rw['wire_count']);
+            $wpct  = number_format(floatval($rw['share_pct']), 1);
+            $wkg   = number_format(floatval($rw['consumed_kg']), 2);
+
+            if (!isset($grn_pids[$pid])) {
+                $stage4['gaps'][] = array(
+                    'severity'     => 'red',
+                    'title'        => 'BOM बेस वायर ' . $wname . ' (' . $wcnt . ' wires · ' . $wpct . '% हिस्सा) का कोई Purchase GRN / Lot दर्ज नहीं है!',
+                    'detail'       => 'इस रोप/स्ट्रैंड में ' . $wname . ' का ' . ($rw['consumed_kg'] > 0 ? ($wkg . ' Kg ') : '') . 'इस्तेमाल हुआ है, लेकिन इसकी खरीद इनवॉइस (GRN) और सप्लायर Lot No रिकॉर्ड नहीं है। 100% FG→RM हिसाब के लिए इसका PO/GRN दर्ज करें।',
+                    'action_label' => $wname . ' का GRN / PO जोड़ें',
+                    'route'        => 'Po/add_invoice2',
+                );
+                $stage4['status'] = $this->calc_stage_status($stage4['has_data'], $stage4['gaps']);
+            }
+            if (!isset($rmqc_pids[$pid])) {
+                $stage5['gaps'][] = array(
+                    'severity'     => 'red',
+                    'title'        => 'BOM बेस वायर ' . $wname . ' (' . $wpct . '% हिस्सा) की कोई Incoming RM QC रिपोर्ट नहीं है!',
+                    'detail'       => $wname . ' के वायर UTS (kgf/mm²), व्यास और जिंक कोटिंग की कोई RM QC टेस्ट रिपोर्ट नहीं मिली।',
+                    'action_label' => 'RM QC रजिस्टर खोलें',
+                    'route'        => 'Qc/rm_qc_add',
+                );
+                $stage5['status'] = $this->calc_stage_status($stage5['has_data'], $stage5['gaps']);
+            }
+            if (!isset($iss_pids[$pid]) && floatval($rw['consumed_kg']) > 0) {
+                $stage6['gaps'][] = array(
+                    'severity'     => 'red',
+                    'title'        => 'BOM बेस वायर ' . $wname . ' (' . $wkg . ' Kg खपत) की कोई Store-to-WIP Issue Slip / Lot नहीं है!',
+                    'detail'       => 'प्रोडक्शन में ' . $wname . ' का ' . $wkg . ' Kg घटाया गया, लेकिन स्टोर से इस वायर का कोई Lot WIP में इश्यू नहीं हुआ था।',
+                    'action_label' => 'Store Issue करें',
+                    'route'        => 'Store/issue_request',
+                );
+                $stage6['status'] = $this->calc_stage_status($stage6['has_data'], $stage6['gaps']);
+            }
+        }
+    }
+
+    /**
+     * Public Helper: Fetch all tested / available RM Lots in Store, WIP & RM QC history for a specific RM wire product
+     */
+    public function get_available_rm_lots_for_product($rm_product_id, $grade_id = 0, $wire_dia_mm = 0, $material_type = '')
+    {
+        $rm_product_id = intval($rm_product_id);
+        $grade_id      = intval($grade_id);
+        $wire_dia_mm   = floatval($wire_dia_mm);
+        $material_type = strtoupper(trim((string)$material_type));
+
+        if ($rm_product_id <= 0 && $wire_dia_mm > 0 && $this->has_table('product')) {
+            $sql_p = "SELECT product_id FROM product WHERE product_type IN ('RM','Raw Material') AND status='Active' AND ABS(CAST(size AS DECIMAL(10,3)) - ?) < 0.006";
+            $args_p = array($wire_dia_mm);
+            if ($material_type !== '') {
+                $sql_p .= " AND UPPER(name) LIKE ?";
+                $args_p[] = $material_type . '%';
+            }
+            $pr = $this->db->query($sql_p . " LIMIT 1", $args_p)->row_array();
+            if (!empty($pr['product_id'])) $rm_product_id = intval($pr['product_id']);
+        }
+        if ($rm_product_id <= 0) return array();
+
+        $lots = array();
+        $norm_key = function($ln) {
+            $s = strtoupper(trim((string)$ln));
+            return $s !== '' ? $s : '__BLANK__';
+        };
+
+        // 1. Live Store Lot-wise balances from product_stock
+        if ($this->has_table('product_stock')) {
+            $ps_rows = $this->db->query("
+                SELECT lotno, SUM(CAST(recive_stock_level AS DECIMAL(14,2))) AS store_kg, SUM(CAST(pkg AS DECIMAL(14,0))) AS store_pkg
+                FROM product_stock
+                WHERE product_id = ? AND TRIM(COALESCE(lotno,'')) != ''
+                GROUP BY TRIM(lotno)
+            ", array($rm_product_id))->result_array();
+            foreach ($ps_rows as $ps) {
+                $ln = trim((string)$ps['lotno']);
+                $k = $norm_key($ln);
+                $lots[$k] = array(
+                    'lot_no'           => $ln,
+                    'rm_product_id'    => $rm_product_id,
+                    'store_avail_kg'   => round(floatval($ps['store_kg']), 2),
+                    'store_avail_pkg'  => intval($ps['store_pkg']),
+                    'wip_issued_kg'    => 0.0,
+                    'wip_avail_kg'     => 0.0,
+                    'rm_qc_id'         => 0,
+                    'rm_qc_no'         => '',
+                    'invoice_no'       => '',
+                    'supplier_name'    => '',
+                    'tested_coils'     => 0,
+                    'total_coils'      => 0,
+                    'avg_dia_mm'       => 0.0,
+                    'avg_bl_kgf'       => 0.0,
+                    'avg_uts_kgf_mm2'  => 0.0,
+                    'avg_uts_mpa'      => 0.0,
+                    'avg_zinc_gm2'     => 0.0,
+                    'avg_torsion'      => 0.0,
+                    'spec_uts_min_kgf' => 0.0,
+                    'qc_status'        => '',
+                );
+            }
+        }
+
+        // 2. WIP Issued by Lot from indent_store_req_details + live WIP balance from stock
+        if ($this->has_table('indent_store_req_details')) {
+            $is_rows = $this->db->query("
+                SELECT TRIM(D.lotno) AS lotno, SUM(CAST(D.issuequnt AS DECIMAL(14,2))) AS iss_kg
+                FROM indent_store_req_details D
+                INNER JOIN indent_store_req R ON R.indent_store_req_id = D.indent_store_req_id
+                WHERE D.product_id = ? AND TRIM(COALESCE(D.lotno,'')) != '' AND COALESCE(R.stage, 0) != 3
+                GROUP BY TRIM(D.lotno)
+            ", array($rm_product_id))->result_array();
+            foreach ($is_rows as $ir) {
+                $ln = trim((string)$ir['lotno']);
+                $k = $norm_key($ln);
+                if (!isset($lots[$k])) {
+                    $lots[$k] = array(
+                        'lot_no' => $ln, 'rm_product_id' => $rm_product_id,
+                        'store_avail_kg' => 0.0, 'store_avail_pkg' => 0,
+                        'wip_issued_kg' => 0.0, 'wip_avail_kg' => 0.0,
+                        'rm_qc_id' => 0, 'rm_qc_no' => '', 'invoice_no' => '', 'supplier_name' => '',
+                        'tested_coils' => 0, 'total_coils' => 0, 'avg_dia_mm' => 0.0, 'avg_bl_kgf' => 0.0,
+                        'avg_uts_kgf_mm2' => 0.0, 'avg_uts_mpa' => 0.0, 'avg_zinc_gm2' => 0.0,
+                        'avg_torsion' => 0.0, 'spec_uts_min_kgf' => 0.0, 'qc_status' => '',
+                    );
+                }
+                $lots[$k]['wip_issued_kg'] = round(floatval($ir['iss_kg']), 2);
+            }
+        }
+        if ($this->has_table('stock')) {
+            $st_rows = $this->db->query("
+                SELECT TRIM(COALESCE(lot_no,'')) AS lot_no, SUM(CAST(weight AS DECIMAL(14,2))) AS wip_kg
+                FROM stock
+                WHERE stock_dept = 'WIP' AND product_id = ?
+                GROUP BY TRIM(COALESCE(lot_no,''))
+            ", array($rm_product_id))->result_array();
+            foreach ($st_rows as $sr) {
+                $ln = trim((string)$sr['lot_no']);
+                if ($ln === '') continue;
+                $k = $norm_key($ln);
+                if (isset($lots[$k])) {
+                    $lots[$k]['wip_avail_kg'] = max(0.0, round(floatval($sr['wip_kg']), 2));
+                }
+            }
+        }
+
+        // 3. Incoming RM QC + Coil Lab Mechanical Readings (ignoring 0.00 untested sibling coils when averaging!)
+        if ($this->has_table('qc_rm_inspection')) {
+            $q_rows = $this->db->query("
+                SELECT Q.id, Q.rm_qc_no, Q.heat_no, Q.invoice_no, Q.uts_min_kgf, Q.overall_status, Q.pass_qty,
+                       COALESCE(D.lotno, '') AS inv_lotno,
+                       COALESCE(S.name, '') AS supplier_name,
+                       COUNT(C.id) AS total_coils,
+                       COUNT(CASE WHEN C.uts_kgf_mm2 > 0 OR C.breaking_load_kgf > 0 THEN 1 END) AS tested_coils,
+                       AVG(CASE WHEN C.obs_dia > 0 THEN C.obs_dia END) AS avg_dia,
+                       AVG(CASE WHEN C.breaking_load_kgf > 0 THEN C.breaking_load_kgf END) AS avg_bl,
+                       AVG(CASE WHEN C.uts_kgf_mm2 > 0 THEN C.uts_kgf_mm2 END) AS avg_uts_kgf,
+                       AVG(CASE WHEN C.uts_mpa > 0 THEN C.uts_mpa END) AS avg_uts_mpa,
+                       AVG(CASE WHEN C.zinc_coating > 0 THEN C.zinc_coating END) AS avg_zn,
+                       AVG(CASE WHEN C.torsion_turns > 0 THEN C.torsion_turns END) AS avg_tor
+                FROM qc_rm_inspection Q
+                LEFT JOIN product_invoice_entry_details D ON D.details_id = Q.invoice_details_id
+                LEFT JOIN supplier S ON S.id = Q.supplier_id
+                LEFT JOIN qc_rm_inspection_coils C ON C.rm_qc_id = Q.id AND LOWER(COALESCE(C.qc_decision,'pass')) != 'reject'
+                WHERE Q.product_id = ? AND Q.status = 'Active'
+                GROUP BY Q.id
+                ORDER BY Q.id DESC
+            ", array($rm_product_id))->result_array();
+
+            foreach ($q_rows as $qr) {
+                $ln = trim((string)$qr['inv_lotno']) !== '' ? trim((string)$qr['inv_lotno']) : trim((string)$qr['heat_no']);
+                if ($ln === '') $ln = $qr['rm_qc_no'];
+                $k = $norm_key($ln);
+                if (!isset($lots[$k])) {
+                    $lots[$k] = array(
+                        'lot_no' => $ln, 'rm_product_id' => $rm_product_id,
+                        'store_avail_kg' => 0.0, 'store_avail_pkg' => 0,
+                        'wip_issued_kg' => 0.0, 'wip_avail_kg' => 0.0,
+                        'rm_qc_id' => 0, 'rm_qc_no' => '', 'invoice_no' => '', 'supplier_name' => '',
+                        'tested_coils' => 0, 'total_coils' => 0, 'avg_dia_mm' => 0.0, 'avg_bl_kgf' => 0.0,
+                        'avg_uts_kgf_mm2' => 0.0, 'avg_uts_mpa' => 0.0, 'avg_zinc_gm2' => 0.0,
+                        'avg_torsion' => 0.0, 'spec_uts_min_kgf' => 0.0, 'qc_status' => '',
+                    );
+                }
+                $uts_kgf = round(floatval($qr['avg_uts_kgf'] ?? 0), 2);
+                $uts_mpa = round(floatval($qr['avg_uts_mpa'] ?? 0), 1);
+                if ($uts_mpa <= 0 && $uts_kgf > 0) $uts_mpa = round($uts_kgf * 9.80665, 1);
+
+                $lots[$k]['rm_qc_id']         = intval($qr['id']);
+                $lots[$k]['rm_qc_no']         = (string)$qr['rm_qc_no'];
+                $lots[$k]['invoice_no']       = (string)$qr['invoice_no'];
+                $lots[$k]['supplier_name']    = (string)$qr['supplier_name'];
+                $lots[$k]['total_coils']      = intval($qr['total_coils']);
+                $lots[$k]['tested_coils']     = intval($qr['tested_coils']);
+                $lots[$k]['avg_dia_mm']       = round(floatval($qr['avg_dia'] ?? 0), 3);
+                $lots[$k]['avg_bl_kgf']       = round(floatval($qr['avg_bl'] ?? 0), 2);
+                $lots[$k]['avg_uts_kgf_mm2']  = $uts_kgf;
+                $lots[$k]['avg_uts_mpa']      = $uts_mpa;
+                $lots[$k]['avg_zinc_gm2']     = round(floatval($qr['avg_zn'] ?? 0), 1);
+                $lots[$k]['avg_torsion']      = round(floatval($qr['avg_tor'] ?? 0), 1);
+                $lots[$k]['spec_uts_min_kgf'] = round(floatval($qr['uts_min_kgf'] ?? 0), 1);
+                $lots[$k]['qc_status']        = (string)($qr['overall_status'] ?: 'Pass');
+            }
+        }
+
+        $out = array_values($lots);
+        // Sort highest UTS first, then available stock
+        usort($out, function($a, $b) {
+            if (abs($b['avg_uts_kgf_mm2'] - $a['avg_uts_kgf_mm2']) > 0.05) {
+                return ($b['avg_uts_kgf_mm2'] > $a['avg_uts_kgf_mm2']) ? 1 : -1;
+            }
+            $availA = $a['wip_avail_kg'] + $a['store_avail_kg'];
+            $availB = $b['wip_avail_kg'] + $b['store_avail_kg'];
+            return ($availB <=> $availA);
+        });
+        return $out;
+    }
+
+    /**
+     * Build Focused FG -> RM Complete Genealogy & Spec Scorecard (answers: "kis base se banaya, lot no kya tha, FG result kaisa aaya")
+     */
+    private function build_fg_to_rm_genealogy($seed_type, $seed_id, $ids, $bom_items, $stages)
+    {
+        $stage1 = $stages[0];
+        $stage2 = $stages[1];
+        $stage4 = $stages[3];
+        $stage5 = $stages[4];
+        $stage6 = $stages[5];
+        $stage7 = $stages[6];
+        $stage8 = $stages[7];
+
+        $spools     = $stage8['records']['spools'] ?? array();
+        $qc_batches = $stage8['records']['qc_batches'] ?? array();
+        $dispatches = $stage8['records']['dispatches'] ?? array();
+        $prods      = $stage7['records'] ?? array();
+        $plans      = $stage2['records']['plans'] ?? array();
+        $designs    = $stage2['records']['designs'] ?? array();
+        $orders     = $stage1['records'] ?? array();
+
+        if (empty($spools) && empty($prods) && empty($plans) && empty($orders)) {
+            return null;
+        }
+
+        // 1. Resolve Focused Spool (if seed_type='spool', pick exact spool; else first dispatched/tested spool) & Best Tested Sample Spool in same QC batch
+        $focus_spool = null;
+        if ($seed_type === 'spool' && $seed_id > 0) {
+            foreach ($spools as $sp) {
+                if (intval($sp['id']) === intval($seed_id)) { $focus_spool = $sp; break; }
+            }
+        }
+        if (!$focus_spool && !empty($spools)) {
+            $focus_spool = $spools[0];
+        }
+
+        $sample_spool = null;
+        $focus_batch_id = $focus_spool ? intval($focus_spool['qc_log_test_id'] ?? 0) : (!empty($qc_batches[0]['id']) ? intval($qc_batches[0]['id']) : 0);
+        foreach ($spools as $sp) {
+            if ($focus_batch_id > 0 && intval($sp['qc_log_test_id'] ?? 0) !== $focus_batch_id) continue;
+            $bl_kn = floatval($sp['breaking_load_kn'] ?? 0);
+            $bl_kg = floatval($sp['breaking_load'] ?? 0);
+            if ($bl_kn > 0 || $bl_kg > 0) {
+                if (!$sample_spool || $bl_kn > floatval($sample_spool['breaking_load_kn'] ?? 0)) {
+                    $sample_spool = $sp;
+                }
+            }
+        }
+        $eval_spool = ($focus_spool && (floatval($focus_spool['breaking_load_kn'] ?? 0) > 0 || floatval($focus_spool['breaking_load'] ?? 0) > 0))
+            ? $focus_spool
+            : ($sample_spool ?: $focus_spool);
+
+        $used_sibling_sample = ($focus_spool && $sample_spool && intval($focus_spool['id']) !== intval($sample_spool['id'])
+            && floatval($focus_spool['breaking_load_kn'] ?? 0) <= 0 && floatval($focus_spool['breaking_load'] ?? 0) <= 0);
+
+        // 2. Resolve FG Product, Grade, Construction, Size, Metallic Area & Active FG Spec (qc_spec1)
+        $qb = !empty($qc_batches[0]) ? $qc_batches[0] : array();
+        $pe = !empty($prods[0]) ? $prods[0] : array();
+        $pl = !empty($plans[0]) ? $plans[0] : array();
+        $ds = !empty($designs[0]) ? $designs[0] : array();
+        $dp = !empty($dispatches[0]) ? $dispatches[0] : array();
+        $od = !empty($orders[0]) ? $orders[0] : array();
+
+        $fg_product_id = intval($qb['product_id'] ?? ($pl['out_product_id'] ?? ($ds['fg_product_id'] ?? ($dp['product_id'] ?? ($od['product_id'] ?? 0)))));
+        $grade_id      = intval($qb['product_grade'] ?? ($pl['grade_id'] ?? ($od['product_grade'] ?? 0)));
+        $size_mm       = floatval($qb['finish_size'] ?? ($pe['size'] ?? ($ds['nominal_dia_mm'] ?? 0)));
+        $construction  = trim((string)($qb['construction'] ?? ($pe['construction'] ?? ($ds['construction'] ?? ''))));
+        $material_type = strtoupper(trim((string)($qb['material_type'] ?? ($ds['material_type'] ?? ''))));
+        if ($material_type === '' && !empty($pe['material_grade'])) {
+            $material_type = (stripos($pe['material_grade'], 'SS') !== false || stripos($pe['material_grade'], 'G3') !== false) ? 'SS' : 'GI';
+        }
+        $fg_product_name = trim((string)($dp['product_name'] ?? ($qb['product_name'] ?? ($pl['out_product_name'] ?? ($pe['spec_label'] ?? ($ds['design_name'] ?? ''))))));
+        if ($fg_product_id > 0 && ($fg_product_name === '' || $fg_product_name === $construction) && $this->has_table('product')) {
+            $pr_row = $this->db->select('name, size')->get_where('product', array('product_id' => $fg_product_id))->row_array();
+            if (!empty($pr_row['name'])) $fg_product_name = $pr_row['name'];
+            if ($size_mm <= 0 && !empty($pr_row['size'])) $size_mm = floatval($pr_row['size']);
+        }
+
+        // Lookup FG Specification (Internal + Customer override if any)
+        $fg_spec = null;
+        $cust_id = intval($dp['customer_id'] ?? ($od['customer_id'] ?? ($qb['customer_id'] ?? ($pl['customer_id'] ?? 0))));
+        if ($cust_id <= 0 && !empty($dp['dispatch_id'])) {
+            $d_c = $this->db->select('customer_id')->get_where('dispatch', array('dispatch_id' => intval($dp['dispatch_id'])))->row_array();
+            if (!empty($d_c['customer_id'])) $cust_id = intval($d_c['customer_id']);
+        }
+        if ($this->has_table('qc_spec1')) {
+            $spec_id_q = intval($qb['spec_id'] ?? 0);
+            if ($spec_id_q > 0) {
+                $try_s = $this->db->get_where('qc_spec1', array('id' => $spec_id_q))->row_array();
+                if (!empty($try_s) && ($material_type === '' || strtoupper(trim((string)$try_s['material_type'])) === $material_type)) {
+                    $fg_spec = $try_s;
+                }
+            }
+            if (!$fg_spec && $fg_product_id > 0) {
+                $fg_spec = $this->db->query("SELECT * FROM qc_spec1 WHERE product_id = ? AND status = 'Active' ORDER BY id ASC LIMIT 1", array($fg_product_id))->row_array();
+            }
+            if (!$fg_spec && $size_mm > 0 && $construction !== '') {
+                $fg_spec = $this->db->query("
+                    SELECT * FROM qc_spec1
+                    WHERE ABS(size - ?) < 0.02 AND LOWER(TRIM(construction)) = LOWER(TRIM(?))
+                      " . ($material_type !== '' ? "AND UPPER(TRIM(material_type)) = " . $this->db->escape($material_type) : "") . "
+                      AND status = 'Active'
+                    ORDER BY (bl_min_kn > 0) DESC, id ASC LIMIT 1
+                ", array($size_mm, $construction))->row_array();
+            }
+            if ($fg_spec && $cust_id > 0 && $this->has_table('qc_spec1_customer')) {
+                $cs_ov = $this->db->query("
+                    SELECT * FROM qc_spec1_customer
+                    WHERE spec_id = ? AND party_type = 'Customer' AND customer_id = ? AND status = 'Active'
+                    LIMIT 1
+                ", array(intval($fg_spec['id']), $cust_id))->row_array();
+                if (!empty($cs_ov)) {
+                    foreach (array('min_size','max_size','lay_length_min','lay_length_max','bl_min_kn','bl_min_kgf','uts_min','uts_max','zinc_coating_min') as $fk) {
+                        if (isset($cs_ov[$fk]) && floatval($cs_ov[$fk]) > 0) $fg_spec[$fk] = $cs_ov[$fk];
+                    }
+                    $fg_spec['is_customer_spec'] = true;
+                }
+            }
+        }
+
+        $metallic_area = floatval($qb['metallic_area'] ?? ($fg_spec['metallic_area'] ?? 0));
+        if ($metallic_area <= 0 && !empty($bom_items)) {
+            $area_calc = 0.0;
+            foreach ($bom_items as $bi) {
+                $wd = floatval($bi['wire_dia_mm'] ?? 0);
+                $wq = intval($bi['wire_qty'] ?? 0);
+                if ($wd > 0 && $wq > 0) $area_calc += $wq * (M_PI / 4.0) * $wd * $wd;
+            }
+            if ($area_calc > 0) $metallic_area = round($area_calc, 4);
+        }
+
+        // 3. Evaluate FG QC Result vs Spec
+        $obs_dia  = $eval_spool ? floatval($eval_spool['finish_size'] ?? 0) : $size_mm;
+        $obs_lay  = $eval_spool ? floatval($eval_spool['lay_length'] ?? 0) : 0.0;
+        $obs_bl_kn = $eval_spool ? floatval($eval_spool['breaking_load_kn'] ?? 0) : 0.0;
+        $obs_bl_kg = $eval_spool ? floatval($eval_spool['breaking_load'] ?? 0) : 0.0;
+        if ($obs_bl_kn <= 0 && $obs_bl_kg > 0) $obs_bl_kn = round(($obs_bl_kg * 9.80665) / 1000.0, 3);
+        if ($obs_bl_kg <= 0 && $obs_bl_kn > 0) $obs_bl_kg = round(($obs_bl_kn * 1000.0) / 9.80665, 2);
+        $obs_uts  = $eval_spool ? floatval($eval_spool['uts'] ?? 0) : 0.0;
+        if ($obs_uts <= 0 && $obs_bl_kn > 0 && $metallic_area > 0) {
+            $obs_uts = round(($obs_bl_kn * 1000.0) / $metallic_area, 1);
+        }
+        $obs_zn   = $eval_spool ? floatval($eval_spool['zinc_coating'] ?? 0) : 0.0;
+        $obs_surf = $eval_spool ? trim((string)($eval_spool['surface_check'] ?: 'OK')) : 'OK';
+        $obs_dec  = $eval_spool ? trim((string)($eval_spool['qc_decision'] ?: 'Pass')) : '';
+
+        $spec_bl_min_kn  = floatval($fg_spec['bl_min_kn'] ?? 0);
+        $spec_bl_min_kgf = floatval($fg_spec['bl_min_kgf'] ?? 0);
+        if ($spec_bl_min_kgf <= 0 && $spec_bl_min_kn > 0) $spec_bl_min_kgf = round(($spec_bl_min_kn * 1000.0) / 9.80665, 2);
+        $spec_uts_min    = floatval($fg_spec['uts_min'] ?? 0);
+        $spec_dia_min    = floatval($fg_spec['min_size'] ?? 0);
+        $spec_dia_max    = floatval($fg_spec['max_size'] ?? 0);
+        $spec_lay_min    = floatval($fg_spec['lay_length_min'] ?? 0);
+        $spec_lay_max    = floatval($fg_spec['lay_length_max'] ?? 0);
+        $spec_zn_min     = floatval($fg_spec['zinc_coating_min'] ?? 0);
+
+        $bl_margin_kn  = ($obs_bl_kn > 0 && $spec_bl_min_kn > 0) ? round($obs_bl_kn - $spec_bl_min_kn, 3) : 0.0;
+        $bl_margin_kgf = ($obs_bl_kg > 0 && $spec_bl_min_kgf > 0) ? round($obs_bl_kg - $spec_bl_min_kgf, 2) : 0.0;
+        $bl_margin_pct = ($obs_bl_kn > 0 && $spec_bl_min_kn > 0) ? round((($obs_bl_kn - $spec_bl_min_kn) / $spec_bl_min_kn) * 100.0, 2) : 0.0;
+
+        $quality_verdict = 'untested';
+        $quality_verdict_label = 'TTM Breaking Load रीडिंग दर्ज नहीं है';
+        if ($obs_bl_kn > 0 && $spec_bl_min_kn > 0) {
+            if ($obs_bl_kn < $spec_bl_min_kn) {
+                $quality_verdict = 'below_spec';
+                $quality_verdict_label = 'स्पेक से कम (' . $bl_margin_pct . '%) — Reject / Deviation जोखिम!';
+            } elseif ($bl_margin_pct < 3.0) {
+                $quality_verdict = 'borderline';
+                $quality_verdict_label = 'पास — पर बिल्कुल बॉर्डरलाइन (+' . $bl_margin_pct . '% मार्जिन, सिर्फ़ +' . number_format($bl_margin_kgf, 1) . ' kgf ऊपर)! और बेहतर बन सकता है';
+            } elseif ($bl_margin_pct < 8.0) {
+                $quality_verdict = 'good';
+                $quality_verdict_label = 'अच्छा पास (+' . $bl_margin_pct . '% सुरक्षा मार्जिन)';
+            } else {
+                $quality_verdict = 'excellent';
+                $quality_verdict_label = 'मज़बूत हाई-टेन्साइल पास (+' . $bl_margin_pct . '% सुरक्षा मार्जिन)';
+            }
+        } elseif ($obs_bl_kn > 0) {
+            $quality_verdict = 'good';
+            $quality_verdict_label = 'टेस्टेड (' . number_format($obs_bl_kn, 3) . ' kN / ' . number_format($obs_bl_kg, 1) . ' kgf)';
+        }
+
+        // 4. Map BOM Base RM Wires -> Actual Used Lot No., Supplier, Purchase Bill, RM QC Wire UTS & Store Issue
+        $rm_wires = $this->summarize_bom_rm_wires($bom_items, $designs, $prods);
+        $entry_heat_str = trim((string)($pe['rm_heat_nos'] ?? ''));
+
+        $grn_by_pid = array();
+        foreach (($stage4['records'] ?? array()) as $gr) {
+            $grn_by_pid[intval($gr['product_id'] ?? 0)][] = $gr;
+        }
+        $rmqc_by_pid = array();
+        foreach (($stage5['records'] ?? array()) as $qr) {
+            $rmqc_by_pid[intval($qr['product_id'] ?? 0)][] = $qr;
+        }
+        $iss_by_pid = array();
+        foreach (($stage6['records']['issues'] ?? array()) as $ir) {
+            $iss_by_pid[intval($ir['product_id'] ?? 0)][] = $ir;
+        }
+
+        $focus_spool_wt = floatval($focus_spool['coil_weight'] ?? 0);
+        $rm_layers_accountability = array();
+        foreach ($rm_wires as $rw) {
+            $pid = intval($rw['rm_product_id']);
+            $iss_list  = $iss_by_pid[$pid] ?? array();
+            $rmqc_list = $rmqc_by_pid[$pid] ?? array();
+            $grn_list  = $grn_by_pid[$pid] ?? array();
+
+            // Resolve exact lot used for this wire
+            $used_lot = '';
+            $issue_slip_no = '';
+            $issued_kg = 0.0;
+            foreach ($iss_list as $ir) {
+                $issued_kg += floatval($ir['issuequnt'] ?? 0);
+                if ($used_lot === '' && trim((string)($ir['lotno'] ?? '')) !== '') {
+                    $used_lot = trim((string)$ir['lotno']);
+                }
+                if ($issue_slip_no === '') {
+                    $issue_slip_no = '#' . ($ir['indent_no'] ?: $ir['indent_store_req_id']);
+                }
+            }
+
+            // Match RM QC batch corresponding to used_lot (or entry_heat_str)
+            $matched_qc = null;
+            foreach ($rmqc_list as $qr) {
+                $hl = strtoupper((string)($qr['heat_list'] ?? $qr['heat_no'] ?? ''));
+                if ($used_lot !== '' && stripos($hl, $used_lot) !== false) {
+                    $matched_qc = $qr;
+                    break;
+                }
+                if ($entry_heat_str !== '' && $hl !== '' && stripos($entry_heat_str, trim((string)$qr['heat_no'])) !== false) {
+                    $matched_qc = $qr;
+                    break;
+                }
+            }
+            if (!$matched_qc && !empty($rmqc_list) && ($used_lot !== '' || !empty($grn_list))) {
+                $matched_qc = $rmqc_list[0];
+            }
+            if ($used_lot === '' && $matched_qc && trim((string)($matched_qc['heat_no'] ?? '')) !== '') {
+                // Only assign if this product actually had GRN or Issue!
+                if (!empty($iss_list) || !empty($grn_list)) {
+                    $used_lot = trim((string)$matched_qc['heat_no']);
+                }
+            }
+
+            // Compute tested coil UTS / BL / Zinc on the matched RM QC batch (ignoring 0.00 untested coils!)
+            $wire_uts_kgf = 0.0;
+            $wire_uts_mpa = 0.0;
+            $wire_bl_kgf  = 0.0;
+            $wire_zn_gm2  = 0.0;
+            $wire_dia_obs = 0.0;
+            if ($matched_qc && !empty($matched_qc['coils'])) {
+                $u_sum = 0.0; $u_cnt = 0;
+                $m_sum = 0.0; $m_cnt = 0;
+                $b_sum = 0.0; $b_cnt = 0;
+                $z_sum = 0.0; $z_cnt = 0;
+                $d_sum = 0.0; $d_cnt = 0;
+                foreach ($matched_qc['coils'] as $cl) {
+                    if (strtolower((string)($cl['qc_decision'] ?? 'pass')) === 'reject') continue;
+                    if (floatval($cl['uts_kgf_mm2'] ?? 0) > 0) { $u_sum += floatval($cl['uts_kgf_mm2']); $u_cnt++; }
+                    if (floatval($cl['uts_mpa'] ?? 0) > 0)     { $m_sum += floatval($cl['uts_mpa']);     $m_cnt++; }
+                    if (floatval($cl['breaking_load_kgf'] ?? 0) > 0) { $b_sum += floatval($cl['breaking_load_kgf']); $b_cnt++; }
+                    if (floatval($cl['zinc_coating'] ?? 0) > 0){ $z_sum += floatval($cl['zinc_coating']); $z_cnt++; }
+                    if (floatval($cl['obs_dia'] ?? 0) > 0)     { $d_sum += floatval($cl['obs_dia']);     $d_cnt++; }
+                }
+                if ($u_cnt > 0) $wire_uts_kgf = round($u_sum / $u_cnt, 2);
+                if ($m_cnt > 0) $wire_uts_mpa = round($m_sum / $m_cnt, 1);
+                elseif ($wire_uts_kgf > 0) $wire_uts_mpa = round($wire_uts_kgf * 9.80665, 1);
+                if ($b_cnt > 0) $wire_bl_kgf = round($b_sum / $b_cnt, 2);
+                if ($z_cnt > 0) $wire_zn_gm2 = round($z_sum / $z_cnt, 1);
+                if ($d_cnt > 0) $wire_dia_obs = round($d_sum / $d_cnt, 3);
+            }
+
+            $matched_grn = null;
+            foreach ($grn_list as $gr) {
+                if ($used_lot !== '' && strcasecmp(trim((string)($gr['lotno'] ?? '')), $used_lot) === 0) {
+                    $matched_grn = $gr;
+                    break;
+                }
+            }
+            if (!$matched_grn && !empty($grn_list)) $matched_grn = $grn_list[0];
+
+            $spool_share_kg = ($focus_spool_wt > 0 && $rw['share_pct'] > 0)
+                ? round($focus_spool_wt * ($rw['share_pct'] / 100.0), 2)
+                : 0.0;
+
+            $has_trace = ($used_lot !== '' || !empty($matched_grn) || !empty($matched_qc));
+            $rm_layers_accountability[] = array(
+                'rm_product_id'    => $pid,
+                'rm_product_name'  => $rw['rm_product_name'],
+                'wire_dia_mm'      => $rw['wire_dia_mm'],
+                'wire_count'       => $rw['wire_count'],
+                'roles_label'      => implode(' + ', $rw['roles']),
+                'share_pct'        => $rw['share_pct'],
+                'batch_consumed_kg'=> $rw['consumed_kg'],
+                'spool_consumed_kg'=> $spool_share_kg,
+                'has_trace'        => $has_trace,
+                'lot_no'           => $used_lot,
+                'supplier_name'    => $matched_qc['supplier_name'] ?? ($matched_grn['supplier_name'] ?? ''),
+                'invoice_no'       => $matched_grn['invoice_no'] ?? ($matched_qc['invoice_no'] ?? ''),
+                'po_ref_no'        => $matched_grn['po_ref_no'] ?? '',
+                'rm_qc_id'         => intval($matched_qc['id'] ?? 0),
+                'rm_qc_no'         => $matched_qc['rm_qc_no'] ?? '',
+                'issue_slip_no'    => $issue_slip_no,
+                'issued_kg'        => round($issued_kg, 2),
+                'wire_obs_dia_mm'  => $wire_dia_obs,
+                'wire_bl_kgf'      => $wire_bl_kgf,
+                'wire_uts_kgf_mm2' => $wire_uts_kgf,
+                'wire_uts_mpa'     => $wire_uts_mpa,
+                'wire_zinc_gm2'    => $wire_zn_gm2,
+            );
+        }
+
+        return array(
+            'fg_product_id'         => $fg_product_id,
+            'fg_product_name'       => $fg_product_name,
+            'grade_id'              => $grade_id,
+            'material_type'         => $material_type,
+            'construction'          => $construction,
+            'size_mm'               => $size_mm,
+            'metallic_area_mm2'     => $metallic_area,
+            'customer_id'           => $cust_id,
+            'customer_name'         => $dp['customer_name'] ?? ($od['customer_name'] ?? ($pl['customer_name'] ?? '')),
+            'customer_po'           => $od['customer_po'] ?? ($pl['order_ref'] ?? ''),
+            'sale_invoice_no'       => $dp['invoice_no_disp'] ?? '',
+            'sale_date'             => $dp['entry_date'] ?? '',
+            'sale_qty_kg'           => floatval($dp['qty'] ?? 0),
+            'sale_rate'             => floatval($dp['rate'] ?? ($od['rate'] ?? 0)),
+            'sale_grandtotal'       => floatval($dp['grandtotal'] ?? 0),
+            'sale_spools_str'       => $dp['spool_nos'] ?? ($dp['spool_batch_no'] ?? ''),
+            'focus_spool_no'        => $focus_spool['coil_no'] ?? '',
+            'focus_spool_wt_kg'     => $focus_spool_wt,
+            'focus_spool_has_own_bl'=> ($focus_spool && (floatval($focus_spool['breaking_load_kn'] ?? 0) > 0 || floatval($focus_spool['breaking_load'] ?? 0) > 0)),
+            'used_sibling_sample'   => $used_sibling_sample,
+            'sample_spool_no'       => $sample_spool['coil_no'] ?? ($eval_spool['coil_no'] ?? ''),
+            'qc_batch_id'           => intval($qb['id'] ?? ($focus_spool['qc_log_test_id'] ?? 0)),
+            'qc_batch_no'           => $qb['qc_batch_no'] ?? ($focus_spool['qc_batch_no'] ?? ''),
+            'prod_entry_id'         => intval($pe['entry_id'] ?? 0),
+            'machine_name'          => $pe['machine_name'] ?? ($qb['machine_name'] ?? ''),
+            'operator_name'         => $pe['operator_name'] ?? ($qb['operator1'] ?? ''),
+            'prod_date'             => $pe['entry_date'] ?? '',
+            'prod_shift'            => $pe['shift'] ?? '',
+            'set_pitch_mm'          => floatval($pe['pitch'] ?? ($ds['lay_length_mm'] ?? 0)),
+            'set_rpm'               => floatval($pe['mc_speed'] ?? 0),
+            'prod_qty_kg'           => floatval($pe['total_qty'] ?? 0),
+            'prod_qty_mtr'          => floatval($pe['qty_in_meter'] ?? 0),
+            'prod_scrap_kg'         => floatval($pe['scrap_qty'] ?? 0),
+            'bom_code'              => $ds['design_code'] ?? '',
+            'bom_stock_mode'        => $pe['bom_stock_mode'] ?? '',
+            'fg_result'             => array(
+                'obs_dia_mm'    => $obs_dia,
+                'obs_lay_mm'    => $obs_lay,
+                'obs_bl_kn'     => $obs_bl_kn,
+                'obs_bl_kgf'    => $obs_bl_kg,
+                'obs_uts_mpa'   => $obs_uts,
+                'obs_zinc_gm2'  => $obs_zn,
+                'obs_surface'   => $obs_surf,
+                'qc_decision'   => $obs_dec,
+            ),
+            'fg_spec'               => array(
+                'spec_code'        => $fg_spec['spec_code'] ?? '',
+                'ref_standard'     => $fg_spec['ref_standard'] ?? '',
+                'is_customer_spec' => !empty($fg_spec['is_customer_spec']),
+                'dia_min'          => $spec_dia_min,
+                'dia_max'          => $spec_dia_max,
+                'lay_min'          => $spec_lay_min,
+                'lay_max'          => $spec_lay_max,
+                'bl_min_kn'        => $spec_bl_min_kn,
+                'bl_min_kgf'       => $spec_bl_min_kgf,
+                'uts_min'          => $spec_uts_min,
+                'zinc_min'         => $spec_zn_min,
+                'ht_1770_bl_kn'    => $metallic_area > 0 ? round(($metallic_area * 1770.0) / 1000.0, 3) : 0.0,
+                'ht_1770_bl_kgf'   => $metallic_area > 0 ? round((($metallic_area * 1770.0) / 9.80665), 1) : 0.0,
+            ),
+            'bl_margin_kn'          => $bl_margin_kn,
+            'bl_margin_kgf'         => $bl_margin_kgf,
+            'bl_margin_pct'         => $bl_margin_pct,
+            'quality_verdict'       => $quality_verdict,
+            'quality_verdict_label' => $quality_verdict_label,
+            'rm_layers'             => $rm_layers_accountability,
+        );
+    }
+
+    /**
+     * Build Historical + Live Store RM-Lot & Process Optimization Engine
+     * Answers: "kya isse bhi behtar FG spec aa sakta hai kisi aur lot no se ya process me change karne se? Next repeat order ke liye kya karein?"
+     */
+    private function build_fg_optimization_advisor($fg_gen, $ids = array(), $bom_items = array(), $stages = array())
+    {
+        if (empty($fg_gen)) return null;
+
+        $fg_pid        = intval($fg_gen['fg_product_id']);
+        $grade_id      = intval($fg_gen['grade_id']);
+        $size_mm       = floatval($fg_gen['size_mm']);
+        $construction  = trim((string)$fg_gen['construction']);
+        $material_type = trim((string)$fg_gen['material_type']);
+        $area_mm2      = floatval($fg_gen['metallic_area_mm2']);
+        $cur_bl_kn     = floatval($fg_gen['fg_result']['obs_bl_kn'] ?? 0);
+        $cur_bl_kgf    = floatval($fg_gen['fg_result']['obs_bl_kgf'] ?? 0);
+        $cur_uts_mpa   = floatval($fg_gen['fg_result']['obs_uts_mpa'] ?? 0);
+        $cur_lay_mm    = floatval($fg_gen['fg_result']['obs_lay_mm'] ?? 0);
+        $set_pitch_mm  = floatval($fg_gen['set_pitch_mm'] ?? 0);
+        $set_rpm       = floatval($fg_gen['set_rpm'] ?? 0);
+        $spec_bl_kn    = floatval($fg_gen['fg_spec']['bl_min_kn'] ?? 0);
+        $spec_bl_kgf   = floatval($fg_gen['fg_spec']['bl_min_kgf'] ?? 0);
+        $cur_qc_id     = intval($fg_gen['qc_batch_id'] ?? 0);
+
+        // 1. Compute Weighted Input RM Wire UTS (MPa / kgf/mm2) of current batch & empirical Rope Spinning Efficiency Factor (eta_spin)
+        $used_wire_uts_mpa = 0.0;
+        $used_wire_uts_kgf = 0.0;
+        $wt_sum = 0.0;
+        foreach (($fg_gen['rm_layers'] ?? array()) as $rl) {
+            if (floatval($rl['wire_uts_mpa']) > 0) {
+                $w = max(1.0, floatval($rl['share_pct']));
+                $used_wire_uts_mpa += floatval($rl['wire_uts_mpa']) * $w;
+                $used_wire_uts_kgf += floatval($rl['wire_uts_kgf_mm2']) * $w;
+                $wt_sum += $w;
+            }
+        }
+        if ($wt_sum > 0) {
+            $used_wire_uts_mpa = round($used_wire_uts_mpa / $wt_sum, 1);
+            $used_wire_uts_kgf = round($used_wire_uts_kgf / $wt_sum, 2);
+        }
+
+        // Standard spinning efficiency factor: ~0.916 for 7x7, ~0.935 for 1x19, ~0.895 for 7x19
+        $default_spin_eff = (stripos($construction, '19') !== false && stripos($construction, '7x') !== false) ? 0.895
+                          : ((stripos($construction, '1x') !== false) ? 0.935 : 0.916);
+        $empirical_spin_eff = $default_spin_eff;
+        if ($cur_uts_mpa > 0 && $used_wire_uts_mpa > 0) {
+            $ratio = $cur_uts_mpa / $used_wire_uts_mpa;
+            if ($ratio >= 0.78 && $ratio <= 0.99) {
+                $empirical_spin_eff = round($ratio, 4);
+            }
+        }
+        $optimized_spin_eff = min(0.945, round(max($empirical_spin_eff + 0.014, $default_spin_eff + 0.012), 4));
+
+        // 2. Scan Past Production + FG QC History for this Product / Size + Construction + Material
+        $historical_runs = array();
+        $golden_run = null;
+        if ($this->has_table('qc_log_test') && $this->has_table('qc_test1')) {
+            $conds = array("L.status = 'Active'");
+            $args  = array();
+            if ($fg_pid > 0 && $size_mm > 0 && $construction !== '') {
+                $conds[] = "(L.product_id = ? OR (ABS(L.finish_size - ?) < 0.03 AND LOWER(TRIM(L.construction)) = LOWER(TRIM(?))))";
+                $args[] = $fg_pid; $args[] = $size_mm; $args[] = $construction;
+            } elseif ($fg_pid > 0) {
+                $conds[] = "L.product_id = ?";
+                $args[] = $fg_pid;
+            } elseif ($size_mm > 0 && $construction !== '') {
+                $conds[] = "ABS(L.finish_size - ?) < 0.03 AND LOWER(TRIM(L.construction)) = LOWER(TRIM(?))";
+                $args[] = $size_mm; $args[] = $construction;
+            }
+            if ($material_type !== '') {
+                $conds[] = "UPPER(TRIM(L.material_type)) = ?";
+                $args[] = $material_type;
+            }
+
+            $hrows = $this->db->query("
+                SELECT L.id AS qc_batch_id, L.qc_batch_no, L.entry_date AS qc_date, L.prod_entry_id,
+                       L.finish_size, L.construction, L.material_type, L.metallic_area,
+                       PE.entry_date AS prod_date, PE.pitch AS set_pitch_mm, PE.mc_speed AS set_rpm,
+                       PE.total_qty AS prod_kg, PE.scrap_qty AS scrap_kg, PE.eff_per, PE.rm_heat_nos,
+                       COALESCE(M.name, '') AS machine_name,
+                       COALESCE(C.name, '') AS customer_name,
+                       COUNT(T.id) AS total_spools,
+                       MAX(T.breaking_load_kn) AS max_bl_kn,
+                       AVG(CASE WHEN T.breaking_load_kn > 0 THEN T.breaking_load_kn END) AS avg_bl_kn,
+                       MAX(T.breaking_load) AS max_bl_kgf,
+                       AVG(CASE WHEN T.uts > 0 THEN T.uts END) AS avg_uts_mpa,
+                       AVG(CASE WHEN T.lay_length > 0 THEN T.lay_length END) AS avg_lay_mm,
+                       AVG(CASE WHEN T.zinc_coating > 0 THEN T.zinc_coating END) AS avg_zinc_gm2
+                FROM qc_log_test L
+                LEFT JOIN qc_test1 T ON T.qc_log_test_id = L.id
+                LEFT JOIN production_entry PE ON PE.entry_id = L.prod_entry_id
+                LEFT JOIN machine_list M ON M.mc_id = COALESCE(NULLIF(PE.mc_id,0), L.mc_no)
+                LEFT JOIN customer C ON C.id = L.customer_id
+                WHERE " . implode(' AND ', $conds) . "
+                GROUP BY L.id
+                ORDER BY avg_bl_kn DESC, L.id DESC
+                LIMIT 12
+            ", $args)->result_array();
+
+            foreach ($hrows as $hr) {
+                $b_kn  = round(floatval($hr['avg_bl_kn'] ?: $hr['max_bl_kn']), 3);
+                $b_kgf = floatval($hr['max_bl_kgf']) > 0 ? round(floatval($hr['max_bl_kgf']), 2) : ($b_kn > 0 ? round(($b_kn * 1000.0) / 9.80665, 2) : 0.0);
+                $u_mpa = round(floatval($hr['avg_uts_mpa']), 1);
+                $p_kg  = floatval($hr['prod_kg'] ?? 0);
+                $s_kg  = floatval($hr['scrap_kg'] ?? 0);
+                $s_pct = ($p_kg + $s_kg) > 0 ? round(($s_kg / ($p_kg + $s_kg)) * 100.0, 2) : 0.0;
+
+                $item = array(
+                    'qc_batch_id'   => intval($hr['qc_batch_id']),
+                    'qc_batch_no'   => (string)$hr['qc_batch_no'],
+                    'is_current'    => (intval($hr['qc_batch_id']) === $cur_qc_id),
+                    'date'          => $hr['prod_date'] ?: $hr['qc_date'],
+                    'customer_name' => (string)$hr['customer_name'],
+                    'machine_name'  => (string)$hr['machine_name'],
+                    'rm_heat_nos'   => trim((string)($hr['rm_heat_nos'] ?? '')),
+                    'set_pitch_mm'  => round(floatval($hr['set_pitch_mm'] ?? 0), 2),
+                    'obs_lay_mm'    => round(floatval($hr['avg_lay_mm'] ?? 0), 2),
+                    'set_rpm'       => round(floatval($hr['set_rpm'] ?? 0), 0),
+                    'bl_kn'         => $b_kn,
+                    'bl_kgf'        => $b_kgf,
+                    'uts_mpa'       => $u_mpa,
+                    'scrap_pct'     => $s_pct,
+                    'eff_per'       => round(floatval($hr['eff_per'] ?? 0), 1),
+                    'delta_bl_kn'   => ($b_kn > 0 && $cur_bl_kn > 0) ? round($b_kn - $cur_bl_kn, 3) : 0.0,
+                    'delta_bl_kgf'  => ($b_kgf > 0 && $cur_bl_kgf > 0) ? round($b_kgf - $cur_bl_kgf, 1) : 0.0,
+                );
+                $historical_runs[] = $item;
+                if ($b_kn > 0 && (!$golden_run || $b_kn > $golden_run['bl_kn'])) {
+                    $golden_run = $item;
+                }
+            }
+        }
+
+        // 3. Scan Alternative / Stronger RM Lots Currently in Store, WIP & RM QC History for Every Required BOM Wire!
+        $rm_wire_options = array();
+        $best_available_pred_bl_kn  = 0.0;
+        $best_available_pred_bl_kgf = 0.0;
+        $best_available_opt_bl_kn   = 0.0;
+        $best_available_opt_bl_kgf  = 0.0;
+        $best_store_lot_highlights  = array();
+
+        $weighted_best_wire_mpa = 0.0;
+        $weighted_best_share    = 0.0;
+
+        foreach (($fg_gen['rm_layers'] ?? array()) as $rl) {
+            $rm_pid = intval($rl['rm_product_id']);
+            $used_lot_u = strtoupper(trim((string)($rl['lot_no'] ?? '')));
+            $used_u_kgf = floatval($rl['wire_uts_kgf_mm2'] ?? 0);
+            $cand_lots = $this->get_available_rm_lots_for_product($rm_pid, $grade_id, floatval($rl['wire_dia_mm']), $material_type);
+
+            $best_lot_for_wire = null;
+            foreach ($cand_lots as &$cl) {
+                $is_used = ($used_lot_u !== '' && strtoupper(trim((string)$cl['lot_no'])) === $used_lot_u);
+                $cl['is_used_in_this_batch'] = $is_used;
+                $cl['delta_uts_kgf'] = ($cl['avg_uts_kgf_mm2'] > 0 && $used_u_kgf > 0)
+                    ? round($cl['avg_uts_kgf_mm2'] - $used_u_kgf, 2)
+                    : 0.0;
+
+                // Predict FG Rope Breaking Load if this RM lot's wire UTS is used across the rope
+                if ($cl['avg_uts_mpa'] > 0 && $area_mm2 > 0) {
+                    $p_kn_same = round(($cl['avg_uts_mpa'] * $area_mm2 * $empirical_spin_eff) / 1000.0, 3);
+                    $p_kn_opt  = round(($cl['avg_uts_mpa'] * $area_mm2 * $optimized_spin_eff) / 1000.0, 3);
+                    $cl['pred_fg_bl_kn']       = $p_kn_same;
+                    $cl['pred_fg_bl_kgf']      = round(($p_kn_same * 1000.0) / 9.80665, 1);
+                    $cl['pred_fg_uts_mpa']     = round($cl['avg_uts_mpa'] * $empirical_spin_eff, 1);
+                    $cl['pred_opt_fg_bl_kn']   = $p_kn_opt;
+                    $cl['pred_opt_fg_bl_kgf']  = round(($p_kn_opt * 1000.0) / 9.80665, 1);
+                    $cl['gain_fg_bl_kgf']      = $cur_bl_kgf > 0 ? round($cl['pred_fg_bl_kgf'] - $cur_bl_kgf, 1) : 0.0;
+                    $cl['gain_opt_fg_bl_kgf']  = $cur_bl_kgf > 0 ? round($cl['pred_opt_fg_bl_kgf'] - $cur_bl_kgf, 1) : 0.0;
+                } else {
+                    $cl['pred_fg_bl_kn'] = 0.0; $cl['pred_fg_bl_kgf'] = 0.0; $cl['pred_fg_uts_mpa'] = 0.0;
+                    $cl['pred_opt_fg_bl_kn'] = 0.0; $cl['pred_opt_fg_bl_kgf'] = 0.0;
+                    $cl['gain_fg_bl_kgf'] = 0.0; $cl['gain_opt_fg_bl_kgf'] = 0.0;
+                }
+
+                $tot_avail = floatval($cl['store_avail_kg']) + floatval($cl['wip_avail_kg']);
+                if (!$best_lot_for_wire && $cl['avg_uts_mpa'] > 0 && $tot_avail > 0) {
+                    $best_lot_for_wire = $cl;
+                }
+                if (!$is_used && $cl['avg_uts_kgf_mm2'] > $used_u_kgf && $tot_avail > 0) {
+                    $best_store_lot_highlights[] = array(
+                        'rm_product_name' => $rl['rm_product_name'],
+                        'better_lot_no'   => $cl['lot_no'],
+                        'supplier_name'   => $cl['supplier_name'],
+                        'store_avail_kg'  => $cl['store_avail_kg'],
+                        'wip_avail_kg'    => $cl['wip_avail_kg'],
+                        'better_uts_kgf'  => $cl['avg_uts_kgf_mm2'],
+                        'used_lot_no'     => $rl['lot_no'] ?: 'None',
+                        'used_uts_kgf'    => $used_u_kgf,
+                        'pred_fg_bl_kn'   => $cl['pred_fg_bl_kn'],
+                        'pred_fg_bl_kgf'  => $cl['pred_fg_bl_kgf'],
+                        'pred_opt_bl_kn'  => $cl['pred_opt_fg_bl_kn'],
+                        'pred_opt_bl_kgf' => $cl['pred_opt_fg_bl_kgf'],
+                        'gain_kgf'        => $cl['gain_fg_bl_kgf'],
+                        'gain_opt_kgf'    => $cl['gain_opt_fg_bl_kgf'],
+                    );
+                }
+            }
+            unset($cl);
+
+            $pick_mpa = $best_lot_for_wire ? floatval($best_lot_for_wire['avg_uts_mpa']) : floatval($rl['wire_uts_mpa']);
+            if ($pick_mpa > 0) {
+                $sh = max(1.0, floatval($rl['share_pct']));
+                $weighted_best_wire_mpa += $pick_mpa * $sh;
+                $weighted_best_share += $sh;
+            }
+
+            $rm_wire_options[] = array(
+                'rm_product_id'   => $rm_pid,
+                'rm_product_name' => $rl['rm_product_name'],
+                'wire_dia_mm'     => $rl['wire_dia_mm'],
+                'wire_count'      => $rl['wire_count'],
+                'share_pct'       => $rl['share_pct'],
+                'used_lot_no'     => $rl['lot_no'],
+                'used_uts_kgf'    => $used_u_kgf,
+                'has_trace'       => $rl['has_trace'],
+                'best_lot'        => $best_lot_for_wire,
+                'lots'            => $cand_lots,
+            );
+        }
+
+        if ($weighted_best_share > 0 && $area_mm2 > 0) {
+            $best_mpa = $weighted_best_wire_mpa / $weighted_best_share;
+            $best_available_pred_bl_kn  = round(($best_mpa * $area_mm2 * $empirical_spin_eff) / 1000.0, 3);
+            $best_available_pred_bl_kgf = round(($best_available_pred_bl_kn * 1000.0) / 9.80665, 1);
+            $best_available_opt_bl_kn   = round(($best_mpa * $area_mm2 * $optimized_spin_eff) / 1000.0, 3);
+            $best_available_opt_bl_kgf  = round(($best_available_opt_bl_kn * 1000.0) / 9.80665, 1);
+        }
+
+        // 4. Ideal Target RM Wire UTS to achieve +10% Safety Cushion & 1770 High-Tensile Class
+        $target_safe_bl_kn = $spec_bl_kn > 0 ? round($spec_bl_kn * 1.10, 3) : ($cur_bl_kn > 0 ? round($cur_bl_kn * 1.08, 3) : 0.0);
+        $target_safe_bl_kgf = $target_safe_bl_kn > 0 ? round(($target_safe_bl_kn * 1000.0) / 9.80665, 1) : 0.0;
+        $req_wire_uts_mpa_for_10pct = ($target_safe_bl_kn > 0 && $area_mm2 > 0)
+            ? round(($target_safe_bl_kn * 1000.0) / ($area_mm2 * $empirical_spin_eff), 0)
+            : 1850;
+        $req_wire_uts_kgf_for_10pct = round($req_wire_uts_mpa_for_10pct / 9.80665, 0);
+
+        // Recommended Lay Pitch range (6.7x to 7.2x nominal rope dia for 7x7, 8.5x to 10.5x for 1x19)
+        $lay_mult_min = (stripos($construction, '1x') !== false) ? 9.0 : 6.7;
+        $lay_mult_max = (stripos($construction, '1x') !== false) ? 10.5 : 7.1;
+        $rec_pitch_min = $size_mm > 0 ? round($size_mm * $lay_mult_min, 1) : 20.0;
+        $rec_pitch_max = $size_mm > 0 ? round($size_mm * $lay_mult_max, 1) : 21.3;
+        $pitch_slip_mm = ($set_pitch_mm > 0 && $cur_lay_mm > 0) ? round($set_pitch_mm - $cur_lay_mm, 2) : 0.0;
+
+        // 5. Build Actionable Stage-by-Stage Repeat-Order Recipe ("Next Time Same Customer Order Comes")
+        $stage_recipe = array();
+
+        // Step 1: RM Selection
+        $fmt_lot = function($ln) {
+            $s = trim((string)$ln);
+            if ($s === '') return 'N/A';
+            return (stripos($s, 'lot') === 0) ? $s : ('Lot ' . $s);
+        };
+        $rm_rec_lines = array();
+        foreach ($rm_wire_options as $wo) {
+            if (!empty($wo['best_lot'])) {
+                $blt = $wo['best_lot'];
+                $avail_tot = round(floatval($blt['store_avail_kg']) + floatval($blt['wip_avail_kg']), 1);
+                if (!$blt['is_used_in_this_batch'] && floatval($blt['avg_uts_kgf_mm2']) > floatval($wo['used_uts_kgf'])) {
+                    $rm_rec_lines[] = $wo['rm_product_name'] . ' (' . $wo['share_pct'] . '%): स्टोर में मौजूद ' . $fmt_lot($blt['lot_no']) . ' चुनें (UTS ' . $blt['avg_uts_kgf_mm2'] . ' kgf/mm² · ' . $avail_tot . ' Kg उपलब्ध — पुराने ' . $fmt_lot($wo['used_lot_no']) . ' के ' . $wo['used_uts_kgf'] . ' kgf/mm² से मज़बूत, अनुमानित FG BL ~' . $blt['pred_fg_bl_kn'] . '–' . $blt['pred_opt_fg_bl_kn'] . ' kN / ' . $blt['pred_fg_bl_kgf'] . '–' . $blt['pred_opt_fg_bl_kgf'] . ' kgf)।';
+                } else {
+                    $rm_rec_lines[] = $wo['rm_product_name'] . ' (' . $wo['share_pct'] . '%): ' . $fmt_lot($blt['lot_no']) . ' (' . $blt['avg_uts_kgf_mm2'] . ' kgf/mm² · ' . $avail_tot . ' Kg उपलब्ध)। +10% एक्स्ट्रा मार्जिन (' . $target_safe_bl_kn . ' kN / ' . $target_safe_bl_kgf . ' kgf) के लिए सप्लायर से ' . $req_wire_uts_kgf_for_10pct . '–' . ($req_wire_uts_kgf_for_10pct + 12) . ' kgf/mm² टेन्साइल वाला लॉट मँगाएँ।';
+                }
+            } else {
+                $rm_rec_lines[] = $wo['rm_product_name'] . ' (' . $wo['wire_count'] . ' wires · ' . $wo['share_pct'] . '% हिस्सा): अभी स्टोर में कोई टेस्टेड लॉट नहीं है! प्रोडक्शन से पहले ' . $req_wire_uts_kgf_for_10pct . '–' . ($req_wire_uts_kgf_for_10pct + 12) . ' kgf/mm² टेन्साइल और Zinc ≥ 50 g/m² वाला वायर खरीदकर RM QC व Store Issue करें।';
+            }
+        }
+        $stage_recipe[] = array(
+            'stage'  => '1. RM Wire & Lot Selection (स्टोर/खरीद)',
+            'status' => !empty($best_store_lot_highlights) ? 'upgrade_ready' : 'action',
+            'target' => 'RM Wire UTS ≥ ' . $req_wire_uts_kgf_for_10pct . ' kgf/mm² (' . $req_wire_uts_mpa_for_10pct . ' MPa)',
+            'advice' => implode(' ', $rm_rec_lines),
+        );
+
+        // Step 2: Bobbin Winding
+        $stage_recipe[] = array(
+            'stage'  => '2. Bobbin Winding (बॉबिन वाइंडिंग)',
+            'status' => 'guide',
+            'target' => 'समान वाइंडिंग टेंशन + माइक्रोमीटर Dia चेक (±0.008 mm)',
+            'advice' => 'कोर और आउटर वायर के बॉबिन अलग-अलग टैग के साथ भरें, ढीले टर्न/ओवरलैप न होने दें ताकि Strander पर वायर झटका खाकर पतला या टूटे नहीं।',
+        );
+
+        // Step 3: Stranding
+        if (stripos($construction, '7x') !== false || stripos($construction, '3x') !== false) {
+            $core_strand_lay = $size_mm > 0 ? round($size_mm * 3.3, 1) . '–' . round($size_mm * 3.7, 1) . ' mm' : '9.5–11.0 mm';
+            $stage_recipe[] = array(
+                'stage'  => '3. Tubular Stranding (1x7 कोर व आउटर स्ट्रैंड)',
+                'status' => ($fg_gen['bom_stock_mode'] === 'EXPLODE_RM') ? 'tip' : 'guide',
+                'target' => 'Strand Lay ' . $core_strand_lay . ' · सभी 6 आउटर बॉबिन का बराबर ब्रेक टेंशन',
+                'advice' => 'सभी 6 आउटर बॉबिन का पे-ऑफ ब्रेक टेंशन बराबर रखें (असमान टेंशन होने पर TTM टेस्ट में 1-2 तार पहले टूट जाते हैं और Breaking Load 3–5% गिर जाता है)। बेहतर स्टेज ट्रेसबिलिटी के लिए Stage-by-Stage मोड में 1x7 स्ट्रैंड एंट्री भी दर्ज कर सकते हैं।',
+            );
+        }
+
+        // Step 4: Rope Closing / Final Stranding
+        $pitch_note = 'क्लोजिंग Lay Pitch को ' . $rec_pitch_min . '–' . $rec_pitch_max . ' mm (' . $lay_mult_min . '–' . $lay_mult_max . '×Dia) पर लॉक रखें और Preforming पिन बराबर सेट करें।';
+        if (abs($pitch_slip_mm) >= 1.2) {
+            $pitch_note = 'ध्यान दें: मशीन में Set Pitch ' . $set_pitch_mm . ' mm दर्ज था जबकि QC में असली Lay ' . $cur_lay_mm . ' mm निकला (' . ($pitch_slip_mm > 0 ? '-' : '+') . abs($pitch_slip_mm) . ' mm अंतर)! कैपस्टन स्लिप/चेंज-गियर चेक करें और ' . $rec_pitch_min . '–' . $rec_pitch_max . ' mm पर स्थिर रखें — सही ले-एंगल से स्पिनिंग लॉस ' . round((1 - $empirical_spin_eff) * 100, 1) . '% से घटकर ~' . round((1 - $optimized_spin_eff) * 100, 1) . '% रह जाता है (+8 से +12 kgf अतिरिक्त BL लाभ)।';
+        }
+        if ($set_rpm <= 0) {
+            $pitch_note .= ' साथ ही मशीन की असली M/C Speed (RPM) ज़रूर दर्ज करें (पिछली एंट्री में RPM = 0 था) ताकि अगली बार बेस्ट स्पीड vs स्क्रैप की तुलना हो सके।';
+        }
+        $stage_recipe[] = array(
+            'stage'  => '4. Rope Closing / Final Machine Setting (' . ($fg_gen['machine_name'] ?: 'Closer / Strander') . ')',
+            'status' => (abs($pitch_slip_mm) >= 1.2 || $set_rpm <= 0) ? 'action' : 'guide',
+            'target' => 'Target Lay Pitch: ' . $rec_pitch_min . '–' . $rec_pitch_max . ' mm · Spin Eff ≥ ' . round($optimized_spin_eff * 100, 1) . '%',
+            'advice' => $pitch_note,
+        );
+
+        // Step 5: Rewinding & FG Spool QC
+        $qc_note = 'TTM Breaking Load, Lay Length और ' . ($material_type === 'GI' ? 'Zinc Coating (≥ ' . (floatval($fg_gen['fg_spec']['zinc_min']) ?: 50) . ' g/m²) ' : 'Surface ') . 'टेस्ट करें।';
+        if (!empty($fg_gen['used_sibling_sample']) || !$fg_gen['focus_spool_has_own_bl']) {
+            $qc_note .= ' FG QC फॉर्म में नए "⚡ Apply Sample TTM / Lay to All Spools" बटन का उपयोग करें ताकि सैंपल स्पूल (' . ($fg_gen['sample_spool_no'] ?: 'SP-02') . ') की बैच TTM रीडिंग और Mtr लंबाई सभी स्पूल पर साफ़ दर्ज हो और Customer TC में 0.00 न दिखे।';
+        }
+        $stage_recipe[] = array(
+            'stage'  => '5. Spooling & FG QC / PDIR',
+            'status' => (!$fg_gen['focus_spool_has_own_bl']) ? 'action' : 'guide',
+            'target' => 'Target FG BL ≥ ' . ($target_safe_bl_kn > 0 ? ($target_safe_bl_kn . ' kN (' . $target_safe_bl_kgf . ' kgf)') : 'Spec + 10%'),
+            'advice' => $qc_note,
+        );
+
+        // Executive Answer Banner ("Kya isse behtar FG spec aa sakta hai?")
+        $can_improve = (!empty($best_store_lot_highlights) || ($golden_run && $golden_run['delta_bl_kn'] > 0.05) || $fg_gen['quality_verdict'] === 'borderline' || $fg_gen['quality_verdict'] === 'below_spec');
+        $headline = '';
+        if (!empty($best_store_lot_highlights)) {
+            $hl0 = $best_store_lot_highlights[0];
+            $headline = 'हाँ! आपके अपने स्टोर में ही ज़्यादा टेन्साइल वाला "' . $hl0['rm_product_name'] . '" Lot "' . $hl0['better_lot_no'] . '" (' . $hl0['better_uts_kgf'] . ' kgf/mm², ' . number_format($hl0['store_avail_kg'], 0) . ' Kg उपलब्ध) मौजूद है — इसे चुनने और क्लोजिंग Pitch ' . $rec_pitch_min . '–' . $rec_pitch_max . ' mm रखने से FG Breaking Load ' . number_format($cur_bl_kn, 3) . ' kN (' . number_format($cur_bl_kgf, 0) . ' kgf) से बढ़कर ~' . number_format($hl0['pred_fg_bl_kn'], 2) . '–' . number_format($hl0['pred_opt_bl_kn'], 2) . ' kN (~' . number_format($hl0['pred_fg_bl_kgf'], 0) . '–' . number_format($hl0['pred_opt_bl_kgf'], 0) . ' kgf, +' . number_format($hl0['gain_kgf'], 0) . ' से +' . number_format($hl0['gain_opt_kgf'], 0) . ' kgf मज़बूत) आ सकता है!';
+        } elseif ($golden_run && !$golden_run['is_current'] && $golden_run['delta_bl_kn'] > 0.03) {
+            $headline = 'हाँ! पास्ट बैच ' . $golden_run['qc_batch_no'] . ' (Lot: ' . ($golden_run['rm_heat_nos'] ?: 'N/A') . ', Pitch: ' . $golden_run['set_pitch_mm'] . ' mm, M/C: ' . $golden_run['machine_name'] . ') में इससे बेहतर ' . number_format($golden_run['bl_kn'], 3) . ' kN (' . number_format($golden_run['bl_kgf'], 1) . ' kgf · +' . number_format($golden_run['delta_bl_kgf'], 1) . ' kgf) रिजल्ट आ चुका है!';
+        } else {
+            $headline = 'वर्तमान बैच में ' . ($used_wire_uts_kgf > 0 ? ($used_wire_uts_kgf . ' kgf/mm² टेन्साइल वायर से ') : '') . number_format($cur_bl_kn, 3) . ' kN (' . number_format($cur_bl_kgf, 1) . ' kgf) प्राप्त हुआ। +10% सुरक्षित मार्जिन (' . $target_safe_bl_kn . ' kN / ' . $target_safe_bl_kgf . ' kgf) पाने के लिए ' . $req_wire_uts_kgf_for_10pct . '+ kgf/mm² RM लॉट और ' . $rec_pitch_min . '–' . $rec_pitch_max . ' mm Pitch चुनें।';
+        }
+
+        return array(
+            'can_improve'                 => $can_improve,
+            'headline'                    => $headline,
+            'used_wire_uts_kgf'           => $used_wire_uts_kgf,
+            'used_wire_uts_mpa'           => $used_wire_uts_mpa,
+            'empirical_spin_eff_pct'      => round($empirical_spin_eff * 100.0, 2),
+            'optimized_spin_eff_pct'      => round($optimized_spin_eff * 100.0, 2),
+            'best_available_pred_bl_kn'   => $best_available_pred_bl_kn,
+            'best_available_pred_bl_kgf'  => $best_available_pred_bl_kgf,
+            'best_available_opt_bl_kn'    => $best_available_opt_bl_kn,
+            'best_available_opt_bl_kgf'   => $best_available_opt_bl_kgf,
+            'target_safe_bl_kn'           => $target_safe_bl_kn,
+            'target_safe_bl_kgf'          => $target_safe_bl_kgf,
+            'req_wire_uts_kgf_for_10pct'  => $req_wire_uts_kgf_for_10pct,
+            'req_wire_uts_mpa_for_10pct'  => $req_wire_uts_mpa_for_10pct,
+            'rec_pitch_min_mm'            => $rec_pitch_min,
+            'rec_pitch_max_mm'            => $rec_pitch_max,
+            'pitch_slip_mm'               => $pitch_slip_mm,
+            'golden_run'                  => $golden_run,
+            'historical_runs'             => $historical_runs,
+            'best_store_lot_highlights'   => $best_store_lot_highlights,
+            'rm_wire_options'             => $rm_wire_options,
+            'stage_recipe'                => $stage_recipe,
+        );
+    }
+
+    /**
+     * Public Fast Recipe Advisor for Order Booking (Dispatch/add_schedule) & Shopfloor Machine Run (Production/rope_pro_add)
+     */
+    public function get_product_recipe_advisor($fg_product_id = 0, $grade_id = 0, $customer_id = 0, $design_id = 0)
+    {
+        $fg_product_id = intval($fg_product_id);
+        $grade_id      = intval($grade_id);
+        $customer_id   = intval($customer_id);
+        $design_id     = intval($design_id);
+
+        if ($fg_product_id <= 0 && $design_id <= 0) return null;
+
+        // Find latest FG QC batch or Production Entry or Design for this FG product
+        $latest_qc_id = 0;
+        if ($fg_product_id > 0 && $this->has_table('qc_log_test')) {
+            $q = $this->db->query("
+                SELECT id FROM qc_log_test
+                WHERE product_id = ? AND status = 'Active'
+                ORDER BY (customer_id = ?) DESC, id DESC LIMIT 1
+            ", array($fg_product_id, $customer_id))->row_array();
+            if (!empty($q['id'])) $latest_qc_id = intval($q['id']);
+        }
+        if ($latest_qc_id > 0) {
+            $chain = $this->build_trace_chain('fg_qc', $latest_qc_id);
+            if (!empty($chain['fg_genealogy'])) {
+                return array(
+                    'has_past_history'     => true,
+                    'fg_genealogy'         => $chain['fg_genealogy'],
+                    'optimization_advisor' => $chain['optimization_advisor'],
+                );
+            }
+        }
+
+        // Fallback when product has a BOM Design + Spec but 0 past production runs yet: build live Store RM Lot + Spec Recipe directly!
+        $design = null;
+        if ($design_id > 0 && $this->has_table('product_design')) {
+            $design = $this->db->get_where('product_design', array('id' => $design_id))->row_array();
+            if ($fg_product_id <= 0 && !empty($design['fg_product_id'])) $fg_product_id = intval($design['fg_product_id']);
+        } elseif ($fg_product_id > 0 && $this->has_table('product_design')) {
+            $design = $this->db->query("
+                SELECT * FROM product_design
+                WHERE fg_product_id = ? AND status = 'Active'
+                ORDER BY (grade_id = ?) DESC, stage_no DESC, id DESC LIMIT 1
+            ", array($fg_product_id, $grade_id))->row_array();
+        }
+
+        $bom_items = array();
+        if (!empty($design['id']) && $this->has_table('product_design_items')) {
+            $bom_items = $this->db->query("
+                SELECT DI.*, COALESCE(P.name, '') AS rm_product_name
+                FROM product_design_items DI
+                LEFT JOIN product P ON P.product_id = DI.rm_product_id
+                WHERE DI.design_id = ?
+                ORDER BY DI.layer_no ASC, DI.id ASC
+            ", array(intval($design['id'])))->result_array();
+        }
+
+        $pr = ($fg_product_id > 0 && $this->has_table('product'))
+            ? $this->db->get_where('product', array('product_id' => $fg_product_id))->row_array()
+            : array();
+
+        $size_mm = floatval($design['nominal_dia_mm'] ?? ($pr['size'] ?? 0));
+        $construction = trim((string)($design['construction'] ?? ''));
+        if ($construction === '' && !empty($pr['name']) && preg_match('/\(([^)]+)\)/', $pr['name'], $m)) {
+            $construction = $m[1];
+        }
+        $mat = strtoupper(trim((string)($design['material_type'] ?? '')));
+        if ($mat === '' && !empty($pr['name'])) {
+            $mat = (preg_match('/\bSS\b|304|316/i', $pr['name'])) ? 'SS' : 'GI';
+        }
+
+        $fake_stages = array(
+            array('records' => array()),
+            array('records' => array('plans' => array(), 'designs' => $design ? array($design) : array(), 'bom_items' => $bom_items)),
+            array('records' => array()),
+            array('records' => array()),
+            array('records' => array()),
+            array('records' => array('issues' => array())),
+            array('records' => array(array('size' => $size_mm, 'construction' => $construction, 'material_grade' => $mat))),
+            array('records' => array('spools' => array(), 'qc_batches' => array(array('product_id' => $fg_product_id, 'product_grade' => $grade_id, 'customer_id' => $customer_id, 'finish_size' => $size_mm, 'construction' => $construction, 'material_type' => $mat)), 'dispatches' => array())),
+        );
+        $fg_gen = $this->build_fg_to_rm_genealogy('plan', 0, array(), $bom_items, $fake_stages);
+        $opt    = $this->build_fg_optimization_advisor($fg_gen, array(), $bom_items, $fake_stages);
+
+        return array(
+            'has_past_history'     => false,
+            'fg_genealogy'         => $fg_gen,
+            'optimization_advisor' => $opt,
+        );
     }
 }

@@ -497,14 +497,17 @@ if (!empty($active_plans)) {
                 <input type="number" step="0.1" class="form-control" id="rpe_eff" readonly value="<?php echo htmlspecialchars($cur_eff); ?>">
             </div>
             <div class="col-md-2 col-sm-6 mb-2">
-                <label class="rpe-lbl" title="Auto-filled from WIP / Store Issue / RM QC if left blank">RM Heat / Lot No.</label>
-                <input type="text" class="form-control" id="rpe_rm_heat_nos" name="rm_heat_nos" placeholder="Auto from WIP / Heat..." value="<?php echo htmlspecialchars($cur_rm_heat); ?>">
+                <label class="rpe-lbl" title="Click any tested RM Lot chip below or type manually">RM Heat / Lot No.</label>
+                <input type="text" class="form-control" id="rpe_rm_heat_nos" name="rm_heat_nos" placeholder="Auto from WIP / Pick Lot below..." value="<?php echo htmlspecialchars($cur_rm_heat); ?>">
             </div>
             <div class="col-md-2 col-sm-12 mb-2">
                 <label class="rpe-lbl">Shift Remarks</label>
                 <input type="text" class="form-control" id="rpe_remarks" placeholder="Quality / spool note..." value="<?php echo htmlspecialchars($cur_rem); ?>">
             </div>
         </div>
+
+        <!-- 1-Click Multi-Wire RM Lot Picker & Past Experience / Recipe Advisor -->
+        <div id="rpe_lot_recipe_advisor" style="display:none; margin-top:4px; margin-bottom:10px; padding:10px 13px; border-radius:9px; background:var(--erp-surface-2); border:1px solid rgba(99,102,241,0.4);"></div>
 
         <!-- Live Efficiency & Stock Impact Strip -->
         <div class="rpe-live-grid">
@@ -746,7 +749,78 @@ if (!empty($active_plans)) {
         if (desObj.active_rm_heat && (!$.trim($('#rpe_rm_heat_nos').val()) || overwriteFields)) {
             $('#rpe_rm_heat_nos').val(desObj.active_rm_heat);
         }
+        renderRpeLotAndRecipeAdvisor(desObj);
         recalcRpeAll('wt');
+    }
+
+    function toggleRpeLotChip(wireDia, lotNo) {
+        var cur = $.trim($('#rpe_rm_heat_nos').val() || '');
+        var token = wireDia ? (wireDia + ':' + lotNo) : lotNo;
+        var parts = cur ? cur.split(/\s*,\s*/).filter(Boolean) : [];
+        // Replace existing lot for same wireDia if present, else toggle lotNo
+        var replaced = false;
+        for (var i = 0; i < parts.length; i++) {
+            if (wireDia && parts[i].indexOf(wireDia + ':') === 0) {
+                parts[i] = token;
+                replaced = true;
+                break;
+            }
+            if (parts[i].toLowerCase() === lotNo.toLowerCase() || parts[i].toLowerCase() === token.toLowerCase()) {
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) parts.push(token);
+        $('#rpe_rm_heat_nos').val(parts.join(', '));
+    }
+
+    function renderRpeLotAndRecipeAdvisor(desObj) {
+        var $box = $('#rpe_lot_recipe_advisor');
+        if (!desObj || !desObj.rm_breakdown || !desObj.rm_breakdown.length) {
+            $box.hide().empty();
+            return;
+        }
+        var rms = desObj.rm_breakdown || [];
+        var adv = (desObj.recipe_advisor && desObj.recipe_advisor.optimization_advisor) ? desObj.recipe_advisor.optimization_advisor : null;
+        var gen = (desObj.recipe_advisor && desObj.recipe_advisor.fg_genealogy) ? desObj.recipe_advisor.fg_genealogy : null;
+
+        var h = '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">'
+              + '<span style="font-size:11.5px; font-weight:800; color:var(--erp-text-strong);">🧠 Smart RM Lot Picker &amp; Past Experience Recipe (1-Click Lot Select)</span>';
+        if (adv && adv.rec_pitch_min_mm > 0) {
+            h += '<span style="font-size:11px; font-weight:700; color:#10b981;">🎯 Recommended Pitch: ' + adv.rec_pitch_min_mm + '–' + adv.rec_pitch_max_mm + ' mm'
+               + (gen && gen.fg_result && gen.fg_result.obs_bl_kn > 0 ? (' · Last FG BL: ' + parseFloat(gen.fg_result.obs_bl_kn).toFixed(3) + ' kN (' + Math.round(gen.fg_result.obs_bl_kgf) + ' kgf)') : '')
+               + '</span>';
+        }
+        h += '</div>';
+
+        if (adv && adv.headline) {
+            h += '<div style="font-size:11.5px; padding:6px 9px; margin-bottom:7px; border-radius:6px; background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.32); color:var(--erp-text-strong);">💡 '
+               + $('<div>').text(adv.headline).html() + '</div>';
+        }
+
+        rms.forEach(function(rm) {
+            var lots = rm.available_lots || [];
+            var diaLbl = parseFloat(rm.wire_dia_mm || 0).toFixed(3);
+            h += '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; font-size:11.5px;">';
+            h += '<strong style="min-width:145px; color:var(--erp-text-strong);">' + $('<div>').text(rm.rm_name).html() + ' <small style="color:var(--erp-text-muted);">(' + parseFloat(rm.pct_share || 0).toFixed(1) + '%)</small>:</strong>';
+            if (!lots.length) {
+                h += '<span style="padding:2px 8px; border-radius:5px; background:rgba(220,38,38,0.13); border:1px solid rgba(220,38,38,0.4); color:#dc2626; font-weight:700;">⚠️ कोई टेस्टेड RM Lot / Stock नहीं — पहले GRN &amp; Store Issue करें!</span>';
+            } else {
+                lots.forEach(function(lt, idx) {
+                    var isTop = (idx === 0 && parseFloat(lt.avg_uts_kgf_mm2 || 0) > 0);
+                    var utsTxt = parseFloat(lt.avg_uts_kgf_mm2 || 0) > 0 ? (' · UTS ' + parseFloat(lt.avg_uts_kgf_mm2).toFixed(0) + ' kgf/mm²') : '';
+                    var stkTxt = ' · WIP ' + parseFloat(lt.wip_avail_kg || 0).toFixed(0) + ' / Store ' + parseFloat(lt.store_avail_kg || 0).toFixed(0) + ' Kg';
+                    var safeLot = String(lt.lot_no || '').replace(/'/g, "\\'");
+                    var lotDisp = /^lot\b/i.test($.trim(lt.lot_no || '')) ? lt.lot_no : ('Lot ' + lt.lot_no);
+                    h += '<button type="button" class="rpe-btn" style="padding:2px 8px; font-size:11px; ' + (isTop ? 'border-color:#10b981; background:rgba(16,185,129,0.12);' : '') + '" '
+                       + 'onclick="toggleRpeLotChip(\'' + diaLbl + '\', \'' + safeLot + '\')" title="Click to assign ' + $('<div>').text(lotDisp).html() + ' for ' + diaLbl + ' mm">'
+                       + (isTop ? '⭐ ' : '🏷️ ') + '<b>' + $('<div>').text(lotDisp).html() + '</b>' + utsTxt + stkTxt
+                       + '</button>';
+                });
+            }
+            h += '</div>';
+        });
+        $box.html(h).show();
     }
 
     function renderRpeStageQuickPills(desObj) {

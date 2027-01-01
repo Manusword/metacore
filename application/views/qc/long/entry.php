@@ -344,7 +344,7 @@ $pend_run_cnt  = is_array($prod_entries) ? count($prod_entries) : 0;
             <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap:8px;">
                 <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
                     <button type="button" class="qct-btn green" onclick="addSpoolRow(null)"><i class="i-Add"></i> + Add Spool Row</button>
-                    <button type="button" class="qct-btn" onclick="copyFirstSpoolReadingsToAll()" title="Copy Row #1 Dia, Lay, Breaking Load, UTS, Elong, Zinc &amp; Surface to all rows"><i class="i-Duplicate-Layer"></i> Copy Row #1 Readings to All</button>
+                    <button type="button" class="qct-btn" onclick="copyFirstSpoolReadingsToAll()" title="Auto-detects whichever sample spool has TTM Breaking Load / Lay entered (e.g. SP-01 or SP-02) and copies to all other rows"><i class="i-Duplicate-Layer"></i> ⚡ Apply Sample TTM / Lay to All Spools</button>
                     <span style="font-size:11px; color:var(--erp-text-muted); margin-left:6px;">Quick Range:</span>
                     <input type="number" id="rng_from" class="form-control" style="width:68px; height:30px;" value="1" placeholder="From">
                     <span style="font-size:11px;">to</span>
@@ -610,12 +610,14 @@ $pend_run_cnt  = is_array($prod_entries) ? count($prod_entries) : 0;
             } else {
                 var nSpools = Math.max(1, parseInt(e.no_of_spools, 10) || 1);
                 var avgWt = (e.total_qty > 0 && nSpools > 0) ? (e.total_qty / nSpools).toFixed(2) : '';
+                var avgLen = (parseFloat(e.qty_in_meter) > 0 && nSpools > 0) ? Math.round((parseFloat(e.qty_in_meter) / nSpools) * 10) / 10 : '';
                 $('#rng_from').val(1);
                 $('#rng_to').val(nSpools);
                 for (var s = 1; s <= nSpools; s++) {
                     addSpoolRow({
                         coil_no: 'SP-' + (s < 10 ? '0' + s : s),
                         coil_weight: avgWt,
+                        length_mtr: avgLen,
                         finish_size: e.size ? parseFloat(e.size).toFixed(3) : '',
                         surface_check: 'OK',
                         qc_decision: 'Pass'
@@ -772,8 +774,16 @@ $pend_run_cnt  = is_array($prod_entries) ? count($prod_entries) : 0;
             if (typeof fun_message === 'function') fun_message('info', 'Single Row', 'Add at least 2 spool rows to copy readings.', 'toast-bottom-right');
             return;
         }
-        var first = $(rows[0]);
-        var r1 = first.data('ridx');
+        // Smart Sample Detection: pick the first row that actually has TTM Breaking Load / Lay entered (e.g. SP-02!), falling back to Row #1
+        var srcTr = $(rows[0]);
+        rows.each(function() {
+            var rx = $(this).data('ridx');
+            if ((parseFloat($('#sp_kgf_' + rx).val()) || 0) > 0 || (parseFloat($('#sp_kn_' + rx).val()) || 0) > 0 || (parseFloat($('#sp_lay_' + rx).val()) || 0) > 0) {
+                srcTr = $(this);
+                return false;
+            }
+        });
+        var r1 = srcTr.data('ridx');
         var vWt   = $('#sp_wt_' + r1).val();
         var vLen  = $('#sp_len_' + r1).val();
         var vDia  = $('#sp_dia_' + r1).val();
@@ -781,22 +791,23 @@ $pend_run_cnt  = is_array($prod_entries) ? count($prod_entries) : 0;
         var vKgf  = $('#sp_kgf_' + r1).val();
         var vKn   = $('#sp_kn_' + r1).val();
         var vUts  = $('#sp_uts_' + r1).val();
-        var vEl   = first.find('input[name="coil_elong[]"]').val();
+        var vEl   = srcTr.find('input[name="coil_elong[]"]').val();
         var vZn   = $('#sp_zn_' + r1).val();
         var vSurf = $('#sp_surf_' + r1).val();
 
-        rows.slice(1).each(function() {
+        rows.each(function() {
             var tr = $(this);
             var r = tr.data('ridx');
+            if (r === r1) return;
             if (vWt && !$('#sp_wt_' + r).val()) $('#sp_wt_' + r).val(vWt);
-            if (vLen && !$('#sp_len_' + r).val()) $('#sp_len_' + r).val(vLen);
-            if (vDia !== '') $('#sp_dia_' + r).val(vDia);
-            if (vLay !== '') $('#sp_lay_' + r).val(vLay);
-            if (vKgf !== '') $('#sp_kgf_' + r).val(vKgf);
-            if (vKn !== '')  $('#sp_kn_' + r).val(vKn);
-            if (vUts !== '') $('#sp_uts_' + r).val(vUts);
-            if (vEl !== '')  tr.find('input[name="coil_elong[]"]').val(vEl);
-            if (vZn !== '')  $('#sp_zn_' + r).val(vZn);
+            if (vLen && !(parseFloat($('#sp_len_' + r).val()) > 0)) $('#sp_len_' + r).val(vLen);
+            if (vDia !== '' && !(parseFloat($('#sp_dia_' + r).val()) > 0)) $('#sp_dia_' + r).val(vDia);
+            if (vLay !== '' && !(parseFloat($('#sp_lay_' + r).val()) > 0)) $('#sp_lay_' + r).val(vLay);
+            if (vKgf !== '' && !(parseFloat($('#sp_kgf_' + r).val()) > 0)) $('#sp_kgf_' + r).val(vKgf);
+            if (vKn !== ''  && !(parseFloat($('#sp_kn_' + r).val()) > 0))  $('#sp_kn_' + r).val(vKn);
+            if (vUts !== '' && !(parseFloat($('#sp_uts_' + r).val()) > 0)) $('#sp_uts_' + r).val(vUts);
+            if (vEl !== ''  && !tr.find('input[name="coil_elong[]"]').val()) tr.find('input[name="coil_elong[]"]').val(vEl);
+            if (vZn !== ''  && !(parseFloat($('#sp_zn_' + r).val()) > 0))  $('#sp_zn_' + r).val(vZn);
             if (vSurf)       $('#sp_surf_' + r).val(vSurf);
             evalSpoolRow(r, true);
         });

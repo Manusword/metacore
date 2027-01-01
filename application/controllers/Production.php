@@ -268,9 +268,10 @@ class Production extends CI_Controller {
 		}
 
 		if (!empty($design_row['id'])) {
+			$this->load->model('Traceabilitymodel');
 			$exploded = $this->Productdesignmodel->explode_design((int)$design_row['id']);
 			if (!empty($exploded)) {
-				// Pick heaviest RM wire as primary in_product_id hint & resolve active RM Heat/Lot No.
+				// Pick heaviest RM wire as primary in_product_id hint & resolve active RM Heat/Lot No. + live tested RM lots!
 				$primary_rm_id = 0;
 				$max_wt = -1;
 				$rm_heats_found = array();
@@ -290,6 +291,7 @@ class Production extends CI_Controller {
 						$max_wt = (float)$rm['wt_per_mtr_gm'];
 						$primary_rm_id = (int)$rm['rm_product_id'];
 					}
+					$rm['available_lots'] = $this->Traceabilitymodel->get_available_rm_lots_for_product((int)$rm['rm_product_id'], $grade_id, (float)$rm['wire_dia_mm'], $d_mat_h);
 					$hn_c = $this->resolve_latest_rm_heat_for_product((int)$rm['rm_product_id'], $grade_id);
 					if ($hn_c !== '' && !in_array($hn_c, $rm_heats_found, true)) {
 						$rm_heats_found[] = $hn_c;
@@ -298,6 +300,8 @@ class Production extends CI_Controller {
 				unset($rm);
 				$exploded['primary_rm_id'] = $primary_rm_id;
 				$exploded['active_rm_heat'] = implode(', ', $rm_heats_found);
+				$fg_pid_adv = $out_product_id > 0 ? $out_product_id : intval($exploded['design']['fg_product_id'] ?? 0);
+				$exploded['recipe_advisor'] = $this->Traceabilitymodel->get_product_recipe_advisor($fg_pid_adv, $grade_id, 0, (int)$design_row['id']);
 				$design_data = $exploded;
 			}
 		}

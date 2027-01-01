@@ -315,8 +315,8 @@ foreach ($rows as $r) {
                                     $dl_trace_q = trim(explode(',', (string)$items[0]['spool_nos'])[0]);
                                 }
                             ?>
-                            <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode($dl_trace_q)); ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(99,102,241,0.5);color:#6366f1 !important;" title="Trace Invoice Spools Backward to Production & Mill Heat TC">
-                                🔗 Trace
+                            <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index?q=' . rawurlencode($dl_trace_q)); ?>" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(99,102,241,0.5);color:#6366f1 !important;" title="Trace FG Spool → Production → RM Lot &amp; AI Quality Optimizer">
+                                🔗 Trace FG&rarr;RM
                             </a>
                             <a href="javascript:void(0)" onclick="showPage('Sales/costing')" class="dl-act-btn" style="padding:2px 6px;font-size:10.5px;justify-content:center;border-color:rgba(16,185,129,0.5);color:#059669 !important;" title="Check Order Margin & Product Costing">
                                 💰 Profit
@@ -372,7 +372,20 @@ foreach ($rows as $r) {
                                             <td class="text-right" style="font-weight:700;"><?php echo ind_num(floatval($o['qty']), 2); ?> <?php echo htmlspecialchars($o['unit_name'] ?: 'Kgs'); ?></td>
                                             <td class="text-right"><?php echo floatval($o['gross_weight']) > 0 ? (ind_num(floatval($o['gross_weight']), 2) . ' Kg') : '-'; ?></td>
                                             <td><?php echo intval($o['package_no']); ?> &bull; <?php echo htmlspecialchars(!empty($o['packing_type']) ? $o['packing_type'] : 'Wooden Reel'); ?></td>
-                                            <td><?php echo !empty($o['spool_batch_no']) ? htmlspecialchars($o['spool_batch_no']) : '<span style="color:var(--erp-text-muted);">-</span>'; ?></td>
+                                            <td>
+                                                <?php
+                                                $sp_raw_str = !empty($o['spool_nos']) ? $o['spool_nos'] : (!empty($o['spool_batch_no']) ? $o['spool_batch_no'] : '');
+                                                if ($sp_raw_str !== '') {
+                                                    $sp_tokens = array_filter(array_map('trim', explode(',', $sp_raw_str)));
+                                                    foreach ($sp_tokens as $spt) {
+                                                        $sp_url = base_url('index.php/Welcome/home?Traceability/index?q=' . rawurlencode($spt));
+                                                        echo '<a target="_blank" href="' . htmlspecialchars($sp_url) . '" style="display:inline-block;margin:1px 3px 1px 0;padding:1px 6px;border-radius:4px;font-size:10.5px;font-weight:700;background:rgba(99,102,241,0.13);color:#6366f1;border:1px solid rgba(99,102,241,0.38);text-decoration:none;" title="Trace ' . htmlspecialchars($spt) . ' from FG back to RM Lot &amp; Optimizer">🔗 ' . htmlspecialchars($spt) . '</a>';
+                                                    }
+                                                } else {
+                                                    echo '<span style="color:var(--erp-text-muted);">-</span>';
+                                                }
+                                                ?>
+                                            </td>
                                             <td><?php echo htmlspecialchars($o['hsn'] ?: '7312'); ?></td>
                                             <td class="text-right">
                                                 ₹<?php echo ind_num($cur_r, 2); ?>

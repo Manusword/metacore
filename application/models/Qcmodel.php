@@ -275,12 +275,27 @@ class Qcmodel extends CI_Model
         return $custs;
     }
 
-    public function lookup_spec_for_qc($product_id = 0, $grade_id = 0, $construction = '', $size = 0)
+    public function lookup_spec_for_qc($product_id = 0, $grade_id = 0, $construction = '', $size = 0, $material_type = '')
     {
         $product_id = intval($product_id);
         $grade_id   = intval($grade_id);
         $construction = trim((string)$construction);
         $size = floatval($size);
+        $material_type = strtoupper(trim((string)$material_type));
+
+        if ($material_type === '' && $product_id > 0) {
+            $pr = $this->db->select('name')->get_where('product', array('product_id' => $product_id))->row_array();
+            if (!empty($pr['name'])) {
+                if (preg_match('/\bSS\b|304|316/i', $pr['name'])) $material_type = 'SS';
+                elseif (preg_match('/\bGI\b|HCW/i', $pr['name'])) $material_type = 'GI';
+            }
+        }
+        if ($material_type === '' && $grade_id > 0) {
+            $gr = $this->db->select('name')->get_where('product_grade', array('id' => $grade_id))->row_array();
+            if (!empty($gr['name'])) {
+                $material_type = (preg_match('/^G3|SS|304|316/i', trim($gr['name']))) ? 'SS' : 'GI';
+            }
+        }
 
         $spec = null;
         // Priority 1: Exact Product + Grade + Construction
@@ -316,7 +331,20 @@ class Qcmodel extends CI_Model
                 LIMIT 1
             ", array($product_id))->row_array();
         }
-        // Priority 4: Nominal Size + Construction
+        // Priority 4A: Nominal Size + Construction + Material Type (GI vs SS strict match first!)
+        if (empty($spec) && $size > 0 && $construction !== '' && $material_type !== '') {
+            $spec = $this->db->query("
+                SELECT A.*, G.name AS grade_name, COALESCE(NULLIF(P.name,''), A.product_name) AS fg_product_name
+                FROM qc_spec1 A
+                LEFT JOIN product_grade G ON G.id = A.product_grade
+                LEFT JOIN product P ON P.product_id = A.product_id
+                WHERE ABS(A.size - ?) < 0.01 AND LOWER(TRIM(A.construction)) = LOWER(TRIM(?))
+                  AND UPPER(TRIM(A.material_type)) = ? AND A.product_type = 'FG' AND A.status = 'Active'
+                ORDER BY (A.bl_min_kn > 0) DESC, A.id ASC
+                LIMIT 1
+            ", array($size, $construction, $material_type))->row_array();
+        }
+        // Priority 4B: Nominal Size + Construction fallback
         if (empty($spec) && $size > 0 && $construction !== '') {
             $spec = $this->db->query("
                 SELECT A.*, G.name AS grade_name, COALESCE(NULLIF(P.name,''), A.product_name) AS fg_product_name
@@ -324,6 +352,7 @@ class Qcmodel extends CI_Model
                 LEFT JOIN product_grade G ON G.id = A.product_grade
                 LEFT JOIN product P ON P.product_id = A.product_id
                 WHERE ABS(A.size - ?) < 0.01 AND LOWER(TRIM(A.construction)) = LOWER(TRIM(?)) AND A.status = 'Active'
+                ORDER BY (A.bl_min_kn > 0) DESC, A.id ASC
                 LIMIT 1
             ", array($size, $construction))->row_array();
         }
