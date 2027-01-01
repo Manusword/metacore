@@ -275,6 +275,10 @@ class Digestmodel extends CI_Model
     public function format_digest_telegram($d, $slot_label = 'Daily Factory Digest')
     {
         $dt_lbl = date('d M Y (D)', strtotime($d['date']));
+        $host_raw = isset($_SERVER['HTTP_HOST']) ? strtolower(trim((string)$_SERVER['HTTP_HOST'])) : '';
+        $is_loc_env = ($host_raw === 'localhost' || strpos($host_raw, 'localhost:') === 0 || $host_raw === '127.0.0.1' || (PHP_SAPI === 'cli' && is_dir('C:/xampp')));
+        $env_badge = $is_loc_env ? '💻 Localhost' : ('🌐 Live' . ($host_raw !== '' ? " ({$host_raw})" : ' Server'));
+        $disp_rs = function_exists('ind_num') ? ind_num($d['dispatch_amt'], 0) : number_format($d['dispatch_amt'], 0);
         $dh = null;
         try {
             $this->load->model('Datahealthmodel');
@@ -289,11 +293,11 @@ class Digestmodel extends CI_Model
 
         $lines = array(
             "🏭 *MetalCore Industries — {$slot_label}*",
-            "📅 {$dt_lbl}",
+            "📅 {$dt_lbl} • {$env_badge}",
             "━━━━━━━━━━━━━━━━━━━━",
             "⚙️ *Production:* " . number_format($d['prod_kg'], 1) . " Kg ({$d['prod_entries']} entries)",
             "♻️ *Scrap:* " . number_format($d['scrap_kg'], 1) . " Kg ({$d['scrap_pct']}%)",
-            "🚚 *Dispatch:* " . number_format($d['dispatch_kg'], 1) . " Kg | ₹" . number_format($d['dispatch_amt'], 0) . " ({$d['dispatch_cnt']} inv)",
+            "🚚 *Dispatch:* " . number_format($d['dispatch_kg'], 1) . " Kg | ₹" . $disp_rs . " ({$d['dispatch_cnt']} inv)",
             "⚡ *Energy:* " . number_format($d['energy_kwh'], 1) . " kWh" . ($d['energy_per_kg'] > 0 ? " ({$d['energy_per_kg']} kWh/Kg)" : ""),
             "📦 *Pending Orders:* " . number_format($d['pending_order_kg'], 1) . " Kg ({$d['pending_orders']} lines)",
             "━━━━━━━━━━━━━━━━━━━━",
