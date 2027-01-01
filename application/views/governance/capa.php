@@ -41,6 +41,43 @@ html[data-theme="dark"] .capa-act-btn.trc  { color:#22d3ee !important; }
 html[data-theme="dark"] .capa-act-btn.cls  { color:#4ade80 !important; }
 .capa-txt-cell { min-width:190px; max-width:290px; font-size:12px; line-height:1.4; vertical-align:top !important; }
 .capa-txt-sub { font-size:11px; color:var(--erp-text-muted); margin-top:3px; line-height:1.35; }
+
+/* Wide, Modern Dual-Theme Modals for 8D CAPA & 6M Fishbone */
+#capaAddModal .modal-dialog { max-width: 1360px !important; width: 96vw !important; margin: 1.25rem auto !important; }
+#fishboneModal .modal-dialog { max-width: 1440px !important; width: 96vw !important; margin: 1rem auto !important; }
+.capa-m-sec {
+    background: var(--erp-surface-2); border: 1px solid var(--erp-border); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 12px;
+}
+.capa-m-sec-hd {
+    font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.45px;
+    color: var(--erp-accent-text, #e37209); margin-bottom: 10px; padding-bottom: 6px;
+    border-bottom: 1px solid var(--erp-border); display: flex; align-items: center; justify-content: space-between;
+}
+.capa-d-card {
+    background: var(--erp-surface); border: 1px solid var(--erp-border-strong); border-radius: 8px;
+    padding: 9px 11px; height: 100%;
+}
+.capa-d-card label {
+    display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800;
+    color: var(--erp-text-strong); margin-bottom: 5px;
+}
+.capa-d-pill {
+    display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 900;
+    background: rgba(227,114,9,0.16); color: #e37209; border: 1px solid rgba(227,114,9,0.38);
+}
+.fb-m-card {
+    background: var(--erp-surface-2); border: 1px solid var(--erp-border); border-top: 3px solid #64748b;
+    border-radius: 8px; padding: 8px 10px; height: 100%;
+}
+.fb-m-card label { font-size: 11.5px; font-weight: 800; margin-bottom: 4px; display: block; }
+.fb-m-card textarea, #fishboneModal .form-control {
+    background: var(--erp-input-bg) !important; color: var(--erp-text-strong) !important;
+    border: 1px solid var(--erp-border-strong) !important; border-radius: 6px !important; font-size: 12.5px !important;
+}
+.mc-inp:focus, #fishboneModal .form-control:focus {
+    border-color: #e37209 !important; box-shadow: 0 0 0 2px rgba(227,114,9,0.2) !important; outline: none;
+}
 </style>
 
 <div class="mc-mod">
@@ -61,65 +98,113 @@ html[data-theme="dark"] .capa-act-btn.cls  { color:#4ade80 !important; }
 
     <!-- Modal Popup: Register Customer Complaint / 8D CAPA -->
     <div class="modal fade" id="capaAddModal" tabindex="-1" role="dialog" aria-hidden="true">
-      <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
-        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">
-          <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
-            <h5 class="modal-title" style="margin:0; font-size:15px; font-weight:800; color:var(--erp-text-strong);">+ Register Customer Complaint / 8D CAPA</h5>
-            <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>
+      <div class="modal-dialog modal-dialog-scrollable" role="document" style="max-width:1360px; width:96vw; margin:1.25rem auto;">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px; box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+          <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:12px 18px;">
+            <div>
+              <h5 class="modal-title" style="margin:0; font-size:16px; font-weight:800; color:var(--erp-text-strong);">+ Register Customer Complaint / 8D CAPA</h5>
+              <div style="font-size:11.5px; color:var(--erp-text-muted); margin-top:2px;">ISO 9001:2015 Clause 10.2 • Link Customer, Spool &amp; Invoice for Instant Production/QC Traceability</div>
+            </div>
+            <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text); font-size:24px;">&times;</button>
           </div>
           <form id="capa_form" onsubmit="return saveCapa(event)">
             <input type="hidden" name="id" id="capa_edit_id" value="0">
             <input type="hidden" name="capa_no" id="capa_edit_no" value="">
-            <div class="modal-body" style="padding:14px 16px;">
-              <div class="row">
-                <div class="col-md-3 mb-2">
-                    <label class="mc-lbl">Customer *</label>
-                    <select name="customer_id" class="mc-inp" onchange="$('#capa_cname').val($(this).find('option:selected').text())">
-                        <option value="0">-- Select Customer --</option>
-                        <?php foreach ($customers as $cu): ?><option value="<?php echo $cu['id']; ?>"><?php echo htmlspecialchars($cu['name']); ?></option><?php endforeach; ?>
-                    </select>
-                    <input type="hidden" name="customer_name" id="capa_cname" value="">
+            <div class="modal-body" style="padding:14px 18px; max-height:76vh; overflow-y:auto;">
+
+              <!-- Section 1: Customer, Material & Spool Traceability -->
+              <div class="capa-m-sec">
+                <div class="capa-m-sec-hd">
+                  <span>1. Customer, Material &amp; Spool Traceability (D1)</span>
+                  <button type="button" class="btn btn-xs btn-info" style="font-weight:700; padding:3px 10px;" onclick="openCapaTrace(0, $('#capa_spool').val(), $('#capa_inv').val(), $('select[name=product_name]').val(), $('#capa_grade').val())">🔍 Trace Production &amp; Neighboring Bobbins</button>
                 </div>
-                <div class="col-md-3 mb-2">
-                    <label class="mc-lbl">Product (Wire Rope / Strand)</label>
-                    <select name="product_name" class="mc-inp"><option value="">-- Select --</option><?php foreach ($products as $p): ?><option><?php echo htmlspecialchars($p['name']); ?></option><?php endforeach; ?></select>
+                <div class="row">
+                  <div class="col-lg-3 col-md-4 mb-2">
+                      <label class="mc-lbl">Customer *</label>
+                      <select name="customer_id" class="mc-inp" onchange="$('#capa_cname').val($(this).find('option:selected').text())">
+                          <option value="0">-- Select Customer --</option>
+                          <?php foreach ($customers as $cu): ?><option value="<?php echo $cu['id']; ?>"><?php echo htmlspecialchars($cu['name']); ?></option><?php endforeach; ?>
+                      </select>
+                      <input type="hidden" name="customer_name" id="capa_cname" value="">
+                  </div>
+                  <div class="col-lg-3 col-md-4 mb-2">
+                      <label class="mc-lbl">Product (Wire Rope / Strand)</label>
+                      <select name="product_name" class="mc-inp"><option value="">-- Select --</option><?php foreach ($products as $p): ?><option><?php echo htmlspecialchars($p['name']); ?></option><?php endforeach; ?></select>
+                  </div>
+                  <div class="col-lg-1 col-md-2 mb-2"><label class="mc-lbl">Grade</label><select name="grade_name" id="capa_grade" class="mc-inp"><option value="">--</option><?php foreach ($grades as $g): ?><option><?php echo htmlspecialchars($g['name']); ?></option><?php endforeach; ?></select></div>
+                  <div class="col-lg-2 col-md-3 mb-2"><label class="mc-lbl">Dispatch Invoice No</label><input type="text" name="invoice_no" id="capa_inv" class="mc-inp" placeholder="e.g. INV-0001"></div>
+                  <div class="col-lg-2 col-md-3 mb-2">
+                      <label class="mc-lbl">Bobbin / Spool No (Trace)</label>
+                      <input type="text" name="spool_batch_no" id="capa_spool" list="capa_spool_dl" class="mc-inp" placeholder="e.g. SP-01">
+                      <datalist id="capa_spool_dl">
+                          <?php if (!empty($spools)): foreach ($spools as $sp): ?>
+                              <option value="<?php echo htmlspecialchars($sp['coil_no'] ?: $sp['id']); ?>"><?php echo htmlspecialchars('Spool #' . $sp['id'] . ' • ' . $sp['qc_batch_no'] . ' • ' . $sp['product_name'] . ' (' . $sp['grade_name'] . ') • ' . $sp['qc_decision'] . ($sp['dispatch_no'] ? (' • Inv#' . $sp['dispatch_no']) : '')); ?></option>
+                          <?php endforeach; endif; ?>
+                      </datalist>
+                  </div>
+                  <div class="col-lg-1 col-md-2 mb-2"><label class="mc-lbl">Qty (Kg)</label><input type="number" step="0.1" name="affected_qty_kg" class="mc-inp" value="0"></div>
                 </div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Grade</label><select name="grade_name" id="capa_grade" class="mc-inp"><option value="">--</option><?php foreach ($grades as $g): ?><option><?php echo htmlspecialchars($g['name']); ?></option><?php endforeach; ?></select></div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Dispatch Invoice No</label><input type="text" name="invoice_no" id="capa_inv" class="mc-inp" placeholder="Inv #"></div>
-                <div class="col-md-2 mb-2">
-                    <label class="mc-lbl">Bobbin / Spool No (Trace)</label>
-                    <input type="text" name="spool_batch_no" id="capa_spool" list="capa_spool_dl" class="mc-inp" placeholder="e.g. 12 or Batch #">
-                    <datalist id="capa_spool_dl">
-                        <?php if (!empty($spools)): foreach ($spools as $sp): ?>
-                            <option value="<?php echo htmlspecialchars($sp['coil_no'] ?: $sp['id']); ?>"><?php echo htmlspecialchars('Spool #' . $sp['id'] . ' • ' . $sp['qc_batch_no'] . ' • ' . $sp['product_name'] . ' (' . $sp['grade_name'] . ') • ' . $sp['qc_decision'] . ($sp['dispatch_no'] ? (' • Inv#' . $sp['dispatch_no']) : '')); ?></option>
-                        <?php endforeach; endif; ?>
-                    </datalist>
-                </div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Affected Qty (Kg)</label><input type="number" step="0.1" name="affected_qty_kg" class="mc-inp" value="0"></div>
-                <div class="col-md-2 mb-2" style="display:flex; align-items:flex-end;">
-                    <button type="button" class="btn btn-sm btn-info" style="width:100%;" onclick="openCapaTrace(0, $('#capa_spool').val(), $('#capa_inv').val(), $('select[name=product_name]').val(), $('#capa_grade').val())">🔍 Trace Prod &amp; QC</button>
-                </div>
-                <div class="col-md-2 mb-2">
-                    <label class="mc-lbl">Severity</label>
-                    <select name="severity" class="mc-inp"><option>Major</option><option>Critical</option><option>Minor</option></select>
-                </div>
-                <div class="col-md-3 mb-2">
-                    <label class="mc-lbl">Defect Category</label>
-                    <select name="defect_category" class="mc-inp"><option>Tensile / Breaking Load</option><option>Diameter Oversize/Undersize</option><option>Loose Strands / Lay Length</option><option>Rust / Surface / Zinc</option><option>Excess Joints / Length Short</option><option>Packing / Reel Damage</option></select>
-                </div>
-                <div class="col-md-3 mb-2"><label class="mc-lbl">CAPA Owner</label><input type="text" name="owner_name" class="mc-inp" value="QC Head"></div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Target Close Date</label><input type="date" name="target_close_date" class="mc-inp" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>"></div>
-                <div class="col-md-2 mb-2"><label class="mc-lbl">Status</label><select name="status" class="mc-inp"><option>Open</option><option>In Progress</option><option>Closed</option></select></div>
-                <div class="col-md-6 mb-2"><label class="mc-lbl">D2: Problem Description</label><textarea name="d2_problem_desc" class="mc-inp" rows="2" placeholder="Describe customer complaint &amp; observed defect"></textarea></div>
-                <div class="col-md-6 mb-2"><label class="mc-lbl">D3: Immediate Containment Action</label><textarea name="d3_containment" class="mc-inp" rows="2" placeholder="Quarantine affected batch / sort stock / replace spools"></textarea></div>
-                <div class="col-md-4 mb-2"><label class="mc-lbl">D4: Root Cause (5-Why Analysis)</label><textarea name="d4_root_cause" class="mc-inp" rows="2" placeholder="Why did the defect occur?"></textarea></div>
-                <div class="col-md-4 mb-2"><label class="mc-lbl">D5: Corrective Action</label><textarea name="d5_corrective_action" class="mc-inp" rows="2" placeholder="Permanent fix on machine / die / RM check"></textarea></div>
-                <div class="col-md-4 mb-2"><label class="mc-lbl">D6: Preventive Action (System Update)</label><textarea name="d6_preventive_action" class="mc-inp" rows="2" placeholder="Update SOP / QC spec / PM checklist"></textarea></div>
               </div>
+
+              <!-- Section 2: Defect Classification, Severity & Ownership -->
+              <div class="capa-m-sec">
+                <div class="capa-m-sec-hd"><span>2. Defect Classification, Owner &amp; Closure Schedule</span></div>
+                <div class="row">
+                  <div class="col-lg-3 col-md-4 mb-2">
+                      <label class="mc-lbl">Defect Category</label>
+                      <select name="defect_category" class="mc-inp"><option>Tensile / Breaking Load</option><option>Diameter Oversize/Undersize</option><option>Loose Strands / Lay Length</option><option>Rust / Surface / Zinc</option><option>Excess Joints / Length Short</option><option>Packing / Reel Damage</option></select>
+                  </div>
+                  <div class="col-lg-2 col-md-4 mb-2">
+                      <label class="mc-lbl">Severity</label>
+                      <select name="severity" class="mc-inp"><option>Major</option><option>Critical</option><option>Minor</option></select>
+                  </div>
+                  <div class="col-lg-3 col-md-4 mb-2"><label class="mc-lbl">CAPA Owner</label><input type="text" name="owner_name" class="mc-inp" value="QC Head"></div>
+                  <div class="col-lg-2 col-md-6 mb-2"><label class="mc-lbl">Target Close Date</label><input type="date" name="target_close_date" class="mc-inp" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>"></div>
+                  <div class="col-lg-2 col-md-6 mb-2"><label class="mc-lbl">Status</label><select name="status" class="mc-inp"><option>Open</option><option>In Progress</option><option>Closed</option></select></div>
+                </div>
+              </div>
+
+              <!-- Section 3: ISO 8D Investigation & Action Plan (D2 -> D6) -->
+              <div class="capa-m-sec" style="margin-bottom:0;">
+                <div class="capa-m-sec-hd"><span>3. ISO 8D Investigation, Root Cause &amp; Action Plan (D2 – D6)</span></div>
+                <div class="row">
+                  <div class="col-md-6 mb-2">
+                    <div class="capa-d-card">
+                      <label><span class="capa-d-pill">D2</span> Problem Description</label>
+                      <textarea name="d2_problem_desc" class="mc-inp" rows="3" placeholder="Describe exact customer complaint, observed defect &amp; affected lot..."></textarea>
+                    </div>
+                  </div>
+                  <div class="col-md-6 mb-2">
+                    <div class="capa-d-card">
+                      <label><span class="capa-d-pill">D3</span> Immediate Containment Action</label>
+                      <textarea name="d3_containment" class="mc-inp" rows="3" placeholder="Quarantine affected batch, sort FG stock, replace spools immediately..."></textarea>
+                    </div>
+                  </div>
+                  <div class="col-md-4 mb-2">
+                    <div class="capa-d-card" style="border-top:3px solid #dc2626;">
+                      <label><span class="capa-d-pill" style="background:rgba(220,38,38,0.14);color:#dc2626;border-color:rgba(220,38,38,0.35);">D4</span> Root Cause (5-Why / 6M)</label>
+                      <textarea name="d4_root_cause" class="mc-inp" rows="3" placeholder="Verified root cause from 5-Why / 6M Fishbone..."></textarea>
+                    </div>
+                  </div>
+                  <div class="col-md-4 mb-2">
+                    <div class="capa-d-card" style="border-top:3px solid #0284c7;">
+                      <label><span class="capa-d-pill" style="background:rgba(2,132,199,0.14);color:#0284c7;border-color:rgba(2,132,199,0.35);">D5</span> Permanent Corrective Action</label>
+                      <textarea name="d5_corrective_action" class="mc-inp" rows="3" placeholder="Permanent fix on machine, closing die, tension, or RM spec..."></textarea>
+                    </div>
+                  </div>
+                  <div class="col-md-4 mb-2">
+                    <div class="capa-d-card" style="border-top:3px solid #16a34a;">
+                      <label><span class="capa-d-pill" style="background:rgba(22,163,74,0.14);color:#16a34a;border-color:rgba(22,163,74,0.35);">D6</span> Preventive Action (System Update)</label>
+                      <textarea name="d6_preventive_action" class="mc-inp" rows="3" placeholder="Update SOP, QC Checksheet, Control Plan, or Operator Training..."></textarea>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
             </div>
-            <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">
+            <div class="modal-footer" style="padding:10px 18px; border-top:1px solid var(--erp-border); background:var(--erp-surface-2);">
               <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Cancel</button>
-              <button type="submit" class="btn btn-sm btn-primary">💾 Save 8D CAPA Report</button>
+              <button type="submit" class="btn btn-sm btn-primary" style="font-weight:700; padding:6px 18px;">💾 Save 8D CAPA Report</button>
             </div>
           </form>
         </div>
@@ -247,6 +332,10 @@ html[data-theme="dark"] .capa-act-btn.cls  { color:#4ade80 !important; }
 
 <script>
 function openNewCapaModal() {
+    if ($('#capaAddModal').parent()[0] !== document.body) {
+        $('body > #capaAddModal').remove();
+        $('#capaAddModal').appendTo('body');
+    }
     $('#capa_form')[0].reset();
     $('#capa_edit_id').val('0');
     $('#capa_edit_no').val('');
@@ -255,6 +344,10 @@ function openNewCapaModal() {
     $('#capaAddModal').modal('show');
 }
 function openEditCapaModal(c) {
+    if ($('#capaAddModal').parent()[0] !== document.body) {
+        $('body > #capaAddModal').remove();
+        $('#capaAddModal').appendTo('body');
+    }
     $('#capa_form')[0].reset();
     $('#capa_edit_id').val(c.id || 0);
     $('#capa_edit_no').val(c.capa_no || '');
@@ -370,43 +463,45 @@ function openFishboneModal(capaId, title, mc) {
     if (!document.getElementById('fishboneModal')) {
         var m = ''
         + '<div class="modal fade" id="fishboneModal" tabindex="-1" role="dialog" aria-hidden="true">'
-        + '  <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">'
-        + '    <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px;">'
-        + '      <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">'
+        + '  <div class="modal-dialog modal-dialog-scrollable" role="document" style="max-width:1440px; width:96vw; margin:1rem auto;">'
+        + '    <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:12px; box-shadow:0 24px 60px rgba(0,0,0,0.45);">'
+        + '      <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:12px 18px; align-items:center;">'
         + '        <div>'
-        + '          <h5 class="modal-title" style="font-size:15px; font-weight:800; color:var(--erp-text-strong); margin:0;">🐟 6M Cause &amp; Effect (Fishbone) Diagram — MCI-QMS-CE-01</h5>'
-        + '          <div style="font-size:11px; color:var(--erp-text-muted);">Write 1 cause per line under each 6M category — live Fishbone preview updates automatically</div>'
+        + '          <h5 class="modal-title" style="font-size:16px; font-weight:800; color:var(--erp-text-strong); margin:0;">🐟 6M Cause &amp; Effect (Fishbone) Diagram — MCI-QMS-CE-01</h5>'
+        + '          <div style="font-size:11.5px; color:var(--erp-text-muted); margin-top:2px;">Write 1 cause per line under each 6M category — live Ishikawa Fishbone diagram updates automatically</div>'
         + '        </div>'
-        + '        <div style="display:flex; align-items:center; gap:6px;">'
+        + '        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">'
         + '          <button type="button" id="fbAiBtn" class="btn btn-sm btn-warning" style="font-weight:700;" onclick="fbRunAiSuggest()">✨ AI Suggest 6M</button>'
-        + '          <a id="fbPrintBtn" href="#" target="_blank" class="btn btn-sm btn-outline-dark">🖨 Print A4 Landscape</a>'
-        + '          <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text);">&times;</button>'
+        + '          <a id="fbPrintBtn" href="#" target="_blank" class="btn btn-sm btn-info" style="font-weight:700;">🖨 Print A4 Landscape</a>'
+        + '          <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text); font-size:24px; margin-left:4px;">&times;</button>'
         + '        </div>'
         + '      </div>'
         + '      <form id="fishboneForm" onsubmit="return saveFishboneForm(event);">'
-        + '        <div class="modal-body" style="padding:12px 16px;">'
+        + '        <div class="modal-body" style="padding:14px 18px; max-height:78vh; overflow-y:auto;">'
         + '          <input type="hidden" name="capa_id" id="fb_capa_id">'
-        + '          <div id="fbEvBox" style="display:none; background:rgba(2,132,199,0.08); border:1px solid rgba(2,132,199,0.3); border-radius:8px; padding:7px 10px; margin-bottom:10px; font-size:11px;"></div>'
-        + '          <div class="form-row">'
-        + '            <div class="col-md-7 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Effect / Customer Complaint *</label><input name="effect_title" id="fb_effect" class="form-control form-control-sm" required oninput="fbDrawPreview()"></div>'
-        + '            <div class="col-md-3 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Product / Machine</label><input name="mc_or_item" id="fb_mc" class="form-control form-control-sm"></div>'
-        + '            <div class="col-md-2 mb-2"><label style="font-size:11px;font-weight:700;margin-bottom:2px;">Date</label><input type="date" name="entry_date" id="fb_dt" class="form-control form-control-sm"></div>'
+        + '          <div id="fbEvBox" style="display:none; background:rgba(2,132,199,0.10); border:1px solid rgba(2,132,199,0.35); border-radius:8px; padding:8px 12px; margin-bottom:10px; font-size:11.5px;"></div>'
+        + '          <div class="capa-m-sec" style="padding:10px 12px; margin-bottom:10px;">'
+        + '            <div class="form-row">'
+        + '              <div class="col-md-6 mb-1"><label style="font-size:11.5px;font-weight:800;margin-bottom:3px;color:var(--erp-text-strong);">Effect / Customer Complaint *</label><input name="effect_title" id="fb_effect" class="form-control form-control-sm" required oninput="fbDrawPreview()"></div>'
+        + '              <div class="col-md-4 mb-1"><label style="font-size:11.5px;font-weight:800;margin-bottom:3px;color:var(--erp-text-strong);">Product / Machine</label><input name="mc_or_item" id="fb_mc" class="form-control form-control-sm"></div>'
+        + '              <div class="col-md-2 mb-1"><label style="font-size:11.5px;font-weight:800;margin-bottom:3px;color:var(--erp-text-strong);">Date</label><input type="date" name="entry_date" id="fb_dt" class="form-control form-control-sm"></div>'
+        + '            </div>'
         + '          </div>'
-        + '          <div id="fbSvgPreview" style="border:1px solid var(--erp-border); border-radius:8px; background:#fff; padding:4px; margin-bottom:10px;"></div>'
+        + '          <div id="fbSvgPreview" style="border:1.5px solid var(--erp-border-strong); border-radius:10px; background:#ffffff; padding:8px; margin-bottom:12px;"></div>'
         + '          <div class="form-row">'
-        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#2563eb;margin-bottom:1px;">1. MAN (Operator)</label><textarea name="man_causes" id="fb_man" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
-        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#e37209;margin-bottom:1px;">2. MACHINE</label><textarea name="machine_causes" id="fb_mac" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
-        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#7c3aed;margin-bottom:1px;">3. MATERIAL (Raw Wire)</label><textarea name="material_causes" id="fb_mat" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
-        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#059669;margin-bottom:1px;">4. METHOD (Process)</label><textarea name="method_causes" id="fb_met" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
-        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#db2777;margin-bottom:1px;">5. MEASUREMENT (QC/Gauge)</label><textarea name="measurement_causes" id="fb_mea" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
-        + '            <div class="col-md-4 mb-2"><label style="font-size:11px;font-weight:800;color:#0891b2;margin-bottom:1px;">6. ENVIRONMENT</label><textarea name="env_causes" id="fb_env" rows="2" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div>'
-        + '            <div class="col-md-12 mb-1"><label style="font-size:11px;font-weight:800;color:#16a34a;margin-bottom:1px;">Most Probable / Suspected Root Cause</label><input name="suspected_root" id="fb_root" class="form-control form-control-sm" placeholder="Highlight the main suspected cause to verify with 5-Why"></div>'
+        + '            <div class="col-md-4 mb-2"><div class="fb-m-card" style="border-top-color:#2563eb;"><label style="color:#2563eb;">1. MAN (Operator / Skill)</label><textarea name="man_causes" id="fb_man" rows="3" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div></div>'
+        + '            <div class="col-md-4 mb-2"><div class="fb-m-card" style="border-top-color:#e37209;"><label style="color:#e37209;">2. MACHINE (Strander / Closer / Die)</label><textarea name="machine_causes" id="fb_mac" rows="3" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div></div>'
+        + '            <div class="col-md-4 mb-2"><div class="fb-m-card" style="border-top-color:#7c3aed;"><label style="color:#7c3aed;">3. MATERIAL (RM Fine Wire / Zinc)</label><textarea name="material_causes" id="fb_mat" rows="3" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div></div>'
+        + '            <div class="col-md-4 mb-2"><div class="fb-m-card" style="border-top-color:#059669;"><label style="color:#059669;">4. METHOD (Pitch / Tension / SOP)</label><textarea name="method_causes" id="fb_met" rows="3" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div></div>'
+        + '            <div class="col-md-4 mb-2"><div class="fb-m-card" style="border-top-color:#db2777;"><label style="color:#db2777;">5. MEASUREMENT (TTM / Micrometer / QC)</label><textarea name="measurement_causes" id="fb_mea" rows="3" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div></div>'
+        + '            <div class="col-md-4 mb-2"><div class="fb-m-card" style="border-top-color:#0891b2;"><label style="color:#0891b2;">6. ENVIRONMENT (Humidity / Storage)</label><textarea name="env_causes" id="fb_env" rows="3" class="form-control form-control-sm" oninput="fbDrawPreview()" placeholder="One cause per line..."></textarea></div></div>'
+        + '            <div class="col-md-12 mt-1"><div class="fb-m-card" style="border-top-color:#16a34a; background:rgba(22,163,74,0.08);"><label style="color:#16a34a;">🎯 Most Probable / Suspected Root Cause (Verify in 5-Why)</label><input name="suspected_root" id="fb_root" class="form-control form-control-sm" placeholder="Highlight the main suspected cause to verify with 5-Why"></div></div>'
         + '          </div>'
         + '        </div>'
-        + '        <div class="modal-footer" style="padding:8px 16px; border-top:1px solid var(--erp-border);">'
-        + '          <span id="fbMsg" style="margin-right:auto; font-size:11.5px; font-weight:700; color:#16a34a;"></span>'
+        + '        <div class="modal-footer" style="padding:10px 18px; border-top:1px solid var(--erp-border); background:var(--erp-surface-2);">'
+        + '          <span id="fbMsg" style="margin-right:auto; font-size:12px; font-weight:700; color:#16a34a;"></span>'
         + '          <button type="button" class="btn btn-sm btn-outline-secondary" data-dismiss="modal">Close</button>'
-        + '          <button type="submit" class="btn btn-sm btn-primary">💾 Save Fishbone</button>'
+        + '          <button type="submit" class="btn btn-sm btn-primary" style="font-weight:700; padding:6px 18px;">💾 Save Fishbone</button>'
         + '        </div>'
         + '      </form>'
         + '    </div>'
@@ -450,7 +545,7 @@ function fbDrawPreview() {
         {x1:385,x2:475,lbl:'MEASUREMENT',col:'#db2777',it:lines('#fb_mea')},
         {x1:625,x2:715,lbl:'ENVIRONMENT',col:'#0891b2',it:lines('#fb_env')}
     ];
-    var svg = '<svg viewBox="0 0 1000 300" width="100%" style="display:block;max-height:210px;">'
+    var svg = '<svg viewBox="0 0 1000 300" width="100%" style="display:block;max-height:270px;">'
         + '<line x1="25" y1="150" x2="770" y2="150" stroke="#0f172a" stroke-width="3.5"/>'
         + '<polygon points="775,150 762,143 762,157" fill="#0f172a"/>'
         + '<rect x="780" y="112" width="205" height="76" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>'
