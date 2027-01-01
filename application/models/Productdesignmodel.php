@@ -362,10 +362,13 @@ class Productdesignmodel extends CI_Model
             $gr = $this->db->select('name')->get_where('product_grade', array('id' => (int)$grade_id))->row_array();
             if (!empty($gr['name'])) $gname = strtoupper(trim((string)$gr['name']));
         }
-        // Extract grade token like 62A / 62B / 52B / 51A / 38B / G304 if composite string passed
-        if ($gname !== '' && preg_match('/(G304|38B|51A|52A|52B|62A|62B)/i', $gname, $gm)) {
+        // Extract grade token like 62A / 62B / 52B / 51A / 38B / G304 if composite string passed (ignore generic 'GI'/'SS' family names)
+        if ($gname !== '' && preg_match('/(G304|G316|38B|51A|52A|52B|62A|62B)/i', $gname, $gm)) {
             $gname = strtoupper($gm[1]);
-        } elseif ($lbl !== '' && preg_match('/(G304|38B|51A|52A|52B|62A|62B)/i', $lbl, $gm)) {
+        } elseif (in_array($gname, array('GI', 'SS', 'HCW', 'COMMERCIAL'), true)) {
+            $gname = '';
+        }
+        if ($gname === '' && $lbl !== '' && preg_match('/(G304|G316|38B|51A|52A|52B|62A|62B)/i', $lbl, $gm)) {
             $gname = strtoupper($gm[1]);
         }
 
@@ -405,7 +408,7 @@ class Productdesignmodel extends CI_Model
             }
         }
 
-        // 2. Fallback: exact (material + dia) if there is an unambiguous WIP stock row > 0
+        // 2. Fallback: exact (material + dia) — prefer candidate that actually has WIP stock > 0, Store stock > 0, or RM QC!
         $mat_dia_matches = array();
         foreach ($rm_cache as $rm) {
             if (strtoupper($rm['material_type']) === $mat && abs((float)$rm['dia_mm'] - $dia) <= 0.006) {
@@ -415,7 +418,7 @@ class Productdesignmodel extends CI_Model
         if (count($mat_dia_matches) === 1) {
             return $mat_dia_matches[0];
         }
-        if (count($mat_dia_matches) > 1 && $this->db->table_exists('stock')) {
+        if (count($mat_dia_matches) > 1) {
             $cand_ids = array();
             $cand_by_id = array();
             foreach ($mat_dia_matches as $cm) {
@@ -424,11 +427,25 @@ class Productdesignmodel extends CI_Model
                 $cand_by_id[$cid] = $cm;
             }
             $inSql = implode(',', $cand_ids);
-            $wrows = $this->db->query("SELECT product_id FROM stock WHERE stock_dept = 'WIP' AND weight > 0 AND product_id IN ($inSql) GROUP BY product_id")->result_array();
-            if (count($wrows) === 1) {
-                $wid = (int)$wrows[0]['product_id'];
-                if (isset($cand_by_id[$wid])) return $cand_by_id[$wid];
+            if ($this->db->table_exists('stock')) {
+                $wrow = $this->db->query("SELECT product_id, SUM(weight) AS wt FROM stock WHERE stock_dept = 'WIP' AND weight > 0 AND product_id IN ($inSql) GROUP BY product_id ORDER BY wt DESC LIMIT 1")->row_array();
+                if (!empty($wrow['product_id']) && isset($cand_by_id[(int)$wrow['product_id']])) {
+                    return $cand_by_id[(int)$wrow['product_id']];
+                }
             }
+            if ($this->db->table_exists('product_stock')) {
+                $srow = $this->db->query("SELECT product_id, SUM(recive_stock_level) AS wt FROM product_stock WHERE recive_stock_level > 0 AND product_id IN ($inSql) GROUP BY product_id ORDER BY wt DESC LIMIT 1")->row_array();
+                if (!empty($srow['product_id']) && isset($cand_by_id[(int)$srow['product_id']])) {
+                    return $cand_by_id[(int)$srow['product_id']];
+                }
+            }
+            if ($this->db->table_exists('qc_rm_inspection')) {
+                $qrow = $this->db->query("SELECT product_id FROM qc_rm_inspection WHERE status = 'Active' AND product_id IN ($inSql) ORDER BY id DESC LIMIT 1")->row_array();
+                if (!empty($qrow['product_id']) && isset($cand_by_id[(int)$qrow['product_id']])) {
+                    return $cand_by_id[(int)$qrow['product_id']];
+                }
+            }
+            return $mat_dia_matches[0];
         }
 
         return null;

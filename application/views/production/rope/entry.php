@@ -701,8 +701,13 @@ if (!empty($active_plans)) {
             $('#rpe_bom_stock_preview').hide();
             return;
         }
+        var pidPlan = $('#rpe_plan_id').val();
+        var planObj = (pidPlan && rpePlansMap[pidPlan]) ? rpePlansMap[pidPlan] : null;
         jQuery.post("<?php echo base_url() . 'index.php/Production/check_open_plan_and_design'; ?>", {
-            design_id: did
+            design_id: did,
+            out_product_id: planObj ? (planObj.out_product_id || 0) : 0,
+            grade_id: planObj ? (planObj.grade_id || 0) : 0,
+            material_grade: $('#rpe_material_grade').val() || (planObj ? (planObj.material_grade || '') : '')
         }, function(resp) {
             if (resp && resp.design && resp.design.design) {
                 applyLoadedRpeDesign(resp.design, !!overwriteFields);
@@ -800,11 +805,15 @@ if (!empty($active_plans)) {
 
         rms.forEach(function(rm) {
             var lots = rm.available_lots || [];
+            var wipBal = parseFloat(rm.wip_stock || 0);
+            var stBal  = parseFloat(rm.store_stock || 0);
             var diaLbl = parseFloat(rm.wire_dia_mm || 0).toFixed(3);
             h += '<div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:5px; font-size:11.5px;">';
             h += '<strong style="min-width:145px; color:var(--erp-text-strong);">' + $('<div>').text(rm.rm_name).html() + ' <small style="color:var(--erp-text-muted);">(' + parseFloat(rm.pct_share || 0).toFixed(1) + '%)</small>:</strong>';
-            if (!lots.length) {
+            if (!lots.length && (wipBal + stBal) <= 0.01) {
                 h += '<span style="padding:2px 8px; border-radius:5px; background:rgba(220,38,38,0.13); border:1px solid rgba(220,38,38,0.4); color:#dc2626; font-weight:700;">⚠️ कोई टेस्टेड RM Lot / Stock नहीं — पहले GRN &amp; Store Issue करें!</span>';
+            } else if (!lots.length) {
+                h += '<span style="padding:2px 8px; border-radius:5px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); color:#15803d; font-weight:700;">✅ Floor WIP: ' + wipBal.toFixed(1) + ' Kg / Store: ' + stBal.toFixed(1) + ' Kg उपलब्ध (Lot No. टैग नहीं है)</span>';
             } else {
                 lots.forEach(function(lt, idx) {
                     var isTop = (idx === 0 && parseFloat(lt.avg_uts_kgf_mm2 || 0) > 0);

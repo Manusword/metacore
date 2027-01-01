@@ -281,11 +281,15 @@ class Production extends CI_Controller {
 					if (!empty($grow_h['name'])) $entry_gname_hint = trim((string)$grow_h['name']);
 				}
 				$d_mat_h = !empty($exploded['design']['material_type']) ? $exploded['design']['material_type'] : '';
+				$resolved_rm_ids = array();
 				foreach (($exploded['rm_breakdown'] ?? []) as &$rm) {
 					$res_rm_h = $this->Productdesignmodel->resolve_rm_product((int)$rm['rm_product_id'], $d_mat_h, $rm['wire_dia_mm'], $entry_gname_hint, $rm['rm_name'], $grade_id);
 					if (!empty($res_rm_h['product_id'])) {
 						$rm['rm_product_id'] = (int)$res_rm_h['product_id'];
 						$rm['rm_name'] = $res_rm_h['name'];
+					}
+					if ((int)$rm['rm_product_id'] > 0) {
+						$resolved_rm_ids[] = (int)$rm['rm_product_id'];
 					}
 					if ((float)$rm['wt_per_mtr_gm'] > $max_wt) {
 						$max_wt = (float)$rm['wt_per_mtr_gm'];
@@ -298,6 +302,35 @@ class Production extends CI_Controller {
 					}
 				}
 				unset($rm);
+
+				// Refresh live Store & WIP balances AFTER resolve_rm_product mapped rm_product_id (so newly resolved RM IDs never show 0.0 Kg!)
+				if (!empty($resolved_rm_ids)) {
+					$this->Storemodel->consolidate_duplicate_stock_rows();
+					$live_store_map = $this->Productdesignmodel->get_rm_store_stock_map($resolved_rm_ids);
+					$live_wip_map   = $this->Productdesignmodel->get_rm_wip_stock_map($resolved_rm_ids);
+					foreach (($exploded['rm_breakdown'] ?? []) as &$rm2) {
+						$rpid2 = (int)$rm2['rm_product_id'];
+						if ($rpid2 > 0) {
+							$rm2['store_stock'] = $live_store_map[$rpid2] ?? 0.0;
+							$rm2['wip_stock']   = $live_wip_map[$rpid2] ?? 0.0;
+						}
+					}
+					unset($rm2);
+					if (!empty($exploded['design']['items'])) {
+						foreach ($exploded['design']['items'] as &$dit) {
+							if (($dit['component_source'] ?? '') === 'RM') {
+								$res_it = $this->Productdesignmodel->resolve_rm_product((int)$dit['rm_product_id'], $d_mat_h, $dit['wire_dia_mm'], $entry_gname_hint, $dit['component_label'], $grade_id);
+								$ipid = !empty($res_it['product_id']) ? (int)$res_it['product_id'] : (int)$dit['rm_product_id'];
+								if ($ipid > 0) {
+									$dit['rm_product_id'] = $ipid;
+									$dit['wip_stock']     = $live_wip_map[$ipid] ?? 0.0;
+									$dit['store_stock']   = $live_store_map[$ipid] ?? 0.0;
+								}
+							}
+						}
+						unset($dit);
+					}
+				}
 				$exploded['primary_rm_id'] = $primary_rm_id;
 				$exploded['active_rm_heat'] = implode(', ', $rm_heats_found);
 				$fg_pid_adv = $out_product_id > 0 ? $out_product_id : intval($exploded['design']['fg_product_id'] ?? 0);
@@ -743,22 +776,25 @@ class Production extends CI_Controller {
 
 		$cat_id = 0;
 		$unit_id = 1;
+		$is_rm_prod = false;
 		if ($product_id > 0) {
 			$p = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
 			if (!empty($p)) {
 				$cat_id = intval($p['category_id']);
 				$unit_id = intval($p['unit_id']) ?: 1;
+				$is_rm_prod = in_array(strtoupper(trim((string)($p['product_type'] ?? ''))), array('RM', 'RAW MATERIAL'), true);
 				if ($size === '' && !empty($p['size'])) $size = $p['size'];
 				if ($spec_label === '' && !empty($p['name'])) $spec_label = $p['name'];
 			}
 		}
 
 		if ($product_id > 0) {
-			// Match exact (stock_dept, product_id, grade_id) key used by Storemodel::update_wip_stock()
+			$this->Storemodel->consolidate_duplicate_stock_rows($product_id, $dept);
+			// Match exact (stock_dept, product_id, grade_id) key, then any row for same RM product_id so Bobbin/Coil rows never split!
 			$where_stk = array('product_id' => $product_id, 'stock_dept' => $dept, 'grade_id' => $grade_id);
 			$existing = $this->db->get_where('stock', $where_stk)->row_array();
-			if (empty($existing) && $grade_id > 0) {
-				$existing = $this->db->get_where('stock', array('product_id' => $product_id, 'stock_dept' => $dept, 'grade_id' => 0))->row_array();
+			if (empty($existing) && ($is_rm_prod || $grade_id > 0)) {
+				$existing = $this->db->order_by('weight', 'DESC')->get_where('stock', array('product_id' => $product_id, 'stock_dept' => $dept))->row_array();
 			}
 		} else {
 			$where_stk = array('product_id' => 0, 'spec_label' => $spec_label, 'stock_dept' => $dept, 'grade_id' => $grade_id);
@@ -767,6 +803,8 @@ class Production extends CI_Controller {
 				$existing = $this->db->get_where('stock', array('product_id' => 0, 'spec_label' => $spec_label, 'stock_dept' => $dept))->row_array();
 			}
 		}
+
+		$eff_pack = !empty($existing['spool_coil']) ? trim((string)$existing['spool_coil']) : ($spool_coil ?: ($is_rm_prod ? 'Coil' : 'Reel'));
 
 		$delta_wt = ($action === 'ADD') ? $qty_kg : -$qty_kg;
 		$delta_sp = ($action === 'ADD') ? $spools : -$spools;
@@ -796,7 +834,7 @@ class Production extends CI_Controller {
 				'size' => $size,
 				'dia' => $size,
 				'oil' => '',
-				'spool_coil' => $spool_coil ?: 'Reel',
+				'spool_coil' => $eff_pack,
 				'grade_id' => $grade_id,
 				'product_type_id' => $cat_id,
 				'no_of_coils' => $init_sp,
@@ -820,7 +858,7 @@ class Production extends CI_Controller {
 			'size' => $size,
 			'dia' => $size,
 			'oil' => '',
-			'spool_coil' => $spool_coil ?: 'Reel',
+			'spool_coil' => $eff_pack,
 			'grade_id' => $grade_id,
 			'product_type_id' => $cat_id,
 			'no_of_coils' => $spools,

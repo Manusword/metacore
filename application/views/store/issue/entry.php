@@ -255,6 +255,21 @@ $is_rm_initial = ($cur_issue_type === 'RM');
         color: #fca5a5 !important;
     }
 
+    /* Live Floor WIP/FG Stock & Package Type Info Bar under each item row */
+    .iss-floor-bar {
+        display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+        margin-top: 7px; padding: 5px 10px; border-radius: 7px; font-size: 11.5px;
+        background: rgba(99, 102, 241, 0.08); border: 1px dashed rgba(99, 102, 241, 0.35);
+        color: var(--erp-text-strong, #1e293b);
+    }
+    html[data-theme="dark"] .iss-floor-bar {
+        background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.42);
+    }
+    .iss-pkgtype-sel {
+        height: 25px !important; padding: 1px 7px !important; font-size: 11.5px !important;
+        font-weight: 700 !important; width: auto !important; display: inline-block !important;
+    }
+
     /* Redesigned KPI Summary Grid */
     .iss-kpi-grid {
         display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; margin-top: 12px;
@@ -517,6 +532,18 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                                 <button type="button" class="iss-rm-btn" title="Remove row (old stock &amp; WIP will reverse automatically on Update)" onclick="removeIssueRow(this);" id="closebutton_<?php echo $k; ?>">&times;</button>
                             </div>
                         </div>
+                        <div class="iss-floor-bar" id="floorbar_<?php echo $k; ?>">
+                            <span class="iss-floor-txt" id="floortxt_<?php echo $k; ?>"></span>
+                            <span style="display:inline-flex;align-items:center;gap:5px;">
+                                <small style="color:var(--erp-text-muted);font-weight:700;">Floor Packing Type:</small>
+                                <select class="form-control pkgtype iss-pkgtype-sel" id="pkgtype_<?php echo $k; ?>" onchange="updateFloorBarPreview('<?php echo $k; ?>')">
+                                    <option value="Coil">Coil</option>
+                                    <option value="Bobbin">Bobbin</option>
+                                    <option value="Spool">Spool</option>
+                                    <option value="Wooden Reel">Wooden Reel</option>
+                                </select>
+                            </span>
+                        </div>
                         <div class="iss-stock-warn" id="stockwarn_<?php echo $k; ?>">Issue qty exceeds available store stock!</div>
                     </div>
             <?php
@@ -583,6 +610,18 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                         <div>
                             <button type="button" class="iss-rm-btn" title="Remove row" onclick="removeIssueRow(this);" id="closebutton_101">&times;</button>
                         </div>
+                    </div>
+                    <div class="iss-floor-bar" id="floorbar_101">
+                        <span class="iss-floor-txt" id="floortxt_101"></span>
+                        <span style="display:inline-flex;align-items:center;gap:5px;">
+                            <small style="color:var(--erp-text-muted);font-weight:700;">Floor Packing Type:</small>
+                            <select class="form-control pkgtype iss-pkgtype-sel" id="pkgtype_101" onchange="updateFloorBarPreview('101')">
+                                <option value="Coil">Coil</option>
+                                <option value="Bobbin">Bobbin</option>
+                                <option value="Spool">Spool</option>
+                                <option value="Wooden Reel">Wooden Reel</option>
+                            </select>
+                        </span>
                     </div>
                     <div class="iss-stock-warn" id="stockwarn_101">Issue qty exceeds available store stock!</div>
                 </div>
@@ -651,6 +690,18 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                 <div>
                     <button type="button" class="iss-rm-btn" title="Remove row" onclick="removeIssueRow(this);" id="closebutton_">&times;</button>
                 </div>
+            </div>
+            <div class="iss-floor-bar" id="floorbar_">
+                <span class="iss-floor-txt" id="floortxt_"></span>
+                <span style="display:inline-flex;align-items:center;gap:5px;">
+                    <small style="color:var(--erp-text-muted);font-weight:700;">Floor Packing Type:</small>
+                    <select class="form-control pkgtype iss-pkgtype-sel" id="pkgtype_" onchange="updateFloorBarPreview(this.id.split('_')[1])">
+                        <option value="Coil">Coil</option>
+                        <option value="Bobbin">Bobbin</option>
+                        <option value="Spool">Spool</option>
+                        <option value="Wooden Reel">Wooden Reel</option>
+                    </select>
+                </span>
             </div>
             <div class="iss-stock-warn" id="stockwarn_">Issue qty exceeds available store stock!</div>
         </div>
@@ -830,12 +881,57 @@ $is_rm_initial = ($cur_issue_type === 'RM');
             else totalInput.addClass('iss-stock-zero');
         }
 
-        if (issueVal > 0 && $('#goods_' + id_no).val() && issueVal > maxAllow) {
+            if (issueVal > 0 && $('#goods_' + id_no).val() && issueVal > maxAllow) {
             card.addClass('stock-exceed');
             $('#stockwarn_' + id_no).text('Issue qty (' + issueVal + ') exceeds available stock (' + maxAllow.toFixed(2) + ')!');
         } else {
             card.removeClass('stock-exceed');
         }
+        updateFloorBarPreview(id_no);
+    }
+
+    var issFloorStockCache = {};
+    function updateFloorBarPreview(id_no) {
+        if (!id_no) return;
+        var bar = $('#floorbar_' + id_no);
+        var txt = $('#floortxt_' + id_no);
+        if (!bar.length || !$('#goods_' + id_no).val()) {
+            bar.hide();
+            return;
+        }
+        var fs = issFloorStockCache[id_no] || null;
+        if (!fs) { bar.hide(); return; }
+
+        var wipQ = parseFloat(fs.wip_qty || 0);
+        var wipP = parseInt(fs.wip_pkg || 0, 10) || 0;
+        var fgQ  = parseFloat(fs.fg_qty || 0);
+        var fgP  = parseInt(fs.fg_pkg || 0, 10) || 0;
+        var curType = $('#pkgtype_' + id_no).val() || fs.default_type || 'Coil';
+        var existTypes = (fs.wip_types && fs.wip_types.length) ? fs.wip_types.join(' / ') : curType;
+
+        var html = '🏭 <b>Floor Stock (Store/stocklist):</b> ';
+        if (wipQ > 0 || wipP > 0) {
+            html += 'WIP में पहले से <b style="color:#16a34a;">' + wipQ.toFixed(2) + ' Kg</b> (<b>' + wipP + ' ' + $('<div>').text(existTypes).html() + '</b>) है';
+        } else {
+            html += 'WIP में अभी <b>0.00 Kg</b> है';
+        }
+        if (fgQ > 0) {
+            html += ' &bull; FG में <b>' + fgQ.toFixed(2) + ' Kg</b> (' + fgP + ' ' + $('<div>').text((fs.fg_types || []).join('/') || 'Reel').html() + ')';
+        }
+
+        var isRm = ($('#issue_type').val() === 'RM');
+        var issQ = parseFloat($('#issueqty_' + id_no).val()) || 0;
+        var issP = parseInt($('#issuepkg_' + id_no).val(), 10) || 0;
+        var isEdit = !!$('#id').val();
+        var oldQ = isEdit ? (parseFloat($('#oldqty_' + id_no).val()) || 0) : 0;
+        var oldP = isEdit ? (parseInt($('#oldpkg_' + id_no).val(), 10) || 0) : 0;
+        if (isRm && issQ > 0) {
+            var afterQ = Math.max(0, wipQ - oldQ + issQ);
+            var afterP = Math.max(0, wipP - oldP + issP);
+            html += ' &rarr; <span style="color:#0284c7;font-weight:800;">Issue के बाद कुल WIP: ' + afterQ.toFixed(2) + ' Kg (' + afterP + ' ' + $('<div>').text(curType).html() + ' — एक ही row में जुड़ेगा)</span>';
+        }
+        txt.html(html);
+        bar.css('display', 'flex');
     }
 
     function recalcIssueSummary() {
@@ -925,6 +1021,15 @@ $is_rm_initial = ($cur_issue_type === 'RM');
                     lotSel.val(lots[0].lotno);
                 }
                 lotSel.removeAttr('data-saved-lot');
+            }
+
+            // 4. Populate Live Floor Stock (Store/stocklist WIP/FG qty + Coil/Bobbin type) & auto-sync Floor Packing Type
+            if (res.floor_stock) {
+                issFloorStockCache[id_no] = res.floor_stock;
+                if (res.floor_stock.default_type && $('#pkgtype_' + id_no).length) {
+                    $('#pkgtype_' + id_no).val(res.floor_stock.default_type);
+                }
+                updateFloorBarPreview(id_no);
             }
 
             // 3. Set Avail. Qty & Avail. Pkg (lot-specific if RM & lot selected, else total product stock)

@@ -212,6 +212,51 @@ class Store extends CI_Controller {
 				}
 			}
 		}
+		// 4. Fetch live Floor WIP / FG Stock (from `stock` table shown in Store/stocklist) after consolidating any split rows
+		$this->Storemodel->consolidate_duplicate_stock_rows($pid);
+		$floor_wip_qty = 0.0;
+		$floor_wip_pkg = 0;
+		$floor_wip_types = array();
+		$floor_fg_qty = 0.0;
+		$floor_fg_pkg = 0;
+		$floor_fg_types = array();
+		$floor_rows = array();
+		if ($this->db->table_exists('stock')) {
+			$pname_row = $this->db->select('name')->get_where('product', array('product_id' => $pid))->row_array();
+			$pname_m = !empty($pname_row['name']) ? trim((string)$pname_row['name']) : '';
+			$f_sql = "SELECT stock_dept, COALESCE(NULLIF(TRIM(spool_coil),''), 'Coil') AS spool_coil,
+			                 SUM(CAST(weight AS DECIMAL(14,2))) AS wt, SUM(CAST(no_of_coils AS SIGNED)) AS coils,
+			                 MAX(TRIM(COALESCE(lot_no,''))) AS lot_no
+			          FROM stock
+			          WHERE (product_id = ?" . ($pname_m !== '' ? " OR (COALESCE(product_id,0)=0 AND UPPER(TRIM(spec_label))=UPPER(TRIM(?)))" : "") . ")
+			            AND (CAST(weight AS DECIMAL(14,2)) > 0 OR CAST(no_of_coils AS SIGNED) > 0)
+			          GROUP BY stock_dept, COALESCE(NULLIF(TRIM(spool_coil),''), 'Coil')";
+			$f_args = $pname_m !== '' ? array($pid, $pname_m) : array($pid);
+			$f_res = $this->db->query($f_sql, $f_args)->result_array();
+			foreach ($f_res as $fr) {
+				$f_wt = round(floatval($fr['wt'] ?? 0), 2);
+				$f_pk = max(0, intval($fr['coils'] ?? 0));
+				$f_tp = trim((string)($fr['spool_coil'] ?: 'Coil'));
+				$f_dp = strtoupper(trim((string)($fr['stock_dept'] ?: 'WIP')));
+				$floor_rows[] = array(
+					'dept'       => $f_dp,
+					'spool_coil' => $f_tp,
+					'qty'        => $f_wt,
+					'pkg'        => $f_pk,
+					'lot_no'     => (string)($fr['lot_no'] ?? ''),
+				);
+				if ($f_dp === 'FG') {
+					$floor_fg_qty += $f_wt;
+					$floor_fg_pkg += $f_pk;
+					if (!in_array($f_tp, $floor_fg_types, true)) $floor_fg_types[] = $f_tp;
+				} else {
+					$floor_wip_qty += $f_wt;
+					$floor_wip_pkg += $f_pk;
+					if (!in_array($f_tp, $floor_wip_types, true)) $floor_wip_types[] = $f_tp;
+				}
+			}
+		}
+
 		echo json_encode(array(
 			'lots'        => $lots,
 			'default_lot' => !empty($lots[0]['lotno']) ? $lots[0]['lotno'] : '',
@@ -219,6 +264,16 @@ class Store extends CI_Controller {
 			'unit_id'     => $unit_id,
 			'total_qty'   => $total_qty,
 			'total_pkg'   => $total_pkg,
+			'floor_stock' => array(
+				'wip_qty'      => round($floor_wip_qty, 2),
+				'wip_pkg'      => $floor_wip_pkg,
+				'wip_types'    => $floor_wip_types,
+				'default_type' => !empty($floor_wip_types[0]) ? $floor_wip_types[0] : 'Coil',
+				'fg_qty'       => round($floor_fg_qty, 2),
+				'fg_pkg'       => $floor_fg_pkg,
+				'fg_types'     => $floor_fg_types,
+				'rows'         => $floor_rows,
+			),
 		));
 	}
 
@@ -771,6 +826,7 @@ class Store extends CI_Controller {
 		$reqqty = isset($_REQUEST['reqqty']) ? explode('~',$_REQUEST['reqqty']) : array();
 		$issueqty = isset($_REQUEST['issueqty']) ? explode('~',$_REQUEST['issueqty']) : array();
 		$issuepkg = isset($_REQUEST['issuepkg']) ? explode('~',$_REQUEST['issuepkg']) : array();
+		$pkgtype = isset($_REQUEST['pkgtype']) ? explode('~',$_REQUEST['pkgtype']) : array();
 		$receivedby = isset($_REQUEST['receivedby']) ? explode('~',$_REQUEST['receivedby']) : array();
 		$rowremrks = isset($_REQUEST['rowremrks']) ? explode('~',$_REQUEST['rowremrks']) : array();
 		
@@ -844,7 +900,8 @@ class Store extends CI_Controller {
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil', $lotno2);
+									$cur_ptype = isset($pkgtype[$i]) ? trim((string)$pkgtype[$i]) : '';
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, $cur_ptype, $lotno2);
 								}
 							}
 						}//amount
@@ -931,7 +988,7 @@ class Store extends CI_Controller {
 								$data7 = array($oldproductid2,$oldlotno2,$oldgrade2,$oldqty2,$oldamt2,$oldpkg2,0);
 								$this->Storemodel->update_stock("ADD","Reversed on issue edit details no $detailsid2",$data7);
 								if ($prev_issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, 'Coil', $oldlotno2);
+									$this->Storemodel->update_wip_stock("SUB", $oldproductid2, $oldgrade2, $oldqty2, 'WIP', $oldpkg2, '', $oldlotno2);
 								}
 							}
 
@@ -957,7 +1014,8 @@ class Store extends CI_Controller {
 								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil', $lotno2);
+									$cur_ptype = isset($pkgtype[$i]) ? trim((string)$pkgtype[$i]) : '';
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, $cur_ptype, $lotno2);
 								}
 							}
 						}
@@ -984,7 +1042,8 @@ class Store extends CI_Controller {
 								$data7 = array($product_id,$lotno2,$grade2,$cur_qty,$amt,$cur_pkg,0);
 								$this->Storemodel->update_stock("SUB","Sub form issue update time details no $detailsid2",$data7);
 								if ($issue_type === 'RM') {
-									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, 'Coil', $lotno2);
+									$cur_ptype = isset($pkgtype[$i]) ? trim((string)$pkgtype[$i]) : '';
+									$this->Storemodel->update_wip_stock("ADD", $product_id, $grade2, $cur_qty, 'WIP', $cur_pkg, $cur_ptype, $lotno2);
 								}
 							}
 						}//if($cur_det_id>0)
@@ -1041,6 +1100,7 @@ class Store extends CI_Controller {
 			return;
 		}
 		$this->Storemodel->ensure_stock_inout_table();
+		$this->Storemodel->consolidate_duplicate_stock_rows();
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
 		$result['products'] = $this->db->select('product_id, name, size, outer_dia_1, unit_id, category_id, product_type')
@@ -1433,6 +1493,7 @@ class Store extends CI_Controller {
 			return;
 		}
 		$this->Storemodel->ensure_stock_inout_table();
+		$this->Storemodel->consolidate_duplicate_stock_rows();
 		$result['grade']=$this->Base->get_all_grade();
 		$result['unit']=$this->Base->get_all_unit();
 		$result['products'] = $this->db->select('product_id, name, size, outer_dia_1, unit_id, category_id, product_type')

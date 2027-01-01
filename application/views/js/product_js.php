@@ -704,7 +704,7 @@ $(document).ready(function(e) {
 			
 			var oldproductid_arr = [], oldlotno_arr = [], oldgrade_arr = [], oldqty_arr = [], oldamt_arr = [], oldpkg_arr = [];
 			var detailsid_arr = [], goods_arr = [], goods2_arr = [], grade_arr = [], lotno_arr = [];
-			var reqqty_arr = [], issueqty_arr = [], issuepkg_arr = [], receivedby_arr = [], rowremrks_arr = [];
+			var reqqty_arr = [], issueqty_arr = [], issuepkg_arr = [], pkgtype_arr = [], receivedby_arr = [], rowremrks_arr = [];
 
 			rowScope.each(function(){
 				var card = $(this);
@@ -723,6 +723,7 @@ $(document).ready(function(e) {
 				reqqty_arr.push(card.find('.reqqty').val() || '');
 				issueqty_arr.push(card.find('.issueqty').val() || '');
 				issuepkg_arr.push(card.find('.issuepkg').val() || '0');
+				pkgtype_arr.push(card.find('.pkgtype').val() || 'Coil');
 				var recVal = card.find('.receivedby').length ? (card.find('.receivedby').val() || '') : ($('#received_by_global').val() || '');
 				receivedby_arr.push(recVal.replace(/~/g, ' '));
 				rowremrks_arr.push((card.find('.rowremrks').val() || '').replace(/~/g, ' '));
@@ -765,7 +766,8 @@ $(document).ready(function(e) {
 							lotno:lotno_arr.join('~'),	
 							reqqty:reqqty_arr.join('~'),
 							issueqty:issueqty_arr.join('~'),
-							issuepkg:issuepkg_arr.join('~'),		
+							issuepkg:issuepkg_arr.join('~'),
+							pkgtype:pkgtype_arr.join('~'),
 							receivedby:receivedby_arr.join('~'),
 							rowremrks:rowremrks_arr.join('~'),
 							issue_type:issue_type,

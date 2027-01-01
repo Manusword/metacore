@@ -5,22 +5,52 @@ class Storemodel extends CI_Model
     // Resolve product_grade.id from explicit grade_id OR product name / text hint (SS G304, GI 38B/51A/52B/62A/62B)
     public function resolve_grade_id_from_product($product_id = 0, $grade_id = '', $text_hint = '')
     {
-        $grade_raw = trim((string)$grade_id);
-        if (is_numeric($grade_raw) && (int)$grade_raw > 0) {
-            return (int)$grade_raw;
-        }
-
         // Load active grade lookup map once per request
         static $grade_map = null;
+        static $id_to_name = null;
         if ($grade_map === null) {
             $grade_map = array();
+            $id_to_name = array();
             $rows = $this->db->query("SELECT id, name FROM product_grade ORDER BY FIELD(status,'Active','Deactive'), id ASC")->result_array();
             foreach ($rows as $gr) {
+                $gid_i = (int)$gr['id'];
                 $k = strtoupper(trim((string)$gr['name']));
+                $id_to_name[$gid_i] = $k;
                 if ($k !== '' && !isset($grade_map[$k])) {
-                    $grade_map[$k] = (int)$gr['id'];
+                    $grade_map[$k] = $gid_i;
                 }
             }
+        }
+
+        // First check if the product itself carries a specific wire grade (G304, 38B, 51A, 52B, 62A, 62B) in its SKU name
+        $pid = (int)$product_id;
+        $prod_specific_gid = 0;
+        $prow = null;
+        if ($pid > 0) {
+            $prow = $this->db->select('name, details, product_type')->get_where('product', array('product_id' => $pid))->row_array();
+            if (!empty($prow['name'])) {
+                $p_up = strtoupper(trim((string)$prow['name']));
+                foreach (array('G304', 'G316', '38B', '51A', '52A', '52B', '62A', '62B') as $sp_code) {
+                    if (isset($grade_map[$sp_code]) && preg_match('/\b' . preg_quote($sp_code, '/') . '\b/', $p_up)) {
+                        $prod_specific_gid = $grade_map[$sp_code];
+                        break;
+                    }
+                }
+            }
+        }
+
+        $grade_raw = trim((string)$grade_id);
+        if (is_numeric($grade_raw) && (int)$grade_raw > 0) {
+            $passed_gid = (int)$grade_raw;
+            $passed_gname = isset($id_to_name[$passed_gid]) ? $id_to_name[$passed_gid] : '';
+            // If product is a grade-specific RM wire (e.g. GI 0.370 62A -> grade 1) but caller passed generic family 'GI' or 'SS' (e.g. BOM grade 89), use the product's real grade so WIP rows never split!
+            if ($prod_specific_gid > 0 && in_array($passed_gname, array('GI', 'SS', 'HCW', 'COMMERCIAL'), true)) {
+                return $prod_specific_gid;
+            }
+            return $passed_gid;
+        }
+        if ($prod_specific_gid > 0) {
+            return $prod_specific_gid;
         }
 
         $haystacks = array();
@@ -30,12 +60,8 @@ class Storemodel extends CI_Model
         if (trim((string)$text_hint) !== '') {
             $haystacks[] = strtoupper(trim((string)$text_hint));
         }
-        $pid = (int)$product_id;
-        if ($pid > 0) {
-            $prow = $this->db->select('name, details')->get_where('product', array('product_id' => $pid))->row_array();
-            if (!empty($prow['name'])) $haystacks[] = strtoupper(trim((string)$prow['name']));
-            if (!empty($prow['details'])) $haystacks[] = strtoupper(trim((string)$prow['details']));
-        }
+        if (!empty($prow['name'])) $haystacks[] = strtoupper(trim((string)$prow['name']));
+        if (!empty($prow['details'])) $haystacks[] = strtoupper(trim((string)$prow['details']));
 
         $known_codes = array_keys($grade_map);
         usort($known_codes, function($a, $b) { return strlen($b) - strlen($a); });
@@ -1198,7 +1224,112 @@ class Storemodel extends CI_Model
         return $query->result_array();
     }//function close
 
-    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil = 'Coil', $lot_no = '', $custom_remarks = '') {
+    /**
+     * Consolidate duplicate WIP / FG rows in `stock` table (e.g. when the same RM product GI 0.370 62A
+     * had one row in 'Bobbin' with BOM grade_id=89 and another row in 'Coil' with grade_id=1).
+     */
+    public function consolidate_duplicate_stock_rows($product_id = 0, $dept = '')
+    {
+        if (!$this->db->table_exists('stock')) return;
+        $product_id = (int)$product_id;
+        $dept = strtoupper(trim((string)$dept));
+
+        // 1. Backfill product_id=0 rows whose spec_label matches an active product name
+        $this->db->query("
+            UPDATE stock S
+            INNER JOIN product P ON UPPER(TRIM(P.name)) = UPPER(TRIM(S.spec_label)) AND P.status = 'Active'
+            SET S.product_id = P.product_id
+            WHERE COALESCE(S.product_id, 0) = 0 AND TRIM(COALESCE(S.spec_label, '')) != ''
+        ");
+
+        // 2. Find any (stock_dept, product_id) groups in WIP (or RM products) that have >1 row and merge them
+        $where_sql = "COALESCE(S.product_id, 0) > 0";
+        if ($product_id > 0) {
+            $where_sql .= " AND S.product_id = " . $product_id;
+        }
+        if ($dept === 'WIP' || $dept === 'FG') {
+            $where_sql .= " AND S.stock_dept = " . $this->db->escape($dept);
+        }
+
+        $dups = $this->db->query("
+            SELECT S.stock_dept, S.product_id, P.product_type, P.name AS pname, COUNT(*) AS cnt
+            FROM stock S
+            LEFT JOIN product P ON P.product_id = S.product_id
+            WHERE $where_sql
+            GROUP BY S.stock_dept, S.product_id
+            HAVING COUNT(*) > 1
+        ")->result_array();
+
+        foreach ($dups as $grp) {
+            $g_dept = $grp['stock_dept'];
+            $g_pid  = (int)$grp['product_id'];
+            $is_rm  = in_array(strtoupper(trim((string)($grp['product_type'] ?? ''))), array('RM', 'RAW MATERIAL'), true);
+
+            $rows = $this->db->query("
+                SELECT * FROM stock
+                WHERE stock_dept = ? AND product_id = ?
+                ORDER BY (weight > 0) DESC, stock_id ASC
+            ", array($g_dept, $g_pid))->result_array();
+
+            if (count($rows) < 2) continue;
+
+            // Group by resolved_grade_id (for RM SKU like GI 0.370 62A, all rows resolve to the same grade!)
+            $buckets = array();
+            foreach ($rows as $r) {
+                $res_gid = $is_rm
+                    ? $this->resolve_grade_id_from_product($g_pid, 0, $grp['pname'] ?? $r['spec_label'])
+                    : $this->resolve_grade_id_from_product($g_pid, $r['grade_id'], $r['spec_label']);
+                $bkey = $is_rm ? 'RM_ALL' : ('G_' . $res_gid . '_' . strtoupper(trim((string)$r['spec_label'])));
+                $buckets[$bkey][] = array('row' => $r, 'res_gid' => $res_gid);
+            }
+
+            foreach ($buckets as $items) {
+                if (count($items) < 2) continue;
+                $keep = $items[0]['row'];
+                $keep_id = (int)$keep['stock_id'];
+                $sum_wt = 0.0;
+                $sum_coils = 0;
+                $best_lot = trim((string)($keep['lot_no'] ?? ''));
+                // Prefer non-empty packing type from the row with highest weight (or 'Coil' for RM if mixed with 0-coil Bobbin placeholder)
+                $best_pack = trim((string)($keep['spool_coil'] ?? ''));
+                $res_gid = (int)$items[0]['res_gid'];
+                $del_ids = array();
+
+                foreach ($items as $idx => $it) {
+                    $rw = $it['row'];
+                    $sum_wt += max(0.0, floatval($rw['weight']));
+                    $sum_coils += max(0, intval($rw['no_of_coils']));
+                    if ($best_lot === '' && trim((string)($rw['lot_no'] ?? '')) !== '') {
+                        $best_lot = trim((string)$rw['lot_no']);
+                    }
+                    if ($is_rm && strcasecmp(trim((string)$rw['spool_coil']), 'Coil') === 0 && intval($rw['no_of_coils']) > 0) {
+                        $best_pack = 'Coil';
+                    } elseif ($best_pack === '' && trim((string)$rw['spool_coil']) !== '') {
+                        $best_pack = trim((string)$rw['spool_coil']);
+                    }
+                    if ($idx > 0) {
+                        $del_ids[] = (int)$rw['stock_id'];
+                    }
+                }
+
+                $upd_keep = array(
+                    'weight'      => round($sum_wt, 2),
+                    'no_of_coils' => $sum_coils,
+                    'spool_coil'  => $best_pack !== '' ? $best_pack : ($is_rm ? 'Coil' : 'Wooden Reel'),
+                    'lot_no'      => $best_lot,
+                );
+                if ($res_gid > 0) $upd_keep['grade_id'] = $res_gid;
+                if (!empty($grp['pname']) && $is_rm) $upd_keep['spec_label'] = trim((string)$grp['pname']);
+
+                $this->db->where('stock_id', $keep_id)->update('stock', $upd_keep);
+                if (!empty($del_ids)) {
+                    $this->db->where_in('stock_id', $del_ids)->delete('stock');
+                }
+            }
+        }
+    }
+
+    public function update_wip_stock($task, $product_id, $grade_id, $qty, $dept, $pkg, $spool_coil = '', $lot_no = '', $custom_remarks = '') {
         $today = date("Y-m-d H:i:s");
         $emp_id = intval($this->session->userdata('login_emp_id') ?: 0);
         $user_str = (string)($emp_id > 0 ? $emp_id : ($this->session->userdata('login_username') ?: 'API'));
@@ -1211,12 +1342,10 @@ class Storemodel extends CI_Model
         if ($dept !== 'FG' && $dept !== 'WIP') {
             $dept = 'WIP';
         }
-        if (empty($spool_coil)) {
-            $spool_coil = 'Coil';
-        }
+        $explicit_pack = trim((string)$spool_coil);
 
         // Fetch product details
-        $this->db->select('name, size, outer_dia_1, category_id, unit_id');
+        $this->db->select('name, size, outer_dia_1, category_id, unit_id, product_type');
         $prod = $this->db->get_where('product', array('product_id' => $product_id))->row_array();
         
         $spec_label = !empty($prod['name']) ? trim((string)$prod['name']) : '';
@@ -1224,22 +1353,37 @@ class Storemodel extends CI_Model
         $dia = !empty($prod['outer_dia_1']) ? trim((string)$prod['outer_dia_1']) : $size;
         $category_id = !empty($prod['category_id']) ? (int)$prod['category_id'] : 0;
         $unit = !empty($prod['unit_id']) ? (int)$prod['unit_id'] : 1;
+        $is_rm_prod = in_array(strtoupper(trim((string)($prod['product_type'] ?? ''))), array('RM', 'RAW MATERIAL'), true);
 
-        // Auto-resolve exact product_grade.id from product name if not passed
+        // Auto-resolve exact product_grade.id from product name (overrides generic 'GI'/'SS' for grade-specific RM SKUs!)
         $grade_id = $this->resolve_grade_id_from_product($product_id, $grade_id, $spec_label);
+
+        // Consolidate any pre-existing split rows (e.g. Bobbin vs Coil for same RM SKU) first
+        $this->consolidate_duplicate_stock_rows($product_id, $dept);
        
-        // 1. Match stock cleanly by (stock_dept, product_id, grade_id) — same key used by Production::adjust_rope_stock()
-        $wip_where = array(
+        // 1. Match stock cleanly by (stock_dept, product_id, grade_id), then any row for same RM product_id, then spec_label
+        $existing = $this->db->get_where('stock', array(
             'stock_dept' => $dept,
             'product_id' => $product_id,
-            'grade_id' => $grade_id
-        );
-        
-        $existing = $this->db->get_where('stock', $wip_where)->row_array();
-        if (empty($existing) && $grade_id > 0) {
-            // Fallback to a grade_id=0 row for same product so we merge instead of duplicating
-            $existing = $this->db->get_where('stock', array('stock_dept' => $dept, 'product_id' => $product_id, 'grade_id' => 0))->row_array();
+            'grade_id'   => $grade_id
+        ))->row_array();
+        if (empty($existing) && ($is_rm_prod || $grade_id > 0)) {
+            $existing = $this->db->order_by('weight', 'DESC')->get_where('stock', array(
+                'stock_dept' => $dept,
+                'product_id' => $product_id
+            ))->row_array();
         }
+        if (empty($existing) && $spec_label !== '') {
+            $existing = $this->db->query("
+                SELECT * FROM stock
+                WHERE stock_dept = ? AND COALESCE(product_id, 0) = 0 AND UPPER(TRIM(spec_label)) = UPPER(TRIM(?))
+                LIMIT 1
+            ", array($dept, $spec_label))->row_array();
+        }
+
+        $eff_spool_coil = $explicit_pack !== ''
+            ? $explicit_pack
+            : (!empty($existing['spool_coil']) ? trim((string)$existing['spool_coil']) : 'Coil');
         
         if (!empty($existing)) {
             $old_weight = floatval($existing['weight']);
@@ -1257,9 +1401,11 @@ class Storemodel extends CI_Model
             if ($new_coils < 0) { $new_coils = 0; }
             
             $upd = array(
-                'weight' => $new_weight,
+                'product_id'  => $product_id,
+                'weight'      => $new_weight,
                 'no_of_coils' => $new_coils,
-                'update_by' => $emp_id,
+                'spool_coil'  => $eff_spool_coil,
+                'update_by'   => $emp_id,
                 'update_date' => $today
             );
             if ($spec_label !== '') $upd['spec_label'] = $spec_label;
@@ -1278,7 +1424,7 @@ class Storemodel extends CI_Model
                     'dia' => $dia,
                     'oil' => '',
                     'grade_id' => $grade_id,
-                    'spool_coil' => $spool_coil,
+                    'spool_coil' => $eff_spool_coil,
                     'product_type_id' => $category_id,
                     'weight' => round(floatval($qty), 2),
                     'no_of_coils' => intval($pkg),
@@ -1313,7 +1459,7 @@ class Storemodel extends CI_Model
             'size' => $size,
             'dia' => $dia,
             'oil' => '',
-            'spool_coil' => $spool_coil,
+            'spool_coil' => $eff_spool_coil,
             'grade_id' => $grade_id,
             'product_type_id' => $category_id,
             'weight' => round(floatval($qty), 2),

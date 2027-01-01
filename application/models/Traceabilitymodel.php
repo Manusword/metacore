@@ -2504,98 +2504,125 @@ class Traceabilitymodel extends CI_Model
         $material_type = strtoupper(trim((string)$material_type));
 
         if ($rm_product_id <= 0 && $wire_dia_mm > 0 && $this->has_table('product')) {
-            $sql_p = "SELECT product_id FROM product WHERE product_type IN ('RM','Raw Material') AND status='Active' AND ABS(CAST(size AS DECIMAL(10,3)) - ?) < 0.006";
+            $sql_p = "SELECT P.product_id,
+                             COALESCE((SELECT SUM(S.weight) FROM stock S WHERE S.stock_dept='WIP' AND S.product_id=P.product_id), 0) AS wip_wt,
+                             COALESCE((SELECT SUM(PS.recive_stock_level) FROM product_stock PS WHERE PS.product_id=P.product_id), 0) AS st_wt
+                      FROM product P
+                      WHERE P.product_type IN ('RM','Raw Material') AND P.status='Active'
+                        AND ABS(CAST(P.size AS DECIMAL(10,3)) - ?) < 0.006";
             $args_p = array($wire_dia_mm);
             if ($material_type !== '') {
-                $sql_p .= " AND UPPER(name) LIKE ?";
+                $sql_p .= " AND UPPER(P.name) LIKE ?";
                 $args_p[] = $material_type . '%';
             }
-            $pr = $this->db->query($sql_p . " LIMIT 1", $args_p)->row_array();
+            $sql_p .= " ORDER BY (wip_wt + st_wt) DESC, P.product_id ASC LIMIT 1";
+            $pr = $this->db->query($sql_p, $args_p)->row_array();
             if (!empty($pr['product_id'])) $rm_product_id = intval($pr['product_id']);
         }
         if ($rm_product_id <= 0) return array();
 
+        $rm_prod_name = '';
+        if ($this->has_table('product')) {
+            $pr_n = $this->db->select('name')->get_where('product', array('product_id' => $rm_product_id))->row_array();
+            if (!empty($pr_n['name'])) $rm_prod_name = trim((string)$pr_n['name']);
+        }
+
         $lots = array();
         $norm_key = function($ln) {
             $s = strtoupper(trim((string)$ln));
-            return $s !== '' ? $s : '__BLANK__';
+            return $s !== '' ? $s : '__UNLOTTED__';
+        };
+        $make_empty_lot = function($ln) use ($rm_product_id) {
+            return array(
+                'lot_no'           => $ln !== '' ? $ln : 'Floor/Store Stock',
+                'rm_product_id'    => $rm_product_id,
+                'store_avail_kg'   => 0.0,
+                'store_avail_pkg'  => 0,
+                'wip_issued_kg'    => 0.0,
+                'wip_avail_kg'     => 0.0,
+                'rm_qc_id'         => 0,
+                'rm_qc_no'         => '',
+                'invoice_no'       => '',
+                'supplier_name'    => '',
+                'tested_coils'     => 0,
+                'total_coils'      => 0,
+                'avg_dia_mm'       => 0.0,
+                'avg_bl_kgf'       => 0.0,
+                'avg_uts_kgf_mm2'  => 0.0,
+                'avg_uts_mpa'      => 0.0,
+                'avg_zinc_gm2'     => 0.0,
+                'avg_torsion'      => 0.0,
+                'spec_uts_min_kgf' => 0.0,
+                'qc_status'        => '',
+            );
         };
 
-        // 1. Live Store Lot-wise balances from product_stock
+        // 1. Live Store Lot-wise balances from product_stock (including un-lotted rows when recive_stock_level > 0)
         if ($this->has_table('product_stock')) {
             $ps_rows = $this->db->query("
-                SELECT lotno, SUM(CAST(recive_stock_level AS DECIMAL(14,2))) AS store_kg, SUM(CAST(pkg AS DECIMAL(14,0))) AS store_pkg
+                SELECT TRIM(COALESCE(lotno,'')) AS lotno,
+                       SUM(CAST(recive_stock_level AS DECIMAL(14,2))) AS store_kg,
+                       SUM(CAST(pkg AS DECIMAL(14,0))) AS store_pkg
                 FROM product_stock
-                WHERE product_id = ? AND TRIM(COALESCE(lotno,'')) != ''
-                GROUP BY TRIM(lotno)
+                WHERE product_id = ? AND (TRIM(COALESCE(lotno,'')) != '' OR CAST(recive_stock_level AS DECIMAL(14,2)) > 0)
+                GROUP BY TRIM(COALESCE(lotno,''))
             ", array($rm_product_id))->result_array();
             foreach ($ps_rows as $ps) {
                 $ln = trim((string)$ps['lotno']);
                 $k = $norm_key($ln);
-                $lots[$k] = array(
-                    'lot_no'           => $ln,
-                    'rm_product_id'    => $rm_product_id,
-                    'store_avail_kg'   => round(floatval($ps['store_kg']), 2),
-                    'store_avail_pkg'  => intval($ps['store_pkg']),
-                    'wip_issued_kg'    => 0.0,
-                    'wip_avail_kg'     => 0.0,
-                    'rm_qc_id'         => 0,
-                    'rm_qc_no'         => '',
-                    'invoice_no'       => '',
-                    'supplier_name'    => '',
-                    'tested_coils'     => 0,
-                    'total_coils'      => 0,
-                    'avg_dia_mm'       => 0.0,
-                    'avg_bl_kgf'       => 0.0,
-                    'avg_uts_kgf_mm2'  => 0.0,
-                    'avg_uts_mpa'      => 0.0,
-                    'avg_zinc_gm2'     => 0.0,
-                    'avg_torsion'      => 0.0,
-                    'spec_uts_min_kgf' => 0.0,
-                    'qc_status'        => '',
-                );
+                if (!isset($lots[$k])) $lots[$k] = $make_empty_lot($ln);
+                $lots[$k]['store_avail_kg']  = round(floatval($ps['store_kg']), 2);
+                $lots[$k]['store_avail_pkg'] = intval($ps['store_pkg']);
             }
         }
 
-        // 2. WIP Issued by Lot from indent_store_req_details + live WIP balance from stock
+        // 2. WIP Issued by Lot from indent_store_req_details + live WIP balance from stock (creating lot entry even if Store balance is 0 or lot_no was blank!)
         if ($this->has_table('indent_store_req_details')) {
             $is_rows = $this->db->query("
-                SELECT TRIM(D.lotno) AS lotno, SUM(CAST(D.issuequnt AS DECIMAL(14,2))) AS iss_kg
+                SELECT TRIM(COALESCE(D.lotno,'')) AS lotno, SUM(CAST(D.issuequnt AS DECIMAL(14,2))) AS iss_kg
                 FROM indent_store_req_details D
                 INNER JOIN indent_store_req R ON R.indent_store_req_id = D.indent_store_req_id
-                WHERE D.product_id = ? AND TRIM(COALESCE(D.lotno,'')) != '' AND COALESCE(R.stage, 0) != 3
-                GROUP BY TRIM(D.lotno)
+                WHERE D.product_id = ? AND CAST(D.issuequnt AS DECIMAL(14,2)) > 0 AND COALESCE(R.stage, 0) != 9
+                GROUP BY TRIM(COALESCE(D.lotno,''))
             ", array($rm_product_id))->result_array();
             foreach ($is_rows as $ir) {
                 $ln = trim((string)$ir['lotno']);
                 $k = $norm_key($ln);
-                if (!isset($lots[$k])) {
-                    $lots[$k] = array(
-                        'lot_no' => $ln, 'rm_product_id' => $rm_product_id,
-                        'store_avail_kg' => 0.0, 'store_avail_pkg' => 0,
-                        'wip_issued_kg' => 0.0, 'wip_avail_kg' => 0.0,
-                        'rm_qc_id' => 0, 'rm_qc_no' => '', 'invoice_no' => '', 'supplier_name' => '',
-                        'tested_coils' => 0, 'total_coils' => 0, 'avg_dia_mm' => 0.0, 'avg_bl_kgf' => 0.0,
-                        'avg_uts_kgf_mm2' => 0.0, 'avg_uts_mpa' => 0.0, 'avg_zinc_gm2' => 0.0,
-                        'avg_torsion' => 0.0, 'spec_uts_min_kgf' => 0.0, 'qc_status' => '',
-                    );
-                }
+                if (!isset($lots[$k])) $lots[$k] = $make_empty_lot($ln);
                 $lots[$k]['wip_issued_kg'] = round(floatval($ir['iss_kg']), 2);
             }
         }
         if ($this->has_table('stock')) {
-            $st_rows = $this->db->query("
+            $st_sql = "
                 SELECT TRIM(COALESCE(lot_no,'')) AS lot_no, SUM(CAST(weight AS DECIMAL(14,2))) AS wip_kg
                 FROM stock
-                WHERE stock_dept = 'WIP' AND product_id = ?
+                WHERE stock_dept = 'WIP' AND CAST(weight AS DECIMAL(14,2)) > 0.01
+                  AND (product_id = ?" . ($rm_prod_name !== '' ? " OR (COALESCE(product_id,0) = 0 AND UPPER(TRIM(spec_label)) = UPPER(TRIM(?)))" : "") . ")
                 GROUP BY TRIM(COALESCE(lot_no,''))
-            ", array($rm_product_id))->result_array();
+            ";
+            $st_args = $rm_prod_name !== '' ? array($rm_product_id, $rm_prod_name) : array($rm_product_id);
+            $st_rows = $this->db->query($st_sql, $st_args)->result_array();
+            $unlotted_wip = 0.0;
             foreach ($st_rows as $sr) {
                 $ln = trim((string)$sr['lot_no']);
-                if ($ln === '') continue;
-                $k = $norm_key($ln);
-                if (isset($lots[$k])) {
-                    $lots[$k]['wip_avail_kg'] = max(0.0, round(floatval($sr['wip_kg']), 2));
+                $wkg = max(0.0, round(floatval($sr['wip_kg']), 2));
+                if ($wkg <= 0) continue;
+                if ($ln !== '') {
+                    $k = $norm_key($ln);
+                    if (!isset($lots[$k])) $lots[$k] = $make_empty_lot($ln);
+                    $lots[$k]['wip_avail_kg'] = round($lots[$k]['wip_avail_kg'] + $wkg, 2);
+                } else {
+                    $unlotted_wip += $wkg;
+                }
+            }
+            if ($unlotted_wip > 0) {
+                // If there is exactly 1 named lot that was issued, attach un-lotted WIP balance to it; otherwise keep Floor/Store Stock entry visible!
+                $named_keys = array_values(array_filter(array_keys($lots), function($x) { return $x !== '__UNLOTTED__'; }));
+                if (count($named_keys) === 1 && $lots[$named_keys[0]]['wip_avail_kg'] <= 0) {
+                    $lots[$named_keys[0]]['wip_avail_kg'] = round($unlotted_wip, 2);
+                } else {
+                    if (!isset($lots['__UNLOTTED__'])) $lots['__UNLOTTED__'] = $make_empty_lot('');
+                    $lots['__UNLOTTED__']['wip_avail_kg'] = round($lots['__UNLOTTED__']['wip_avail_kg'] + $unlotted_wip, 2);
                 }
             }
         }
@@ -2628,15 +2655,7 @@ class Traceabilitymodel extends CI_Model
                 if ($ln === '') $ln = $qr['rm_qc_no'];
                 $k = $norm_key($ln);
                 if (!isset($lots[$k])) {
-                    $lots[$k] = array(
-                        'lot_no' => $ln, 'rm_product_id' => $rm_product_id,
-                        'store_avail_kg' => 0.0, 'store_avail_pkg' => 0,
-                        'wip_issued_kg' => 0.0, 'wip_avail_kg' => 0.0,
-                        'rm_qc_id' => 0, 'rm_qc_no' => '', 'invoice_no' => '', 'supplier_name' => '',
-                        'tested_coils' => 0, 'total_coils' => 0, 'avg_dia_mm' => 0.0, 'avg_bl_kgf' => 0.0,
-                        'avg_uts_kgf_mm2' => 0.0, 'avg_uts_mpa' => 0.0, 'avg_zinc_gm2' => 0.0,
-                        'avg_torsion' => 0.0, 'spec_uts_min_kgf' => 0.0, 'qc_status' => '',
-                    );
+                    $lots[$k] = $make_empty_lot($ln);
                 }
                 $uts_kgf = round(floatval($qr['avg_uts_kgf'] ?? 0), 2);
                 $uts_mpa = round(floatval($qr['avg_uts_mpa'] ?? 0), 1);
@@ -2657,6 +2676,11 @@ class Traceabilitymodel extends CI_Model
                 $lots[$k]['spec_uts_min_kgf'] = round(floatval($qr['uts_min_kgf'] ?? 0), 1);
                 $lots[$k]['qc_status']        = (string)($qr['overall_status'] ?: 'Pass');
             }
+        }
+
+        // Drop empty __UNLOTTED__ placeholder if it has 0 store & 0 wip stock
+        if (isset($lots['__UNLOTTED__']) && ($lots['__UNLOTTED__']['store_avail_kg'] + $lots['__UNLOTTED__']['wip_avail_kg']) <= 0.01) {
+            unset($lots['__UNLOTTED__']);
         }
 
         $out = array_values($lots);
