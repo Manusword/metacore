@@ -17,6 +17,30 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
 .mc-badge.green { background:var(--erp-green-soft); color:var(--erp-green); }
 .mc-badge.amber { background:var(--erp-amber-soft); color:var(--erp-amber); }
 .mc-badge.red { background:var(--erp-red-soft); color:var(--erp-red); }
+.capa-act-grid {
+    display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:3px; min-width:152px; max-width:168px;
+}
+.capa-act-btn {
+    display:inline-flex; align-items:center; justify-content:center; gap:3px;
+    padding:3px 6px; border-radius:5px; font-size:10.5px; font-weight:700; line-height:1.25;
+    border:1px solid var(--erp-border-strong); background:var(--erp-surface-2);
+    color:var(--erp-text-strong) !important; text-decoration:none !important; cursor:pointer;
+    white-space:nowrap; transition:all 0.14s ease;
+}
+.capa-act-btn:hover { filter:brightness(1.08); transform:translateY(-0.5px); }
+.capa-act-btn.edit { border-color:rgba(100,116,139,0.55); background:rgba(100,116,139,0.12); }
+.capa-act-btn.pdf  { border-color:rgba(14,165,233,0.5); background:rgba(14,165,233,0.12); color:#0284c7 !important; }
+.capa-act-btn.why  { border-color:rgba(245,158,11,0.55); background:rgba(245,158,11,0.14); color:#b45309 !important; }
+.capa-act-btn.fish { border-color:rgba(99,102,241,0.5); background:rgba(99,102,241,0.12); color:#4f46e5 !important; }
+.capa-act-btn.trc  { border-color:rgba(6,182,212,0.5); background:rgba(6,182,212,0.12); color:#0891b2 !important; }
+.capa-act-btn.cls  { border-color:rgba(22,163,74,0.55); background:rgba(22,163,74,0.14); color:#15803d !important; }
+html[data-theme="dark"] .capa-act-btn.pdf  { color:#38bdf8 !important; }
+html[data-theme="dark"] .capa-act-btn.why  { color:#fbbf24 !important; }
+html[data-theme="dark"] .capa-act-btn.fish { color:#818cf8 !important; }
+html[data-theme="dark"] .capa-act-btn.trc  { color:#22d3ee !important; }
+html[data-theme="dark"] .capa-act-btn.cls  { color:#4ade80 !important; }
+.capa-txt-cell { min-width:190px; max-width:290px; font-size:12px; line-height:1.4; vertical-align:top !important; }
+.capa-txt-sub { font-size:11px; color:var(--erp-text-muted); margin-top:3px; line-height:1.35; }
 </style>
 
 <div class="mc-mod">
@@ -105,49 +129,99 @@ foreach ($capas as $c) { if ($c['status'] === 'Closed') $closed_c++; else { $ope
     <div class="mc-card">
         <div style="overflow-x:auto;">
             <table class="mc-tbl">
-                <thead><tr><th>CAPA No</th><th>Date</th><th>Customer & Product</th><th>Defect & Severity</th><th>Root Cause / Action</th><th>Target / Owner</th><th>Status</th><th>Actions</th></tr></thead>
+                <thead>
+                    <tr>
+                        <th style="white-space:nowrap;">CAPA No &amp; Date</th>
+                        <th>Customer &amp; Product</th>
+                        <th>Defect &amp; Severity</th>
+                        <th>Root Cause (D4)</th>
+                        <th>Corrective Action (D5)</th>
+                        <th style="white-space:nowrap;">Target / Owner</th>
+                        <th>Status</th>
+                        <th style="width:162px; text-align:center;">Actions</th>
+                    </tr>
+                </thead>
                 <tbody>
                     <?php if (empty($capas)): ?>
                         <tr><td colspan="8" style="text-align:center; padding:18px; color:var(--erp-text-muted);">Zero customer complaints recorded. Log any OEM quality issue above for ISO 8D traceability.</td></tr>
                     <?php else: foreach ($capas as $c):
                         $scls = $c['severity'] === 'Critical' ? 'red' : ($c['severity'] === 'Major' ? 'amber' : 'green');
                         $is_open = ($c['status'] !== 'Closed');
-                        $miss_d3 = ($is_open && trim((string)($c['d3_containment'] ?? '')) === '');
-                        $miss_d4 = ($is_open && trim((string)($c['d4_root_cause'] ?? '')) === '');
-                        $miss_d5 = ($is_open && trim((string)($c['d5_corrective_action'] ?? '')) === '');
+                        $d2_txt = trim((string)($c['d2_problem_desc'] ?? ''));
+                        $d3_txt = trim((string)($c['d3_containment'] ?? ''));
+                        $d4_txt = trim((string)($c['d4_root_cause'] ?? ''));
+                        $d5_txt = trim((string)($c['d5_corrective_action'] ?? ''));
+                        $d6_txt = trim((string)($c['d6_preventive_action'] ?? ''));
+                        $miss_d3 = ($is_open && $d3_txt === '');
+                        $miss_d4 = ($is_open && $d4_txt === '');
+                        $miss_d5 = ($is_open && $d5_txt === '');
                         $is_over = ($is_open && !empty($c['target_close_date']) && $c['target_close_date'] < date('Y-m-d'));
-                        $prob_lbl = trim((string)($c['d2_problem_desc'] ?? '')) ?: trim((string)($c['defect_category'] ?? ''));
+                        $prob_lbl = $d2_txt ?: trim((string)($c['defect_category'] ?? ''));
                     ?>
                         <tr<?php if ($miss_d4 || $miss_d5 || $is_over) echo ' style="border-left:3px solid #d97706;"'; ?>>
-                            <td><b><?php echo htmlspecialchars($c['capa_no']); ?></b></td>
-                            <td><?php echo htmlspecialchars($c['complaint_date']); ?></td>
-                            <td><b><?php echo htmlspecialchars($c['customer_name']); ?></b><br><small><?php echo htmlspecialchars($c['product_name'] . ' ' . $c['grade_name']); ?><?php if (!empty($c['spool_batch_no'])): ?> • <b style="color:var(--erp-cyan);">Spool: <?php echo htmlspecialchars($c['spool_batch_no']); ?></b><?php endif; ?></small></td>
-                            <td><?php echo htmlspecialchars($c['defect_category']); ?><br><span class="mc-badge <?php echo $scls; ?>"><?php echo htmlspecialchars($c['severity']); ?></span></td>
-                            <td style="max-width:260px;">
-                                <small><?php echo htmlspecialchars($c['d4_root_cause'] ?: ($c['d2_problem_desc'] ?: '—')); ?></small>
-                                <?php if ($miss_d3 || $miss_d4 || $miss_d5): ?>
-                                    <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px;">
-                                        <?php if ($miss_d3): ?><span class="mc-badge amber">&#9888; D3 Containment Pending</span><?php endif; ?>
-                                        <?php if ($miss_d4): ?><span class="mc-badge red">&#9888; D4 Root Cause Missing</span><?php endif; ?>
-                                        <?php if ($miss_d5): ?><span class="mc-badge amber">&#9888; D5 Action Missing</span><?php endif; ?>
-                                    </div>
-                                <?php endif; ?>
+                            <td style="white-space:nowrap;">
+                                <b><?php echo htmlspecialchars($c['capa_no']); ?></b>
+                                <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($c['complaint_date']); ?></div>
                             </td>
                             <td>
+                                <b><?php echo htmlspecialchars($c['customer_name']); ?></b>
+                                <div style="font-size:11.5px; color:var(--erp-text-muted);">
+                                    <?php echo htmlspecialchars(trim($c['product_name'] . ' ' . $c['grade_name'])); ?>
+                                    <?php if (!empty($c['spool_batch_no'])): ?>
+                                        &bull; <b style="color:var(--erp-cyan);">Spool: <?php echo htmlspecialchars($c['spool_batch_no']); ?></b>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
+                            <td>
+                                <div style="font-weight:600;"><?php echo htmlspecialchars($c['defect_category']); ?></div>
+                                <span class="mc-badge <?php echo $scls; ?>"><?php echo htmlspecialchars($c['severity']); ?></span>
+                            </td>
+                            <td class="capa-txt-cell">
+                                <?php if ($d4_txt !== ''): ?>
+                                    <div style="color:var(--erp-text-strong); font-weight:600;"><?php echo htmlspecialchars($d4_txt); ?></div>
+                                <?php elseif ($miss_d4): ?>
+                                    <span class="mc-badge red">&#9888; D4 Root Cause Missing</span>
+                                <?php else: ?>
+                                    <span style="color:var(--erp-text-muted);">—</span>
+                                <?php endif; ?>
+                                <?php if ($d2_txt !== ''): ?>
+                                    <div class="capa-txt-sub"><b>D2 Problem:</b> <?php echo htmlspecialchars($d2_txt); ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="capa-txt-cell">
+                                <?php if ($d5_txt !== ''): ?>
+                                    <div style="color:var(--erp-text-strong); font-weight:600;"><?php echo htmlspecialchars($d5_txt); ?></div>
+                                <?php elseif ($miss_d5): ?>
+                                    <span class="mc-badge amber">&#9888; D5 Action Missing</span>
+                                <?php else: ?>
+                                    <span style="color:var(--erp-text-muted);">—</span>
+                                <?php endif; ?>
+                                <?php if ($d3_txt !== ''): ?>
+                                    <div class="capa-txt-sub"><b>D3 Contain:</b> <?php echo htmlspecialchars($d3_txt); ?></div>
+                                <?php elseif ($miss_d3): ?>
+                                    <div style="margin-top:4px;"><span class="mc-badge amber">&#9888; D3 Containment Pending</span></div>
+                                <?php endif; ?>
+                                <?php if ($d6_txt !== ''): ?>
+                                    <div class="capa-txt-sub"><b>D6 Prevent:</b> <?php echo htmlspecialchars($d6_txt); ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td style="white-space:nowrap;">
                                 <?php echo htmlspecialchars($c['target_close_date']); ?>
-                                <?php if ($is_over): ?><span class="mc-badge red">&#9888; Overdue</span><?php endif; ?>
-                                <br><small><?php echo htmlspecialchars($c['owner_name']); ?></small>
+                                <?php if ($is_over): ?><div><span class="mc-badge red">&#9888; Overdue</span></div><?php endif; ?>
+                                <div style="font-size:11px; color:var(--erp-text-muted);"><?php echo htmlspecialchars($c['owner_name']); ?></div>
                             </td>
                             <td><span class="mc-badge <?php echo $c['status'] === 'Closed' ? 'green' : 'amber'; ?>"><?php echo htmlspecialchars($c['status']); ?></span></td>
-                            <td style="white-space:nowrap;">
-                                <button type="button" class="btn btn-xs btn-secondary" onclick='openEditCapaModal(<?php echo htmlspecialchars(json_encode($c), ENT_QUOTES); ?>)'>✏ Edit</button>
-                                <button type="button" class="btn btn-xs btn-warning" onclick='openWhyWhyModal("capa", <?php echo intval($c["id"]); ?>, <?php echo json_encode($prob_lbl); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🔍 5-Why</button>
-                                <button type="button" class="btn btn-xs btn-outline-primary" onclick='openFishboneModal(<?php echo intval($c["id"]); ?>, <?php echo json_encode($prob_lbl); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)'>🐟 Fishbone</button>
-                                <button type="button" class="btn btn-xs btn-info" onclick="openCapaTrace(<?php echo intval($c['id']); ?>, '', '', '', '')">🔍 Trace Prod &amp; QC</button>
-                                <a class="btn btn-xs btn-outline-info" target="_blank" href="<?php echo base_url('index.php/Governance/capa_print/' . $c['id']); ?>">🖨 8D PDF</a>
-                                <?php if ($c['status'] !== 'Closed'): ?>
-                                    <button type="button" class="btn btn-xs btn-success" onclick="closeCapa(<?php echo $c['id']; ?>)">✓ Close</button>
-                                <?php endif; ?>
+                            <td>
+                                <div class="capa-act-grid">
+                                    <button type="button" class="capa-act-btn edit" onclick='openEditCapaModal(<?php echo htmlspecialchars(json_encode($c), ENT_QUOTES); ?>)' title="Edit 8D CAPA">✏ Edit</button>
+                                    <a class="capa-act-btn pdf" target="_blank" href="<?php echo base_url('index.php/Governance/capa_print/' . $c['id']); ?>" title="Print ISO 8D PDF Report">🖨 8D PDF</a>
+                                    <button type="button" class="capa-act-btn why" onclick='openWhyWhyModal("capa", <?php echo intval($c["id"]); ?>, <?php echo json_encode($prob_lbl); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)' title="Open 5-Why Root Cause Analysis">🔍 5-Why</button>
+                                    <button type="button" class="capa-act-btn fish" onclick='openFishboneModal(<?php echo intval($c["id"]); ?>, <?php echo json_encode($prob_lbl); ?>, <?php echo json_encode($c["product_name"] ?? ""); ?>)' title="Open 6M Fishbone Diagram">🐟 Fishbone</button>
+                                    <button type="button" class="capa-act-btn trc" <?php if ($c['status'] === 'Closed') echo 'style="grid-column:1 / -1;"'; ?> onclick="openCapaTrace(<?php echo intval($c['id']); ?>, '', '', '', '')" title="Trace Production, QC &amp; Neighboring Bobbins">🔗 Trace</button>
+                                    <?php if ($c['status'] !== 'Closed'): ?>
+                                        <button type="button" class="capa-act-btn cls" onclick="closeCapa(<?php echo $c['id']; ?>)" title="Mark CAPA Closed">✓ Close</button>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; endif; ?>
