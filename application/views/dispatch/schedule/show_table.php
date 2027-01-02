@@ -620,6 +620,7 @@ ksort($grade_summary);
                 <div class="scht-po-hdr">
                     <div>
                         <span style="font-family:monospace; font-size:13.5px; font-weight:800; color:#e37209;">📄 <?php echo ($pnode['raw_po_no'] !== '') ? ('PO #' . htmlspecialchars($pnode['po_no'])) : ('Order #' . intval($pnode['schedule_id'])); ?></span>
+                        <span style="display:inline-flex; align-items:center; gap:4px; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; background:var(--erp-accent-soft); color:var(--erp-text-strong); border:1px solid var(--erp-border);">🏢 <?php echo htmlspecialchars($pnode['cname']); ?></span>
                         <?php if ($pnode['raw_po_no'] === '') { ?>
                             <span class="scht-warn-badge scht-warn-red" style="margin-left:6px;" title="Customer PO No. was left blank — click Edit PO to attach Customer PO">⚠ PO No Blank</span>
                         <?php } elseif (preg_match('/^SO-\d{8}/i', $pnode['raw_po_no'])) { ?>
