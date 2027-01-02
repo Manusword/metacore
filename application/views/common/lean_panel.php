@@ -151,6 +151,7 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
             <table class="table table-sm table-bordered mb-0" style="font-size:11.5px;">
                 <thead style="background:var(--erp-surface-2);">
                     <tr>
+                        <th class="text-center" style="width:40px;">S.No.</th>
                         <th>Customer / PO</th>
                         <th>Product</th>
                         <th class="text-right">Pend (Kg)</th>
@@ -165,12 +166,13 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
                 </thead>
                 <tbody>
                 <?php if (empty($orders)): ?>
-                    <tr><td colspan="10" class="text-center text-muted" style="padding:14px;">No pending customer orders found.</td></tr>
-                <?php else: foreach ($orders as $or):
+                    <tr><td colspan="11" class="text-center text-muted" style="padding:14px;">No pending customer orders found.</td></tr>
+                <?php else: $o_sno = 1; foreach ($orders as $or):
                     $pcls = ($or['pace'] === 'BOTTLENECK') ? 'ln-b-bad' : (($or['pace'] === 'TIGHT') ? 'ln-b-warn' : 'ln-b-ok');
                     $rcls = ($or['due_risk'] === 'OVERDUE' || $or['due_risk'] === 'AT RISK') ? 'ln-b-bad' : 'ln-b-ok';
                 ?>
                     <tr>
+                        <td class="text-center" style="color:var(--erp-text-muted); font-weight:700;"><?php echo $o_sno++; ?></td>
                         <td><strong><?php echo htmlspecialchars($or['customer_name']); ?></strong><br><small class="text-muted">PO: <?php echo htmlspecialchars($or['customer_po']); ?></small></td>
                         <td><?php echo htmlspecialchars($or['product_name']); ?></td>
                         <td class="text-right"><strong><?php echo number_format($or['rem_kg'], 1); ?></strong></td>
@@ -189,6 +191,7 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
             <table class="table table-sm table-bordered mb-0" style="font-size:11.5px;">
                 <thead style="background:var(--erp-surface-2);">
                     <tr>
+                        <th class="text-center" style="width:40px;">S.No.</th>
                         <th>Plan / Spec</th>
                         <th>Machine(s)</th>
                         <th class="text-right">Bal (Kg)</th>
@@ -203,12 +206,13 @@ $bal_col = ($bal_eff >= 75) ? '#16a34a' : (($bal_eff >= 50) ? '#d97706' : '#dc26
                 </thead>
                 <tbody>
                 <?php if (empty($plans)): ?>
-                    <tr><td colspan="10" class="text-center text-muted" style="padding:14px;">No active production plans found.</td></tr>
-                <?php else: foreach ($plans as $pr):
+                    <tr><td colspan="11" class="text-center text-muted" style="padding:14px;">No active production plans found.</td></tr>
+                <?php else: $p_sno = 1; foreach ($plans as $pr):
                     $pcls = ($pr['pace'] === 'BOTTLENECK') ? 'ln-b-bad' : (($pr['pace'] === 'TIGHT') ? 'ln-b-warn' : 'ln-b-ok');
                     $rcls = ($pr['due_risk'] === 'OVERDUE' || $pr['due_risk'] === 'AT RISK') ? 'ln-b-bad' : 'ln-b-ok';
                 ?>
                     <tr>
+                        <td class="text-center" style="color:var(--erp-text-muted); font-weight:700;"><?php echo $p_sno++; ?></td>
                         <td><strong><?php echo htmlspecialchars($pr['plan_code']); ?></strong> &bull; <?php echo htmlspecialchars($pr['spec_label']); ?><br><small class="text-muted"><?php echo htmlspecialchars($pr['status'] . ' • ' . $pr['priority']); ?></small></td>
                         <td><?php echo htmlspecialchars($pr['mc_label']); ?><?php if ($pr['rec_machines'] > 1): ?><br><small style="color:#d97706;font-weight:700;">Rec: <?php echo $pr['rec_machines']; ?> M/Cs</small><?php endif; ?></td>
                         <td class="text-right"><strong><?php echo number_format($pr['rem_kg'], 1); ?></strong></td>
