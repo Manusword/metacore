@@ -814,11 +814,46 @@ ksort($grade_summary);
                                       title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($pg['pname']); ?></span>
                             </div>
                             <?php
+                            $pg_prio = $pg['top_prio'] ?: 'Normal';
+                            $pg_prio_st = 'background:rgba(148,163,184,0.16); color:var(--erp-text-label); border:1px solid rgba(148,163,184,0.38);';
+                            if ($pg_prio === 'Urgent') {
+                                $pg_prio_st = 'background:var(--erp-red-soft,rgba(239,68,68,0.16)); color:var(--erp-red,#dc2626); border:1px solid rgba(239,68,68,0.45);';
+                            } elseif ($pg_prio === 'High') {
+                                $pg_prio_st = 'background:var(--erp-amber-soft,rgba(245,158,11,0.16)); color:var(--erp-amber,#b45309); border:1px solid rgba(217,119,6,0.45);';
+                            } elseif ($pg_prio === 'Normal') {
+                                $pg_prio_st = 'background:rgba(2,132,199,0.12); color:var(--erp-cyan,#0369a1); border:1px solid rgba(2,132,199,0.35);';
+                            }
+                            $pg_due_html = '';
+                            if (!empty($pg['earliest_due']) && $pg['earliest_due'] !== '0000-00-00') {
+                                $ed_ymd = date('Y-m-d', strtotime($pg['earliest_due']));
+                                $ed_diff = (int)round((strtotime($ed_ymd) - strtotime($today_ymd)) / 86400);
+                                $ed_lbl = date('d M Y', strtotime($ed_ymd));
+                                if ($ed_diff < 0) {
+                                    $ed_st = 'background:var(--erp-red-soft,rgba(239,68,68,0.16)); color:var(--erp-red,#dc2626); border:1px solid rgba(239,68,68,0.42);';
+                                    $ed_txt = 'Overdue ' . abs($ed_diff) . 'd (' . $ed_lbl . ')';
+                                } elseif ($ed_diff === 0) {
+                                    $ed_st = 'background:rgba(234,88,12,0.16); color:var(--erp-accent-text,#c2410c); border:1px solid rgba(234,88,12,0.42);';
+                                    $ed_txt = 'Due Today (' . $ed_lbl . ')';
+                                } elseif ($ed_diff <= 3) {
+                                    $ed_st = 'background:var(--erp-amber-soft,rgba(245,158,11,0.18)); color:var(--erp-amber,#b45309); border:1px solid rgba(217,119,6,0.45);';
+                                    $ed_txt = 'Due in ' . $ed_diff . 'd (' . $ed_lbl . ')';
+                                } else {
+                                    $ed_st = 'background:var(--erp-green-soft,rgba(34,197,94,0.13)); color:var(--erp-green,#15803d); border:1px solid rgba(22,163,74,0.35);';
+                                    $ed_txt = 'Due: ' . $ed_lbl . ' (' . $ed_diff . 'd)';
+                                }
+                                $pg_due_html = '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; ' . $ed_st . '">' . $ed_txt . '</span>';
+                            }
+                            ?>
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-top:3px;">
+                                <?php echo $pg_due_html; ?>
+                                <span style="display:inline-block; padding:1px 7px; border-radius:999px; font-size:10px; font-weight:800; <?php echo $pg_prio_st; ?>"><?php echo htmlspecialchars($pg_prio); ?></span>
+                            </div>
+                            <?php
                             $pg_des = isset($design_by_key[$pg['product_id'] . '_' . $pg['grade_id']])
                                 ? $design_by_key[$pg['product_id'] . '_' . $pg['grade_id']]
                                 : (isset($design_by_prod[$pg['product_id']]) ? $design_by_prod[$pg['product_id']] : null);
                             if (!empty($pg_des)) { ?>
-                                <div style="margin-top:2px;">
+                                <div style="margin-top:3px;">
                                     <a href="javascript:void(0)" class="scht-des-pill"
                                        onclick="openProductDesignModal(<?php echo intval($pg_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($pg_des['design_code'] . ' • ' . $pg['pname'])); ?>')"
                                        title="Click to view Product Design / BOM">
@@ -826,10 +861,7 @@ ksort($grade_summary);
                                     </a>
                                 </div>
                             <?php } else { ?>
-                                <div style="margin-top:2px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
-                            <?php } ?>
-                            <?php if (!empty($pg['earliest_due'])) { ?>
-                                <div style="font-size:10.5px; color:var(--erp-text-muted);">Earliest Due: <b><?php echo date('d M Y', strtotime($pg['earliest_due'])); ?></b> &bull; Top: <b><?php echo htmlspecialchars($pg['top_prio']); ?></b></div>
+                                <div style="margin-top:3px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
                             <?php } ?>
                         </td>
                         <td class="text-center">
