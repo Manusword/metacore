@@ -457,11 +457,11 @@ if (!function_exists('rp_packing_badge')) {
                     <span style="background:#dc2626; color:#fff; padding:1px 6px; border-radius:999px; font-size:10px; margin-left:4px;"><?php echo $shortage_items_cnt; ?> Need Plan</span>
                 <?php } ?>
             </button>
-            <button type="button" class="rp-tab-btn" id="rp_tab_fg" onclick="switchRpTab('fg')" style="border-color:rgba(22,163,74,0.45);">
-                &#9733; FG Plans (<?php echo count($fg_plans_only); ?>)
-            </button>
             <button type="button" class="rp-tab-btn" id="rp_tab_tracker" onclick="switchRpTab('tracker')">
                 2. All Plans Tracker (<?php echo $kpi_active; ?>)
+            </button>
+            <button type="button" class="rp-tab-btn" id="rp_tab_fg" onclick="switchRpTab('fg')" style="border-color:rgba(22,163,74,0.45);">
+                &#9733; FG Plans (<?php echo count($fg_plans_only); ?>)
             </button>
             <button type="button" class="rp-tab-btn" id="rp_tab_kanban" onclick="switchRpTab('kanban')">
                 3. Assign Machines (Kanban)
