@@ -3158,4 +3158,250 @@ class Dispatch extends CI_Controller {
 		echo json_encode(array('status' => 'ok', 'value' => $clean_val));
 	}
 
+	// Quick Customer Contact & Pending Orders Popup (used on Dispatch/schedule_list)
+	public function customer_quick_info()
+	{
+		$cid = intval($this->input->get_post('customer_id'));
+		if ($cid <= 0) {
+			echo '<div class="p-3 text-danger">Invalid Customer ID.</div>';
+			return;
+		}
+		$c = $this->db->where('id', $cid)->get('customer')->row_array();
+		if (empty($c)) {
+			echo '<div class="p-3 text-danger">Customer record not found.</div>';
+			return;
+		}
+		$pending_rows = $this->db->query("
+			SELECT B.schedule_id, B.customer_po, B.customer_po_date, A.to_date,
+			       P.name AS pname, G.name AS grade_name,
+			       CAST(COALESCE(NULLIF(A.order_qty,''),'0') AS DECIMAL(12,2)) AS order_qty,
+			       CAST(COALESCE(NULLIF(A.send_qty,''),'0') AS DECIMAL(12,2)) AS send_qty
+			FROM customer_schedule_details A
+			INNER JOIN customer_schedule B ON B.schedule_id = A.schedule_id
+			LEFT JOIN product P ON P.product_id = A.product_id
+			LEFT JOIN product_grade G ON G.id = A.product_grade
+			WHERE B.status = 'Active' AND B.customer_id = ?
+			  AND CAST(COALESCE(NULLIF(A.order_qty,''),'0') AS DECIMAL(12,2)) > CAST(COALESCE(NULLIF(A.send_qty,''),'0') AS DECIMAL(12,2))
+			ORDER BY A.to_date ASC, B.schedule_id DESC
+			LIMIT 15
+		", array($cid))->result_array();
+
+		$phone_primary = trim((string)($c['con_mob1'] ?: $c['telphone']));
+		$wa_raw = preg_replace('/[^0-9]/', '', (string)($c['whatsapp_no'] ?: $phone_primary));
+		if (strlen($wa_raw) === 10) $wa_raw = '91' . $wa_raw;
+		$tel_clean = preg_replace('/[^0-9+]/', '', $phone_primary);
+
+		$h = '<div style="font-size:12.5px; color:var(--erp-text);">';
+		$h .= '<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2" style="border-bottom:1px solid var(--erp-border); gap:10px;">';
+		$h .= '<div>';
+		$h .= '<div style="font-size:16px; font-weight:800; color:var(--erp-text-strong);">' . htmlspecialchars($c['name']) . '</div>';
+		$sub_bits = array_filter(array($c['customer_code'] ? ('Code: ' . $c['customer_code']) : '', $c['area_location'], $c['city'], $c['state']));
+		if (!empty($sub_bits)) $h .= '<div style="font-size:11.5px; color:var(--erp-text-muted);">' . htmlspecialchars(implode(' • ', $sub_bits)) . '</div>';
+		$h .= '</div>';
+		$h .= '<div class="d-flex flex-wrap" style="gap:6px;">';
+		if ($tel_clean !== '') {
+			$h .= '<a href="tel:' . htmlspecialchars($tel_clean) . '" class="btn btn-sm font-weight-bold" style="background:#0284c7; color:#fff; border-radius:6px; font-size:11.5px; padding:4px 10px;">📞 Call ' . htmlspecialchars($phone_primary) . '</a>';
+		}
+		if ($wa_raw !== '') {
+			$wa_msg = rawurlencode('Hello ' . $c['name'] . ', regarding your pending Wire Rope / Strand order schedule.');
+			$h .= '<a href="https://wa.me/' . htmlspecialchars($wa_raw) . '?text=' . $wa_msg . '" target="_blank" class="btn btn-sm font-weight-bold" style="background:#16a34a; color:#fff; border-radius:6px; font-size:11.5px; padding:4px 10px;">💬 WhatsApp</a>';
+		}
+		$h .= '</div></div>';
+
+		$h .= '<div class="row">';
+		$h .= '<div class="col-md-6 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:10px 12px; height:100%;">';
+		$h .= '<div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text); margin-bottom:6px;">Contact Persons</div>';
+		$h .= '<div><b>Primary:</b> ' . htmlspecialchars($c['con_name1'] ?: '—') . ($c['designation1'] ? ' <span style="color:var(--erp-text-muted);">(' . htmlspecialchars($c['designation1']) . ')</span>' : '') . '</div>';
+		$h .= '<div><b>Mobile / Tel:</b> ' . ($tel_clean ? '<a href="tel:' . htmlspecialchars($tel_clean) . '" style="font-weight:700; color:var(--erp-cyan);">' . htmlspecialchars($phone_primary) . '</a>' : '—') . ($c['telphone'] && $c['telphone'] !== $phone_primary ? ' / ' . htmlspecialchars($c['telphone']) : '') . '</div>';
+		$h .= '<div><b>WhatsApp:</b> ' . htmlspecialchars($c['whatsapp_no'] ?: ($phone_primary ?: '—')) . '</div>';
+		$h .= '<div><b>Email:</b> ' . ($c['con_email1'] || $c['email'] ? '<a href="mailto:' . htmlspecialchars($c['con_email1'] ?: $c['email']) . '" style="color:var(--erp-cyan);">' . htmlspecialchars($c['con_email1'] ?: $c['email']) . '</a>' : '—') . '</div>';
+		if (!empty($c['con_name2']) || !empty($c['con_mob2'])) {
+			$h .= '<div class="mt-1 pt-1" style="border-top:1px dashed var(--erp-border);"><b>Secondary:</b> ' . htmlspecialchars($c['con_name2'] ?: '—') . ($c['con_mob2'] ? ' • <a href="tel:' . htmlspecialchars(preg_replace('/[^0-9+]/', '', $c['con_mob2'])) . '" style="color:var(--erp-cyan);">' . htmlspecialchars($c['con_mob2']) . '</a>' : '') . '</div>';
+		}
+		$h .= '</div></div>';
+
+		$h .= '<div class="col-md-6 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:10px 12px; height:100%;">';
+		$h .= '<div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text); margin-bottom:6px;">Commercial &amp; Address</div>';
+		$h .= '<div><b>GSTIN:</b> <span style="font-family:monospace; font-weight:700;">' . htmlspecialchars($c['gst_no'] ?: '—') . '</span></div>';
+		$h .= '<div><b>Payment Terms:</b> ' . htmlspecialchars($c['payment_terms'] ?: '—') . ($c['limit_of_days'] ? ' (' . intval($c['limit_of_days']) . ' Days)' : '') . '</div>';
+		$h .= '<div><b>Transporter:</b> ' . htmlspecialchars($c['transporter_name'] ?: '—') . '</div>';
+		$addr = trim(implode(', ', array_filter(array($c['address'], $c['city'], $c['state'], $c['zip']))));
+		$h .= '<div><b>Address:</b> <span style="color:var(--erp-text-muted);">' . htmlspecialchars($addr ?: '—') . '</span></div>';
+		$h .= '</div></div>';
+		$h .= '</div>';
+
+		if (!empty($pending_rows)) {
+			$h .= '<div class="mt-2"><div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text); margin-bottom:6px;">Pending Orders (' . count($pending_rows) . ')</div>';
+			$h .= '<div class="table-responsive"><table class="table table-sm table-bordered mb-0" style="font-size:11.5px;">';
+			$h .= '<thead><tr style="background:var(--erp-surface-2);"><th>PO No</th><th>Product</th><th class="text-center">Grade</th><th class="text-right">Pending (Kg)</th><th class="text-center">Due Date</th></tr></thead><tbody>';
+			foreach ($pending_rows as $pr) {
+				$rem = max(0, round(floatval($pr['order_qty']) - floatval($pr['send_qty']), 2));
+				$h .= '<tr>';
+				$h .= '<td><b>' . htmlspecialchars($pr['customer_po'] ?: ('SCH-' . $pr['schedule_id'])) . '</b></td>';
+				$h .= '<td>' . htmlspecialchars($pr['pname'] ?: '—') . '</td>';
+				$h .= '<td class="text-center">' . htmlspecialchars($pr['grade_name'] ?: '—') . '</td>';
+				$h .= '<td class="text-right" style="font-weight:700; color:var(--erp-red);">' . number_format($rem, 2) . '</td>';
+				$h .= '<td class="text-center">' . (!empty($pr['to_date']) && $pr['to_date'] !== '0000-00-00' ? date('d M Y', strtotime($pr['to_date'])) : '—') . '</td>';
+				$h .= '</tr>';
+			}
+			$h .= '</tbody></table></div></div>';
+		}
+		$h .= '</div>';
+		echo $h;
+	}
+
+	// Day-by-Day Monthly Production & Dispatch Ledger Popup for any Item (Day 1..Last Day)
+	public function item_monthly_ledger()
+	{
+		$pid = intval($this->input->get_post('product_id'));
+		$cid = intval($this->input->get_post('customer_id'));
+		$month = trim((string)$this->input->get_post('month'));
+		if (!preg_match('/^\d{4}-\d{2}$/', $month)) {
+			$month = date('Y-m');
+		}
+		if ($pid <= 0) {
+			echo '<div class="p-3 text-danger">Invalid Product ID.</div>';
+			return;
+		}
+		$prod = $this->db->where('product_id', $pid)->get('product')->row_array();
+		$pname = !empty($prod['name']) ? $prod['name'] : ('Product #' . $pid);
+
+		$customers = $this->db->query("SELECT id, name FROM customer WHERE status = 'Active' ORDER BY name ASC")->result_array();
+		$cust_name = 'Selected Customer';
+		foreach ($customers as $cr) {
+			if (intval($cr['id']) === $cid) { $cust_name = $cr['name']; break; }
+		}
+
+		$m_start = $month . '-01';
+		$days_in_month = intval(date('t', strtotime($m_start)));
+		$m_end = $month . '-' . str_pad((string)$days_in_month, 2, '0', STR_PAD_LEFT);
+
+		// 1. Daily FG Production from production_entry
+		$prod_by_day = array();
+		$prod_rows = $this->db->query("
+			SELECT pe.entry_date, COALESCE(SUM(pe.total_qty), 0) AS qty
+			FROM production_entry pe
+			LEFT JOIN production_plan pp ON pp.plan_id = pe.plan_id
+			LEFT JOIN product_design pd ON pd.id = pe.design_id
+			WHERE pe.entry_date BETWEEN ? AND ?
+			  AND COALESCE(pe.stock_target, 'FG') = 'FG'
+			  AND (
+			      pp.out_product_id = ?
+			      OR pd.fg_product_id = ?
+			      OR (COALESCE(pe.plan_id, 0) = 0 AND COALESCE(pe.design_id, 0) = 0 AND LOWER(pe.spec_label) LIKE CONCAT(LOWER(?), '%'))
+			  )
+			GROUP BY pe.entry_date
+		", array($m_start, $m_end, $pid, $pid, $pname))->result_array();
+		foreach ($prod_rows as $pr) {
+			$prod_by_day[$pr['entry_date']] = floatval($pr['qty']);
+		}
+
+		// 2. Daily Dispatch split: This Customer vs Other Customers
+		$disp_cust_day = array();
+		$disp_other_day = array();
+		$disp_rows = $this->db->query("
+			SELECT d.entry_date, d.customer_id, COALESCE(SUM(CAST(COALESCE(NULLIF(dd.qty,''),'0') AS DECIMAL(12,2))), 0) AS qty
+			FROM dispatch_details dd
+			INNER JOIN dispatch d ON d.dispatch_id = dd.dispatch_id
+			WHERE COALESCE(d.is_it_cancel, 0) = 0
+			  AND dd.product_id = ?
+			  AND d.entry_date BETWEEN ? AND ?
+			GROUP BY d.entry_date, d.customer_id
+		", array($pid, $m_start, $m_end))->result_array();
+		foreach ($disp_rows as $dr) {
+			$dt = $dr['entry_date'];
+			$q = floatval($dr['qty']);
+			if ($cid > 0 && intval($dr['customer_id']) === $cid) {
+				$disp_cust_day[$dt] = ($disp_cust_day[$dt] ?? 0.0) + $q;
+			} else {
+				$disp_other_day[$dt] = ($disp_other_day[$dt] ?? 0.0) + $q;
+			}
+		}
+
+		// 3. Ready FG Stock
+		$fg_row = $this->db->query("SELECT COALESCE(SUM(weight), 0) AS fg_kg FROM stock WHERE stock_dept = 'FG' AND product_id = ? AND weight > 0", array($pid))->row_array();
+		$fg_stock = floatval($fg_row['fg_kg'] ?? 0);
+
+		$tot_prod = 0.0; $tot_cust = 0.0; $tot_other = 0.0; $tot_disp = 0.0;
+		for ($d = 1; $d <= $days_in_month; $d++) {
+			$ymd = $month . '-' . str_pad((string)$d, 2, '0', STR_PAD_LEFT);
+			$p_q = $prod_by_day[$ymd] ?? 0.0;
+			$c_q = $disp_cust_day[$ymd] ?? 0.0;
+			$o_q = $disp_other_day[$ymd] ?? 0.0;
+			$tot_prod += $p_q;
+			$tot_cust += $c_q;
+			$tot_other += $o_q;
+			$tot_disp += ($c_q + $o_q);
+		}
+
+		$h = '<div style="font-size:12px; color:var(--erp-text);">';
+		// Filter Bar inside modal
+		$h .= '<div class="d-flex flex-wrap align-items-center justify-content-between mb-2 p-2" style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; gap:8px;">';
+		$h .= '<div class="d-flex flex-wrap align-items-center" style="gap:8px;">';
+		$h .= '<label class="mb-0" style="font-size:11px; font-weight:700; color:var(--erp-text-muted);">Month:</label>';
+		$h .= '<input type="month" id="il_month_inp" class="form-control form-control-sm" style="width:145px; font-size:11.5px;" value="' . htmlspecialchars($month) . '" onchange="reloadSchItemLedger()">';
+		$h .= '<label class="mb-0 ml-1" style="font-size:11px; font-weight:700; color:var(--erp-text-muted);">Customer:</label>';
+		$h .= '<select id="il_cust_sel" class="form-control form-control-sm" style="width:200px; font-size:11.5px;" onchange="reloadSchItemLedger()">';
+		$h .= '<option value="0">-- All Customers (None Selected) --</option>';
+		foreach ($customers as $cr) {
+			$sel = (intval($cr['id']) === $cid) ? ' selected' : '';
+			$h .= '<option value="' . intval($cr['id']) . '"' . $sel . '>' . htmlspecialchars($cr['name']) . '</option>';
+		}
+		$h .= '</select>';
+		$h .= '</div>';
+		$h .= '<div style="font-size:11.5px; font-weight:700; color:var(--erp-green);">Ready FG Stock: ' . number_format($fg_stock, 2) . ' Kg</div>';
+		$h .= '</div>';
+
+		// KPI Strip
+		$h .= '<div class="d-flex flex-wrap mb-2" style="gap:8px;">';
+		$h .= '<div style="flex:1; min-width:140px; background:var(--erp-surface-2); border:1px solid var(--erp-border); border-left:3px solid #38bdf8; border-radius:7px; padding:7px 10px;"><div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase; font-weight:700;">Month Production</div><div style="font-size:15px; font-weight:800; color:var(--erp-cyan);">' . number_format($tot_prod, 2) . ' Kg</div></div>';
+		$h .= '<div style="flex:1; min-width:140px; background:var(--erp-surface-2); border:1px solid var(--erp-border); border-left:3px solid #22c55e; border-radius:7px; padding:7px 10px;"><div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase; font-weight:700;">Dispatch (' . htmlspecialchars($cid > 0 ? $cust_name : 'This Cust') . ')</div><div style="font-size:15px; font-weight:800; color:var(--erp-green);">' . number_format($tot_cust, 2) . ' Kg</div></div>';
+		$h .= '<div style="flex:1; min-width:140px; background:var(--erp-surface-2); border:1px solid var(--erp-border); border-left:3px solid #f59e0b; border-radius:7px; padding:7px 10px;"><div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase; font-weight:700;">Dispatch (Other Cust)</div><div style="font-size:15px; font-weight:800; color:var(--erp-amber);">' . number_format($tot_other, 2) . ' Kg</div></div>';
+		$h .= '<div style="flex:1; min-width:140px; background:var(--erp-surface-2); border:1px solid var(--erp-border); border-left:3px solid #e37209; border-radius:7px; padding:7px 10px;"><div style="font-size:10px; color:var(--erp-text-muted); text-transform:uppercase; font-weight:700;">Total Dispatch</div><div style="font-size:15px; font-weight:800; color:var(--erp-accent-text);">' . number_format($tot_disp, 2) . ' Kg</div></div>';
+		$h .= '</div>';
+
+		// Day 1 to Last Day Table
+		$h .= '<div class="table-responsive" style="max-height:54vh; overflow-y:auto; border:1px solid var(--erp-border); border-radius:7px;">';
+		$h .= '<table class="table table-sm table-bordered mb-0" style="font-size:11.5px;">';
+		$h .= '<thead style="position:sticky; top:0; z-index:2; background:var(--erp-surface-2);"><tr>';
+		$h .= '<th style="width:110px;">Date</th>';
+		$h .= '<th style="width:55px;" class="text-center">Day</th>';
+		$h .= '<th class="text-right">Production (Kg)</th>';
+		$h .= '<th class="text-right">Dispatch to ' . htmlspecialchars($cid > 0 ? $cust_name : 'This Customer') . ' (Kg)</th>';
+		$h .= '<th class="text-right">Dispatch to Other Customers (Kg)</th>';
+		$h .= '<th class="text-right">Total Dispatch (Kg)</th>';
+		$h .= '</tr></thead><tbody>';
+
+		$today_ymd = date('Y-m-d');
+		for ($d = 1; $d <= $days_in_month; $d++) {
+			$ymd = $month . '-' . str_pad((string)$d, 2, '0', STR_PAD_LEFT);
+			$ts = strtotime($ymd);
+			$p_q = $prod_by_day[$ymd] ?? 0.0;
+			$c_q = $disp_cust_day[$ymd] ?? 0.0;
+			$o_q = $disp_other_day[$ymd] ?? 0.0;
+			$t_q = $c_q + $o_q;
+			$has_act = ($p_q > 0 || $t_q > 0);
+			$is_today = ($ymd === $today_ymd);
+			$row_bg = $has_act ? 'background:rgba(56,189,248,0.08);' : ($is_today ? 'background:rgba(227,114,9,0.07);' : '');
+
+			$h .= '<tr style="' . $row_bg . '">';
+			$h .= '<td style="font-weight:' . ($has_act || $is_today ? '700' : '500') . '; white-space:nowrap;">' . date('d M Y', $ts) . ($is_today ? ' <span style="font-size:9.5px; color:var(--erp-accent-text); font-weight:800;">(Today)</span>' : '') . '</td>';
+			$h .= '<td class="text-center" style="color:var(--erp-text-muted);">' . date('D', $ts) . '</td>';
+			$h .= '<td class="text-right" style="' . ($p_q > 0 ? 'font-weight:700; color:var(--erp-cyan);' : 'color:var(--erp-text-muted);') . '">' . ($p_q > 0 ? number_format($p_q, 2) : '—') . '</td>';
+			$h .= '<td class="text-right" style="' . ($c_q > 0 ? 'font-weight:700; color:var(--erp-green);' : 'color:var(--erp-text-muted);') . '">' . ($c_q > 0 ? number_format($c_q, 2) : '—') . '</td>';
+			$h .= '<td class="text-right" style="' . ($o_q > 0 ? 'font-weight:700; color:var(--erp-amber);' : 'color:var(--erp-text-muted);') . '">' . ($o_q > 0 ? number_format($o_q, 2) : '—') . '</td>';
+			$h .= '<td class="text-right" style="' . ($t_q > 0 ? 'font-weight:800; color:var(--erp-text-strong);' : 'color:var(--erp-text-muted);') . '">' . ($t_q > 0 ? number_format($t_q, 2) : '—') . '</td>';
+			$h .= '</tr>';
+		}
+
+		$h .= '</tbody><tfoot style="position:sticky; bottom:0; background:var(--erp-surface-2); font-weight:800;"><tr>';
+		$h .= '<td colspan="2" class="text-right">MONTH TOTAL:</td>';
+		$h .= '<td class="text-right" style="color:var(--erp-cyan);">' . number_format($tot_prod, 2) . '</td>';
+		$h .= '<td class="text-right" style="color:var(--erp-green);">' . number_format($tot_cust, 2) . '</td>';
+		$h .= '<td class="text-right" style="color:var(--erp-amber);">' . number_format($tot_other, 2) . '</td>';
+		$h .= '<td class="text-right" style="color:var(--erp-accent-text);">' . number_format($tot_disp, 2) . '</td>';
+		$h .= '</tr></tfoot></table></div></div>';
+		echo $h;
+	}
+
 }//close class

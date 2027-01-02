@@ -656,10 +656,14 @@ if (!function_exists('rp_packing_badge')) {
                                         <div style="margin-top:2px;">
                                             <a href="javascript:void(0)"
                                                onclick="openProductDesignModal(<?php echo intval($ps['design_info']['id']); ?>, '<?php echo htmlspecialchars(addslashes($ps['design_info']['design_code'] . ' • ' . $ps['product_name'])); ?>')"
-                                               style="font-size:10.5px; font-weight:600; color:var(--erp-text-muted); text-decoration:underline dotted; cursor:pointer;"
+                                               style="font-size:10.5px; font-weight:600; color:var(--erp-text-strong); text-decoration:underline dotted; cursor:pointer;"
                                                title="Click to view Product Design / BOM">
-                                                🌳 <?php echo htmlspecialchars($ps['design_info']['design_code']); ?> (Stage <?php echo intval($ps['design_info']['stage_no']); ?> &bull; <?php echo intval($ps['design_info']['total_wires']); ?>w)
+                                                <?php echo htmlspecialchars($ps['design_info']['design_code']); ?> (Stage <?php echo intval($ps['design_info']['stage_no']); ?> &bull; <?php echo intval($ps['design_info']['total_wires']); ?>w)
                                             </a>
+                                        </div>
+                                    <?php } else { ?>
+                                        <div style="margin-top:2px;">
+                                            <span style="font-size:10.5px; font-weight:700; color:var(--erp-red);">⚠ BOM Missing</span>
                                         </div>
                                     <?php } ?>
                                 </td>

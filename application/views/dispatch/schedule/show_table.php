@@ -407,12 +407,18 @@ ksort($grade_summary);
     .scht-act-edit     { background: #475569 !important; border-color: #334155 !important; color: #ffffff !important; }
     .scht-act-dispatch { background: #15803d !important; border-color: #166534 !important; color: #ffffff !important; }
     .scht-des-pill {
-        display: inline-flex; align-items: center; gap: 4px;
-        padding: 2px 7px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
-        background: rgba(2, 132, 199, 0.13); color: #0284c7 !important;
-        border: 1px solid rgba(2, 132, 199, 0.35); cursor: pointer; text-decoration: none !important;
+        display: inline-block; padding: 0; font-size: 10.5px; font-weight: 600;
+        background: transparent !important; color: var(--erp-text-strong) !important;
+        border: none !important; cursor: pointer; text-decoration: underline dotted !important;
     }
-    .scht-des-pill:hover { background: #0284c7; color: #ffffff !important; }
+    .scht-des-pill:hover { color: var(--erp-accent-text) !important; text-decoration: underline !important; }
+    .scht-des-miss { font-size: 10.5px; font-weight: 700; color: var(--erp-red); }
+    .scht-click-link {
+        cursor: pointer; text-decoration: none;
+        border-bottom: 1px dotted currentColor;
+        transition: color 0.15s;
+    }
+    .scht-click-link:hover { color: var(--erp-accent-text) !important; }
 
     /* Charts & PO-Wise Order Cards */
     .scht-charts-grid {
@@ -589,7 +595,9 @@ ksort($grade_summary);
         <div class="scht-cust-group">
             <div class="scht-cust-hdr">
                 <div>
-                    <span style="font-size:15px; font-weight:800; color:var(--erp-text-strong);">🏢 <?php echo htmlspecialchars($cnode['cname']); ?></span>
+                    <span class="scht-click-link" style="font-size:15px; font-weight:800; color:var(--erp-text-strong);"
+                          onclick="openSchCustomerModal(<?php echo intval($cnode['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($cnode['cname'])); ?>')"
+                          title="Click to view Customer Contact Details & Call / WhatsApp">🏢 <?php echo htmlspecialchars($cnode['cname']); ?></span>
                     <span class="scht-pct-pill" style="margin-left:8px; background:var(--erp-accent-soft); color:var(--erp-accent-text); border:1px solid rgba(227,114,9,0.4);">
                         <?php echo $po_cnt_c; ?> PO<?php echo ($po_cnt_c > 1 ? 's' : ''); ?>
                     </span>
@@ -620,7 +628,9 @@ ksort($grade_summary);
                 <div class="scht-po-hdr">
                     <div>
                         <span style="font-family:monospace; font-size:13.5px; font-weight:800; color:#e37209;">📄 <?php echo ($pnode['raw_po_no'] !== '') ? ('PO #' . htmlspecialchars($pnode['po_no'])) : ('Order #' . intval($pnode['schedule_id'])); ?></span>
-                        <span style="display:inline-flex; align-items:center; gap:4px; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; background:var(--erp-accent-soft); color:var(--erp-text-strong); border:1px solid var(--erp-border);">🏢 <?php echo htmlspecialchars($pnode['cname']); ?></span>
+                        <span onclick="openSchCustomerModal(<?php echo intval($cnode['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($pnode['cname'])); ?>')"
+                              title="Click to view Customer Contact Details & Call / WhatsApp"
+                              style="display:inline-flex; align-items:center; gap:4px; margin-left:6px; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; background:var(--erp-accent-soft); color:var(--erp-text-strong); border:1px solid var(--erp-border); cursor:pointer;">🏢 <?php echo htmlspecialchars($pnode['cname']); ?></span>
                         <?php if ($pnode['raw_po_no'] === '') { ?>
                             <span class="scht-warn-badge scht-warn-red" style="margin-left:6px;" title="Customer PO No. was left blank — click Edit PO to attach Customer PO">⚠ PO No Blank</span>
                         <?php } elseif (preg_match('/^SO-\d{8}/i', $pnode['raw_po_no'])) { ?>
@@ -685,13 +695,17 @@ ksort($grade_summary);
                             <tr>
                                 <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $pi++; ?></td>
                                 <td>
-                                    <strong style="color:var(--erp-text-strong);"><?php echo htmlspecialchars($it['pname'] ?: ('Product #' . $it['product_id'])); ?></strong>
+                                    <strong class="scht-click-link" style="color:var(--erp-text-strong);"
+                                            onclick="openSchItemLedgerModal(<?php echo intval($it['product_id']); ?>, <?php echo intval($cnode['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($it['pname'] ?: ('Product #' . $it['product_id']))); ?>')"
+                                            title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($it['pname'] ?: ('Product #' . $it['product_id'])); ?></strong>
                                     <?php if (!empty($i_des)) { ?>
                                         <div style="margin-top:2px;">
                                             <button type="button" class="scht-des-pill" onclick="openProductDesignModal(<?php echo intval($i_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($i_des['design_code'] . ' • ' . $it['pname'])); ?>')">
-                                                🌳 <?php echo htmlspecialchars($i_des['design_code']); ?> (Stage <?php echo intval($i_des['stage_no']); ?> • <?php echo intval($i_des['total_wires']); ?>w)
+                                                <?php echo htmlspecialchars($i_des['design_code']); ?> (Stage <?php echo intval($i_des['stage_no']); ?> • <?php echo intval($i_des['total_wires']); ?>w)
                                             </button>
                                         </div>
+                                    <?php } else { ?>
+                                        <div style="margin-top:2px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
                                     <?php } ?>
                                 </td>
                                 <td class="text-center"><span class="scht-mat-ss"><?php echo htmlspecialchars($it['grade_name'] ?: '-'); ?></span></td>
@@ -792,7 +806,11 @@ ksort($grade_summary);
                     <tr>
                         <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $i; ?></td>
                         <td>
-                            <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($pg['pname']); ?></div>
+                            <div style="font-weight:700; color:var(--erp-text-strong);">
+                                <span class="scht-click-link"
+                                      onclick="openSchItemLedgerModal(<?php echo intval($pg['product_id']); ?>, 0, '<?php echo htmlspecialchars(addslashes($pg['pname'])); ?>')"
+                                      title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($pg['pname']); ?></span>
+                            </div>
                             <?php
                             $pg_des = isset($design_by_key[$pg['product_id'] . '_' . $pg['grade_id']])
                                 ? $design_by_key[$pg['product_id'] . '_' . $pg['grade_id']]
@@ -801,9 +819,11 @@ ksort($grade_summary);
                                 <div style="margin-top:3px;">
                                     <button type="button" class="scht-des-pill"
                                             onclick="openProductDesignModal(<?php echo intval($pg_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($pg_des['design_code'] . ' • ' . $pg['pname'])); ?>')">
-                                        🌳 <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> • <?php echo intval($pg_des['total_wires']); ?>w • <?php echo ind_num((float)$pg_des['calc_wt_per_mtr_gm'], 2); ?> g/m)
+                                        <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> • <?php echo intval($pg_des['total_wires']); ?>w • <?php echo ind_num((float)$pg_des['calc_wt_per_mtr_gm'], 2); ?> g/m)
                                     </button>
                                 </div>
+                            <?php } else { ?>
+                                <div style="margin-top:3px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
                             <?php } ?>
                             <?php if (!empty($pg['earliest_due'])) { ?>
                                 <div style="font-size:10.5px; color:var(--erp-text-muted);">Earliest Due: <b><?php echo date('d M Y', strtotime($pg['earliest_due'])); ?></b> &bull; Top: <b><?php echo htmlspecialchars($pg['top_prio']); ?></b></div>
@@ -913,7 +933,11 @@ ksort($grade_summary);
                     <tr>
                         <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $i; ?></td>
                         <td>
-                            <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($cs['cname']); ?></div>
+                            <div style="font-weight:700; color:var(--erp-text-strong);">
+                                <span class="scht-click-link"
+                                      onclick="openSchCustomerModal(<?php echo intval($cs['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($cs['cname'])); ?>')"
+                                      title="Click to view Customer Contact Details & Call / WhatsApp">🏢 <?php echo htmlspecialchars($cs['cname']); ?></span>
+                            </div>
                             <div style="font-size:10.5px; color:var(--erp-text-muted);">
                                 <?php echo htmlspecialchars(trim($cs['area'] . ($cs['phone'] ? ' • ' . $cs['phone'] : ''))); ?>
                             </div>
@@ -1034,7 +1058,11 @@ ksort($grade_summary);
                             </select>
                         </td>
                         <td>
-                            <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['cname']); ?></div>
+                            <div style="font-weight:700; color:var(--erp-text-strong);">
+                                <span class="scht-click-link"
+                                      onclick="openSchCustomerModal(<?php echo intval($r['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($r['cname'])); ?>')"
+                                      title="Click to view Customer Contact Details & Call / WhatsApp"><?php echo htmlspecialchars($r['cname']); ?></span>
+                            </div>
                             <div style="font-size:11px; color:var(--erp-text-muted);">
                                 <?php $r_po_trim = trim((string)($r['customer_po'] ?? '')); ?>
                                 <?php if ($r_po_trim !== '') { ?>
@@ -1049,7 +1077,11 @@ ksort($grade_summary);
                             </div>
                         </td>
                         <td>
-                            <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($r['pname']); ?></div>
+                            <div style="font-weight:700; color:var(--erp-text-strong);">
+                                <span class="scht-click-link"
+                                      onclick="openSchItemLedgerModal(<?php echo intval($r['product_id']); ?>, <?php echo intval($r['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($r['pname'])); ?>')"
+                                      title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($r['pname']); ?></span>
+                            </div>
                             <div style="font-size:11px; color:var(--erp-cyan); font-weight:600;">
                                 Grade: <?php echo htmlspecialchars($r['grade_name'] ?: '-'); ?>
                                 <span style="color:var(--erp-text-muted); font-weight:400;"> &bull; <?php echo htmlspecialchars($r['packing_type']); ?> &bull; Rate: <b>₹<?php echo ind_num(floatval($r['rate'] ?? 0), 2); ?>/Kg</b></span>
@@ -1073,9 +1105,11 @@ ksort($grade_summary);
                                 <div style="margin-top:3px;">
                                     <button type="button" class="scht-des-pill"
                                             onclick="openProductDesignModal(<?php echo intval($row_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($row_des['design_code'] . ' • ' . $r['pname'])); ?>')">
-                                        🌳 <?php echo htmlspecialchars($row_des['design_code']); ?> (Stage <?php echo intval($row_des['stage_no']); ?> • <?php echo intval($row_des['total_wires']); ?>w)
+                                        <?php echo htmlspecialchars($row_des['design_code']); ?> (Stage <?php echo intval($row_des['stage_no']); ?> • <?php echo intval($row_des['total_wires']); ?>w)
                                     </button>
                                 </div>
+                            <?php } else { ?>
+                                <div style="margin-top:3px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
                             <?php } ?>
                         </td>
                         <td style="white-space:nowrap;">
@@ -1332,4 +1366,86 @@ ksort($grade_summary);
         switchSchReportTab(window.activeSchReportTab || 'powise');
         setTimeout(renderScheduleCharts, 120);
     });
+
+    window._schItemLedgerState = { pid: 0, cid: 0, pname: '' };
+
+    function openSchCustomerModal(customerId, customerName) {
+        if (!customerId) return;
+        var $m = $('#schCustomerModal');
+        if ($m.length && !$m.parent().is('body')) $m.appendTo('body');
+        $('#schCustomerModalTitle').text('🏢 Customer Details — ' + (customerName || ('#' + customerId)));
+        $('#schCustomerModalBody').html('<div class="text-center py-4" style="color:var(--erp-text-muted);">Loading customer contact details...</div>');
+        $m.modal('show');
+        jQuery.get("<?php echo base_url('index.php/Dispatch/customer_quick_info'); ?>", { customer_id: customerId }, function(html) {
+            $('#schCustomerModalBody').html(html);
+        }).fail(function() {
+            $('#schCustomerModalBody').html('<div class="text-danger p-3">Failed to load customer details.</div>');
+        });
+    }
+
+    function openSchItemLedgerModal(productId, customerId, productName) {
+        if (!productId) return;
+        window._schItemLedgerState = { pid: productId, cid: customerId || 0, pname: productName || ('Product #' + productId) };
+        var $m = $('#schItemLedgerModal');
+        if ($m.length && !$m.parent().is('body')) $m.appendTo('body');
+        $('#schItemLedgerModalTitle').text('📊 Monthly Production & Dispatch — ' + window._schItemLedgerState.pname);
+        $('#schItemLedgerModalBody').html('<div class="text-center py-4" style="color:var(--erp-text-muted);">Loading Day 1 to Last Day production &amp; dispatch ledger...</div>');
+        $m.modal('show');
+        jQuery.get("<?php echo base_url('index.php/Dispatch/item_monthly_ledger'); ?>", {
+            product_id: productId,
+            customer_id: customerId || 0,
+            month: '<?php echo date('Y-m'); ?>'
+        }, function(html) {
+            $('#schItemLedgerModalBody').html(html);
+        }).fail(function() {
+            $('#schItemLedgerModalBody').html('<div class="text-danger p-3">Failed to load monthly item ledger.</div>');
+        });
+    }
+
+    function reloadSchItemLedger() {
+        var st = window._schItemLedgerState || {};
+        if (!st.pid) return;
+        var m = $('#il_month_inp').val() || '<?php echo date('Y-m'); ?>';
+        var c = $('#il_cust_sel').val() || 0;
+        $('#schItemLedgerModalBody').html('<div class="text-center py-4" style="color:var(--erp-text-muted);">Refreshing ledger for ' + m + '...</div>');
+        jQuery.get("<?php echo base_url('index.php/Dispatch/item_monthly_ledger'); ?>", {
+            product_id: st.pid,
+            customer_id: c,
+            month: m
+        }, function(html) {
+            $('#schItemLedgerModalBody').html(html);
+        });
+    }
 </script>
+
+<!-- Customer Quick Contact Modal -->
+<div class="modal fade" id="schCustomerModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document" style="max-width:780px; width:94vw;">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:10px;">
+            <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+                <h5 class="modal-title" id="schCustomerModalTitle" style="font-size:14.5px; font-weight:800; color:var(--erp-text-strong); margin:0;">🏢 Customer Details</h5>
+                <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong); opacity:0.8;"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="schCustomerModalBody" style="padding:14px 16px; max-height:76vh; overflow-y:auto;"></div>
+            <div class="modal-footer" style="background:var(--erp-surface-2); border-top:1px solid var(--erp-border); padding:8px 16px;">
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Monthly Item Production & Dispatch Ledger Modal (Day 1 to Last Day) -->
+<div class="modal fade" id="schItemLedgerModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document" style="max-width:1050px; width:95vw;">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:10px;">
+            <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+                <h5 class="modal-title" id="schItemLedgerModalTitle" style="font-size:14.5px; font-weight:800; color:var(--erp-text-strong); margin:0;">📊 Monthly Production &amp; Dispatch Ledger</h5>
+                <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong); opacity:0.8;"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="schItemLedgerModalBody" style="padding:12px 16px;"></div>
+            <div class="modal-footer" style="background:var(--erp-surface-2); border-top:1px solid var(--erp-border); padding:8px 16px;">
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
