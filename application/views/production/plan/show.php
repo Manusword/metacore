@@ -327,6 +327,16 @@ if (!function_exists('rp_packing_badge')) {
     .rp-due-soon { background: var(--erp-amber-soft, rgba(245,158,11,0.18)); color: var(--erp-amber, #b45309); border: 1px solid rgba(217,119,6,0.45); }
     .rp-due-ok { background: var(--erp-green-soft, rgba(34,197,94,0.14)); color: var(--erp-green, #15803d); border: 1px solid rgba(22,163,74,0.35); }
     .rp-muted { color: var(--erp-text-muted); font-size: 10.5px; }
+    .rp-bom-link {
+        display: inline-block; padding: 0; font-size: 10.5px; font-weight: 600;
+        background: transparent !important; color: var(--erp-text-strong) !important;
+        border: none !important; cursor: pointer; text-decoration: underline dotted !important;
+    }
+    .rp-bom-link:hover { color: var(--erp-accent-text) !important; text-decoration: underline !important; }
+    .rp-item-click {
+        cursor: pointer; border-bottom: 1px dotted currentColor; transition: color 0.15s;
+    }
+    .rp-item-click:hover { color: var(--erp-accent-text) !important; }
 
     .rp-mini-act {
         padding: 3px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700;
@@ -644,7 +654,9 @@ if (!function_exists('rp_packing_badge')) {
                                 <td><span class="rp-prio-<?php echo htmlspecialchars($ps['top_priority']); ?>"><?php echo htmlspecialchars($ps['top_priority']); ?></span></td>
                                 <td>
                                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; line-height:1.35;">
-                                        <span style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($ps['product_name']); ?></span>
+                                        <span class="rp-item-click" style="font-weight:700; color:var(--erp-text-strong);"
+                                              onclick="openPlanItemLedgerModal(<?php echo intval($ps['product_id']); ?>, 0, '<?php echo htmlspecialchars(addslashes($ps['product_name'])); ?>')"
+                                              title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($ps['product_name']); ?></span>
                                         <span style="color:var(--erp-text-muted);">&bull;</span>
                                         <?php echo rp_grade_badge($ps['grade_name'] ?? ''); ?>
                                         <?php if (!empty($ps['packing_type'])) { ?>
@@ -654,9 +666,8 @@ if (!function_exists('rp_packing_badge')) {
                                     </div>
                                     <?php if (!empty($ps['design_info'])) { ?>
                                         <div style="margin-top:2px;">
-                                            <a href="javascript:void(0)"
+                                            <a href="javascript:void(0)" class="rp-bom-link"
                                                onclick="openProductDesignModal(<?php echo intval($ps['design_info']['id']); ?>, '<?php echo htmlspecialchars(addslashes($ps['design_info']['design_code'] . ' • ' . $ps['product_name'])); ?>')"
-                                               style="font-size:10.5px; font-weight:600; color:var(--erp-text-strong); text-decoration:underline dotted; cursor:pointer;"
                                                title="Click to view Product Design / BOM">
                                                 <?php echo htmlspecialchars($ps['design_info']['design_code']); ?> (Stage <?php echo intval($ps['design_info']['stage_no']); ?> &bull; <?php echo intval($ps['design_info']['total_wires']); ?>w)
                                             </a>
@@ -791,7 +802,9 @@ if (!function_exists('rp_packing_badge')) {
                                 </td>
                                 <td>
                                     <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; line-height:1.35;">
-                                        <span style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($cq['product_name']); ?></span>
+                                        <span class="rp-item-click" style="font-weight:700; color:var(--erp-text-strong);"
+                                              onclick="openPlanItemLedgerModal(<?php echo intval($cq['product_id']); ?>, <?php echo intval($cq['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($cq['product_name'])); ?>')"
+                                              title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($cq['product_name']); ?></span>
                                         <span style="color:var(--erp-text-muted);">&bull;</span>
                                         <?php echo rp_grade_badge($cq['grade_name'] ?? ''); ?>
                                         <?php if (!empty($cq['packing_type'])) { ?>
@@ -2078,7 +2091,7 @@ if (!function_exists('rp_packing_badge')) {
 
     function openProductDesignModal(designId, titleLabel) {
         if (!designId) return;
-        $('#pdViewModalTitle').text('🌳 Product Design — ' + (titleLabel || ('#' + designId)));
+        $('#pdViewModalTitle').text('Product Design — ' + (titleLabel || ('#' + designId)));
         $('#pdViewModalBody').html('<div style="text-align:center; padding:30px; color:var(--erp-text-muted); font-weight:600;">Loading 3-Stage Wire BOM...</div>');
         $('#pdViewModal').modal('show');
         $.get("<?php echo base_url() . 'index.php/Productdesign/modal_view/'; ?>" + designId, function(html) {
@@ -2087,7 +2100,59 @@ if (!function_exists('rp_packing_badge')) {
             $('#pdViewModalBody').html('<div style="padding:20px; color:#ef4444; text-align:center;">Failed to load Product Design.</div>');
         });
     }
+
+    window._schItemLedgerState = { pid: 0, cid: 0, pname: '' };
+
+    function openPlanItemLedgerModal(productId, customerId, productName) {
+        if (!productId) return;
+        window._schItemLedgerState = { pid: productId, cid: customerId || 0, pname: productName || ('Product #' + productId) };
+        var $m = $('#planItemLedgerModal');
+        if ($m.length && !$m.parent().is('body')) $m.appendTo('body');
+        $('#planItemLedgerModalTitle').text('📊 Monthly Production & Dispatch — ' + window._schItemLedgerState.pname);
+        $('#planItemLedgerModalBody').html('<div class="text-center py-4" style="color:var(--erp-text-muted);">Loading Day 1 to Last Day production &amp; dispatch ledger...</div>');
+        $m.modal('show');
+        jQuery.get("<?php echo base_url('index.php/Dispatch/item_monthly_ledger'); ?>", {
+            product_id: productId,
+            customer_id: customerId || 0,
+            month: '<?php echo date('Y-m'); ?>'
+        }, function(html) {
+            $('#planItemLedgerModalBody').html(html);
+        }).fail(function() {
+            $('#planItemLedgerModalBody').html('<div class="text-danger p-3">Failed to load monthly item ledger.</div>');
+        });
+    }
+
+    function reloadSchItemLedger() {
+        var st = window._schItemLedgerState || {};
+        if (!st.pid) return;
+        var m = $('#il_month_inp').val() || '<?php echo date('Y-m'); ?>';
+        var c = $('#il_cust_sel').val() || 0;
+        $('#planItemLedgerModalBody').html('<div class="text-center py-4" style="color:var(--erp-text-muted);">Refreshing ledger for ' + m + '...</div>');
+        jQuery.get("<?php echo base_url('index.php/Dispatch/item_monthly_ledger'); ?>", {
+            product_id: st.pid,
+            customer_id: c,
+            month: m
+        }, function(html) {
+            $('#planItemLedgerModalBody').html(html);
+        });
+    }
 </script>
+
+<!-- Monthly Item Production & Dispatch Ledger Modal (Day 1 to Last Day) -->
+<div class="modal fade" id="planItemLedgerModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document" style="max-width:1050px; width:95vw;">
+        <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:10px;">
+            <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
+                <h5 class="modal-title" id="planItemLedgerModalTitle" style="font-size:14.5px; font-weight:800; color:var(--erp-text-strong); margin:0;">📊 Monthly Production &amp; Dispatch Ledger</h5>
+                <button type="button" class="close" data-dismiss="modal" style="color:var(--erp-text-strong); opacity:0.8;"><span>&times;</span></button>
+            </div>
+            <div class="modal-body" id="planItemLedgerModalBody" style="padding:12px 16px;"></div>
+            <div class="modal-footer" style="background:var(--erp-surface-2); border-top:1px solid var(--erp-border); padding:8px 16px;">
+                <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Reusable Product Design BOM Modal -->
 <div class="modal fade" id="pdViewModal" tabindex="-1" role="dialog" aria-hidden="true">
