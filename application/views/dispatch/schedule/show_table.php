@@ -752,7 +752,7 @@ ksort($grade_summary);
                         </tbody>
                         <tfoot>
                             <tr>
-                                <td colspan="5" class="text-right"><?php echo ($pnode['raw_po_no'] !== '') ? ('PO #' . htmlspecialchars($pnode['po_no'])) : ('Order #' . intval($pnode['schedule_id'])); ?> Total:</td>
+                                <td colspan="5" class="text-right">Total:</td>
                                 <td class="text-right"><?php echo ind_num($pnode['order_qty'], 2); ?><?php if ($po_ord_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($po_ord_mtr) . ' mtr</div>'; ?></td>
                                 <td class="text-right" style="color:var(--erp-green) !important;"><?php echo ind_num($pnode['send_qty'], 2); ?><?php if ($po_snd_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($po_snd_mtr) . ' mtr</div>'; ?></td>
                                 <td class="text-right" style="color:<?php echo ($pnode['rem_qty'] > 0) ? 'var(--erp-red)' : 'var(--erp-green)'; ?> !important;"><?php echo ind_num($pnode['rem_qty'], 2); ?><?php if ($po_rem_mtr > 0) echo '<div style="font-size:10px;color:var(--erp-text-muted);font-weight:600;">' . ind_num($po_rem_mtr) . ' mtr</div>'; ?></td>
