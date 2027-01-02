@@ -41,10 +41,10 @@
             </div>
         </div>
         <div class="sch-btns">
-            <a class="sch-btn primary" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>"><i class="i-Add"></i> + New Customer Order</a>
+            <a class="sch-btn primary" target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule'; ?>"><i class="i-Add"></i> + New Customer Order</a>
             <a class="iso-link-btn" href="<?php echo base_url() . 'index.php/Iso/qms_order_wire_planning'; ?>" target="_blank" title="Open Printable Order-Wise Wire Planning Sheet">&#128424; Order Wire Plan</a>
-            <a class="sch-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan Board</a>
-            <a class="sch-btn" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"><i class="i-Truck"></i> Dispatch Entry</a>
+            <a class="sch-btn" target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"><i class="i-Calendar-4"></i> Production Plan Board</a>
+            <a class="sch-btn" target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"><i class="i-Truck"></i> Dispatch Entry</a>
             <button type="button" onclick="exportActiveSchTable()" class="sch-btn"><i class="i-File-Excel"></i> Export Excel</button>
         </div>
     </div>
@@ -134,7 +134,7 @@
 <script>
     function openProductDesignModal(designId, titleLabel) {
         if (!designId) return;
-        $('#pdViewModalTitle').text('🌳 Product Design — ' + (titleLabel || ('#' + designId)));
+        $('#pdViewModalTitle').text('Product Design — ' + (titleLabel || ('#' + designId)));
         $('#pdViewModalBody').html('<div style="text-align:center; padding:30px; color:var(--erp-text-muted); font-weight:600;">Loading 3-Stage Wire BOM...</div>');
         $('#pdViewModal').modal('show');
         $.get("<?php echo base_url() . 'index.php/Productdesign/modal_view/'; ?>" + designId, function(html) {

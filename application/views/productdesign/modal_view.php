@@ -140,7 +140,7 @@ $renderTreeM = function($node, $depth = 0) use (&$renderTreeM) {
 
     <div style="display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:14px; padding-top:10px; border-top:1px solid var(--erp-border);">
         <a href="<?= base_url('index.php/Productdesign/print_design/' . (int)$d['id']) ?>" target="_blank" style="padding:6px 12px; border-radius:6px; background:#0284c7; color:#fff !important; font-weight:700; text-decoration:none; font-size:12px;">🖨 Print Spec Sheet</a>
-        <a href="<?= site_url('Welcome/home?Productdesign/add/' . (int)$d['id']) ?>" style="padding:6px 12px; border-radius:6px; background:#e37209; color:#fff !important; font-weight:700; text-decoration:none; font-size:12px;">✏ Edit Design</a>
-        <a href="<?= site_url('Welcome/home?Productdesign/view/' . (int)$d['id']) ?>" style="padding:6px 12px; border-radius:6px; background:#15803d; color:#fff !important; font-weight:700; text-decoration:none; font-size:12px;">🧮 Full Batch Calculator</a>
+        <a href="<?= site_url('Welcome/home?Productdesign/add/' . (int)$d['id']) ?>" target="_blank" style="padding:6px 12px; border-radius:6px; background:#e37209; color:#fff !important; font-weight:700; text-decoration:none; font-size:12px;">✏ Edit Design</a>
+        <a href="<?= site_url('Welcome/home?Productdesign/view/' . (int)$d['id']) ?>" target="_blank" style="padding:6px 12px; border-radius:6px; background:#15803d; color:#fff !important; font-weight:700; text-decoration:none; font-size:12px;">🧮 Full Batch Calculator</a>
     </div>
 </div>

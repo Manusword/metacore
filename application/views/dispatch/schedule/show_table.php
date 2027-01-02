@@ -648,7 +648,7 @@ ksort($grade_summary);
                             <div class="scht-bar-bg" style="width:100px; height:8px;"><div class="scht-bar-fill" style="width:<?php echo $po_pct; ?>%;"></div></div>
                             <span class="scht-pct-pill <?php echo $po_pcls; ?>"><?php echo $po_pct; ?>%</span>
                         </div>
-                        <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($pnode['schedule_id']); ?>" class="scht-act-btn scht-act-edit" style="padding:3px 8px;">✏ Edit PO</a>
+                        <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($pnode['schedule_id']); ?>" class="scht-act-btn scht-act-edit" style="padding:3px 8px;">✏ Edit PO</a>
                         <a target="_blank" href="<?php echo base_url('index.php/Welcome/home?Traceability/index&q=' . rawurlencode($pnode['po_no'])); ?>" class="scht-act-btn" style="padding:3px 8px; border:1px solid rgba(99,102,241,0.45); color:#6366f1;" title="End-to-End Order-to-RM Traceability">🔗 Trace</a>
                     </div>
                 </div>
@@ -902,7 +902,7 @@ ksort($grade_summary);
                             <?php if ($pg['net_shortage'] <= 0 && !empty($pg['plan_codes'])) { ?>
                                 <span class="scht-st scht-st-ready">✓ Planned</span>
                             <?php } else { ?>
-                                <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
+                                <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
                                    class="scht-act-btn <?php echo !empty($pg['plan_codes']) ? 'scht-act-merge' : 'scht-act-plan'; ?>">
                                     <?php echo !empty($pg['plan_codes']) ? '+ Add to Open Plan' : '+ Plan'; ?>
                                 </a>
@@ -1003,7 +1003,7 @@ ksort($grade_summary);
                             <?php echo !empty($cs['earliest_due']) ? date('d M Y', strtotime($cs['earliest_due'])) : '-'; ?>
                         </td>
                         <td class="text-center">
-                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_dispatch'; ?>"
                                class="scht-act-btn scht-act-dispatch">
                                 Dispatch
                             </a>
@@ -1249,15 +1249,15 @@ ksort($grade_summary);
                             <?php } ?>
                         </td>
                         <td class="text-center" style="white-space:nowrap;">
-                            <a href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($r['schedule_id']); ?>"
+                            <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Dispatch/add_schedule/' . intval($r['schedule_id']); ?>"
                                class="scht-act-btn scht-act-edit">✏ Edit</a>
                             <?php if ($pend > 0 && !$is_full_planned) { ?>
-                                <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
+                                <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
                                    class="scht-act-btn <?php echo !empty($open_pool) ? 'scht-act-merge' : 'scht-act-plan'; ?>">
                                     <?php echo !empty($open_pool) ? '+ Add to Plan' : '+ Plan'; ?>
                                 </a>
                             <?php } elseif ($is_full_planned && $pend > 0) { ?>
-                                <a href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
+                                <a target="_blank" href="<?php echo base_url() . 'index.php/Welcome/home?Production/plan'; ?>"
                                    class="scht-act-btn scht-act-view">👁 View Plan</a>
                             <?php } ?>
                         </td>
