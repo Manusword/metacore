@@ -139,6 +139,49 @@ if (!function_exists('rp_due_badge')) {
         return '<span class="rp-due rp-due-ok">' . date('d M', strtotime($d)) . ' (' . $diff . 'd)</span>';
     }
 }
+
+if (!function_exists('rp_grade_badge')) {
+    function rp_grade_badge($grade_name) {
+        $g = trim((string)$grade_name);
+        if ($g === '' || $g === '-') return '<span style="font-size:10.5px; color:var(--erp-text-muted);">Grade: -</span>';
+        $u = strtoupper($g);
+        $map = array(
+            '62A'  => array('bg' => 'rgba(37,99,235,0.11)',  'bd' => 'rgba(37,99,235,0.30)',  'fg' => 'var(--erp-cyan, #1d4ed8)'),
+            '62B'  => array('bg' => 'rgba(99,102,241,0.12)', 'bd' => 'rgba(99,102,241,0.32)', 'fg' => '#6366f1'),
+            '52B'  => array('bg' => 'rgba(217,119,6,0.12)',  'bd' => 'rgba(217,119,6,0.32)',  'fg' => 'var(--erp-amber, #b45309)'),
+            '51A'  => array('bg' => 'rgba(16,185,129,0.12)', 'bd' => 'rgba(16,185,129,0.32)', 'fg' => 'var(--erp-green, #047857)'),
+            '38B'  => array('bg' => 'rgba(147,51,234,0.11)', 'bd' => 'rgba(147,51,234,0.30)', 'fg' => 'var(--erp-purple, #7e22ce)'),
+            'G304' => array('bg' => 'rgba(13,148,136,0.12)', 'bd' => 'rgba(13,148,136,0.32)', 'fg' => '#0d9488'),
+        );
+        if (isset($map[$u])) {
+            $c = $map[$u];
+        } else {
+            $pal = array_values($map);
+            $c = $pal[abs(crc32($u)) % count($pal)];
+        }
+        return '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:10.5px; font-weight:700; background:' . $c['bg'] . '; border:1px solid ' . $c['bd'] . '; color:' . $c['fg'] . ';">Grade: ' . htmlspecialchars($g) . '</span>';
+    }
+}
+
+if (!function_exists('rp_packing_badge')) {
+    function rp_packing_badge($packing) {
+        $p = trim((string)$packing);
+        if ($p === '' || $p === '-') return '';
+        $u = strtoupper($p);
+        if (strpos($u, 'WOOD') !== false || strpos($u, 'REEL') !== false) {
+            $c = array('bg' => 'rgba(180,83,9,0.10)', 'bd' => 'rgba(180,83,9,0.28)', 'fg' => 'var(--erp-accent-text, #92400e)');
+        } elseif (strpos($u, 'SPOOL') !== false) {
+            $c = array('bg' => 'rgba(2,132,199,0.10)', 'bd' => 'rgba(2,132,199,0.28)', 'fg' => 'var(--erp-cyan, #0369a1)');
+        } elseif (strpos($u, 'COIL') !== false) {
+            $c = array('bg' => 'rgba(22,163,74,0.10)', 'bd' => 'rgba(22,163,74,0.28)', 'fg' => 'var(--erp-green, #15803d)');
+        } elseif (strpos($u, 'BOBBIN') !== false) {
+            $c = array('bg' => 'rgba(124,58,237,0.10)', 'bd' => 'rgba(124,58,237,0.28)', 'fg' => 'var(--erp-purple, #6d28d9)');
+        } else {
+            $c = array('bg' => 'rgba(100,116,139,0.12)', 'bd' => 'rgba(100,116,139,0.30)', 'fg' => 'var(--erp-text-label)');
+        }
+        return '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:10.5px; font-weight:600; background:' . $c['bg'] . '; border:1px solid ' . $c['bd'] . '; color:' . $c['fg'] . ';">' . htmlspecialchars($p) . '</span>';
+    }
+}
 ?>
 
 <style>
@@ -600,15 +643,23 @@ if (!function_exists('rp_due_badge')) {
                             <tr>
                                 <td><span class="rp-prio-<?php echo htmlspecialchars($ps['top_priority']); ?>"><?php echo htmlspecialchars($ps['top_priority']); ?></span></td>
                                 <td>
-                                    <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($ps['product_name']); ?></div>
-                                    <div style="font-size:11px; color:var(--erp-cyan); font-weight:700;">Grade: <?php echo htmlspecialchars($ps['grade_name'] ?: '-'); ?> &bull; <?php echo htmlspecialchars($ps['packing_type']); ?></div>
+                                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; line-height:1.35;">
+                                        <span style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($ps['product_name']); ?></span>
+                                        <span style="color:var(--erp-text-muted);">&bull;</span>
+                                        <?php echo rp_grade_badge($ps['grade_name'] ?? ''); ?>
+                                        <?php if (!empty($ps['packing_type'])) { ?>
+                                            <span style="color:var(--erp-text-muted);">&bull;</span>
+                                            <?php echo rp_packing_badge($ps['packing_type']); ?>
+                                        <?php } ?>
+                                    </div>
                                     <?php if (!empty($ps['design_info'])) { ?>
-                                        <div style="margin-top:3px;">
-                                            <button type="button"
-                                                    onclick="openProductDesignModal(<?php echo intval($ps['design_info']['id']); ?>, '<?php echo htmlspecialchars(addslashes($ps['design_info']['design_code'] . ' • ' . $ps['product_name'])); ?>')"
-                                                    style="display:inline-flex; align-items:center; gap:4px; padding:2px 7px; border-radius:5px; font-size:10.5px; font-weight:700; background:rgba(2,132,199,0.13); color:#0284c7; border:1px solid rgba(2,132,199,0.35); cursor:pointer;">
-                                                🌳 <?php echo htmlspecialchars($ps['design_info']['design_code']); ?> (Stage <?php echo intval($ps['design_info']['stage_no']); ?> • <?php echo intval($ps['design_info']['total_wires']); ?>w)
-                                            </button>
+                                        <div style="margin-top:2px;">
+                                            <a href="javascript:void(0)"
+                                               onclick="openProductDesignModal(<?php echo intval($ps['design_info']['id']); ?>, '<?php echo htmlspecialchars(addslashes($ps['design_info']['design_code'] . ' • ' . $ps['product_name'])); ?>')"
+                                               style="font-size:10.5px; font-weight:600; color:var(--erp-text-muted); text-decoration:underline dotted; cursor:pointer;"
+                                               title="Click to view Product Design / BOM">
+                                                🌳 <?php echo htmlspecialchars($ps['design_info']['design_code']); ?> (Stage <?php echo intval($ps['design_info']['stage_no']); ?> &bull; <?php echo intval($ps['design_info']['total_wires']); ?>w)
+                                            </a>
                                         </div>
                                     <?php } ?>
                                 </td>
@@ -735,8 +786,15 @@ if (!function_exists('rp_due_badge')) {
                                     <div class="rp-muted">PO: <b><?php echo htmlspecialchars($cq['customer_po']); ?></b> &bull; <?php echo !empty($cq['customer_po_date']) ? date('d M Y', strtotime($cq['customer_po_date'])) : '-'; ?></div>
                                 </td>
                                 <td>
-                                    <div style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($cq['product_name']); ?></div>
-                                    <div style="font-size:11px; color:var(--erp-cyan); font-weight:700;">Grade: <?php echo htmlspecialchars($cq['grade_name'] ?: '-'); ?></div>
+                                    <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; line-height:1.35;">
+                                        <span style="font-weight:700; color:var(--erp-text-strong);"><?php echo htmlspecialchars($cq['product_name']); ?></span>
+                                        <span style="color:var(--erp-text-muted);">&bull;</span>
+                                        <?php echo rp_grade_badge($cq['grade_name'] ?? ''); ?>
+                                        <?php if (!empty($cq['packing_type'])) { ?>
+                                            <span style="color:var(--erp-text-muted);">&bull;</span>
+                                            <?php echo rp_packing_badge($cq['packing_type']); ?>
+                                        <?php } ?>
+                                    </div>
                                 </td>
                                 <td><?php echo rp_due_badge($cq['to_date']); ?></td>
                                 <td class="text-right" style="font-weight:700; color:var(--erp-text-strong);"><?php echo number_format($pend, 1); ?> Kg</td>
