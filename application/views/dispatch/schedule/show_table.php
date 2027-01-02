@@ -547,8 +547,8 @@ ksort($grade_summary);
     </div>
     <div class="scht-chart-card">
         <div class="scht-chart-head">
-            <span class="scht-chart-title">📊 PO / Order-Wise Supply Progress (Sent vs Pending &amp; %)</span>
-            <span style="font-size:11px; color:var(--erp-text-muted); font-weight:700;"><?php echo $total_po_count; ?> Active PO<?php echo ($total_po_count > 1 ? 's' : ''); ?></span>
+            <span class="scht-chart-title" id="schtBarChartTitle">📊 PO / Order-Wise Supply Progress (Sent vs Pending &amp; %)</span>
+            <span id="schtBarChartBadge" style="font-size:11px; color:var(--erp-text-muted); font-weight:700;"><?php echo $total_po_count; ?> Active PO<?php echo ($total_po_count > 1 ? 's' : ''); ?></span>
         </div>
         <div id="schtPoBarChart" style="width:100%; height:220px;"></div>
     </div>
@@ -1279,21 +1279,203 @@ ksort($grade_summary);
     </div>
 </div>
 
+<?php
+// Prepare Tab-Specific Chart Datasets for Dynamic Bar Chart
+$chart_prodgrade = array();
+foreach (array_slice($prod_grade_summary, 0, 12) as $pgc) {
+    $pct = ($pgc['order_qty'] > 0) ? min(100, round(($pgc['send_qty'] / $pgc['order_qty']) * 100, 1)) : 0.0;
+    $chart_prodgrade[] = array(
+        'label'     => mb_strimwidth($pgc['pname'], 0, 16, '..') . ' (' . $pgc['grade_name'] . ')',
+        'title'     => $pgc['pname'] . ' • Grade: ' . $pgc['grade_name'],
+        'order_qty' => round($pgc['order_qty'], 2),
+        'send_qty'  => round($pgc['send_qty'], 2),
+        'rem_qty'   => round($pgc['rem_qty'], 2),
+        'pct'       => $pct,
+    );
+}
+$chart_customer = array();
+foreach (array_slice($customer_summary, 0, 12) as $csc) {
+    $pct = ($csc['order_qty'] > 0) ? min(100, round(($csc['send_qty'] / $csc['order_qty']) * 100, 1)) : 0.0;
+    $chart_customer[] = array(
+        'label'     => mb_strimwidth($csc['cname'], 0, 18, '..'),
+        'title'     => $csc['cname'] . ' (' . count($csc['po_set']) . ' POs)',
+        'order_qty' => round($csc['order_qty'], 2),
+        'send_qty'  => round($csc['send_qty'], 2),
+        'rem_qty'   => round($csc['rem_qty'], 2),
+        'pct'       => $pct,
+    );
+}
+$chart_orders = array();
+foreach (array_slice($rows, 0, 14) as $rc) {
+    $oq = floatval($rc['order_qty']); $sq = floatval($rc['send_qty']); $rq = max(0, round($oq - $sq, 2));
+    $pct = ($oq > 0) ? min(100, round(($sq / $oq) * 100, 1)) : 0.0;
+    $po_s = trim((string)($rc['customer_po'] ?? '')) ?: ('SCH-' . intval($rc['schedule_id']));
+    $chart_orders[] = array(
+        'label'     => mb_strimwidth($rc['pname'], 0, 14, '..') . ' #' . mb_strimwidth($po_s, 0, 8, ''),
+        'title'     => $rc['cname'] . ' — PO #' . $po_s . ' (' . $rc['pname'] . ')',
+        'order_qty' => round($oq, 2),
+        'send_qty'  => round($sq, 2),
+        'rem_qty'   => round($rq, 2),
+        'pct'       => $pct,
+    );
+}
+$chart_grade = array();
+foreach ($grade_summary as $gsc) {
+    $pct = ($gsc['order_qty'] > 0) ? min(100, round(($gsc['send_qty'] / $gsc['order_qty']) * 100, 1)) : 0.0;
+    $chart_grade[] = array(
+        'label'     => $gsc['grade_name'] . ' (' . $gsc['mat_tag'] . ')',
+        'title'     => 'Grade ' . $gsc['grade_name'] . ' (' . $gsc['mat_tag'] . ') — ' . $gsc['items'] . ' line(s)',
+        'order_qty' => round($gsc['order_qty'], 2),
+        'send_qty'  => round($gsc['send_qty'], 2),
+        'rem_qty'   => round($gsc['rem_qty'], 2),
+        'pct'       => $pct,
+    );
+}
+$chart_lean = array();
+if (!empty($lean_data['orders']) && is_array($lean_data['orders'])) {
+    foreach (array_slice($lean_data['orders'], 0, 12) as $lo) {
+        $chart_lean[] = array(
+            'label'    => mb_strimwidth($lo['customer_name'] ?? '', 0, 10, '..') . ' • ' . mb_strimwidth($lo['product_name'] ?? '', 0, 12, '..'),
+            'title'    => ($lo['customer_name'] ?? '') . ' — ' . ($lo['product_name'] ?? '') . ' (PO: ' . ($lo['customer_po'] ?? '') . ')',
+            'takt'     => round(floatval($lo['takt_min_kg'] ?? 0), 2),
+            'cycle'    => round(floatval($lo['ct_min_kg'] ?? 0), 2),
+            'lead'     => round(floatval($lo['lead_days'] ?? 0), 1),
+            'pace'     => (string)($lo['pace'] ?? 'OK'),
+            'due_risk' => (string)($lo['due_risk'] ?? 'ON TIME'),
+        );
+    }
+}
+?>
 <script>
     window.activeSchReportTab = window.activeSchReportTab || 'powise';
+    window._schTabChartDatasets = {
+        powise: {
+            title: '📊 PO / Order-Wise Supply Progress (Sent vs Pending & %)',
+            badge: '<?php echo $total_po_count; ?> Active PO<?php echo ($total_po_count > 1 ? "s" : ""); ?>',
+            mode: 'supply',
+            items: <?php echo json_encode(array_map(function($x){ $x['title'] = ($x['cname'] ?? '') . ' — PO #' . ($x['po_no'] ?? ''); return $x; }, array_slice($po_flat_summary, 0, 12))); ?>
+        },
+        prodgrade: {
+            title: '📊 Product & Grade-Wise Supply Progress (Sent vs Pending & %)',
+            badge: '<?php echo count($prod_grade_summary); ?> Product+Grade Combos',
+            mode: 'supply',
+            items: <?php echo json_encode($chart_prodgrade); ?>
+        },
+        customer: {
+            title: '📊 Customer-Wise Supply Progress (Sent vs Pending & %)',
+            badge: '<?php echo count($customer_summary); ?> Customer<?php echo (count($customer_summary) > 1 ? "s" : ""); ?>',
+            mode: 'supply',
+            items: <?php echo json_encode($chart_customer); ?>
+        },
+        orders: {
+            title: '📊 Order Line-Wise Supply Progress (Sent vs Pending & %)',
+            badge: '<?php echo $kpi_orders; ?> Order Line<?php echo ($kpi_orders > 1 ? "s" : ""); ?>',
+            mode: 'supply',
+            items: <?php echo json_encode($chart_orders); ?>
+        },
+        grade: {
+            title: '📊 Grade-Wise Supply Progress (Sent vs Pending & %)',
+            badge: '<?php echo count($grade_summary); ?> Grade<?php echo (count($grade_summary) > 1 ? "s" : ""); ?>',
+            mode: 'supply',
+            items: <?php echo json_encode($chart_grade); ?>
+        },
+        lean: {
+            title: '📊 Takt Time vs Cycle Time (min/Kg) — Bottleneck Watch',
+            badge: '<?php echo count($chart_lean); ?> Pending Order<?php echo (count($chart_lean) > 1 ? "s" : ""); ?>',
+            mode: 'lean',
+            items: <?php echo json_encode($chart_lean); ?>
+        }
+    };
+
     function switchSchReportTab(tab) {
         window.activeSchReportTab = tab;
         $('.scht-pane').hide();
         $('.scht-tab-btn').removeClass('active');
         $('#scht_pane_' + tab).show();
         $('#scht_tab_' + tab).addClass('active');
+        renderScheduleBarChart(tab);
+    }
+
+    function renderScheduleBarChart(tabKey) {
+        if (typeof echarts === 'undefined') return;
+        var barEl = document.getElementById('schtPoBarChart');
+        if (!barEl) return;
+        var isLight = document.body.classList.contains('erp-light') || document.documentElement.getAttribute('data-theme') === 'light';
+        var txtColor = isLight ? '#334155' : '#cbd5e1';
+        var gridColor = isLight ? '#e2e8f0' : '#334155';
+
+        var ds = (window._schTabChartDatasets && window._schTabChartDatasets[tabKey]) ? window._schTabChartDatasets[tabKey] : window._schTabChartDatasets.powise;
+        $('#schtBarChartTitle').text(ds.title);
+        $('#schtBarChartBadge').text(ds.badge);
+
+        var oldB = echarts.getInstanceByDom(barEl);
+        if (oldB) oldB.dispose();
+        var bChart = echarts.init(barEl);
+        var items = ds.items || [];
+
+        if (ds.mode === 'lean') {
+            var labels = items.map(function(x) { return x.label; });
+            var taktArr = items.map(function(x) { return x.takt; });
+            var ctArr   = items.map(function(x) { return x.cycle; });
+            bChart.setOption({
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    formatter: function(params) {
+                        var idx = params[0].dataIndex;
+                        var it = items[idx] || {};
+                        return '<b>' + (it.title || '') + '</b><br/>'
+                             + 'Takt Time: <b style="color:#38bdf8;">' + it.takt + ' min/Kg</b><br/>'
+                             + 'Cycle Time: <b style="color:#e37209;">' + it.cycle + ' min/Kg</b><br/>'
+                             + 'Lead Time: <b>' + it.lead + ' days</b><br/>'
+                             + 'Status: <b>' + it.pace + ' / ' + it.due_risk + '</b>';
+                    }
+                },
+                legend: { top: 0, textStyle: { color: txtColor, fontSize: 11 } },
+                grid: { left: 10, right: 20, top: 30, bottom: 25, containLabel: true },
+                xAxis: { type: 'category', data: labels, axisLabel: { color: txtColor, fontSize: 10, interval: 0, rotate: labels.length > 5 ? 18 : 0 }, axisLine: { lineStyle: { color: gridColor } } },
+                yAxis: { type: 'value', name: 'min/Kg', nameTextStyle: { color: txtColor, fontSize: 10 }, axisLabel: { color: txtColor, fontSize: 10 }, splitLine: { lineStyle: { color: gridColor, type: 'dashed' } } },
+                series: [
+                    { name: 'Takt (min/Kg)',  type: 'bar', data: taktArr, itemStyle: { color: '#38bdf8', borderRadius: [4,4,0,0] }, barMaxWidth: 24 },
+                    { name: 'Cycle (min/Kg)', type: 'bar', data: ctArr,   itemStyle: { color: '#e37209', borderRadius: [4,4,0,0] }, barMaxWidth: 24 }
+                ]
+            });
+            return;
+        }
+
+        var labels = items.map(function(x) { return x.label + ' (' + x.pct + '%)'; });
+        var sentArr = items.map(function(x) { return x.send_qty; });
+        var remArr  = items.map(function(x) { return x.rem_qty; });
+
+        bChart.setOption({
+            tooltip: {
+                trigger: 'axis',
+                axisPointer: { type: 'shadow' },
+                formatter: function(params) {
+                    var idx = params[0].dataIndex;
+                    var item = items[idx] || {};
+                    return '<b>' + (item.title || item.label || '') + '</b><br/>'
+                         + 'Ordered: <b>' + item.order_qty + ' Kg</b><br/>'
+                         + 'Dispatched: <b style="color:#22c55e;">' + item.send_qty + ' Kg</b><br/>'
+                         + 'Remaining: <b style="color:#e37209;">' + item.rem_qty + ' Kg</b><br/>'
+                         + 'Supply %: <b style="color:#38bdf8;">' + item.pct + '%</b>';
+                }
+            },
+            legend: { top: 0, textStyle: { color: txtColor, fontSize: 11 } },
+            grid: { left: 10, right: 20, top: 30, bottom: 25, containLabel: true },
+            xAxis: { type: 'category', data: labels, axisLabel: { color: txtColor, fontSize: 10, interval: 0, rotate: labels.length > 5 ? 18 : 0 }, axisLine: { lineStyle: { color: gridColor } } },
+            yAxis: { type: 'value', name: 'Kg', nameTextStyle: { color: txtColor, fontSize: 10 }, axisLabel: { color: txtColor, fontSize: 10 }, splitLine: { lineStyle: { color: gridColor, type: 'dashed' } } },
+            series: [
+                { name: 'Dispatched (Kg)', type: 'bar', stack: 'po', data: sentArr, itemStyle: { color: '#22c55e', borderRadius: [0,0,0,0] }, barMaxWidth: 36 },
+                { name: 'Pending (Kg)',    type: 'bar', stack: 'po', data: remArr,  itemStyle: { color: '#e37209', borderRadius: [4,4,0,0] }, barMaxWidth: 36 }
+            ]
+        });
     }
 
     function renderScheduleCharts() {
         if (typeof echarts === 'undefined') return;
         var isLight = document.body.classList.contains('erp-light') || document.documentElement.getAttribute('data-theme') === 'light';
         var txtColor = isLight ? '#334155' : '#cbd5e1';
-        var gridColor = isLight ? '#e2e8f0' : '#334155';
 
         // 1. Total PO Supply Donut Chart
         var donutEl = document.getElementById('schtTotalDonutChart');
@@ -1329,41 +1511,8 @@ ksort($grade_summary);
             });
         }
 
-        // 2. PO / Order-Wise Supply Progress Bar Chart
-        var barEl = document.getElementById('schtPoBarChart');
-        if (barEl) {
-            var oldB = echarts.getInstanceByDom(barEl);
-            if (oldB) oldB.dispose();
-            var bChart = echarts.init(barEl);
-            var poData = <?php echo json_encode(array_slice($po_flat_summary, 0, 12)); ?>;
-            var labels = poData.map(function(x) { return x.label + ' (' + x.pct + '%)'; });
-            var sentArr = poData.map(function(x) { return x.send_qty; });
-            var remArr  = poData.map(function(x) { return x.rem_qty; });
-
-            bChart.setOption({
-                tooltip: {
-                    trigger: 'axis',
-                    axisPointer: { type: 'shadow' },
-                    formatter: function(params) {
-                        var idx = params[0].dataIndex;
-                        var item = poData[idx] || {};
-                        return '<b>' + (item.cname || '') + ' — PO #' + (item.po_no || '') + '</b><br/>'
-                             + 'Ordered: <b>' + item.order_qty + ' Kg</b><br/>'
-                             + 'Dispatched: <b style="color:#22c55e;">' + item.send_qty + ' Kg</b><br/>'
-                             + 'Remaining: <b style="color:#e37209;">' + item.rem_qty + ' Kg</b><br/>'
-                             + 'Supply %: <b style="color:#38bdf8;">' + item.pct + '%</b>';
-                    }
-                },
-                legend: { top: 0, textStyle: { color: txtColor, fontSize: 11 } },
-                grid: { left: 10, right: 20, top: 30, bottom: 25, containLabel: true },
-                xAxis: { type: 'category', data: labels, axisLabel: { color: txtColor, fontSize: 10, interval: 0, rotate: labels.length > 5 ? 18 : 0 }, axisLine: { lineStyle: { color: gridColor } } },
-                yAxis: { type: 'value', name: 'Kg', nameTextStyle: { color: txtColor, fontSize: 10 }, axisLabel: { color: txtColor, fontSize: 10 }, splitLine: { lineStyle: { color: gridColor, type: 'dashed' } } },
-                series: [
-                    { name: 'Dispatched (Kg)', type: 'bar', stack: 'po', data: sentArr, itemStyle: { color: '#22c55e', borderRadius: [0,0,0,0] }, barMaxWidth: 36 },
-                    { name: 'Pending (Kg)',    type: 'bar', stack: 'po', data: remArr,  itemStyle: { color: '#e37209', borderRadius: [4,4,0,0] }, barMaxWidth: 36 }
-                ]
-            });
-        }
+        // 2. Active Tab-Specific Bar Chart
+        renderScheduleBarChart(window.activeSchReportTab || 'powise');
     }
 
     $(document).ready(function() {
