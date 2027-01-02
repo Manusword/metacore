@@ -560,14 +560,14 @@ ksort($grade_summary);
     <button type="button" class="scht-tab-btn active" id="scht_tab_powise" onclick="switchSchReportTab('powise')">
         1. PO / Order-Wise View (<?php echo $total_po_count; ?> POs)
     </button>
+    <button type="button" class="scht-tab-btn" id="scht_tab_orders" onclick="switchSchReportTab('orders')">
+        2. All Order Lines (<?php echo $kpi_orders; ?>)
+    </button>
     <button type="button" class="scht-tab-btn" id="scht_tab_prodgrade" onclick="switchSchReportTab('prodgrade')">
-        2. Product &amp; Grade Summary (<?php echo count($prod_grade_summary); ?>)
+        3. Product &amp; Grade Summary (<?php echo count($prod_grade_summary); ?>)
     </button>
     <button type="button" class="scht-tab-btn" id="scht_tab_customer" onclick="switchSchReportTab('customer')">
-        3. Customer-Wise Summary (<?php echo count($customer_summary); ?>)
-    </button>
-    <button type="button" class="scht-tab-btn" id="scht_tab_orders" onclick="switchSchReportTab('orders')">
-        4. All Order Lines (<?php echo $kpi_orders; ?>)
+        4. Customer-Wise Summary (<?php echo count($customer_summary); ?>)
     </button>
     <button type="button" class="scht-tab-btn" id="scht_tab_grade" onclick="switchSchReportTab('grade')">
         5. Grade &amp; Priority (<?php echo count($grade_summary); ?>)
@@ -1056,11 +1056,38 @@ ksort($grade_summary);
                     </tr>
                 <?php } else {
                     $i = 1;
+                    $ol_tot_ord = 0.0; $ol_tot_sent = 0.0; $ol_tot_pend = 0.0;
+                    $scht_grade_pill = function($gn) {
+                        $g = trim((string)$gn);
+                        if ($g === '' || $g === '-') return '<span style="font-size:10.5px; color:var(--erp-text-muted);">Grade: -</span>';
+                        $u = strtoupper($g);
+                        $map = array(
+                            '62A'  => 'background:rgba(37,99,235,0.11); border:1px solid rgba(37,99,235,0.30); color:var(--erp-cyan,#1d4ed8);',
+                            '62B'  => 'background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.32); color:#6366f1;',
+                            '52B'  => 'background:rgba(217,119,6,0.12); border:1px solid rgba(217,119,6,0.32); color:var(--erp-amber,#b45309);',
+                            '51A'  => 'background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.32); color:var(--erp-green,#047857);',
+                            '38B'  => 'background:rgba(147,51,234,0.11); border:1px solid rgba(147,51,234,0.30); color:var(--erp-purple,#7e22ce);',
+                            'G304' => 'background:rgba(13,148,136,0.12); border:1px solid rgba(13,148,136,0.32); color:#0d9488;',
+                        );
+                        $st = isset($map[$u]) ? $map[$u] : array_values($map)[abs(crc32($u)) % count($map)];
+                        return '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:700; ' . $st . '">Grade: ' . htmlspecialchars($g) . '</span>';
+                    };
+                    $scht_pack_pill = function($pk) {
+                        $p = trim((string)$pk);
+                        if ($p === '' || $p === '-') return '';
+                        $u = strtoupper($p);
+                        if (strpos($u, 'WOOD') !== false || strpos($u, 'REEL') !== false) $st = 'background:rgba(180,83,9,0.10); border:1px solid rgba(180,83,9,0.28); color:var(--erp-accent-text,#92400e);';
+                        elseif (strpos($u, 'SPOOL') !== false) $st = 'background:rgba(2,132,199,0.10); border:1px solid rgba(2,132,199,0.28); color:var(--erp-cyan,#0369a1);';
+                        elseif (strpos($u, 'COIL') !== false) $st = 'background:rgba(22,163,74,0.10); border:1px solid rgba(22,163,74,0.28); color:var(--erp-green,#15803d);';
+                        else $st = 'background:rgba(100,116,139,0.12); border:1px solid rgba(100,116,139,0.30); color:var(--erp-text-label);';
+                        return '<span style="display:inline-block; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:600; ' . $st . '">' . htmlspecialchars($p) . '</span>';
+                    };
                     foreach ($rows as $r) {
                         $did = intval($r['details_id']);
                         $ord = floatval($r['order_qty']);
                         $sent = floatval($r['send_qty']);
                         $pend = max(0, round($ord - $sent, 2));
+                        $ol_tot_ord += $ord; $ol_tot_sent += $sent; $ol_tot_pend += $pend;
                         $qinfo = isset($queue_by_det[$did]) ? $queue_by_det[$did] : array();
                         $fstat = isset($qinfo['flow_status']) ? $qinfo['flow_status'] : ($pend <= 0 ? 'Dispatched' : 'Unplanned');
                         $ready_alloc = isset($qinfo['fg_alloc_ready_kg']) ? floatval($qinfo['fg_alloc_ready_kg']) : 0.0;
@@ -1079,11 +1106,17 @@ ksort($grade_summary);
                         elseif ($fstat === 'Planned') $st_cls = 'scht-st-planned';
                         elseif ($fstat === 'Partial Planned') $st_cls = 'scht-st-running';
 
-                        $due_str = !empty($r['to_date']) ? date('d M Y', strtotime($r['to_date'])) : '-';
-                        $is_over = ($pend > 0 && !empty($r['to_date']) && $r['to_date'] < $today_ymd);
+                        $due_raw = (!empty($r['to_date']) && $r['to_date'] !== '0000-00-00') ? date('Y-m-d', strtotime($r['to_date'])) : '';
+                        $due_diff = $due_raw !== '' ? (int)round((strtotime($due_raw) - strtotime($today_ymd)) / 86400) : null;
+                        $due_str = $due_raw !== '' ? date('d M Y', strtotime($due_raw)) : '-';
+                        $is_over = ($pend > 0 && $due_diff !== null && $due_diff < 0);
+                        $row_hl_st = '';
+                        if ($is_over) $row_hl_st = 'border-left:3.5px solid #ef4444; background:rgba(239,68,68,0.04);';
+                        elseif ($pend > 0 && $prio === 'Urgent') $row_hl_st = 'border-left:3.5px solid #f59e0b; background:rgba(245,158,11,0.04);';
+                        elseif ($pend <= 0) $row_hl_st = 'border-left:3.5px solid #22c55e; opacity:0.86;';
                 ?>
-                    <tr>
-                        <td class="text-center" style="color:var(--erp-text-muted);"><?php echo $i; ?></td>
+                    <tr style="<?php echo $row_hl_st; ?>">
+                        <td class="text-center" style="color:var(--erp-text-muted); font-weight:700;"><?php echo $i; ?></td>
                         <td>
                             <select class="form-control scht-prio-sel scht-prio-<?php echo htmlspecialchars($prio); ?>"
                                     onchange="quickChangeOrderPriority(<?php echo $did; ?>, this.value);">
@@ -1096,7 +1129,7 @@ ksort($grade_summary);
                             <div style="font-weight:700; color:var(--erp-text-strong);">
                                 <span class="scht-click-link"
                                       onclick="openSchCustomerModal(<?php echo intval($r['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($r['cname'])); ?>')"
-                                      title="Click to view Customer Contact Details & Call / WhatsApp"><?php echo htmlspecialchars($r['cname']); ?></span>
+                                      title="Click to view Customer Contact Details & Call / WhatsApp">🏢 <?php echo htmlspecialchars($r['cname']); ?></span>
                             </div>
                             <div style="font-size:11px; color:var(--erp-text-muted);">
                                 <?php $r_po_trim = trim((string)($r['customer_po'] ?? '')); ?>
@@ -1112,14 +1145,13 @@ ksort($grade_summary);
                             </div>
                         </td>
                         <td>
-                            <div style="font-weight:700; color:var(--erp-text-strong);">
-                                <span class="scht-click-link"
+                            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px; line-height:1.35;">
+                                <span class="scht-click-link" style="font-weight:700; color:var(--erp-text-strong);"
                                       onclick="openSchItemLedgerModal(<?php echo intval($r['product_id']); ?>, <?php echo intval($r['customer_id']); ?>, '<?php echo htmlspecialchars(addslashes($r['pname'])); ?>')"
                                       title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($r['pname']); ?></span>
-                            </div>
-                            <div style="font-size:11px; color:var(--erp-cyan); font-weight:600;">
-                                Grade: <?php echo htmlspecialchars($r['grade_name'] ?: '-'); ?>
-                                <span style="color:var(--erp-text-muted); font-weight:400;"> &bull; <?php echo htmlspecialchars($r['packing_type']); ?> &bull; Rate: <b>₹<?php echo ind_num(floatval($r['rate'] ?? 0), 2); ?>/Kg</b></span>
+                                <?php echo $scht_grade_pill($r['grade_name'] ?? ''); ?>
+                                <?php echo $scht_pack_pill($r['packing_type'] ?? ''); ?>
+                                <span style="font-size:10.5px; color:var(--erp-text-muted);">Rate: <b style="color:var(--erp-text-strong);">₹<?php echo ind_num(floatval($r['rate'] ?? 0), 2); ?>/Kg</b></span>
                             </div>
                             <?php
                                 $ln_pid_m = intval($r['product_id']);
@@ -1149,10 +1181,19 @@ ksort($grade_summary);
                             <?php } ?>
                         </td>
                         <td style="white-space:nowrap;">
-                            <span style="font-weight:700; color:<?php echo $is_over ? 'var(--erp-red)' : 'var(--erp-text-strong)'; ?>;">
-                                <?php echo $due_str; ?>
-                            </span>
-                            <?php if ($is_over) { ?><div style="font-size:10px; color:var(--erp-red); font-weight:700;">OVERDUE</div><?php } ?>
+                            <?php if ($pend <= 0) { ?>
+                                <span style="display:inline-block; padding:2px 7px; border-radius:4px; font-size:10.5px; font-weight:700; background:var(--erp-green-soft,rgba(34,197,94,0.14)); color:var(--erp-green,#15803d); border:1px solid rgba(22,163,74,0.35);">✓ Done (<?php echo $due_str; ?>)</span>
+                            <?php } elseif ($due_diff === null) { ?>
+                                <span style="color:var(--erp-text-muted);">-</span>
+                            <?php } elseif ($due_diff < 0) { ?>
+                                <span style="display:inline-block; padding:2px 7px; border-radius:4px; font-size:10.5px; font-weight:700; background:var(--erp-red-soft,rgba(239,68,68,0.16)); color:var(--erp-red,#dc2626); border:1px solid rgba(239,68,68,0.42);">Overdue <?php echo abs($due_diff); ?>d (<?php echo $due_str; ?>)</span>
+                            <?php } elseif ($due_diff === 0) { ?>
+                                <span style="display:inline-block; padding:2px 7px; border-radius:4px; font-size:10.5px; font-weight:700; background:rgba(234,88,12,0.16); color:var(--erp-accent-text,#c2410c); border:1px solid rgba(234,88,12,0.42);">Due Today</span>
+                            <?php } elseif ($due_diff <= 3) { ?>
+                                <span style="display:inline-block; padding:2px 7px; border-radius:4px; font-size:10.5px; font-weight:700; background:var(--erp-amber-soft,rgba(245,158,11,0.18)); color:var(--erp-amber,#b45309); border:1px solid rgba(217,119,6,0.45);">Due in <?php echo $due_diff; ?>d (<?php echo $due_str; ?>)</span>
+                            <?php } else { ?>
+                                <span style="display:inline-block; padding:2px 7px; border-radius:4px; font-size:10.5px; font-weight:700; background:var(--erp-green-soft,rgba(34,197,94,0.13)); color:var(--erp-green,#15803d); border:1px solid rgba(22,163,74,0.35);"><?php echo $due_str; ?> (<?php echo $due_diff; ?>d)</span>
+                            <?php } ?>
                         </td>
                         <td class="text-right" style="white-space:nowrap;">
                             <?php
@@ -1221,8 +1262,20 @@ ksort($grade_summary);
                             <?php } ?>
                         </td>
                     </tr>
-                <?php $i++; } } ?>
-            </tbody>
+                <?php $i++; } ?>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="5" class="text-right" style="color:var(--erp-accent-text) !important;">TOTAL (<?php echo count($rows); ?> Lines):</td>
+                        <td class="text-right" style="white-space:nowrap;">
+                            <b><?php echo ind_num($ol_tot_ord, 1); ?></b> /
+                            <span style="color:var(--erp-green) !important;"><?php echo ind_num($ol_tot_sent, 1); ?></span> /
+                            <b style="color:var(--erp-red) !important;"><?php echo ind_num($ol_tot_pend, 1); ?> Kg</b>
+                        </td>
+                        <td colspan="3"></td>
+                    </tr>
+                </tfoot>
+                <?php } ?>
         </table>
     </div>
 </div>
