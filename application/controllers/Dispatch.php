@@ -3171,6 +3171,49 @@ class Dispatch extends CI_Controller {
 			echo '<div class="p-3 text-danger">Customer record not found.</div>';
 			return;
 		}
+		$comp_id = intval($this->session->userdata('company_id')) ?: 1;
+		$cc = array();
+		if ($this->db->table_exists('erp_customer_credit')) {
+			$cc = $this->db->get_where('erp_customer_credit', array('company_id' => $comp_id, 'customer_id' => $cid))->row_array() ?: array();
+		}
+		$credit_days = intval($cc['credit_days'] ?? 0);
+		if ($credit_days <= 0) $credit_days = intval($c['limit_of_days'] ?? 0);
+		if ($credit_days <= 0 && !empty($c['payment_terms']) && preg_match('/(\d+)/', $c['payment_terms'], $m_days)) {
+			$credit_days = intval($m_days[1]);
+		}
+		if ($credit_days <= 0) $credit_days = 30;
+		$credit_limit = floatval($cc['credit_limit'] ?? ($c['limit_of_dis'] ?? 0));
+
+		// Dispatch Ageing Summary & Recent Dispatches
+		$age_sum = array('b0_30' => 0, 'b31_60' => 0, 'b61_90' => 0, 'b90_plus' => 0, 'overdue_term' => 0, 'total_billed' => 0, 'bill_cnt' => 0, 'max_age' => 0);
+		$recent_dispatches = array();
+		if ($this->db->table_exists('dispatch')) {
+			$as_row = $this->db->query("
+				SELECT
+					COALESCE(SUM(CASE WHEN DATEDIFF(CURDATE(), D.entry_date) <= 30 THEN CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2)) ELSE 0 END), 0) AS b0_30,
+					COALESCE(SUM(CASE WHEN DATEDIFF(CURDATE(), D.entry_date) BETWEEN 31 AND 60 THEN CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2)) ELSE 0 END), 0) AS b31_60,
+					COALESCE(SUM(CASE WHEN DATEDIFF(CURDATE(), D.entry_date) BETWEEN 61 AND 90 THEN CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2)) ELSE 0 END), 0) AS b61_90,
+					COALESCE(SUM(CASE WHEN DATEDIFF(CURDATE(), D.entry_date) > 90 THEN CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2)) ELSE 0 END), 0) AS b90_plus,
+					COALESCE(SUM(CASE WHEN DATEDIFF(CURDATE(), D.entry_date) > ? THEN CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2)) ELSE 0 END), 0) AS overdue_term,
+					COALESCE(SUM(CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2))), 0) AS total_billed,
+					COUNT(*) AS bill_cnt,
+					COALESCE(MAX(DATEDIFF(CURDATE(), D.entry_date)), 0) AS max_age
+				FROM dispatch D
+				WHERE D.customer_id = ? AND COALESCE(D.is_it_cancel, 0) = 0
+			", array($credit_days, $cid))->row_array();
+			if (!empty($as_row)) $age_sum = $as_row;
+
+			$recent_dispatches = $this->db->query("
+				SELECT D.dispatch_id, D.dispatch_no, D.entry_date, D.payment_terms,
+				       CAST(COALESCE(NULLIF(D.grandtotal,''),'0') AS DECIMAL(14,2)) AS amt,
+				       DATEDIFF(CURDATE(), D.entry_date) AS age_days
+				FROM dispatch D
+				WHERE D.customer_id = ? AND COALESCE(D.is_it_cancel, 0) = 0
+				ORDER BY D.entry_date DESC, D.dispatch_id DESC
+				LIMIT 8
+			", array($cid))->result_array();
+		}
+
 		$pending_rows = $this->db->query("
 			SELECT B.schedule_id, B.customer_po, B.customer_po_date, A.to_date,
 			       P.name AS pname, G.name AS grade_name,
@@ -3190,8 +3233,13 @@ class Dispatch extends CI_Controller {
 		$wa_raw = preg_replace('/[^0-9]/', '', (string)($c['whatsapp_no'] ?: $phone_primary));
 		if (strlen($wa_raw) === 10) $wa_raw = '91' . $wa_raw;
 		$tel_clean = preg_replace('/[^0-9+]/', '', $phone_primary);
+		$mob2_clean = preg_replace('/[^0-9+]/', '', (string)($c['con_mob2'] ?? ''));
 
-		$h = '<div style="font-size:12.5px; color:var(--erp-text);">';
+		$fmt_inr = function($val) {
+			return function_exists('ind_num') ? ind_num(floatval($val), 0) : number_format(floatval($val), 0);
+		};
+
+		$h = '<div style="font-size:12px; color:var(--erp-text);">';
 		$h .= '<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2" style="border-bottom:1px solid var(--erp-border); gap:10px;">';
 		$h .= '<div>';
 		$h .= '<div style="font-size:16px; font-weight:800; color:var(--erp-text-strong);">' . htmlspecialchars($c['name']) . '</div>';
@@ -3208,26 +3256,79 @@ class Dispatch extends CI_Controller {
 		}
 		$h .= '</div></div>';
 
+		// Contact Person 1, Contact Person 2 & Commercial Info (3 clean cards)
 		$h .= '<div class="row">';
-		$h .= '<div class="col-md-6 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:10px 12px; height:100%;">';
-		$h .= '<div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text); margin-bottom:6px;">Contact Persons</div>';
-		$h .= '<div><b>Primary:</b> ' . htmlspecialchars($c['con_name1'] ?: '—') . ($c['designation1'] ? ' <span style="color:var(--erp-text-muted);">(' . htmlspecialchars($c['designation1']) . ')</span>' : '') . '</div>';
-		$h .= '<div><b>Mobile / Tel:</b> ' . ($tel_clean ? '<a href="tel:' . htmlspecialchars($tel_clean) . '" style="font-weight:700; color:var(--erp-cyan);">' . htmlspecialchars($phone_primary) . '</a>' : '—') . ($c['telphone'] && $c['telphone'] !== $phone_primary ? ' / ' . htmlspecialchars($c['telphone']) : '') . '</div>';
-		$h .= '<div><b>WhatsApp:</b> ' . htmlspecialchars($c['whatsapp_no'] ?: ($phone_primary ?: '—')) . '</div>';
-		$h .= '<div><b>Email:</b> ' . ($c['con_email1'] || $c['email'] ? '<a href="mailto:' . htmlspecialchars($c['con_email1'] ?: $c['email']) . '" style="color:var(--erp-cyan);">' . htmlspecialchars($c['con_email1'] ?: $c['email']) . '</a>' : '—') . '</div>';
-		if (!empty($c['con_name2']) || !empty($c['con_mob2'])) {
-			$h .= '<div class="mt-1 pt-1" style="border-top:1px dashed var(--erp-border);"><b>Secondary:</b> ' . htmlspecialchars($c['con_name2'] ?: '—') . ($c['con_mob2'] ? ' • <a href="tel:' . htmlspecialchars(preg_replace('/[^0-9+]/', '', $c['con_mob2'])) . '" style="color:var(--erp-cyan);">' . htmlspecialchars($c['con_mob2']) . '</a>' : '') . '</div>';
-		}
+		$h .= '<div class="col-md-4 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-top:3px solid #0284c7; border-radius:8px; padding:9px 11px; height:100%;">';
+		$h .= '<div style="font-size:10.5px; font-weight:800; text-transform:uppercase; color:#0284c7; margin-bottom:5px;">Contact Person 1</div>';
+		$h .= '<div><b>Name:</b> ' . htmlspecialchars($c['con_name1'] ?: '—') . '</div>';
+		$h .= '<div><b>Designation:</b> ' . htmlspecialchars($c['designation1'] ?: '—') . '</div>';
+		$h .= '<div><b>Mobile:</b> ' . (!empty($c['con_mob1']) ? '<a href="tel:' . htmlspecialchars(preg_replace('/[^0-9+]/', '', $c['con_mob1'])) . '" style="font-weight:700; color:var(--erp-cyan);">' . htmlspecialchars($c['con_mob1']) . '</a>' : '—') . '</div>';
+		$h .= '<div><b>Office Tel:</b> ' . (!empty($c['telphone']) ? '<a href="tel:' . htmlspecialchars(preg_replace('/[^0-9+]/', '', $c['telphone'])) . '" style="color:var(--erp-cyan);">' . htmlspecialchars($c['telphone']) . '</a>' : '—') . '</div>';
+		$h .= '<div><b>WhatsApp:</b> ' . htmlspecialchars($c['whatsapp_no'] ?: '—') . '</div>';
+		$h .= '<div><b>Email:</b> ' . (!empty($c['con_email1'] ?: $c['email']) ? '<a href="mailto:' . htmlspecialchars($c['con_email1'] ?: $c['email']) . '" style="color:var(--erp-cyan); word-break:break-all;">' . htmlspecialchars($c['con_email1'] ?: $c['email']) . '</a>' : '—') . '</div>';
 		$h .= '</div></div>';
 
-		$h .= '<div class="col-md-6 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px; padding:10px 12px; height:100%;">';
-		$h .= '<div style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text); margin-bottom:6px;">Commercial &amp; Address</div>';
+		$h .= '<div class="col-md-4 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-top:3px solid #7c3aed; border-radius:8px; padding:9px 11px; height:100%;">';
+		$h .= '<div style="font-size:10.5px; font-weight:800; text-transform:uppercase; color:#7c3aed; margin-bottom:5px;">Contact Person 2</div>';
+		$h .= '<div><b>Name:</b> ' . htmlspecialchars($c['con_name2'] ?: '—') . '</div>';
+		$h .= '<div><b>Designation:</b> ' . htmlspecialchars($c['designation2'] ?: '—') . '</div>';
+		$h .= '<div><b>Mobile:</b> ' . ($mob2_clean !== '' ? '<a href="tel:' . htmlspecialchars($mob2_clean) . '" style="font-weight:700; color:var(--erp-cyan);">' . htmlspecialchars($c['con_mob2']) . '</a>' : '—') . '</div>';
+		$h .= '<div><b>Email:</b> ' . (!empty($c['con_email2']) ? '<a href="mailto:' . htmlspecialchars($c['con_email2']) . '" style="color:var(--erp-cyan); word-break:break-all;">' . htmlspecialchars($c['con_email2']) . '</a>' : '—') . '</div>';
+		$h .= '</div></div>';
+
+		$h .= '<div class="col-md-4 mb-2"><div style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-top:3px solid #e37209; border-radius:8px; padding:9px 11px; height:100%;">';
+		$h .= '<div style="font-size:10.5px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text); margin-bottom:5px;">Commercial &amp; Terms</div>';
 		$h .= '<div><b>GSTIN:</b> <span style="font-family:monospace; font-weight:700;">' . htmlspecialchars($c['gst_no'] ?: '—') . '</span></div>';
-		$h .= '<div><b>Payment Terms:</b> ' . htmlspecialchars($c['payment_terms'] ?: '—') . ($c['limit_of_days'] ? ' (' . intval($c['limit_of_days']) . ' Days)' : '') . '</div>';
+		$h .= '<div><b>Payment Term:</b> <b style="color:var(--erp-text-strong);">' . htmlspecialchars($c['payment_terms'] ?: ($credit_days . ' Days')) . '</b> <span style="font-size:10.5px; color:var(--erp-text-muted);">(' . $credit_days . 'd limit)</span></div>';
+		if ($credit_limit > 0) $h .= '<div><b>Credit Limit:</b> ₹' . $fmt_inr($credit_limit) . '</div>';
 		$h .= '<div><b>Transporter:</b> ' . htmlspecialchars($c['transporter_name'] ?: '—') . '</div>';
 		$addr = trim(implode(', ', array_filter(array($c['address'], $c['city'], $c['state'], $c['zip']))));
 		$h .= '<div><b>Address:</b> <span style="color:var(--erp-text-muted);">' . htmlspecialchars($addr ?: '—') . '</span></div>';
 		$h .= '</div></div>';
+		$h .= '</div>';
+
+		// Payment Term & Dispatch Ageing Strip
+		$over_amt = floatval($age_sum['overdue_term']);
+		$h .= '<div class="mt-2 p-2" style="background:var(--erp-surface-2); border:1px solid var(--erp-border); border-radius:8px;">';
+		$h .= '<div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:6px;">';
+		$h .= '<span style="font-size:11px; font-weight:800; text-transform:uppercase; color:var(--erp-accent-text);">Dispatch Ageing (Term: ' . $credit_days . ' Days &bull; ' . intval($age_sum['bill_cnt']) . ' Bill(s))</span>';
+		$h .= '<span style="font-size:11px; font-weight:800; color:' . ($over_amt > 0 ? 'var(--erp-red)' : 'var(--erp-green)') . ';">' . ($over_amt > 0 ? ('⚠ Overdue (&gt;' . $credit_days . 'd): ₹' . $fmt_inr($over_amt)) : '✓ All Within ' . $credit_days . 'd Term') . '</span>';
+		$h .= '</div>';
+		$h .= '<div class="d-flex flex-wrap" style="gap:6px;">';
+		$buckets = array(
+			array('lbl' => '0–30 Days', 'val' => $age_sum['b0_30'], 'col' => 'var(--erp-green)'),
+			array('lbl' => '31–60 Days', 'val' => $age_sum['b31_60'], 'col' => 'var(--erp-amber)'),
+			array('lbl' => '61–90 Days', 'val' => $age_sum['b61_90'], 'col' => '#ea580c'),
+			array('lbl' => '90+ Days', 'val' => $age_sum['b90_plus'], 'col' => 'var(--erp-red)'),
+			array('lbl' => 'Total Billed', 'val' => $age_sum['total_billed'], 'col' => 'var(--erp-text-strong)'),
+		);
+		foreach ($buckets as $bk) {
+			$h .= '<div style="flex:1; min-width:105px; background:var(--erp-surface); border:1px solid var(--erp-border); border-radius:6px; padding:5px 8px; text-align:center;">';
+			$h .= '<div style="font-size:9.5px; color:var(--erp-text-muted); font-weight:700; text-transform:uppercase;">' . $bk['lbl'] . '</div>';
+			$h .= '<div style="font-size:13px; font-weight:800; color:' . $bk['col'] . ';">₹' . $fmt_inr($bk['val']) . '</div>';
+			$h .= '</div>';
+		}
+		$h .= '</div>';
+
+		if (!empty($recent_dispatches)) {
+			$h .= '<div class="table-responsive mt-2"><table class="table table-sm table-bordered mb-0" style="font-size:11px;">';
+			$h .= '<thead><tr style="background:var(--erp-surface);"><th>Invoice / Dispatch #</th><th class="text-center">Dispatch Date</th><th class="text-right">Bill Amt (₹)</th><th class="text-center">Age (Days)</th><th class="text-center">Term Status (' . $credit_days . 'd)</th></tr></thead><tbody>';
+			foreach ($recent_dispatches as $rd) {
+				$age = max(0, intval($rd['age_days']));
+				$is_ov = ($age > $credit_days);
+				$st_badge = $is_ov
+					? '<span style="background:var(--erp-red-soft,rgba(239,68,68,0.16)); color:var(--erp-red); padding:1px 6px; border-radius:4px; font-weight:700;">Overdue +' . ($age - $credit_days) . 'd</span>'
+					: '<span style="background:var(--erp-green-soft,rgba(34,197,94,0.14)); color:var(--erp-green); padding:1px 6px; border-radius:4px; font-weight:700;">Within Term (' . ($credit_days - $age) . 'd left)</span>';
+				$h .= '<tr>';
+				$h .= '<td><b>#' . htmlspecialchars($rd['dispatch_no'] ?: $rd['dispatch_id']) . '</b></td>';
+				$h .= '<td class="text-center">' . (!empty($rd['entry_date']) && $rd['entry_date'] !== '0000-00-00' ? date('d M Y', strtotime($rd['entry_date'])) : '—') . '</td>';
+				$h .= '<td class="text-right" style="font-weight:700;">₹' . $fmt_inr($rd['amt']) . '</td>';
+				$h .= '<td class="text-center" style="font-weight:800; color:' . ($is_ov ? 'var(--erp-red)' : 'var(--erp-text-strong)') . ';">' . $age . ' d</td>';
+				$h .= '<td class="text-center">' . $st_badge . '</td>';
+				$h .= '</tr>';
+			}
+			$h .= '</tbody></table></div>';
+		}
 		$h .= '</div>';
 
 		if (!empty($pending_rows)) {

@@ -1424,7 +1424,7 @@ ksort($grade_summary);
 
 <!-- Customer Quick Contact Modal -->
 <div class="modal fade" id="schCustomerModal" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document" style="max-width:780px; width:94vw;">
+    <div class="modal-dialog modal-lg" role="document" style="max-width:960px; width:95vw;">
         <div class="modal-content" style="background:var(--erp-surface); color:var(--erp-text); border:1px solid var(--erp-border-strong); border-radius:10px;">
             <div class="modal-header" style="background:var(--erp-surface-2); border-bottom:1px solid var(--erp-border); padding:10px 16px;">
                 <h5 class="modal-title" id="schCustomerModalTitle" style="font-size:14.5px; font-weight:800; color:var(--erp-text-strong); margin:0;">🏢 Customer Details</h5>
