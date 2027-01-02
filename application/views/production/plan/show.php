@@ -196,42 +196,69 @@ if (!function_exists('rp_due_badge')) {
     }
     .rp-stage-chip.active { background: rgba(56,189,248,0.2); border-color: #38bdf8; color: var(--erp-cyan); }
 
-    /* Kanban Board */
-    .rp-board-shell { display: flex; gap: 12px; align-items: flex-start; }
-    .rp-pool-col { flex: 0 0 275px; min-width: 265px; }
+    /* Kanban Board — Horizontal Swimlanes (Compact Height) */
+    .rp-board-shell { display: flex; flex-direction: column; gap: 8px; }
+    .rp-pool-col { width: 100%; }
     .rp-machines-scroll {
-        flex: 1 1 auto; display: flex; gap: 12px; overflow-x: auto;
-        padding-bottom: 12px; align-items: flex-start;
+        display: flex; flex-direction: column; gap: 7px; width: 100%;
     }
-    .rp-mc-col { flex: 0 0 275px; min-width: 270px; }
+    .rp-mc-col { width: 100%; }
 
     .kanban-col-card {
         background: var(--erp-surface) !important; border: 1px solid var(--erp-border) !important;
-        border-radius: 10px !important; overflow: visible;
+        border-radius: 9px !important; overflow: visible;
+        display: flex !important; flex-direction: row !important; align-items: stretch;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
     }
     .kanban-col-header {
-        background: var(--erp-surface-2) !important; border-bottom: 1px solid var(--erp-border) !important;
-        padding: 10px 12px !important; border-radius: 10px 10px 0 0 !important;
+        flex: 0 0 215px; width: 215px;
+        background: var(--erp-surface-2) !important;
+        border-bottom: none !important;
+        border-right: 1px solid var(--erp-border) !important;
+        padding: 8px 10px !important;
+        border-radius: 9px 0 0 9px !important;
+        display: flex; flex-direction: column; justify-content: center;
     }
     .machine-column, #unassigned-pool {
-        min-height: 460px; background: var(--erp-surface-2) !important; padding: 8px !important;
-        border-radius: 0 0 10px 10px;
+        flex: 1 1 auto; min-width: 0;
+        min-height: 68px !important;
+        background: var(--erp-surface-2) !important;
+        padding: 6px 8px !important;
+        border-radius: 0 9px 9px 0;
+        display: flex; flex-direction: row; flex-wrap: nowrap;
+        gap: 8px; overflow-x: auto; overflow-y: visible;
+        align-items: stretch;
+        scrollbar-width: thin;
+    }
+    .machine-column .empty-msg, #unassigned-pool .empty-msg {
+        display: flex; align-items: center; gap: 8px;
+        padding: 6px 12px !important; font-size: 11px;
+        white-space: nowrap; opacity: 0.85;
     }
 
-    /* Plan Card */
+    /* Compact Horizontal Plan Card */
     .plan-card {
+        flex: 0 0 295px; width: 295px; min-width: 280px;
         background: var(--erp-row-odd) !important; border: 1px solid var(--erp-border-strong) !important;
-        border-radius: 8px !important; margin-bottom: 10px; color: var(--erp-text) !important;
+        border-radius: 7px !important; margin-bottom: 0 !important; color: var(--erp-text) !important;
         position: relative !important; z-index: 1; transition: transform 0.15s, border-color 0.15s;
     }
-    .plan-card:hover { transform: translateY(-2px); border-color: #e37209 !important; z-index: 30; }
+    .plan-card .card-body { padding: 6px 8px !important; }
+    .plan-card:hover { transform: translateY(-1px); border-color: #e37209 !important; z-index: 30; }
     .plan-card:focus-within { z-index: 100 !important; }
     .plan-card.multi-machine-plan { background: var(--erp-accent-soft) !important; border-color: #d97706 !important; }
+    .rp-card-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cursor-grab { cursor: grab; }
     .cursor-grab:active { cursor: grabbing; }
     .ui-state-highlight {
+        flex: 0 0 260px; min-width: 240px; min-height: 92px;
         border: 2px dashed #e37209; background: rgba(227,114,9,0.08);
-        height: 120px; margin-bottom: 10px; border-radius: 8px;
+        margin: 0; border-radius: 7px;
+    }
+    @media (max-width: 768px) {
+        .kanban-col-card { flex-direction: column !important; }
+        .kanban-col-header { flex: none; width: 100%; border-right: none !important; border-bottom: 1px solid var(--erp-border) !important; border-radius: 9px 9px 0 0 !important; }
+        .machine-column, #unassigned-pool { border-radius: 0 0 9px 9px; }
     }
 
     /* Badges & Progress */
@@ -897,24 +924,24 @@ if (!function_exists('rp_due_badge')) {
         </div>
 
         <div class="rp-board-shell">
-            <!-- Unassigned Client Order Pool -->
+            <!-- Unassigned Client Order Pool (Compact Horizontal Lane) -->
             <div class="rp-pool-col">
-                <div class="card kanban-col-card">
-                    <div class="kanban-col-header d-flex justify-content-between align-items-center">
-                        <div>
-                            <div style="font-weight:700; color: var(--erp-amber); font-size:13px;">Order Pool (Unassigned)</div>
-                            <div class="rp-muted">Drag onto a machine to schedule</div>
+                <div class="card kanban-col-card" style="border-left: 4px solid #f59e0b !important;">
+                    <div class="kanban-col-header">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div style="font-weight:800; color: var(--erp-amber); font-size:12.5px;">📦 Order Pool</div>
+                            <?php
+                            $unassigned_plans = array_filter($active_plans, function($p) {
+                                return empty($p['mc_id']);
+                            });
+                            ?>
+                            <span class="rp-code"><?php echo count($unassigned_plans); ?></span>
                         </div>
-                        <?php
-                        $unassigned_plans = array_filter($active_plans, function($p) {
-                            return empty($p['mc_id']);
-                        });
-                        ?>
-                        <span class="rp-code"><?php echo count($unassigned_plans); ?></span>
+                        <div class="rp-muted mt-1" style="font-size:10px;">Unassigned &bull; Drag to machine lane ↓</div>
                     </div>
                     <div id="unassigned-pool">
                         <?php if (empty($unassigned_plans)) { ?>
-                            <div class="text-center rp-muted p-4 empty-msg">No unassigned orders. Click <b>+ New Client Order Plan</b> to add one.</div>
+                            <div class="rp-muted empty-msg">✓ No unassigned orders — Click <b>+ New Client Order Plan</b> to add one.</div>
                         <?php } else {
                             foreach ($unassigned_plans as $p) {
                                 $t = floatval($p['target_qty']);
@@ -923,34 +950,33 @@ if (!function_exists('rp_due_badge')) {
                                 $pct = ($t > 0) ? min(100, round(($pr / $t) * 100)) : 0;
                         ?>
                             <div class="card plan-card cursor-grab" data-plan-id="<?php echo $p['plan_id']; ?>" id="plan-<?php echo $p['plan_id']; ?>" style="border-left: 4px solid #f59e0b !important;">
-                                <div class="card-body p-2">
-                                    <div class="d-flex justify-content-between align-items-center mb-1">
-                                        <span class="rp-code"><?php echo htmlspecialchars($p['plan_code'] ? $p['plan_code'] : 'P' . $p['plan_id']); ?></span>
-                                        <span class="rp-prio-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo htmlspecialchars($p['priority']); ?></span>
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-center" style="gap:4px;">
+                                        <div class="d-flex align-items-center" style="gap:4px;">
+                                            <span class="rp-code"><?php echo htmlspecialchars($p['plan_code'] ? $p['plan_code'] : 'P' . $p['plan_id']); ?></span>
+                                            <span class="rp-prio-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo htmlspecialchars($p['priority']); ?></span>
+                                        </div>
+                                        <?php echo rp_due_badge($p['due_date']); ?>
                                     </div>
-                                    <div style="font-weight:700; color: var(--erp-text-strong); font-size:12.5px; line-height:1.25;">
+                                    <div class="rp-card-ellipsis mt-1" style="font-weight:700; color: var(--erp-text-strong); font-size:12px;" title="<?php echo htmlspecialchars(rp_plan_title($p)); ?>">
                                         <?php echo htmlspecialchars(rp_plan_title($p)); ?>
                                     </div>
-                                    <div class="rp-muted mt-1">
+                                    <div class="rp-muted rp-card-ellipsis" style="font-size:10px;">
                                         <?php if (!empty($p['customer_name'])) echo '<b>' . htmlspecialchars($p['customer_name']) . '</b>'; ?>
                                         <?php if (!empty($p['order_ref'])) echo ' | ' . htmlspecialchars($p['order_ref']); ?>
+                                        &bull; RM: <b style="color: var(--erp-cyan);"><?php echo htmlspecialchars(rp_rm_label($p)); ?></b>
                                     </div>
-                                    <div style="font-size:11px; color: var(--erp-text-label); margin-top:4px;">
-                                        RM: <b style="color: var(--erp-cyan);"><?php echo htmlspecialchars(rp_rm_label($p)); ?></b>
-                                        <?php if (!empty($p['wire_count'])) echo ' (' . (int)$p['wire_count'] . 'W)'; ?>
-                                        &bull; Stage: <b style="color: var(--erp-accent-text);"><?php echo htmlspecialchars($p['process_stage']); ?></b>
+                                    <div class="d-flex justify-content-between align-items-center mt-1" style="font-size:10.5px;">
+                                        <span>Tgt: <b><?php echo number_format($t, 1); ?></b></span>
+                                        <span>Rem: <b style="color: var(--erp-red);"><?php echo number_format($rem, 1); ?> Kg</b></span>
+                                        <span style="color: var(--erp-accent-text); font-weight:700; font-size:10px;"><?php echo htmlspecialchars($p['process_stage']); ?></span>
                                     </div>
-                                    <div style="font-size:11px; margin-top:3px;">
-                                        Target: <b><?php echo number_format($t, 1); ?></b> | Rem: <b style="color: var(--erp-red-light);"><?php echo number_format($rem, 1); ?> Kg</b>
-                                    </div>
-                                    <div class="rp-prog-track"><div class="rp-prog-fill" style="width:<?php echo $pct; ?>%;"></div></div>
-                                    <div class="mt-1"><?php echo rp_due_badge($p['due_date']); ?></div>
-
-                                    <div class="d-flex justify-content-between align-items-center mt-2 pt-1" style="border-top: 1px solid var(--erp-border);">
-                                        <button type="button" class="rp-mini-act rp-act-prog" onclick='openQuickProgressModal(<?php echo json_encode($p); ?>)'>+ Progress</button>
+                                    <div class="rp-prog-track" style="height:4px; margin:3px 0;"><div class="rp-prog-fill" style="width:<?php echo $pct; ?>%;"></div></div>
+                                    <div class="d-flex justify-content-between align-items-center pt-1" style="border-top: 1px solid var(--erp-border);">
+                                        <button type="button" class="rp-mini-act rp-act-prog" style="padding:1px 6px; font-size:10px;" onclick='openQuickProgressModal(<?php echo json_encode($p); ?>)'>+ Progress</button>
                                         <div style="display:flex; gap:4px;">
-                                            <button type="button" onclick="loadPlanModal(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-edit" data-toggle="modal" data-target=".plan-modal-lg">Edit</button>
-                                            <button type="button" onclick="deletePlan(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-del">&times;</button>
+                                            <button type="button" onclick="loadPlanModal(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-edit" style="padding:1px 6px; font-size:10px;" data-toggle="modal" data-target=".plan-modal-lg">Edit</button>
+                                            <button type="button" onclick="deletePlan(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-del" style="padding:1px 6px; font-size:10px;">&times;</button>
                                         </div>
                                     </div>
                                 </div>
@@ -960,7 +986,7 @@ if (!function_exists('rp_due_badge')) {
                 </div>
             </div>
 
-            <!-- Production Machine Columns (Scrollable) -->
+            <!-- Production Machine Swimlanes (Compact Horizontal Rows) -->
             <div class="rp-machines-scroll">
                 <?php foreach ($prod_machines as $m) {
                     $machine_plans = array_filter($active_plans, function($p) use ($m) {
@@ -986,34 +1012,34 @@ if (!function_exists('rp_due_badge')) {
                     <div class="rp-mc-col" data-mc-stage="<?php echo htmlspecialchars($m['process_stage']); ?>">
                         <div class="card kanban-col-card" style="<?php echo $m_is_down ? 'border:2px solid #ef4444 !important;' : ($m_is_part ? 'border:2px solid #f59e0b !important;' : ''); ?>">
                             <div class="kanban-col-header" style="<?php echo $m_is_down ? 'background:var(--erp-red-soft) !important;' : ''; ?>">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span style="font-weight:700; color: var(--erp-text-strong); font-size:13px;"><?php echo htmlspecialchars($m['mname']); ?></span>
-                                    <div style="display:flex; align-items:center; gap:5px;">
+                                <div class="d-flex justify-content-between align-items-center" style="gap:4px;">
+                                    <span class="rp-card-ellipsis" style="font-weight:800; color: var(--erp-text-strong); font-size:12.5px;" title="<?php echo htmlspecialchars($m['mname']); ?>"><?php echo htmlspecialchars($m['mname']); ?></span>
+                                    <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
                                         <span class="rp-code"><?php echo count($machine_plans); ?></span>
-                                        <a href="<?php echo base_url() . 'index.php/Production/print_operator_plan/' . $m['mc_id']; ?>" target="_blank" class="rp-mini-act" style="background:#e37209; color:#ffffff !important; text-decoration:none !important;">Print</a>
+                                        <a href="<?php echo base_url() . 'index.php/Production/print_operator_plan/' . $m['mc_id']; ?>" target="_blank" class="rp-mini-act" style="background:#e37209; color:#ffffff !important; text-decoration:none !important; padding:1px 6px; font-size:10px;">Print</a>
                                     </div>
+                                </div>
+                                <div class="rp-muted mt-1" style="font-size:10px; line-height:1.3;">
+                                    <?php echo htmlspecialchars($m['process_stage']); ?>
+                                    <?php if (!empty($m['no_of_bobbins'])) echo ' &bull; ' . (int)$m['no_of_bobbins'] . ' Bob'; ?>
+                                    <?php if (!empty($m['payoff_bobbin_size'])) echo ' (' . htmlspecialchars($m['payoff_bobbin_size']) . ')'; ?>
                                 </div>
                                 <?php if ($m_is_down || $m_is_part) {
                                     $lo = $m_bd['latest_open'];
                                     $oh = floor(intval($lo['ongoing_min']) / 60);
                                     $om = intval($lo['ongoing_min']) % 60;
                                 ?>
-                                    <div style="margin-top:5px; padding:4px 7px; border-radius:5px; background:<?php echo $m_is_down ? 'rgba(239,68,68,0.2)' : 'rgba(245,158,11,0.2)'; ?>; font-size:10.5px;">
+                                    <div style="margin-top:4px; padding:2px 6px; border-radius:4px; background:<?php echo $m_is_down ? 'rgba(239,68,68,0.18)' : 'rgba(245,158,11,0.18)'; ?>; font-size:9.5px; line-height:1.25;">
                                         <b style="color:<?php echo $m_is_down ? 'var(--erp-red)' : 'var(--erp-amber)'; ?>;">
-                                            <?php echo $m_is_down ? 'UNDER BREAKDOWN' : 'PARTIAL FAULT'; ?> (<?php echo $oh . 'h ' . $om . 'm'; ?>)
+                                            <?php echo $m_is_down ? 'BREAKDOWN' : 'FAULT'; ?> (<?php echo $oh . 'h ' . $om . 'm'; ?>)
                                         </b>
-                                        <div style="color:var(--erp-text-strong); font-size:10.5px; margin-top:1px;"><?php echo htmlspecialchars($lo['problem']); ?></div>
+                                        <div class="rp-card-ellipsis" style="color:var(--erp-text-strong);" title="<?php echo htmlspecialchars($lo['problem']); ?>"><?php echo htmlspecialchars($lo['problem']); ?></div>
                                     </div>
                                 <?php } ?>
-                                <div class="rp-muted mt-1">
-                                    <?php echo htmlspecialchars($m['process_stage']); ?>
-                                    <?php if (!empty($m['no_of_bobbins'])) echo ' &bull; ' . (int)$m['no_of_bobbins'] . ' Bobbins'; ?>
-                                    <?php if (!empty($m['payoff_bobbin_size'])) echo ' (' . htmlspecialchars($m['payoff_bobbin_size']) . ')'; ?>
-                                </div>
                             </div>
                             <div class="machine-column" id="mc-<?php echo $m['mc_id']; ?>" data-mc-id="<?php echo $m['mc_id']; ?>">
                                 <?php if (empty($machine_plans)) { ?>
-                                    <div class="text-center rp-muted p-4 empty-msg">Free / Idle<br><span style="font-size:10px;">Drag order card here</span></div>
+                                    <div class="rp-muted empty-msg">Free / Idle <span style="opacity:0.75;">&bull; Drag order card here →</span></div>
                                 <?php } else {
                                     $idx = 1;
                                     foreach ($machine_plans as $p) {
@@ -1029,82 +1055,70 @@ if (!function_exists('rp_due_badge')) {
                                         $finish_times = !empty($p['mc_finish_times']) ? json_decode($p['mc_finish_times'], true) : array();
                                         $mc_start = isset($start_times[$m['mc_id']]) ? $start_times[$m['mc_id']] : $p['start_date_time'];
                                         $mc_finish = isset($finish_times[$m['mc_id']]) ? $finish_times[$m['mc_id']] : $p['finish_date_time'];
+                                        $p_links = isset($plan_links_map[intval($p['plan_id'])]) ? $plan_links_map[intval($p['plan_id'])] : array();
+                                        $order_sub_txt = '';
+                                        if (!empty($p_links)) {
+                                            $lk_parts = array();
+                                            foreach ($p_links as $lk) $lk_parts[] = ($lk['customer_po'] ?: 'Order') . ' (' . ($lk['customer_name'] ?: 'Client') . ')';
+                                            $order_sub_txt = implode(', ', $lk_parts);
+                                        } elseif (!empty($p['customer_name']) || !empty($p['order_ref'])) {
+                                            $order_sub_txt = trim($p['customer_name'] . ($p['order_ref'] ? ' | ' . $p['order_ref'] : ''));
+                                        }
                                 ?>
                                     <div class="card plan-card cursor-grab <?php echo $is_multi ? 'multi-machine-plan' : ''; ?>" data-plan-id="<?php echo $p['plan_id']; ?>" id="plan-mc-<?php echo $m['mc_id']; ?>-<?php echo $p['plan_id']; ?>" style="<?php echo $border_style; ?>">
-                                        <div class="card-body p-2">
-                                            <div class="d-flex justify-content-between align-items-center mb-1">
-                                                <div>
+                                        <div class="card-body">
+                                            <div class="d-flex justify-content-between align-items-center" style="gap:4px;">
+                                                <div class="d-flex align-items-center" style="gap:3px;">
                                                     <span class="rp-code"><?php echo htmlspecialchars($p['plan_code'] ? $p['plan_code'] : 'P' . $p['plan_id']); ?></span>
-                                                    <span style="background:rgba(34,197,94,0.2); color: var(--erp-green); border:1px solid rgba(34,197,94,0.4); padding:1px 5px; border-radius:4px; font-size:10px; font-weight:700; margin-left:3px;">Q<?php echo $idx; ?></span>
+                                                    <span style="background:rgba(34,197,94,0.18); color: var(--erp-green); border:1px solid rgba(34,197,94,0.4); padding:0 5px; border-radius:4px; font-size:9.5px; font-weight:800;">Q<?php echo $idx; ?></span>
+                                                    <span class="rp-prio-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo htmlspecialchars($p['priority']); ?></span>
                                                 </div>
-                                                <span class="rp-prio-<?php echo htmlspecialchars($p['priority']); ?>"><?php echo htmlspecialchars($p['priority']); ?></span>
+                                                <?php echo rp_due_badge($p['due_date']); ?>
                                             </div>
 
-                                            <div style="font-weight:700; color: var(--erp-text-strong); font-size:12.5px; line-height:1.25;">
+                                            <div class="rp-card-ellipsis mt-1" style="font-weight:700; color: var(--erp-text-strong); font-size:12px;" title="<?php echo htmlspecialchars(rp_plan_title($p)); ?>">
                                                 <?php echo htmlspecialchars(rp_plan_title($p)); ?>
                                             </div>
-                                            <?php
-                                                $p_links = isset($plan_links_map[intval($p['plan_id'])]) ? $plan_links_map[intval($p['plan_id'])] : array();
-                                                if (!empty($p_links)) {
-                                                    $lk_parts = array();
-                                                    foreach ($p_links as $lk) $lk_parts[] = ($lk['customer_po'] ?: 'Order') . ' (' . ($lk['customer_name'] ?: 'Client') . ')';
-                                            ?>
-                                                <div style="font-size:10px; color:var(--erp-green); margin-top:3px; font-weight:700;">
-                                                    Linked Orders: <?php echo htmlspecialchars(implode(', ', $lk_parts)); ?>
-                                                </div>
-                                            <?php } elseif (!empty($p['customer_name']) || !empty($p['order_ref'])) { ?>
-                                                <div class="rp-muted mt-1">
-                                                    <?php echo htmlspecialchars(trim($p['customer_name'] . ($p['order_ref'] ? ' | ' . $p['order_ref'] : ''))); ?>
-                                                </div>
-                                            <?php } else { ?>
-                                                <div style="font-size:10px; color:var(--erp-amber); margin-top:3px; font-weight:600;">
-                                                    Stock Plan (No Customer Order)
-                                                </div>
-                                            <?php } ?>
 
-                                            <div style="font-size:10.5px; color: var(--erp-text-label); margin-top:4px; line-height:1.45;">
-                                                Op: <b style="color: var(--erp-accent-text);"><?php echo htmlspecialchars(!empty($p['operation']) ? $p['operation'] : 'Finish'); ?></b>
-                                                | RM: <b style="color: var(--erp-cyan);"><?php echo htmlspecialchars(rp_rm_label($p)); ?></b><br>
-                                                <?php if (!empty($p['mc_speed']) || !empty($p['pitch']) || !empty($p['wt_mt'])) { ?>
-                                                    RPM: <b><?php echo floatval($p['mc_speed']); ?></b> | Pitch: <b><?php echo floatval($p['pitch']); ?></b> | WT/m: <b><?php echo floatval($p['wt_mt']); ?>g</b><br>
-                                                <?php } ?>
-                                                <?php if (!empty($p['shift_target_100']) && floatval($p['shift_target_100']) > 0) { ?>
-                                                    Cap: <b><?php echo number_format($p['mc_capacity'], 0); ?> m/h</b> | 100%: <b style="color: var(--erp-purple);"><?php echo number_format($p['shift_target_100'], 0); ?> m</b><br>
-                                                <?php } ?>
-                                                Target: <b><?php echo number_format($t, 1); ?> Kg</b><?php if (!empty($p['target_mtrs']) && floatval($p['target_mtrs']) > 0) echo ' (' . number_format($p['target_mtrs'], 0) . ' m)'; ?><br>
-                                                Done: <b style="color: var(--erp-green);"><?php echo number_format($pr, 1); ?></b> | Rem: <b style="color: var(--erp-red-light);"><?php echo number_format($rem, 1); ?> Kg</b>
-                                            </div>
-                                            <div class="rp-prog-track"><div class="rp-prog-fill" style="width:<?php echo $pct; ?>%;"></div></div>
-
-                                            <div class="rp-st-row">
-                                                <?php
-                                                echo rp_stage_dot('Spl', $p['stage_spooling']);
-                                                echo rp_stage_dot('Str', $p['stage_stranding']);
-                                                echo rp_stage_dot('Cls', $p['stage_closing']);
-                                                echo rp_stage_dot('Rwd', $p['stage_rewinding']);
-                                                echo rp_stage_dot('QC', $p['stage_qc']);
-                                                ?>
+                                            <div class="rp-card-ellipsis" style="font-size:10px; color:<?php echo !empty($p_links) ? 'var(--erp-green)' : ($order_sub_txt !== '' ? 'var(--erp-text-muted)' : 'var(--erp-amber)'); ?>; font-weight:<?php echo !empty($p_links) ? '700' : '600'; ?>;" title="<?php echo htmlspecialchars($order_sub_txt ?: 'Stock Plan (No Customer Order)'); ?>">
+                                                <?php echo htmlspecialchars($order_sub_txt ?: 'Stock Plan'); ?> &bull; RM: <b style="color: var(--erp-cyan);"><?php echo htmlspecialchars(rp_rm_label($p)); ?></b>
                                             </div>
 
-                                            <div class="d-flex justify-content-between align-items-center mt-1" style="font-size:10px;">
-                                                <span class="rp-muted">Est: <b style="color: var(--erp-cyan-bright);"><?php echo !empty($mc_finish) ? date('d M h:iA', strtotime($mc_finish)) : '-'; ?></b></span>
-                                                <?php echo rp_due_badge($p['due_date']); ?>
+                                            <div class="d-flex justify-content-between align-items-center mt-1" style="font-size:10.5px; color: var(--erp-text-label);">
+                                                <span>Tgt: <b><?php echo number_format($t, 1); ?></b></span>
+                                                <span>Done: <b style="color: var(--erp-green);"><?php echo number_format($pr, 1); ?></b></span>
+                                                <span>Rem: <b style="color: var(--erp-red);"><?php echo number_format($rem, 1); ?> Kg</b></span>
+                                                <span style="font-weight:800; color: var(--erp-accent-text);"><?php echo $pct; ?>%</span>
+                                            </div>
+                                            <div class="rp-prog-track" style="height:4px; margin:3px 0;"><div class="rp-prog-fill" style="width:<?php echo $pct; ?>%;"></div></div>
+
+                                            <div class="d-flex justify-content-between align-items-center" style="font-size:9.5px; gap:4px;">
+                                                <div class="rp-st-row" style="margin:0;">
+                                                    <?php
+                                                    echo rp_stage_dot('Sp', $p['stage_spooling']);
+                                                    echo rp_stage_dot('St', $p['stage_stranding']);
+                                                    echo rp_stage_dot('Cl', $p['stage_closing']);
+                                                    echo rp_stage_dot('Rw', $p['stage_rewinding']);
+                                                    echo rp_stage_dot('QC', $p['stage_qc']);
+                                                    ?>
+                                                </div>
+                                                <span class="rp-muted" style="font-size:9.5px; white-space:nowrap;">Est: <b style="color: var(--erp-cyan);"><?php echo !empty($mc_finish) ? date('d M H:i', strtotime($mc_finish)) : '-'; ?></b></span>
                                             </div>
 
                                             <?php if ($is_multi) {
                                                 $mnames = array();
                                                 foreach ($m_ids as $mid) { if (isset($mc_name_map[$mid])) $mnames[] = $mc_name_map[$mid]; }
                                             ?>
-                                                <div style="font-size:9.5px; color: var(--erp-purple-light); margin-top:3px; font-weight:600;">
-                                                    Parallel M/Cs: <?php echo htmlspecialchars(implode(', ', $mnames)); ?>
+                                                <div class="rp-card-ellipsis" style="font-size:9.5px; color: var(--erp-purple-light); margin-top:2px; font-weight:600;" title="<?php echo htmlspecialchars(implode(', ', $mnames)); ?>">
+                                                    ∥ <?php echo htmlspecialchars(implode(', ', $mnames)); ?>
                                                 </div>
                                             <?php } ?>
 
-                                            <div class="d-flex justify-content-between align-items-center mt-2 pt-1" style="border-top: 1px solid var(--erp-border);">
-                                                <div style="display:flex; gap:4px; align-items:center;">
-                                                    <button type="button" class="rp-mini-act rp-act-prog" onclick='openQuickProgressModal(<?php echo json_encode($p); ?>)'>+ Progress</button>
+                                            <div class="d-flex justify-content-between align-items-center mt-1 pt-1" style="border-top: 1px solid var(--erp-border);">
+                                                <div style="display:flex; gap:3px; align-items:center;">
+                                                    <button type="button" class="rp-mini-act rp-act-prog" style="padding:1px 6px; font-size:10px;" onclick='openQuickProgressModal(<?php echo json_encode($p); ?>)'>+ Prog</button>
                                                     <div class="dropdown">
-                                                        <button type="button" class="rp-mini-act rp-act-mc dropdown-toggle" data-toggle="dropdown">+ M/C</button>
+                                                        <button type="button" class="rp-mini-act rp-act-mc dropdown-toggle" style="padding:1px 6px; font-size:10px;" data-toggle="dropdown">+ M/C</button>
                                                         <div class="dropdown-menu p-2 dropdown-menu-keep-open" style="z-index:1060; min-width:190px; background: var(--erp-surface-2) !important; border: 1px solid var(--erp-border-strong) !important;">
                                                             <div style="font-size:10px; font-weight:700; color: var(--erp-accent-text); padding:2px 4px 6px; border-bottom: 1px solid var(--erp-border); margin-bottom:4px;">Run Also On Machine:</div>
                                                             <?php foreach ($prod_machines as $mac) {
@@ -1118,9 +1132,9 @@ if (!function_exists('rp_due_badge')) {
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div style="display:flex; gap:4px;">
-                                                    <button type="button" onclick="loadPlanModal(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-edit" data-toggle="modal" data-target=".plan-modal-lg">Edit</button>
-                                                    <button type="button" onclick="deletePlan(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-del">&times;</button>
+                                                <div style="display:flex; gap:3px;">
+                                                    <button type="button" onclick="loadPlanModal(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-edit" style="padding:1px 6px; font-size:10px;" data-toggle="modal" data-target=".plan-modal-lg">Edit</button>
+                                                    <button type="button" onclick="deletePlan(<?php echo $p['plan_id']; ?>)" class="rp-mini-act rp-act-del" style="padding:1px 6px; font-size:10px;">&times;</button>
                                                 </div>
                                             </div>
                                         </div>
@@ -1932,7 +1946,9 @@ if (!function_exists('rp_due_badge')) {
     $(document).ready(function() {
         $(".machine-column, #unassigned-pool").sortable({
             connectWith: ".machine-column, #unassigned-pool",
+            items: "> .plan-card",
             placeholder: "ui-state-highlight",
+            tolerance: "pointer",
             cursor: "grabbing",
             stop: function() {
                 saveAllColumnOrders();
