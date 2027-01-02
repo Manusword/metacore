@@ -700,9 +700,11 @@ ksort($grade_summary);
                                             title="Click for Day 1 to Last Day Production & Dispatch Ledger"><?php echo htmlspecialchars($it['pname'] ?: ('Product #' . $it['product_id'])); ?></strong>
                                     <?php if (!empty($i_des)) { ?>
                                         <div style="margin-top:2px;">
-                                            <button type="button" class="scht-des-pill" onclick="openProductDesignModal(<?php echo intval($i_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($i_des['design_code'] . ' • ' . $it['pname'])); ?>')">
-                                                <?php echo htmlspecialchars($i_des['design_code']); ?> (Stage <?php echo intval($i_des['stage_no']); ?> • <?php echo intval($i_des['total_wires']); ?>w)
-                                            </button>
+                                            <a href="javascript:void(0)" class="scht-des-pill"
+                                               onclick="openProductDesignModal(<?php echo intval($i_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($i_des['design_code'] . ' • ' . $it['pname'])); ?>')"
+                                               title="Click to view Product Design / BOM">
+                                                <?php echo htmlspecialchars($i_des['design_code']); ?> (Stage <?php echo intval($i_des['stage_no']); ?> &bull; <?php echo intval($i_des['total_wires']); ?>w)
+                                            </a>
                                         </div>
                                     <?php } else { ?>
                                         <div style="margin-top:2px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
@@ -816,14 +818,15 @@ ksort($grade_summary);
                                 ? $design_by_key[$pg['product_id'] . '_' . $pg['grade_id']]
                                 : (isset($design_by_prod[$pg['product_id']]) ? $design_by_prod[$pg['product_id']] : null);
                             if (!empty($pg_des)) { ?>
-                                <div style="margin-top:3px;">
-                                    <button type="button" class="scht-des-pill"
-                                            onclick="openProductDesignModal(<?php echo intval($pg_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($pg_des['design_code'] . ' • ' . $pg['pname'])); ?>')">
-                                        <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> • <?php echo intval($pg_des['total_wires']); ?>w • <?php echo ind_num((float)$pg_des['calc_wt_per_mtr_gm'], 2); ?> g/m)
-                                    </button>
+                                <div style="margin-top:2px;">
+                                    <a href="javascript:void(0)" class="scht-des-pill"
+                                       onclick="openProductDesignModal(<?php echo intval($pg_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($pg_des['design_code'] . ' • ' . $pg['pname'])); ?>')"
+                                       title="Click to view Product Design / BOM">
+                                        <?php echo htmlspecialchars($pg_des['design_code']); ?> (Stage <?php echo intval($pg_des['stage_no']); ?> &bull; <?php echo intval($pg_des['total_wires']); ?>w)
+                                    </a>
                                 </div>
                             <?php } else { ?>
-                                <div style="margin-top:3px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
+                                <div style="margin-top:2px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
                             <?php } ?>
                             <?php if (!empty($pg['earliest_due'])) { ?>
                                 <div style="font-size:10.5px; color:var(--erp-text-muted);">Earliest Due: <b><?php echo date('d M Y', strtotime($pg['earliest_due'])); ?></b> &bull; Top: <b><?php echo htmlspecialchars($pg['top_prio']); ?></b></div>
@@ -1102,14 +1105,15 @@ ksort($grade_summary);
                                 }
                             ?>
                             <?php if (!empty($row_des)) { ?>
-                                <div style="margin-top:3px;">
-                                    <button type="button" class="scht-des-pill"
-                                            onclick="openProductDesignModal(<?php echo intval($row_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($row_des['design_code'] . ' • ' . $r['pname'])); ?>')">
-                                        <?php echo htmlspecialchars($row_des['design_code']); ?> (Stage <?php echo intval($row_des['stage_no']); ?> • <?php echo intval($row_des['total_wires']); ?>w)
-                                    </button>
+                                <div style="margin-top:2px;">
+                                    <a href="javascript:void(0)" class="scht-des-pill"
+                                       onclick="openProductDesignModal(<?php echo intval($row_des['id']); ?>, '<?php echo htmlspecialchars(addslashes($row_des['design_code'] . ' • ' . $r['pname'])); ?>')"
+                                       title="Click to view Product Design / BOM">
+                                        <?php echo htmlspecialchars($row_des['design_code']); ?> (Stage <?php echo intval($row_des['stage_no']); ?> &bull; <?php echo intval($row_des['total_wires']); ?>w)
+                                    </a>
                                 </div>
                             <?php } else { ?>
-                                <div style="margin-top:3px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
+                                <div style="margin-top:2px;"><span class="scht-des-miss">⚠ BOM Missing</span></div>
                             <?php } ?>
                         </td>
                         <td style="white-space:nowrap;">

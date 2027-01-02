@@ -1499,11 +1499,12 @@ if (!function_exists('rp_packing_badge')) {
                         <tr>
                             <td><span class="rp-code">Stage <?php echo intval($ms['stage_no']); ?></span></td>
                             <td>
-                                <button type="button"
-                                        onclick="openProductDesignModal(<?php echo intval($ms['design_id']); ?>, '<?php echo htmlspecialchars(addslashes($ms['design_code'] . ' • ' . $ms['design_name'])); ?>')"
-                                        style="background:none; border:none; padding:0; color:var(--erp-accent-text); font-weight:800; cursor:pointer; text-align:left;">
-                                    🌳 <?php echo htmlspecialchars($ms['design_code'] . ' — ' . $ms['design_name']); ?>
-                                </button>
+                                <a href="javascript:void(0)"
+                                   onclick="openProductDesignModal(<?php echo intval($ms['design_id']); ?>, '<?php echo htmlspecialchars(addslashes($ms['design_code'] . ' • ' . $ms['design_name'])); ?>')"
+                                   style="display:inline-block; font-size:10.5px; font-weight:600; color:var(--erp-text-strong) !important; text-decoration:underline dotted; cursor:pointer;"
+                                   title="Click to view Product Design / BOM">
+                                    <?php echo htmlspecialchars($ms['design_code'] . ' — ' . $ms['design_name']); ?>
+                                </a>
                                 <div class="rp-muted">Construction: <?php echo htmlspecialchars($ms['construction']); ?></div>
                             </td>
                             <td style="font-size:11.5px;"><?php echo htmlspecialchars($ms['machine'] ?: '-'); ?></td>
@@ -1551,11 +1552,12 @@ if (!function_exists('rp_packing_badge')) {
                             </td>
                             <td>
                                 <?php if (!empty($mp['design'])) { ?>
-                                    <button type="button"
-                                            onclick="openProductDesignModal(<?php echo intval($mp['design']['id']); ?>, '<?php echo htmlspecialchars(addslashes($mp['design']['design_code'] . ' • ' . $mp['spec_label'])); ?>')"
-                                            style="display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:6px; font-size:11px; font-weight:700; background:rgba(2,132,199,0.14); color:#0284c7; border:1px solid rgba(2,132,199,0.35); cursor:pointer;">
-                                        🌳 <?php echo htmlspecialchars($mp['design']['design_code']); ?> (Stage <?php echo intval($mp['design']['stage_no']); ?> • <?php echo intval($mp['design']['total_wires']); ?>w)
-                                    </button>
+                                    <a href="javascript:void(0)"
+                                       onclick="openProductDesignModal(<?php echo intval($mp['design']['id']); ?>, '<?php echo htmlspecialchars(addslashes($mp['design']['design_code'] . ' • ' . $mp['spec_label'])); ?>')"
+                                       style="display:inline-block; font-size:10.5px; font-weight:600; color:var(--erp-text-strong) !important; text-decoration:underline dotted; cursor:pointer;"
+                                       title="Click to view Product Design / BOM">
+                                        <?php echo htmlspecialchars($mp['design']['design_code']); ?> (Stage <?php echo intval($mp['design']['stage_no']); ?> &bull; <?php echo intval($mp['design']['total_wires']); ?>w)
+                                    </a>
                                 <?php } else { ?>
                                     <span class="rp-muted">No Design Linked</span>
                                 <?php } ?>

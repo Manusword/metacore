@@ -209,14 +209,20 @@ foreach ($rows as $rs) {
                     <?php endif; ?>
                     <?php if ($pt === 'FG'): ?>
                         <?php if (!empty($des)): ?>
-                            <button type="button" class="pl-des-btn"
-                                    onclick="openProductDesignModal(<?php echo (int)$des['id']; ?>, '<?php echo htmlspecialchars(addslashes($des['design_code'] . ' • ' . ($r['name'] ?? ''))); ?>')">
-                                🌳 <?php echo htmlspecialchars($des['design_code']); ?> (Stage <?php echo (int)$des['stage_no']; ?> • <?php echo (int)$des['total_wires']; ?>w • <?php echo number_format((float)$des['calc_wt_per_mtr_gm'], 2); ?> g/m)
-                            </button>
+                            <div style="margin-top:2px;">
+                                <a href="javascript:void(0)"
+                                   onclick="openProductDesignModal(<?php echo (int)$des['id']; ?>, '<?php echo htmlspecialchars(addslashes($des['design_code'] . ' • ' . ($r['name'] ?? ''))); ?>')"
+                                   style="display:inline-block; font-size:10.5px; font-weight:600; color:var(--erp-text-strong) !important; text-decoration:underline dotted; cursor:pointer;"
+                                   title="Click to view Product Design / BOM">
+                                    <?php echo htmlspecialchars($des['design_code']); ?> (Stage <?php echo (int)$des['stage_no']; ?> &bull; <?php echo (int)$des['total_wires']; ?>w)
+                                </a>
+                            </div>
                         <?php else: ?>
-                            <a href="<?php echo base_url('index.php/Welcome/home?Productdesign/add?fg_id=' . $pid); ?>" class="pl-des-btn" style="color:#d97706 !important; border-color:rgba(245,158,11,0.45); background:rgba(245,158,11,0.12);">
-                                ＋ Add Product Design
-                            </a>
+                            <div style="margin-top:2px;">
+                                <a href="<?php echo base_url('index.php/Welcome/home?Productdesign/add?fg_id=' . $pid); ?>" style="font-size:10.5px; font-weight:700; color:var(--erp-red); text-decoration:underline dotted;">
+                                    ⚠ BOM Missing (+ Add)
+                                </a>
+                            </div>
                         <?php endif; ?>
                     <?php endif; ?>
                 </td>
