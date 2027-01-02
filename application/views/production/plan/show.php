@@ -251,11 +251,11 @@ if (!function_exists('rp_due_badge')) {
     .rp-st-pend { background: var(--erp-surface-2); color: var(--erp-text-muted); border: 1px solid var(--erp-border); }
     .rp-st-hold { background: rgba(239,68,68,0.2); color: var(--erp-red-light); border: 1px solid rgba(239,68,68,0.45); }
 
-    .rp-due { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; display: inline-block; }
-    .rp-due-over { background: rgba(239,68,68,0.22); color: var(--erp-red-light); }
-    .rp-due-today { background: rgba(251,146,60,0.25); color: var(--erp-orange-light); }
-    .rp-due-soon { background: rgba(245,158,11,0.2); color: #fde047; }
-    .rp-due-ok { background: rgba(34,197,94,0.14); color: var(--erp-green-light); }
+    .rp-due { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px; display: inline-block; }
+    .rp-due-over { background: var(--erp-red-soft, rgba(239,68,68,0.18)); color: var(--erp-red, #dc2626); border: 1px solid rgba(239,68,68,0.4); }
+    .rp-due-today { background: rgba(234,88,12,0.16); color: var(--erp-accent-text, #c2410c); border: 1px solid rgba(234,88,12,0.4); }
+    .rp-due-soon { background: var(--erp-amber-soft, rgba(245,158,11,0.18)); color: var(--erp-amber, #b45309); border: 1px solid rgba(217,119,6,0.45); }
+    .rp-due-ok { background: var(--erp-green-soft, rgba(34,197,94,0.14)); color: var(--erp-green, #15803d); border: 1px solid rgba(22,163,74,0.35); }
     .rp-muted { color: var(--erp-text-muted); font-size: 10.5px; }
 
     .rp-mini-act {
